@@ -163,8 +163,16 @@ anything smaller is one dispatch.
 
 Create the team without asking first: the user asked for it. When it is ready,
 tell them who is on it; they ask for any change afterwards. `nrv team
-status` shows the team; `nrv team remove` takes its instructions out of the
-host and leaves the agents and the file.
+status` shows the team and what its last project cost; `nrv team remove` takes
+its instructions out of the host and leaves the agents and the file. A tier's
+model in `team.yaml` (`models:`, with a `hermes:` or `openbot:` block when the
+host names providers its own way) is set on Hermes by the sync and named in the
+OpenBot creation plan.
+
+When the user asks what a team's project cost, run `nrv team cost [<project>]`:
+it adds the Hermes sessions, the OpenBot usage records and the engine's own
+dispatches of that project, writes `_COST.json` in its folder and prints the
+total, which is an estimate at list prices.
 
 A team finishes on its own. Its orchestrator decides scope and cost, writes
 every choice in `_DECISIONS.md` and delivers; only an act outside the project
@@ -172,7 +180,8 @@ the request did not authorize (sending, paying, publishing, deleting) is left
 for the user. A part that is a squad's capability is handed to
 `nrv dispatch --squad=<slug>:<capability> --exec` by the member who owns it, so
 it gets the gate, the program checks, the seal and one audit trace; a member
-never dispatches a business or `--auto`. Orca is not a team host: it has no
+never dispatches a business, `--auto` or `--agent-x`, and the engine refuses
+those when a Hermes Bot or an OpenBot agent of a team runs them. Orca is not a team host: it has no
 command that creates a bot or a group without its owner's click.
 
 A squad the user wants to **watch step by step, approve before it goes out or

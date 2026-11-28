@@ -89,12 +89,13 @@ function reportHermes(result: HermesCallResult): never {
   emitAudit({
     event: "x_bot_called", host: "hermes", agent_id: result.bot?.id ?? null, agent: result.bot?.name ?? null,
     state: result.state, delivery_id: null, files: result.files.length, seconds: result.seconds,
+    cost_usd: result.usage?.cost_usd ?? null,
   });
   const code = result.state === "done" ? EXIT.OK : EXIT.FAILURES;
   if (json) { console.log(JSON.stringify({ ok: result.state === "done", host: "hermes", ...result })); process.exit(code); }
   const who = result.bot?.name ?? "The Bot";
   if (result.state === "done") {
-    say(`${who} finished in ${result.seconds} s.`);
+    say(`${who} finished in ${result.seconds} s.${typeof result.usage?.cost_usd === "number" ? ` Cost: US$ ${result.usage.cost_usd.toFixed(4)} (${result.usage.cost_status ?? "estimated"}).` : ""}`);
     if (result.files.length) {
       say(`Files in the folder it worked in (${result.files.length}):`);
       for (const f of result.files) say(`  ${f}`);

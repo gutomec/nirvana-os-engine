@@ -45,7 +45,20 @@ export interface TeamMember {
   focus?: string;
 }
 
-export interface TeamModel { provider?: string; model?: string; effort?: string }
+export interface TeamModelSettings { provider?: string; model?: string; effort?: string }
+
+/** A tier's model. `hermes` and `openbot` override any field for that host,
+ *  whose provider ids are its own. */
+export interface TeamModel extends TeamModelSettings { hermes?: TeamModelSettings; openbot?: TeamModelSettings }
+
+/** The model settings a tier gets on one host: the tier's own, with the host's block on top. */
+export function tierModel(spec: TeamSpec, tier: typeof TEAM_TIERS[number], host?: "hermes" | "openbot"): TeamModelSettings {
+  const base = spec.models[tier];
+  if (!base) return {};
+  const { hermes, openbot, ...own } = base;
+  const over = host === "hermes" ? hermes : host === "openbot" ? openbot : undefined;
+  return { ...own, ...(over ?? {}) };
+}
 
 export interface TeamSpec {
   team: string;
@@ -172,9 +185,18 @@ export function loadTeam(file: string, lib: TeamLibrary): { spec: TeamSpec | nul
     }
   }
   const models: TeamSpec["models"] = {};
+  const settings = (v: any): TeamModelSettings => ({ ...(str(v?.provider) ? { provider: str(v.provider) } : {}), ...(str(v?.model) ? { model: str(v.model) } : {}), ...(str(v?.effort) ? { effort: str(v.effort) } : {}) });
   for (const tier of TEAM_TIERS) {
     const v = doc.models?.[tier];
-    if (v && typeof v === "object") models[tier] = { ...(str(v.provider) ? { provider: str(v.provider) } : {}), ...(str(v.model) ? { model: str(v.model) } : {}), ...(str(v.effort) ? { effort: str(v.effort) } : {}) };
+    if (!v || typeof v !== "object") continue;
+    models[tier] = settings(v);
+    for (const host of ["hermes", "openbot"] as const) {
+      const h = v[host];
+      if (h === undefined) continue;
+      if (!h || typeof h !== "object" || Array.isArray(h)) { problems.push(`models.${tier}.${host}: expected a mapping (provider, model, effort)`); continue; }
+      const over = settings(h);
+      if (Object.keys(over).length) models[tier]![host] = over;
+    }
   }
   const outputRoot = str(doc.output_root) ? path.resolve(expandHome(str(doc.output_root))) : path.join(nirvanaHome(), "outputs", "teams", team || "team");
   return {
@@ -211,6 +233,8 @@ export function teamSkeleton(slug: string, purpose: string): string {
     "# models:",
     "#   lead: { provider: claude, model: claude-opus-5-5, effort: high }",
     "#   member: { provider: claude, model: claude-sonnet-5-5, effort: high }",
+    "#   # A host whose provider ids differ gets its own block, applied by `nrv team sync`:",
+    "#   # lead: { model: claude-opus-5-5, hermes: { provider: openrouter, model: anthropic/claude-opus-5.5 } }",
     "",
   ].join("\n");
 }
@@ -319,6 +343,19 @@ function squadSection(m: TeamMember, lib: TeamLibrary): string[] {
   ];
 }
 
+/** The one dispatch a member makes, as its instructions name it. */
+export const MEMBER_SQUAD_COMMAND = "nrv dispatch --squad=<squad>:<capability id> \"<the part, in the request's words>\" --exec --outputs-root <project folder>/<your area>/<squad>";
+
+/** The rule a member is told, and the engine applies when a member's host runs
+ *  `nrv dispatch` (team-hosts.ts, `teamMemberCaller`). */
+export const MEMBER_DISPATCH_RULE = "`--squad` is the only dispatch a member makes. Never `--business`, `--auto` or `--agent-x`: the team already is the business, and a business dispatch would run the company a second time.";
+
+/** Why `nrv dispatch` refused a team member, and what it does instead. */
+export function memberDispatchRefusal(team: string): string {
+  return `dispatch refused: you are a member of the team ${team}. ${MEMBER_DISPATCH_RULE.replace(/`/g, "")}`
+    + ` Hand the part to a squad instead: ${MEMBER_SQUAD_COMMAND}`;
+}
+
 /** What every member obeys, whatever the host.
  *
  *  Until 0.18.8 a member was told never to call `nrv dispatch`, so a team's
@@ -330,7 +367,10 @@ function squadSection(m: TeamMember, lib: TeamLibrary): string[] {
  *  one) runs the whole company again for one seat's part. A squad dispatch has neither cost: an explicit
  *  `--squad=<slug>:<capability>` skips the router, and the squad's worker runs
  *  with the role `squad`, which dispatches nothing and gets no subagent tool.
- *  So a member hands a squad's capability to the engine and nothing else. */
+ *  So a member hands a squad's capability to the engine and nothing else.
+ *  Since 0.18.9 the engine also refuses the other dispatches when it can tell
+ *  the caller is a member: a Hermes profile or an OpenBot workspace that
+ *  carries the team's section (team-hosts.ts, `teamMemberCaller`). */
 export function sharedRules(spec: TeamSpec, host: TeamHost): string[] {
   const talk = host === "openbot"
     ? "- Talk to teammates only through `send_message`. A request or a task goes with `expectsReply` true; your answer to a task replies to its message (`replyToMessageId`)."
@@ -345,9 +385,9 @@ export function sharedRules(spec: TeamSpec, host: TeamHost): string[] {
     "- Deliverables are in the language of the request. Code, file names and identifiers are in English.",
     talk,
     "- You do the work of your role yourself, except a part that is a capability of an installed squad (your role's squads are listed below; `nrv find \"<the part>\"` finds others). That part goes to the engine, which runs the squad's program checks and quality gate, seals the files and records one audit trace, at the cost of a direct dispatch:",
-    "  `nrv dispatch --squad=<squad>:<capability id> \"<the part, in the request's words>\" --exec --outputs-root <project folder>/<your area>/<squad>`",
+    `  \`${MEMBER_SQUAD_COMMAND}\``,
     "  Wait for it to exit; it can take several minutes. It prints the project id, which is the run's audit trace. Then read `_STATUS.json` in that folder (state, gate, program checks) and answer with the folder, the state and the project id. Exit 0 is delivered (`_SEAL.json` holds the hash of every file approved); 2 is withheld by the gate; anything else, report what it printed. Do not redo that part yourself and do not dispatch it twice: a correction is `nrv revise <project id> \"<change>\"`.",
-    "- `--squad` is the only dispatch a member makes. Never `--business`, `--auto` or `--agent-x`: the team already is the business, and a business dispatch would run the company a second time. Do not create or delete agents.",
+    `- ${MEMBER_DISPATCH_RULE}${host === "openbot" ? " The engine refuses the others when you run `nrv` from your workspace folder, which is how it knows you: run it from there." : host === "hermes" ? " The engine refuses the others in your profile." : ""} Do not create or delete agents.`,
     "- **Effort fits the question.** Do what the task needs to be decided well, then stop. An estimate with its source and its margin, in minutes, beats an exact figure that takes an hour; go deeper only when the number would change a decision, and say so first.",
     "- **Never end a turn waiting on something nobody will wake you for.** A command that runs longer than your turn either finishes before you answer or is not started. When the host has a wake-up for it, open one and say so; otherwise answer with what you have and what is missing.",
     "- **The machine is its owner's.** Do not open applications or start services on it (Docker, databases, servers, browsers), and do not install anything, unless the person asked for it in this project. When a check needs one, say what you would run and why, and leave it undone.",

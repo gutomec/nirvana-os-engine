@@ -37,9 +37,24 @@ members:
       role: "Credit risk for the MVP"
       delivers: "The risk model and the credit policy"
       done_when: "Each rule has its source and a worked example"
-models:                       # optional; printed for whoever creates the agents
-  lead: { provider: claude, model: claude-opus-5-5, effort: high }
+models:                       # optional; absent, every member keeps the host's default
+  lead:
+    provider: claude
+    model: claude-opus-5-5
+    effort: high
+    hermes: { provider: openrouter, model: anthropic/claude-opus-5.5 }   # optional, per host
 ```
+
+A tier's `provider`, `model` and `effort` are the defaults; a `hermes:` or
+`openbot:` block overrides any of them on that host, because each host names
+its providers its own way (an engine provider such as `claude` is not a Hermes
+provider id). `nrv team sync` applies them: on Hermes it runs
+`hermes -p <profile> config set model.default | model.provider |
+agent.reasoning_effort` for each key the profile's `config.yaml` does not
+already hold, and prints the Bots that changed; on OpenBot it names
+`provider`, `model` and `reasoningEffort` in each `create_agent` line of the
+plan, for the agent that creates the members. A tier with no settings changes
+nothing.
 
 A file with a problem writes nothing. Every problem is named: an employee or a
 clone that is not installed, a name used twice, a reporting line that loops, an
@@ -111,11 +126,21 @@ company is the runaway"). A squad
 dispatch has neither: the squad's worker runs with the role `squad`, which
 dispatches nothing (`dispatch refused: a squad executes, it never
 dispatches`), and with no subagent tool. So `--squad` is the only dispatch a
-member makes; `--business`, `--auto` and `--agent-x` stay forbidden by its
-instructions. The engine cannot enforce that for a host agent, because the
-host starts it without the engine's role. A member that broke it would still
-be bounded below: a dispatched business is one `solo` worker that opens
-nothing.
+member makes; `--business`, `--auto` and `--agent-x` stay forbidden.
+
+Since 0.18.9 the engine enforces it where the host tells it who is calling.
+`nrv dispatch` run with no engine role checks its caller: a Hermes profile (the
+`HERMES_HOME` or session profile Hermes gives every terminal command) whose
+`SOUL.md` carries a team's section, or an OpenBot agent whose workspace holds
+the current folder and whose `AGENTS.md` carries one, is a member, and a
+business, `--auto` or `--agent-x` dispatch is refused with exit 4 before a
+folder, a ledger row or a router call exists. The message names the team and
+the `--squad=<squad>:<capability id>` command to use instead. A member's
+`--squad` runs as before. On OpenBot the identity is the folder, so a member
+is told to run `nrv` from its workspace; a member that changes folder first, or
+a Claude Code subagent (which has no host marker), is still bound only by its
+instructions, and below that by the `solo` worker a business dispatch is,
+which opens nothing.
 
 Proof: `harness/tests/team-delivery.e2e.test.ts` runs the command a member is
 told, from the team's project folder with a host agent's environment and a
@@ -182,7 +207,18 @@ Bot Mode. Code: `_shared/lib/hermes-bots.ts`, `syncHermes` in `team-hosts.ts`.
 - **A new Bot works with the person's model and keys.** On a Hermes whose
   create does that for a fresh profile (the `--no-credentials` opt-out is its
   sign) the profile is fresh. On an older one a fresh profile has no provider,
-  so it is made with `--clone` and the copied `SOUL.md` is emptied.
+  so it is made with `--clone`, and what the clone copied that belongs to the
+  owner is cleaned: `SOUL.md` and `memories/MEMORY.md` are emptied (the
+  owner's private notes reached every turn of the Bot until 0.18.9), `USER.md`
+  is kept, and a Nirvana audit hook still on the matcher `terminal|file`, which
+  never fires on a file write, gets `terminal|write_file|patch`.
+- **An existing member is repaired once.** On a sync, a member profile that
+  carries the team's section and was never repaired has its `MEMORY.md` copied
+  to `~/.nirvana/backups/hermes/<profile>/MEMORY.<stamp>.md` and emptied, and
+  its hook matcher fixed. The engine records the profile as clean
+  (`~/.nirvana/state/hermes-clean-profiles.json`), so the memory the Bot
+  builds for its role afterwards stays; the hook check runs on every sync. A
+  profile with no team section is never touched.
 - **How members talk.** In a Bot Chat, `message_agent` with the teammate's
   handle; its answer arrives later as a notification. In any other session that
   tool does not exist, so the member runs `hermes -p <handle> -z "<task>"` in
@@ -204,9 +240,31 @@ were not run, because that computer has no Hermes Desktop.
 
 Not covered: the canonical Bot Chat is not created by the engine (Hermes
 Desktop pins it when the Bot is opened; headless,
-`hermes -p <bot> chat -c "Bot Chat" --create-if-missing`), the tier's model is
-printed and not set, and profiles do not sandbox anything: every Bot runs as
-the person's own user.
+`hermes -p <bot> chat -c "Bot Chat" --create-if-missing`), and profiles do not
+sandbox anything: every Bot runs as the person's own user.
+
+## 4c. What a team's project cost: `nrv team cost`
+
+`nrv team cost [<project>]` adds, read only, what one project of the team
+cost, and writes it to `_COST.json` in the project folder; `nrv team status`
+prints the total of the newest project. With no argument the project is the
+newest folder under the team's `output_root`; a name is looked up there, a
+path is taken as given.
+
+| Source | Where it is read | What counts |
+|---|---|---|
+| Hermes | each member profile's `state.db`, table `sessions` | `actual_cost_usd` when the provider reported one, else `estimated_cost_usd`, for each session active during the project. A whole session counts |
+| OpenBot | `openbot.db`, table `agent_usage_records`, for the agents that carry the team's section | `estimated_cost_usd` of each record in the window, a USD API-equivalent estimate and not a subscription charge |
+| Engine | the audit of the project's root and the global one | `cost_usd` of every event of each dispatch whose outputs folder is inside the project folder |
+
+The window runs from the project folder's creation to `delivery.md` (or now),
+with ten minutes on each side for the turn that briefs the project and the
+one that delivers it; a member's unrelated chat in that window is counted too.
+A row with no price is counted in `unpriced`, never as zero. OpenBot deletes an
+agent's usage with the agent, so `_COST.json` keeps every host row it read and
+the next count merges them. The schemas were read on 2026-11-28 (Hermes 0.20.5,
+OpenBot 0.78.0); a missing table or column is no data, not an error. The engine
+writes nothing in either host's database. `x_team_cost` records each count.
 
 ## 4a. A squad as a workflow: `nrv team flow`
 
@@ -261,10 +319,14 @@ drawn, and no other host has an adapter for this.
   and audit chain (§3a). The rest of a team's delivery, the work members do in
   their own role, is checked by the lead's review and the reviewer, not by the
   gate; the program checks a business employee declares do not run on it.
-  `x_team_synced` and `x_team_removed` are the team's own audit events.
-- The rule that a member dispatches only squads is in its instructions; a host
-  agent carries no engine role, so the engine cannot refuse a member's
-  `--business` the way it refuses a squad's.
+  `x_team_synced`, `x_team_removed` and `x_team_cost` are the team's own audit
+  events.
+- The engine refuses a member's `--business`, `--auto` and `--agent-x` only
+  where its host marks it (§3a): a Hermes profile, or an OpenBot agent running
+  `nrv` from its workspace. A Claude Code subagent is bound by its
+  instructions.
+- A team's cost (§4c) is an estimate at list prices from what each host
+  records; host costs outside a model turn (tools, media) are not in it.
 - OpenMausBot has no adapter yet: point its bots at the neutral files.
 - Measured once, on one project: 15 agents, about 2 h 40 min and about US$ 101
   at list prices for 247 files. The rules of §3 were written after that run and

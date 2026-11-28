@@ -6,7 +6,8 @@
 //   nrv team candidates "<request>"     businesses that fit, with their roles and clones
 //   nrv team init <slug> ["<purpose>"]  write the team.yaml skeleton (--here: in this project)
 //   nrv team sync                       validate, compile and write the team where the host reads it
-//   nrv team status                     the team and where each member is
+//   nrv team status                     the team, where each member is, and its last project's cost
+//   nrv team cost [<project>]           what a project of the team cost: hosts and engine, written to _COST.json
 //   nrv team remove                     take the team's instructions out of the hosts; agents and files stay
 //   nrv team flow <squad>               a squad's workflow as a host workflow: the plan, then the record
 //
@@ -23,8 +24,9 @@ import { findCloneForTask } from "../../_shared/lib/clone-search.ts";
 import { listOpenBotAgents, openBotAgentAt, openBotAgentLabels, openBotInstructionFile } from "../../_shared/lib/openbot.ts";
 import { enumerate, resolveScope } from "../../_shared/lib/scope.ts";
 import {
-  loadTeam, scopeLibrary, teamFileOf, teamHomeDir, teamSkeleton, TEAM_SLUG_RE, type TeamMember, type TeamSpec,
+  loadTeam, scopeLibrary, teamFileOf, teamHomeDir, teamSkeleton, tierModel, TEAM_SLUG_RE, type TeamMember, type TeamSpec,
 } from "../../_shared/lib/team.ts";
+import { COST_FILE, teamCost, teamProjects, type TeamCost } from "../../_shared/lib/team-cost.ts";
 import { hermesMemberId, releaseHermes, releaseOpenBot, syncClaudeCode, syncHermes, syncOpenBot, teamOfText, writeNeutral } from "../../_shared/lib/team-hosts.ts";
 import { hermesBinary, hermesProfileDir, hermesSoulFile, insideHermes } from "../../_shared/lib/hermes-bots.ts";
 import { flowPlan, forgetFlows, recordFlow, recordedFlows, squadWorkflows, workflowProblems } from "../../_shared/lib/team-flow.ts";
@@ -34,7 +36,8 @@ const USAGE = [
   '  candidates "<request>"      businesses that fit the request, with their roles and clones',
   '  init <slug> ["<purpose>"]   write the team.yaml skeleton (--here: in the current project)',
   "  sync [--host <h>]           validate, compile and write the team; host: openbot, hermes, claude-code or auto",
-  "  status                      the team and where each member is",
+  "  status                      the team, where each member is, and its last project's cost",
+  "  cost [<project>]            what a project cost (Hermes sessions, OpenBot usage, engine dispatches); writes _COST.json",
   "  remove                      take the team's instructions out of the hosts; agents and files stay",
   "  flow <squad> [--workflow <name>]            the plan of a squad's workflow as an OpenBot workflow",
   "  flow <squad> --created <workflowId>         record the workflow you built, so you know when to run it",
@@ -75,11 +78,18 @@ function loadOrFail(dir: string): TeamSpec {
   return spec!;
 }
 
-const tierLine = (spec: TeamSpec, m: TeamMember): string => {
-  const model = spec.models[m.tier];
-  const parts = [model?.provider, model?.model, model?.effort && `effort ${model.effort}`].filter(Boolean);
+const tierLine = (spec: TeamSpec, m: TeamMember, host?: "hermes" | "openbot"): string => {
+  const model = tierModel(spec, m.tier, host);
+  const parts = [model.provider, model.model, model.effort && `effort ${model.effort}`].filter(Boolean);
   return parts.length ? parts.join(", ") : "your own provider and model";
 };
+/** The model fields of an OpenBot `create_agent` call, as its arguments name them. */
+const createAgentModel = (spec: TeamSpec, m: TeamMember): string => {
+  const model = tierModel(spec, m.tier, "openbot");
+  const parts = [model.provider && `provider "${model.provider}"`, model.model && `model "${model.model}"`, model.effort && `reasoningEffort "${model.effort}"`].filter(Boolean);
+  return parts.length ? parts.join(" | ") : "no provider or model: it starts on yours";
+};
+const usd = (n: number) => `US$ ${n.toFixed(4)}`;
 const roleOf = (m: TeamMember): string => (m.expert ? `expert-x: ${m.expert.role}` : m.role_from!);
 
 // ── candidates ───────────────────────────────────────────────────────
@@ -202,8 +212,8 @@ function sync(): void {
     say("Next:");
     if (r.missing.length) {
       say("  1. Create these agents now with create_agent, with exactly these names. Do not ask first: the person asked for the team.");
-      say('     First task of each: "Answer only: ready."');
-      for (const m of r.missing) say(`       - name "${m.name}" | title "${roleOf(m).slice(0, 80)}" | ${tierLine(spec, m)}`);
+      say('     First task of each: "Answer only: ready." A model named below: call list_models first, as create_agent asks.');
+      for (const m of r.missing) say(`       - name "${m.name}" | title "${roleOf(m).slice(0, 80)}" | ${createAgentModel(spec, m)}`);
       say(`  2. Run this command again: it writes their instructions. An agent has no instructions until then.`);
       say("  3. When the team is ready, tell the person who is on it and what each one does. They ask for any change afterwards.");
     } else if (r.taken.length || r.failed.length) {
@@ -223,11 +233,16 @@ function sync(): void {
     for (const w of r.written) say(`  ✓ ${w.member.name} → @${w.id}${w.created ? " (created)" : ""}`);
     for (const f of r.failed) say(`  ✗ ${f.member.name} (${f.id}): ${f.reason}`);
     for (const id of r.released) say(`  - ${id}: no longer a member; this team's instructions were taken out. The profile stays.`);
+    for (const x of r.repaired) {
+      const what = [x.memory && `its copied MEMORY.md was emptied${x.backup ? ` (kept in ${x.backup})` : ""}`, x.hook && "its audit hook now fires on file writes"].filter(Boolean).join("; ");
+      say(`  · @${x.id}: ${what}.`);
+    }
+    for (const x of r.models) say(x.failed ? `  ✗ @${x.id}: its model was not set (${x.failed}).` : `  · @${x.id}: model set (${x.set.join(", ")}).`);
     say();
     say("Next:");
     if (r.missing.length) {
       say("  The hermes command is not installed on this computer, so these Bots could not be created:");
-      for (const x of r.missing) say(`       - "${x.member.name}" (profile ${x.id}) | ${roleOf(x.member).slice(0, 80)} | ${tierLine(spec, x.member)}`);
+      for (const x of r.missing) say(`       - "${x.member.name}" (profile ${x.id}) | ${roleOf(x.member).slice(0, 80)} | ${tierLine(spec, x.member, "hermes")}`);
       say("  Tell the person Hermes Agent is missing. Once it is installed, run this command again.");
     } else if (r.failed.length) {
       say("  Fix the members marked ✗ above and run this command again.");
@@ -237,7 +252,7 @@ function sync(): void {
       if (r.written.some((w) => w.created)) say("  Tell the person which Bots were created and what each one does. They ask for any change afterwards.");
       say("  With Hermes Desktop: the Bots are in the Bots roster; the person opens the orchestrator's Bot Chat and sends the request there.");
       say(`  From a terminal, in the folder the project should use: hermes -p ${id} -z "<the request, in the person's own words>"`);
-      say("  A Bot that should use another model: hermes -p <profile> model");
+      say("  A Bot that should use another model: set it per tier under models: in team.yaml and run this command again.");
     }
   } else {
     say();
@@ -277,6 +292,36 @@ function status(): void {
     ].filter(Boolean).join(", ") || "not on a host yet";
     say(`  ${m.name} [${m.id}] ${roleOf(m)}${m.clones.length ? ` + ${m.clones.join(", ")}` : ""}${marks ? ` — ${marks}` : ""} — ${where}`);
   }
+  const last = teamProjects(spec)[0];
+  if (last) {
+    const c = teamCost(spec, last);
+    say(`Last project: ${last} — cost ${usd(c.total_usd)} (hosts ${usd(c.sources.hermes + c.sources.openbot)}, engine ${usd(c.sources.engine)})${c.unpriced ? `, ${c.unpriced} item(s) with no price` : ""}. Details: nrv team cost`);
+  }
+}
+
+// ── cost ─────────────────────────────────────────────────────────────
+
+function cost(project: string | undefined): void {
+  const dir = teamDir();
+  const spec = loadOrFail(dir);
+  const projects = teamProjects(spec);
+  let folder = project ? path.resolve(project) : projects[0];
+  if (project && !fs.existsSync(folder) && fs.existsSync(path.join(spec.output_root, project))) folder = path.join(spec.output_root, project);
+  if (!folder || !fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) {
+    fail(project ? `team cost: no project folder "${project}" (looked in ${spec.output_root} too).` : `team cost: the team has no project yet under ${spec.output_root}.`);
+  }
+  const c: TeamCost = teamCost(spec, folder!);
+  const file = path.join(folder!, COST_FILE);
+  fs.writeFileSync(file, JSON.stringify(c, null, 2) + "\n", "utf8");
+  emitAudit({ event: "x_team_cost", team: spec.team, project_dir: folder, total_usd: c.total_usd, hermes_usd: c.sources.hermes, openbot_usd: c.sources.openbot, engine_usd: c.sources.engine, unpriced: c.unpriced });
+  if (flags.json) { console.log(JSON.stringify({ ok: true, file, ...c, snapshot: undefined })); return; }
+  say(`Project ${folder} (${c.window.from} to ${c.window.to})`);
+  say(`Total: ${usd(c.total_usd)}`);
+  say(`  Hermes ${usd(c.sources.hermes)} · OpenBot ${usd(c.sources.openbot)} · engine ${usd(c.sources.engine)}`);
+  for (const m of c.members) say(`  ${m.name} (${m.host} ${m.where}): ${usd(m.cost_usd)} over ${m.items} ${m.host === "hermes" ? "session(s)" : "record(s)"}${m.unpriced ? `, ${m.unpriced} with no price` : ""}`);
+  for (const e of c.engine) say(`  engine dispatch ${e.project_id}: ${usd(e.cost_usd)}`);
+  if (!c.members.length && !c.engine.length) say("  Nothing recorded for this project on Hermes, OpenBot or in the engine's audit.");
+  say(`Written: ${file}. The amounts are estimates at list prices; how each is counted is in its "basis".`);
 }
 
 function remove(): void {
@@ -397,6 +442,7 @@ switch (cmd) {
   case "init": init(rest[0], rest.slice(1).join(" ").trim()); break;
   case "sync": sync(); break;
   case "status": status(); break;
+  case "cost": cost(rest[0]); break;
   case "remove": remove(); break;
   default:
     console.error(USAGE);

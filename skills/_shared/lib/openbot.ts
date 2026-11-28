@@ -236,12 +236,17 @@ export function openBotDatabasePath(home?: string): string {
   return path.join(home === undefined && process.env.XDG_CONFIG_HOME ? process.env.XDG_CONFIG_HOME : path.join(h, ".config"), "OpenBot", "openbot.db");
 }
 
+/** The database the engine reads: `NIRVANA_OPENBOT_DB` for a caller that names no home (the test preload sets it), else the app's. */
+export function openBotDbFile(home?: string): string {
+  return home === undefined && process.env.NIRVANA_OPENBOT_DB ? process.env.NIRVANA_OPENBOT_DB : openBotDatabasePath(home);
+}
+
 /** Display name and provider of each agent this computer's server knows, read
  *  only, for the doctor's line. The app owns the database; the engine never
  *  writes it. Empty when it cannot be read. */
 export function openBotAgentLabels(home?: string): Map<string, { name: string | null; provider: string | null; about: string | null }> {
   const out = new Map<string, { name: string | null; provider: string | null; about: string | null }>();
-  const file = home === undefined && process.env.NIRVANA_OPENBOT_DB ? process.env.NIRVANA_OPENBOT_DB : openBotDatabasePath(home);
+  const file = openBotDbFile(home);
   if (!fs.existsSync(file)) return out;
   try {
     const db = new Database(file, { readonly: true });

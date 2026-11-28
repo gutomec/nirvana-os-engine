@@ -105,6 +105,10 @@ if (process.env.NIRVANA_ORCA_BOTS_DIR === undefined) {
 if (process.env.NIRVANA_HERMES_HOME === undefined) {
   process.env.NIRVANA_HERMES_HOME = path.join(process.env.HARNESS_LOGS_DIR!, "hermes");
 }
+// And the engine's record of the Hermes profiles it repaired.
+if (process.env.NIRVANA_HERMES_STATE === undefined) {
+  process.env.NIRVANA_HERMES_STATE = path.join(process.env.HARNESS_LOGS_DIR!, "hermes-clean-profiles.json");
+}
 // The same for OpenMausBot's bots under ~/.openmausbot.
 if (process.env.NIRVANA_OPENMAUSBOT_DIR === undefined) {
   process.env.NIRVANA_OPENMAUSBOT_DIR = path.join(process.env.HARNESS_LOGS_DIR!, "openmausbot");

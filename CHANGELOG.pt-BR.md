@@ -6,6 +6,17 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.18.9 — 2026-11-28
+
+Uma melhoria do código do próprio engine: como ele mantém uma equipe de agentes dentro das regras, deixa os perfis dela limpos, soma o custo de um projeto e aplica o modelo de cada nível.
+
+### Uma equipe dentro das regras, com o custo somado
+
+- **O engine recusa o dispatch de empresa feito por um membro da equipe.** O membro era instruído a despachar só squads, mas o engine não distinguia um membro de você e deixaria um deles rodar `--business`, `--auto` ou `--agent-x`. Agora ele pergunta ao host. Um Bot do Hermes cujo `SOUL.md` tem a seção de uma equipe, ou um agente do OpenBot que roda `nrv` a partir de um workspace com essa seção, é membro, e esses três são recusados com saída 4 antes de qualquer coisa ser criada. A mensagem diz a equipe e o comando `--squad=<squad>:<capability>` a usar no lugar. O dispatch de squad do membro roda como antes.
+- **Um Bot do Hermes clonado não começa mais com a sua memória.** Num Hermes que cria perfis novos com `--clone`, o Bot da equipe recebia uma cópia do seu `MEMORY.md`, e as suas anotações pessoais entravam em cada turno dele. Agora o Bot novo tem o `MEMORY.md` vazio e mantém o `USER.md`. Um Bot criado antes é consertado uma vez no próximo `nrv team sync`, depois que o `MEMORY.md` antigo é copiado para `~/.nirvana/backups/hermes/<perfil>/`; o que ele lembrar dali em diante é dele e fica. A configuração copiada também trazia um matcher do hook de auditoria que nunca disparava ao gravar um arquivo, e o sync o troca pelo atual. Só perfis de uma equipe do Nirvana são tocados.
+- **`nrv team cost` soma quanto um projeto custou.** Ele lê, sem gravar nada, as sessões do Hermes de cada membro, os registros de uso do OpenBot da equipe e os dispatches do próprio engine dentro da pasta do projeto, e grava `_COST.json` com o custo por membro e por fonte, o total e como cada valor é contado. O OpenBot apaga o uso de um agente junto com o agente, então o arquivo guarda uma cópia de cada linha que leu. `nrv team status` mostra o total do último projeto, e `nrv bot ask` informa quanto custou o turno de um Bot do Hermes.
+- **O modelo de cada nível é aplicado, não só impresso.** `models:` no `team.yaml` aceita modelo, provedor e esforço por nível, com um bloco `hermes:` ou `openbot:` para o host que nomeia os provedores do jeito dele. O sync aplica esses valores nos Bots do Hermes com `hermes config set` e os informa em cada linha `create_agent` do plano do OpenBot. Uma equipe sem modelos não muda nada.
+
 ## 0.18.8 — 2026-11-28
 
 Uma melhoria do código do próprio engine: como uma equipe de agentes termina o trabalho e como esse trabalho é conferido.
