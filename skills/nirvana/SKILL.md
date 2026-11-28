@@ -199,6 +199,16 @@ works the same way: `nrv dispatch … --exec --detach` prints a job id at once,
 `nrv job wait <id>` returns within 540 s, `nrv job status <id>` and
 `nrv job cancel <id>` look and stop.
 
+The engine is also an MCP server, `nrv mcp`, with the same work as tools:
+`find`, `dispatch` (returns a job id at once), `job_wait` (at most 45 s; while
+it says running, call it again), `job_status`, `job_cancel`, `job_list`,
+`revise` and `team_cost`. When the user asks to use Nirvana through MCP, or to
+make it available in Claude Code, Codex or Hermes, run
+`nrv mcp register` (`--dry-run` first shows what it writes): it registers the
+server with each of those hosts installed on this machine, backs up what it
+edits and leaves the rest alone. OpenBot and Orca get the tools through the
+Claude Code or Codex they run. Reference: `_shared/adapters/mcp.md`.
+
 A squad the user wants to **watch step by step, approve before it goes out or
 put on a schedule** becomes a workflow of the host: `nrv team flow <squad>`
 prints the plan and the call that builds it, and `--created <workflowId>`

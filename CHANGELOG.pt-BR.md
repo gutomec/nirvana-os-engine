@@ -6,6 +6,18 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.0 — 2026-11-28
+
+Uma melhoria do código do próprio engine: um servidor MCP que qualquer host de agentes consegue carregar, para que o agente do host use o engine por ferramentas em vez da linha de comando.
+
+### O engine como servidor MCP
+
+- **`nrv mcp` serve o engine por MCP no stdio.** Ele fala a revisão 2026-07-28, em que cada requisição leva a própria versão, e responde `server/discover` com as versões que aceita. Um cliente que abre com `initialize` recebe a 2025-11-25, e os clientes mais antigos continuam funcionando. São oito ferramentas, cada uma com um JSON Schema e uma descrição escrita para um agente: `find`, `dispatch`, `job_status`, `job_wait`, `job_cancel`, `job_list`, `revise` e `team_cost`. Uma chamada que falha volta como erro de ferramenta dizendo o que fazer a seguir. O servidor é escrito no próprio engine e não acrescenta dependência. A saída padrão leva o protocolo e nada mais.
+- **O trabalho sobrevive ao servidor.** Os hosts param e reiniciam os servidores que iniciam, e o Codex encerra uma chamada de ferramenta depois de 60 segundos. `dispatch` e `revise` iniciam o trabalho como um job destacado, pelo mesmo código de `nrv dispatch --detach`, e respondem na hora com o id do job. Se a execução não consegue começar (um squad que não está instalado, uma recusa), a ferramenta diz isso em vez de devolver um id que falha depois. `job_wait` bloqueia no máximo 45 segundos, informa o progresso enquanto espera quando o host pede, e diz "still running" para o agente chamar de novo. O host pode cancelar uma chamada que está esperando, e `job_cancel` encerra o job e todos os processos que ele iniciou. Nenhum daemon roda.
+- **Um membro de equipe segue as mesmas regras.** A verificação que recusa os dispatches de empresa, `--auto` e do generalista feitos por um membro de equipe agora fica num lugar só, e a ferramenta `dispatch` a aplica exatamente como o `nrv dispatch`.
+- **`nrv mcp register` grava o servidor nos hosts instalados nesta máquina.** O Claude Code recebe pelo `claude mcp add --scope user`. O Codex recebe uma tabela `[mcp_servers.nirvana]` no `config.toml`, com timeout de ferramenta de 120 segundos. O Hermes recebe `mcp_servers.nirvana` no perfil padrão e em cada perfil de equipe do Nirvana, com timeout de 120 segundos; a entrada de um perfil de equipe leva o próprio `HERMES_HOME`, e assim as regras de membro valem. Rodar duas vezes não muda nada, todo arquivo editado ganha backup antes, `--dry-run` só mostra o que gravaria e um host que não está instalado fica intocado. A instalação nunca chama esse comando; o seu agente roda quando você pede. O OpenBot e o Orca rodam o Claude Code ou o Codex, que leem essas configurações.
+- **Uma revisão iniciada como job registra como terminou**, como um dispatch destacado, e `job_wait` informa o estado e a pasta de saída dela.
+
 ## 0.18.10 — 2026-11-28
 
 Uma melhoria do código do próprio engine: como um dispatch longo cabe no limite de tempo de comando de um host, como uma equipe avisa que a entrega está pronta e como uma equipe é montada no Orca.

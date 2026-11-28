@@ -84,6 +84,13 @@ tier's `openbot:` block on top, as `create_agent` takes them. And
 `openbot.db`, read only, and keeps a copy in the project's `_COST.json`,
 because OpenBot deletes an agent's usage with the agent (`teams.md` §4c).
 
+Since 0.19.0 the engine is also an MCP server (`nrv mcp`, `mcp.md`). The
+engine writes nothing for OpenBot: an OpenBot agent runs Codex, Claude Code or
+another agent CLI, and that CLI loads MCP servers from its own config, which
+`nrv mcp register` writes for Claude Code and Codex. The member rules apply
+when the server runs from the agent's workspace, which is where the agent CLI
+starts; this is not yet confirmed live.
+
 Since 0.18.10 a member starts a squad part with `nrv dispatch … --exec
 --detach` and waits with `nrv job wait <job id>`, which returns within 540 s
 and exits 124 while the run goes on, so no command of the member outlives a

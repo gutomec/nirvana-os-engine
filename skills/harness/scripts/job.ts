@@ -12,14 +12,13 @@
 // 2 withheld, ...), 124 while it still runs, 130 when cancelled. The store and
 // every rule about it are in _shared/lib/job-store.ts; this file only reads
 // argv and prints.
-import * as fs from "node:fs";
 import * as path from "node:path";
-import { spawnSync } from "node:child_process";
 import { EXIT, parseArgs } from "../../_shared/lib/bun-helpers.ts";
 import {
-  cancelJob, getJob, JOB_WAIT_DEFAULT_S, JOB_WAIT_MAX_S, jobOutcome, listJobs, openJobStore, refreshJob, waitJob, type Job, type JobStatus,
+  getJob, JOB_WAIT_DEFAULT_S, JOB_WAIT_MAX_S, jobOutcome, listJobs, openJobStore, refreshJob, waitJob, type Job, type JobStatus,
 } from "../../_shared/lib/job-store.ts";
-import { killProcessTree, pidAlive } from "../lib/run-ledger.ts";
+import { pidAlive } from "../lib/run-ledger.ts";
+import { endJob } from "../lib/job-launch.ts";
 
 const USAGE = [
   "usage: nrv job <command>",
@@ -107,21 +106,8 @@ if (cmd === "cancel") {
     if (json) emit(job); else say(`Job ${job.id} is not running (${jobOutcome(job).line}). Nothing to cancel.`);
     process.exit(EXIT.OK);
   }
-  const r = cancelJob(db, job.id, (pid) => {
-    const ended = killProcessTree(pid);
-    let deadline = Date.now() + 5_000;
-    while (ended.some(pidAlive) && Date.now() < deadline) Bun.sleepSync(100);
-    for (const p of ended.filter(pidAlive)) killProcessTree(p, "SIGKILL");
-    deadline = Date.now() + 2_000;
-    while (ended.some(pidAlive) && Date.now() < deadline) Bun.sleepSync(100);
-  });
-  // The dispatch's run in the ledger is closed the way `nrv run-track stop` closes one,
-  // so the supervisor does not take the stopped run for a crash and resume it.
-  if (job.project) {
-    spawnSync(process.execPath, [path.join(import.meta.dir, "run-track.ts"), "stop", job.project], {
-      cwd: fs.existsSync(job.cwd) ? job.cwd : process.cwd(), stdio: "ignore", windowsHide: true, timeout: 30_000,
-    });
-  }
+  // Its processes, then its run in the ledger, closed the way `nrv run-track stop` closes one.
+  const r = endJob(db, job);
   if (json) emit(r.job ?? job); else say(`Job ${job.id} cancelled: its processes were ended${job.project ? ` and its run ${job.project} closed` : ""}. Files it already wrote stay where they are.`);
   process.exit(EXIT.OK);
 }

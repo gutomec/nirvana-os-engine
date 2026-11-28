@@ -255,6 +255,8 @@ case "$cmd" in
     exec "$BUN_BIN" "$SKILLS/harness/scripts/run-track.ts" "$@" ;;
   job|jobs)
     exec "$BUN_BIN" "$SKILLS/harness/scripts/job.ts" "$@" ;;
+  mcp)
+    exec "$BUN_BIN" "$SKILLS/harness/scripts/mcp.ts" "$@" ;;
   multi-target|mt)
     exec "$BUN_BIN" "$SKILLS/harness/scripts/multi-target.ts" "$@" ;;
   supervisor)

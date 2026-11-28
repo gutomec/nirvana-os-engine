@@ -139,6 +139,8 @@ An `orca.yaml` already in the project is never edited. `NIRVANA_ORCA_BOTS_DIR` m
 
 **Teams.** Since 0.18.10 Orca is an assisted team host (`teams.md` §4d). The first `nrv team sync --host orca` prints one `orca bot create --offer --name … --purpose … --watches … --does … --reports …` per member with no bot, cut to the card's limits (purpose 200 characters, watches 300, does 500, reports 200), for the person's Nirvana bot to run from its chat; the owner presses Create bot on each card. The next sync finds each new bot by the `name` in its `bot.json` under the bots folder (`NIRVANA_ORCA_BOTS_DIR` moves it) and writes `memory/nirvana-team-<team>.md` with the member's instructions and one line in its `MEMORY.md`, added once and in the form Orca keeps its lines (`- <day> <fact>`, no colon after the day, as read in a live bot's `MEMORY.md` on 2026-11-28). It never writes `AGENTS.md`, `CLAUDE.md`, `bot.json` or `SOUL.md`, and never runs `orca`. The group is made by hand: New group, pick the bots, Create, then the orchestrator as the bot that answers. `nrv team status` shows each member as ready, card pending or missing.
 
+**MCP.** Since 0.19.0 the engine is also an MCP server (`nrv mcp`, `mcp.md`). Orca itself is not configured: the agents in its terminals are Claude Code, Codex and other agent CLIs, and they load MCP servers from their own configs, which `nrv mcp register` writes for Claude Code and Codex. A bot of Orca reaches the tools the same way, through the agent CLI it runs.
+
 Not done, and why: a restricted mode for requests a bot takes from someone other than its owner. On 1.4.265 nothing in a bot's run says who asked, so the engine cannot tell the two apart.
 
 ## 8. The plugin

@@ -22,6 +22,7 @@ import * as path from "node:path";
 import { Database } from "bun:sqlite";
 import { parseAuditLine } from "./cloudevents.js";
 import { harnessLogsDir } from "./log-paths.ts";
+import { emitAudit } from "./audit-emit.ts";
 import { hermesMemberId } from "./team-hosts.ts";
 import { hermesProfileDir } from "./hermes-bots.ts";
 import { listOpenBotAgents, openBotAgentLabels, openBotDbFile, openBotInstructionFile } from "./openbot.ts";
@@ -266,6 +267,25 @@ export function teamProjects(spec: TeamSpec): string[] {
     .map((e) => path.join(spec.output_root, e.name))
     .map((p) => ({ p, t: (() => { try { return fs.statSync(p).mtimeMs; } catch { return 0; } })() }))
     .sort((a, b) => b.t - a.t).map((x) => x.p);
+}
+
+/** The project folder a command names (a path, or a folder under the team's
+ *  output root), or the team's newest project; null when there is none. */
+export function teamProjectFolder(spec: TeamSpec, project?: string | null): string | null {
+  let folder = project ? path.resolve(project) : teamProjects(spec)[0];
+  if (project && !fs.existsSync(folder) && fs.existsSync(path.join(spec.output_root, project))) folder = path.join(spec.output_root, project);
+  if (!folder || !fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) return null;
+  return folder;
+}
+
+/** Count the project's cost, write `_COST.json` and record it in the audit
+ *  (`nrv team cost`, `nrv team finish` and the `team_cost` tool of `nrv mcp`). */
+export function writeTeamCost(spec: TeamSpec, folder: string): { c: TeamCost; file: string } {
+  const c: TeamCost = teamCost(spec, folder);
+  const file = path.join(folder, COST_FILE);
+  fs.writeFileSync(file, JSON.stringify(c, null, 2) + "\n", "utf8");
+  emitAudit({ event: "x_team_cost", team: spec.team, project_dir: folder, total_usd: c.total_usd, hermes_usd: c.sources.hermes, openbot_usd: c.sources.openbot, engine_usd: c.sources.engine, unpriced: c.unpriced });
+  return { c, file };
 }
 
 /** The files a project's `delivery.md` names: paths in backticks, link
