@@ -17,6 +17,7 @@
 // 0.78.0). A table or a column that is missing counts as no data, never as an
 // error: the hosts change their schemas between releases.
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import { Database } from "bun:sqlite";
 import { parseAuditLine } from "./cloudevents.js";
@@ -265,4 +266,26 @@ export function teamProjects(spec: TeamSpec): string[] {
     .map((e) => path.join(spec.output_root, e.name))
     .map((p) => ({ p, t: (() => { try { return fs.statSync(p).mtimeMs; } catch { return 0; } })() }))
     .sort((a, b) => b.t - a.t).map((x) => x.p);
+}
+
+/** The files a project's `delivery.md` names: paths in backticks, link
+ *  targets and bare absolute paths, resolved against the project folder. A
+ *  command, a project id or a placeholder in backticks is not a file. Used by
+ *  `nrv team finish`, which refuses while one of them is missing. */
+export function deliveryFiles(text: string, projectDir: string): string[] {
+  const found = new Set<string>();
+  const add = (raw: string) => {
+    const p = raw.trim().replace(/[.,;:)]+$/, "");
+    if (!p || /\s|[<>*?"|]/.test(p) || /^[a-z][a-z0-9+.-]*:\/\//i.test(p) || /^(nrv|orca|hermes)\b/.test(p)) return;
+    if (!/[\\/]/.test(p) && !/\.[A-Za-z0-9]{1,8}$/.test(p)) return;
+    const abs = p === "~" || p.startsWith("~/") || p.startsWith("~\\") ? path.join(os.homedir(), p.slice(2))
+      : path.isAbsolute(p) || /^[A-Za-z]:[\\/]/.test(p) ? p : path.join(projectDir, p);
+    const norm = path.normalize(abs);
+    found.add(norm.length > path.parse(norm).root.length ? norm.replace(/[\\/]+$/, "") : norm);
+  };
+  for (const m of text.matchAll(/`([^`\n]+)`/g)) add(m[1]);
+  for (const m of text.matchAll(/\]\(([^)\s]+)\)/g)) add(m[1]);
+  const bare = text.replace(/`[^`\n]*`/g, " ").replace(/\]\([^)]*\)/g, "]");
+  for (const m of bare.matchAll(/(?:^|[\s(])((?:\/|~\/|[A-Za-z]:\\)[^\s`'"<>|]+)/g)) add(m[1]);
+  return [...found].sort();
 }

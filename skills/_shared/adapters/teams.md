@@ -3,12 +3,12 @@
 > A team is a set of agents built from the library: each role comes from an
 > employee of an installed business, each persona from a mind-clone, and a role
 > no business has is an **expert-x**. It exists for hosts that show each agent
-> working (OpenBot, Hermes Bot Mode) or load agents per project (Claude Code). Nothing here runs
+> working (OpenBot, Hermes Bot Mode, Orca bots) or load agents per project (Claude Code). Nothing here runs
 > unless someone asks for a team: `nrv dispatch` never reads one.
 >
 > Code: `_shared/lib/team.ts` (the file and what a member is told),
-> `_shared/lib/team-hosts.ts` (where it is written), `harness/scripts/team.ts`
-> (`nrv team`).
+> `_shared/lib/team-hosts.ts` and `_shared/lib/orca-team.ts` (where it is
+> written), `harness/scripts/team.ts` (`nrv team`).
 
 ---
 
@@ -43,6 +43,9 @@ models:                       # optional; absent, every member keeps the host's 
     model: claude-opus-5-5
     effort: high
     hermes: { provider: openrouter, model: anthropic/claude-opus-5.5 }   # optional, per host
+notify:                       # optional; who `nrv team finish` tells, beyond the desktop notice
+  hermes: telegram            # a `hermes send` target (`hermes send --list` shows them)
+  openbot: { routine: <routine id>, agent: "Director" }   # agent optional: the orchestrator by default
 ```
 
 A tier's `provider`, `model` and `effort` are the defaults; a `hermes:` or
@@ -55,6 +58,12 @@ already hold, and prints the Bots that changed; on OpenBot it names
 `provider`, `model` and `reasoningEffort` in each `create_agent` line of the
 plan, for the agent that creates the members. A tier with no settings changes
 nothing.
+
+`notify:` names the person's channels for the delivery notice (§4e). A
+`hermes:` target is any target `hermes send --to` takes (`telegram`,
+`telegram:<chat id>`, `discord:#ops`). An `openbot:` routine is one the person
+made on an agent with Local scripts on; the engine starts a run of it and
+never creates one. With no `notify:` only the desktop notice is shown.
 
 A file with a problem writes nothing. Every problem is named: an employee or a
 clone that is not installed, a name used twice, a reporting line that loops, an
@@ -110,6 +119,17 @@ member reads `_STATUS.json` in that folder and answers with the folder, the
 state and the project id; the orchestrator lists each such part in
 `delivery.md`. A correction is `nrv revise <project id>`.
 
+A squad part can take longer than a host lets one command run: Hermes refuses
+a foreground command over 600 s (180 s by default) and Codex stops a tool call
+at 60 s. Since 0.18.10 a member on Hermes, OpenBot or Orca is told to add
+`--detach`, which prints a job id at once and runs the dispatch in the
+background, and then to call `nrv job wait <job id>`, which returns within
+540 s; exit 124 means it still runs, so the member calls it again. When the
+part ends, `nrv job wait` exits as the dispatch did and prints the project id
+and the folder. A member whose turn has to end first answers with the job id,
+and whoever picks the work up waits on it. The job store is described in
+`docs/CLI.md` (`nrv job`). A Claude Code subagent keeps the plain command.
+
 Each member whose role is an employee is told the capabilities of the squads
 its role works with (the employee's `squads_authorized` and `squads_preferred`,
 then its business's), and `nrv find` finds others.
@@ -155,31 +175,8 @@ and cost as the same part dispatched directly.
 | Claude Code | `.claude/agents/<team>-<id>.md`, one subagent per member, loaded when the project opens. The orchestrator is the main session: `.nirvana/team/director.md` | Nobody: the files are the agents |
 | OpenBot (Nightly Labs) | One marked section in the `AGENTS.md` of the agent that carries the member's name; the generic Nirvana-OS section is taken out of it | The host's own agent, with `create_agent`: the engine only reads the app's database. `nrv team sync` names the agents to create |
 | Hermes Agent (Bot Mode) | One Bot per member: the profile `<team>-<member id>`, a marked section in its `SOUL.md`, its name and role in the roster (`profile.yaml`) | The engine, with `hermes profile create`, as soon as the team is synced |
+| Orca | One bot per member: `memory/nirvana-team-<team>.md` in its home and one line in its `MEMORY.md` | The owner, by pressing Create bot on a card the person's own Nirvana bot puts up (§4d) |
 | Any other | `<team folder>/.nirvana/team/members/<id>.md`, always written | Whoever points the host at those files |
-| Orca | Nothing: `--host orca` is refused with the reasons below | Nobody |
-
-**Orca has no team host.** Checked on 2026-11-28 against Orca 1.4.272 (its
-CLI's `--help` and `agent-context`) and orca.dev/docs/bots. Three things are
-missing, and a host built without them would be a fake:
-
-- **Creating a bot.** `orca bot create` requires `--offer`: it puts a card in
-  a bot's chat, and the bot exists only when the owner presses Create bot. The
-  docs show creation in the sidebar only. A team must be created at once, so
-  that is a person in the middle of the run.
-- **Creating a group.** No command and no documented API. A group is made in
-  the sidebar ("New bot or group"); the docs give its membership rules and say
-  members talk by being mentioned in the group room, nothing a program can call.
-- **Writing a member's instructions.** Orca rewrites `AGENTS.md`, `CLAUDE.md`
-  and `bot.json`; `SOUL.md` changes only when the owner asks, past the first
-  line `--purpose` sets. The engine writes only the bot's memory note
-  (`orca.md` §7).
-
-What stays: every Orca bot knows Nirvana-OS through that note and can run a
-dispatch, the Nirvana plugin shows the runs, and in an Orca workspace
-`--host claude-code` gives the agent there the members as subagents. When Orca
-ships a bot and group command that needs no click, the host follows the
-Hermes one: a bot per member, its instructions in a file Orca keeps, and the
-group.
 
 On OpenBot an agent belongs to one team at a time. A member taken out of the
 file, or a removed team, has its section taken out; the agent is never deleted
@@ -242,6 +239,70 @@ Not covered: the canonical Bot Chat is not created by the engine (Hermes
 Desktop pins it when the Bot is opened; headless,
 `hermes -p <bot> chat -c "Bot Chat" --create-if-missing`), and profiles do not
 sandbox anything: every Bot runs as the person's own user.
+
+## 4d. Orca: a team as bots, with the owner
+
+Until 0.18.9 `--host orca` was refused, because Orca creates a bot only when
+its owner presses Create bot and a group only in the sidebar. Since 0.18.10
+the sync is assisted. Code: `_shared/lib/orca-team.ts`. Read against Orca
+1.4.272 (`orca agent-context`, the bundled bot guides) on 2026-11-28.
+
+1. **The first sync prints the cards.** For each member with no bot of that
+   name (the `name` in each `bot.json` under Orca's bots folder, which
+   `NIRVANA_ORCA_BOTS_DIR` moves; never the folder name, since Orca strips
+   accents from it) it prints one ready command:
+   `orca bot create --offer --name '<name>' --purpose '…' --watches '…' --does '…' --reports '…'`,
+   with the fields cut to Orca's limits (purpose 200 characters, watches 300,
+   does 500, reports 200) and quoted for the shell the bot runs (POSIX, or
+   PowerShell on Windows). The person's Nirvana bot runs them from its chat,
+   where the command must run; each puts a card there and creates nothing. The
+   owner presses Create bot on each. The engine never runs `orca` itself.
+2. **The second sync writes the members.** For each member whose bot now
+   exists, `memory/nirvana-team-<team>.md` in that bot's home holds its
+   instructions (marked `<!-- nirvana-os:orca-team:v1 <team> -->`, rewritten
+   when they change), and its `MEMORY.md` gets one line, in the form Orca keeps
+   its lines (`- <day> <fact>`), pointing to it. The line is added once: a line
+   that already points to the note is never added again, whatever its date.
+   `AGENTS.md`, `CLAUDE.md` and `bot.json` (Orca's) and `SOUL.md` (the
+   owner's) are never written. A bot whose home holds another team's note is
+   reported, not written.
+3. **The group is the owner's.** When every member has its bot, the sync
+   prints the steps: New group, pick the members, name it after the team,
+   Create, then set the orchestrator as the bot that answers. Members reach
+   each other with `orca orchestration send --to bot:<name>` before the group
+   exists, and with `@Name` in the group room after.
+
+The cards a sync offered are recorded in the team's own folder
+(`.nirvana/team/orca-offers.json`), so `nrv team status` shows each member as
+**ready** (its bot carries the note), **card pending** (a card was offered, or
+its bot exists and the next sync writes it) or **missing**. `nrv team remove`
+deletes the engine's notes and prints, for each bot, the
+`orca bot memory forget --fact '…'` its chat runs to drop the line, because Orca
+puts back a `MEMORY.md` line taken out any other way. Run by a bot from its
+own folder, `nrv team sync` picks Orca without `--host`.
+
+## 4e. The delivery notice: `nrv team finish`
+
+The orchestrator's last step, written in its instructions since 0.18.10, is
+`nrv team finish --team <slug> <project folder>`. It refuses, exit 1, when
+`delivery.md` is missing, lists no file, or lists a file that does not exist,
+and names each missing one; nothing is sent then. Otherwise it runs the cost of
+§4c (`_COST.json`, `x_team_cost`) and tells the person:
+
+- a desktop notification, through the same path as a dispatch's finish notice
+  (`osascript` on macOS, `notify-send` on Linux, a PowerShell notice on
+  Windows; off when `notify.on_finish` is false);
+- `hermes send --to <target>` when `notify.hermes` names one, with the text on
+  stdin, so no shell reads it; it needs no model and no running gateway;
+- a run of the OpenBot routine `notify.openbot` names, through the Local
+  scripts route `POST /v1/agents/<agent>/routines/<routine>/run` with the
+  message as its payload, when the app is running and that agent has Local
+  scripts on.
+
+With no `notify:` nothing is sent beyond the desktop notice. Each channel's
+result is printed and recorded in `x_team_finished`. The paths `delivery.md`
+lists are read from backticks, links and bare absolute paths, relative to the
+project folder; a command or a project id in backticks is not a file.
 
 ## 4c. What a team's project cost: `nrv team cost`
 
@@ -319,14 +380,18 @@ drawn, and no other host has an adapter for this.
   and audit chain (§3a). The rest of a team's delivery, the work members do in
   their own role, is checked by the lead's review and the reviewer, not by the
   gate; the program checks a business employee declares do not run on it.
-  `x_team_synced`, `x_team_removed` and `x_team_cost` are the team's own audit
-  events.
+  `x_team_synced`, `x_team_removed`, `x_team_cost` and `x_team_finished` are
+  the team's own audit events.
 - The engine refuses a member's `--business`, `--auto` and `--agent-x` only
   where its host marks it (§3a): a Hermes profile, or an OpenBot agent running
   `nrv` from its workspace. A Claude Code subagent is bound by its
   instructions.
 - A team's cost (§4c) is an estimate at list prices from what each host
   records; host costs outside a model turn (tools, media) are not in it.
+- On Orca each member costs the owner one click, and the group is made by
+  hand (§4d). The card's text and the `MEMORY.md` line were checked against
+  fixture bot folders, not a live Orca; Orca reports no cost, so an Orca
+  member adds nothing to `nrv team cost`.
 - OpenMausBot has no adapter yet: point its bots at the neutral files.
 - Measured once, on one project: 15 agents, about 2 h 40 min and about US$ 101
   at list prices for 247 files. The rules of §3 were written after that run and

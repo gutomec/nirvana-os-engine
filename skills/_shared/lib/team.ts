@@ -20,6 +20,7 @@ import * as path from "node:path";
 import { parse as parseYaml } from "yaml";
 import { nirvanaHome } from "./deps-home.ts";
 import { enumerate, resolveScope } from "./scope.ts";
+import { JOB_STILL_RUNNING_EXIT, JOB_WAIT_DEFAULT_S } from "./job-store.ts";
 
 export const TEAM_FILE = path.join(".nirvana", "team.yaml");
 export const TEAM_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -72,7 +73,13 @@ export interface TeamSpec {
   reviewer?: string;
   members: TeamMember[];
   models: Partial<Record<typeof TEAM_TIERS[number], TeamModel>>;
+  /** Who is told when a project is delivered (`nrv team finish`), beyond the desktop notice. */
+  notify: TeamNotify;
 }
+
+/** `hermes`: a `hermes send` target. `openbot`: a routine of an agent with
+ *  Local scripts on (the agent by name or id; the orchestrator when omitted). */
+export interface TeamNotify { hermes?: string; openbot?: { agent?: string; routine: string } }
 
 export interface TeamLibrary {
   /** The employee file of `<business>/<employee>`, or null. */
@@ -198,11 +205,27 @@ export function loadTeam(file: string, lib: TeamLibrary): { spec: TeamSpec | nul
       if (Object.keys(over).length) models[tier]![host] = over;
     }
   }
+  const notify: TeamNotify = {};
+  if (doc.notify !== undefined && doc.notify !== null) {
+    const n = doc.notify;
+    if (typeof n !== "object" || Array.isArray(n)) problems.push("notify: expected a mapping (hermes, openbot)");
+    else {
+      if (n.hermes !== undefined) {
+        if (!str(n.hermes) || !/^[a-z][a-z0-9_-]*(:[A-Za-z0-9_#@+.-]+){0,2}$/.test(str(n.hermes))) problems.push("notify.hermes: a hermes send target, such as telegram or discord:#ops (hermes send --list shows them)");
+        else notify.hermes = str(n.hermes);
+      }
+      if (n.openbot !== undefined) {
+        const o = n.openbot;
+        if (!o || typeof o !== "object" || Array.isArray(o) || !str(o.routine)) problems.push("notify.openbot: expected { routine: <routine id>, agent: <agent name or id, optional> }");
+        else notify.openbot = { routine: str(o.routine), ...(str(o.agent) ? { agent: str(o.agent) } : {}) };
+      }
+    }
+  }
   const outputRoot = str(doc.output_root) ? path.resolve(expandHome(str(doc.output_root))) : path.join(nirvanaHome(), "outputs", "teams", team || "team");
   return {
     spec: {
       team, display_name: str(doc.display_name) || team, purpose: str(doc.purpose), output_root: outputRoot,
-      orchestrator, ...(reviewer ? { reviewer } : {}), members, models,
+      orchestrator, ...(reviewer ? { reviewer } : {}), members, models, notify,
     },
     problems,
   };
@@ -235,6 +258,9 @@ export function teamSkeleton(slug: string, purpose: string): string {
     "#   member: { provider: claude, model: claude-sonnet-5-5, effort: high }",
     "#   # A host whose provider ids differ gets its own block, applied by `nrv team sync`:",
     "#   # lead: { model: claude-opus-5-5, hermes: { provider: openrouter, model: anthropic/claude-opus-5.5 } }",
+    "# notify:   # who `nrv team finish` tells, beyond the desktop notice",
+    "#   hermes: telegram                       # a `hermes send` target (hermes send --list)",
+    "#   openbot: { routine: <routine id> }     # a routine of the orchestrator's OpenBot agent, with Local scripts on",
     "",
   ].join("\n");
 }
@@ -243,7 +269,7 @@ export function teamSkeleton(slug: string, purpose: string): string {
 // Compiling a member's instructions
 // ─────────────────────────────────────────────────────────────────────
 
-export type TeamHost = "neutral" | "openbot" | "claude-code" | "hermes";
+export type TeamHost = "neutral" | "openbot" | "claude-code" | "hermes" | "orca";
 
 export interface CompileContext {
   host: TeamHost;
@@ -378,7 +404,16 @@ export function sharedRules(spec: TeamSpec, host: TeamHost): string[] {
       ? "- You are called for one task and answer once: your answer is all the caller sees of your work."
       : host === "hermes"
         ? "- Talk to teammates by their handle. In your Bot Chat, use `message_agent` (target: the handle, with what you expect back); its answer comes later as a notification, so go on with what does not depend on it. When that tool is not in the session, run `hermes -p <the handle without the @> -z \"<the task>\"` in the project folder and read the answer from its output."
-        : "- Talk to teammates only through the host's own messaging; a task expects one answer, sent to whoever asked.";
+        : host === "orca"
+          ? "- Talk to teammates by name. From your chat: `orca orchestration send --to bot:<name> --type handoff|question --subject \"<the task>\" --body-file <a file in the project folder>`; a handoff makes that bot take the job, a question comes back by mail. In the team's group room, `@Name` in your reply hands the next step to that member."
+          : "- Talk to teammates only through the host's own messaging; a task expects one answer, sent to whoever asked.";
+  // A squad part can outlast a host's command limit (Hermes stops a foreground
+  // command at 600 s, Codex a tool call at 60 s), so where a member runs on
+  // such a host it starts the part in the background and waits in steps.
+  const detach = host === "hermes" || host === "openbot" || host === "orca";
+  const wait = detach
+    ? `  A squad part can outlast your command time limit, so add \`--detach\`: the command prints a job id at once. Then run \`nrv job wait <job id>\`, which returns within ${JOB_WAIT_DEFAULT_S} seconds; exit ${JOB_STILL_RUNNING_EXIT} means it is still running, so run it again, as many times as it takes. When the part ends, \`nrv job wait\` exits as the dispatch did and prints the project id, which is the run's audit trace, and its folder. If your turn has to end first, answer with the job id: the part keeps running, and \`nrv job wait <job id>\` picks it up later.`
+    : "  Wait for it to exit; it can take several minutes. It prints the project id, which is the run's audit trace.";
   return [
     `## Rules for everyone in ${spec.display_name}`,
     `- Every project has one folder under \`${spec.output_root}\`. Write your files there, in your area's subfolder, and pass **paths** in messages, never pasted documents.`,
@@ -386,7 +421,7 @@ export function sharedRules(spec: TeamSpec, host: TeamHost): string[] {
     talk,
     "- You do the work of your role yourself, except a part that is a capability of an installed squad (your role's squads are listed below; `nrv find \"<the part>\"` finds others). That part goes to the engine, which runs the squad's program checks and quality gate, seals the files and records one audit trace, at the cost of a direct dispatch:",
     `  \`${MEMBER_SQUAD_COMMAND}\``,
-    "  Wait for it to exit; it can take several minutes. It prints the project id, which is the run's audit trace. Then read `_STATUS.json` in that folder (state, gate, program checks) and answer with the folder, the state and the project id. Exit 0 is delivered (`_SEAL.json` holds the hash of every file approved); 2 is withheld by the gate; anything else, report what it printed. Do not redo that part yourself and do not dispatch it twice: a correction is `nrv revise <project id> \"<change>\"`.",
+    `${wait} Then read \`_STATUS.json\` in that folder (state, gate, program checks) and answer with the folder, the state and the project id. Exit 0 is delivered (\`_SEAL.json\` holds the hash of every file approved); 2 is withheld by the gate; anything else, report what it printed. Do not redo that part yourself and do not dispatch it twice: a correction is \`nrv revise <project id> "<change>"\`.`,
     `- ${MEMBER_DISPATCH_RULE}${host === "openbot" ? " The engine refuses the others when you run `nrv` from your workspace folder, which is how it knows you: run it from there." : host === "hermes" ? " The engine refuses the others in your profile." : ""} Do not create or delete agents.`,
     "- **Effort fits the question.** Do what the task needs to be decided well, then stop. An estimate with its source and its margin, in minutes, beats an exact figure that takes an hour; go deeper only when the number would change a decision, and say so first.",
     "- **Never end a turn waiting on something nobody will wake you for.** A command that runs longer than your turn either finishes before you answer or is not started. When the host has a wake-up for it, open one and say so; otherwise answer with what you have and what is missing.",
@@ -422,6 +457,7 @@ function protocolSection(spec: TeamSpec, m: TeamMember, ctx: CompileContext): st
         ? `5. **Review.** Send ${reviewer.name} the list of files that changed and what each must satisfy, not \"the whole project\". Pass each blocking finding to the member who owns it, at most two rounds.`
         : "5. **Review.** Check each part against the request before you deliver; there is no separate reviewer in this team.",
       "6. **Delivery.** Write `delivery.md`: the decisions and why (the path of `_DECISIONS.md`), what was left out and why, every file with its path, each part a squad delivered with its folder, its state and its project id, and the acts left for the person. Give the person the project folder's full path.",
+      `7. **Finish.** Your last step: \`nrv team finish --team ${spec.team} <project folder>\`. It checks that \`delivery.md\` and every file it lists exist, totals the project's cost and tells the person the delivery is ready. When it refuses, it names what is missing: fix that and run it again.`,
     ];
   }
   if (m.id === spec.reviewer) {

@@ -84,6 +84,19 @@ tier's `openbot:` block on top, as `create_agent` takes them. And
 `openbot.db`, read only, and keeps a copy in the project's `_COST.json`,
 because OpenBot deletes an agent's usage with the agent (`teams.md` §4c).
 
+Since 0.18.10 a member starts a squad part with `nrv dispatch … --exec
+--detach` and waits with `nrv job wait <job id>`, which returns within 540 s
+and exits 124 while the run goes on, so no command of the member outlives a
+turn and the work is never lost with one (`teams.md` §3a). The orchestrator's
+last step is `nrv team finish`; when `team.yaml` names `notify.openbot` (a
+routine id, and the agent when it is not the orchestrator), it starts a run of
+that routine through the Local scripts route
+`POST /v1/agents/<agentId>/routines/<routineId>/run`, with the delivery's
+summary as the payload. A routine's turn notifies the person the way a
+finished turn does, which a turn started by a teammate's message does not. The
+engine never creates the routine: the person makes it on an agent with Local
+scripts on (`teams.md` §4e).
+
 ## 4b. Handing work to an OpenBot agent: `nrv bot`
 
 The other direction: a dispatch running anywhere on this computer (Claude Code

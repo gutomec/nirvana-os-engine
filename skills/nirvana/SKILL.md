@@ -147,7 +147,7 @@ engine-internal like the harness; neither is registered as a skill of its own.
 "crie os agentes deste projeto": the roles of the user's businesses become
 agents of the host, each with its mind-clone, and a role no business has
 becomes an expert-x. It is for a whole project across several areas, on a host
-that shows each agent (OpenBot, Hermes Bot Mode) or loads agents per project
+that shows each agent (OpenBot, Hermes Bot Mode, Orca bots) or loads agents per project
 (Claude Code);
 anything smaller is one dispatch.
 
@@ -159,7 +159,11 @@ anything smaller is one dispatch.
 3. `nrv team sync --team <slug>` validates it, writes each member's
    instructions and prints what to do next: on OpenBot, the agents to create
    and who receives the request; on Hermes, the Bots it created; on Claude Code, the subagents it wrote and the
-   orchestrator's instructions for the main session.
+   orchestrator's instructions for the main session; on Orca, one
+   `orca bot create --offer` command per missing member, to run from the
+   user's Nirvana bot chat so the owner presses Create bot on each card. Run
+   the sync again once the bots exist: it writes their instructions and prints
+   the steps of the group, which the owner makes in Orca's sidebar.
 
 Create the team without asking first: the user asked for it. When it is ready,
 tell them who is on it; they ask for any change afterwards. `nrv team
@@ -181,8 +185,19 @@ for the user. A part that is a squad's capability is handed to
 `nrv dispatch --squad=<slug>:<capability> --exec` by the member who owns it, so
 it gets the gate, the program checks, the seal and one audit trace; a member
 never dispatches a business, `--auto` or `--agent-x`, and the engine refuses
-those when a Hermes Bot or an OpenBot agent of a team runs them. Orca is not a team host: it has no
-command that creates a bot or a group without its owner's click.
+those when a Hermes Bot or an OpenBot agent of a team runs them. On Hermes,
+OpenBot and Orca a member starts a long squad part with `--detach` and waits
+with `nrv job wait <job id>`, which returns within 540 s (exit 124: still
+running, call it again). The orchestrator's last step is
+`nrv team finish <project folder>`: it refuses until `delivery.md` and every
+file it lists exist, totals the cost and tells the user (a desktop notice, plus
+`hermes send` or an OpenBot routine when `team.yaml` names one under
+`notify:`).
+
+A dispatch of yours that may outlast a command time limit of your runtime
+works the same way: `nrv dispatch … --exec --detach` prints a job id at once,
+`nrv job wait <id>` returns within 540 s, `nrv job status <id>` and
+`nrv job cancel <id>` look and stop.
 
 A squad the user wants to **watch step by step, approve before it goes out or
 put on a schedule** becomes a workflow of the host: `nrv team flow <squad>`

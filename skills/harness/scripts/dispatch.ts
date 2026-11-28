@@ -40,7 +40,7 @@ import { isSafeId, runFolderId } from "../../_shared/lib/run-id.ts";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
@@ -118,6 +118,8 @@ import { freezeExecutionSnapshot } from "../lib/runtime-snapshot.ts";
 import * as runBudget from "../lib/run-budget.ts";
 import { returnHandoffLines } from "../lib/return-handoff.ts";
 import { notifyFinish } from "../lib/finish-notice.ts";
+import { createJob, finishJob, JOB_ID_RE, JOB_WAIT_DEFAULT_S, jobStoreFile, newJobId, noteJob, openJobStore, stateFromExit } from "../../_shared/lib/job-store.ts";
+import { engineCost } from "../../_shared/lib/team-cost.ts";
 
 // Back-compat re-exports: these helpers moved to lib/delivery-pipeline.ts in
 // routing-360 Phase 4.2 (the pipeline is shared by all three dispatch paths).
@@ -153,7 +155,7 @@ const VALUE_FLAGS = new Set(["--project", "--runtime", "--manifest", "--brief-fi
 /** Flags that take no value. With VALUE_FLAGS, everything this command reads
  *  (`--scope`/`-s` is read by the scope resolver). */
 const BOOLEAN_FLAGS = new Set(["--auto", "--agent-x", "--judge-x", "--exec", "--run", "--claude-code", "--scaffold-only", "--zip", "--pdf", "--html",
-  "--offline-snapshot", "--auto-brief", "--safe", "--strict-route", "--force-deliver", "--review", "--no-review", "--no-judge", "--no-color", "--help", "-h"]);
+  "--offline-snapshot", "--auto-brief", "--safe", "--strict-route", "--force-deliver", "--review", "--no-review", "--no-judge", "--no-color", "--detach", "--help", "-h"]);
 /** Flags whose `=<value>` form is read as well as the bare one. */
 const OPTIONAL_VALUE_FLAGS = new Set(["--exec", "--auto-brief"]);
 function extractPositional(argv: string[]): string[] {
@@ -597,6 +599,7 @@ function printUsage(write: (line: string) => void): void {
     "    --no-judge              skip the LLM judge for this run; the offline heuristic gate still runs",
     "    --strict-route          an ambiguous route FAILS instead of auto-picking the top candidate",
     "    --force-deliver         deliver even when the gate fails (delivered gate:\"fail-forced\")",
+    "    --detach                start the run in the background and print its job id at once; then `nrv job wait <id>`",
     "    -h, --help              this text",
     "",
     "  Exit codes:",
@@ -670,6 +673,7 @@ for (const [i, a] of cliArgs.entries()) {
   }
 }
 if (wantExec && scaffoldOnly) refuse("--exec and --scaffold-only are mutually exclusive: run it, or only prepare it");
+if (process.argv.includes("--detach") && !wantExec) refuse("--detach runs the work in the background: it needs --exec");
 if (cliArgs.some(a => a === "--mode" || a.startsWith("--mode="))) {
   const mode = (arg("--mode") ?? "").trim().toLowerCase();
   // The keyword router no longer decides who executes (measured 2026-10-13: AMBIGUOUS
@@ -906,6 +910,85 @@ const pinnedCascade: typeof runWithCascade = (cascadeArgs) => runWithCascade({ .
 
 // ── side effects start here ─────────────────────────────────────────────────
 
+// ── the job this dispatch is (`nrv job`, _shared/lib/job-store.ts) ─────────
+// Every input was checked above, so a detached run fails only the way a run
+// in the foreground would. --detach records the job, starts this same command
+// without the flag as a background process whose output goes to the job's log,
+// prints the job id and returns. That child, and every dispatch without the
+// flag, records itself: its pid now, its project id and outputs folder when it
+// has them, and how it ended on the way out.
+const JOB_ID_ENV = "NIRVANA_JOB_ID";
+if (process.argv.includes("--detach")) {
+  const id = newJobId();
+  const childArgs = cliArgs.filter((a) => a !== "--detach");
+  const logFile = path.join(path.dirname(jobStoreFile()), "jobs", `${id}.log`);
+  let db: ReturnType<typeof openJobStore>;
+  try { db = openJobStore(); } catch (e) { refuse(`--detach needs the job store (${jobStoreFile()}): ${(e as Error).message}`); }
+  createJob(db!, { id, command: ["dispatch", ...childArgs], cwd: process.cwd(), detached: true, log_file: logFile, project: projectId ?? null });
+  fs.mkdirSync(path.dirname(logFile), { recursive: true });
+  const fd = fs.openSync(logFile, "a");
+  let childPid: number | undefined;
+  try {
+    // bun itself, on this same script: no shell and no launcher to resolve, on any system.
+    const child = spawn(process.execPath, [import.meta.path, ...childArgs], {
+      cwd: process.cwd(), env: { ...process.env, [JOB_ID_ENV]: id }, detached: true, stdio: ["ignore", fd, fd], windowsHide: true,
+    });
+    child.on("error", () => { /* recorded below: no pid */ });
+    child.unref();
+    childPid = child.pid;
+  } catch { childPid = undefined; }
+  fs.closeSync(fd);
+  if (!childPid) {
+    finishJob(db!, id, { exit_code: 1, state: "failed" });
+    console.error(c("red", `✗ nrv dispatch --detach: the background run could not be started (see ${logFile}).`));
+    process.exit(1);
+  }
+  noteJob(db!, id, { pid: childPid });
+  console.log(id);
+  console.error(c("dim", `  started in the background (pid ${childPid}); its output: ${logFile}`));
+  console.error(c("cyan", "  Wait for it, in steps that fit any command time limit:"));
+  console.error("    " + c("yellow", `nrv job wait ${id}`) + c("dim", ` (returns within ${JOB_WAIT_DEFAULT_S} s; exit 124 means still running: run it again)`));
+  console.error(c("dim", `  It then exits as the dispatch did (0 delivered, 2 withheld, ...). Also: nrv job status ${id} | nrv job cancel ${id}`));
+  process.exit(0);
+}
+const jobRecord: { db: ReturnType<typeof openJobStore>; id: string; started: number; project: string | null; outputs: string | null } | null = (() => {
+  const adopted = process.env[JOB_ID_ENV];
+  // Only this process is that job: a dispatch it starts is a job of its own.
+  delete process.env[JOB_ID_ENV];
+  try {
+    const db = openJobStore();
+    const job = createJob(db, {
+      id: adopted && JOB_ID_RE.test(adopted) ? adopted : undefined,
+      command: ["dispatch", ...cliArgs], cwd: process.cwd(), pid: process.pid, project: projectId ?? null, detached: Boolean(adopted),
+    });
+    if (adopted) console.log(c("dim", `  job: ${job.id}`));
+    return { db, id: job.id, started: Date.now(), project: projectId ?? null, outputs: null };
+  } catch (e) {
+    console.error(c("dim", `  (job store unavailable: ${(e as Error)?.message ?? e}; this run is not listed in \`nrv job\`)`));
+    return null;
+  }
+})();
+/** What the job learned about itself. Never fails the run. */
+function jobSaw(info: { project?: string; outputs_dir?: string }): void {
+  if (!jobRecord) return;
+  if (info.project && !jobRecord.project) jobRecord.project = info.project;
+  if (info.outputs_dir && !jobRecord.outputs) jobRecord.outputs = info.outputs_dir;
+  try { noteJob(jobRecord.db, jobRecord.id, { project: jobRecord.project, outputs_dir: jobRecord.outputs }); } catch { /* the end records it */ }
+}
+process.on("exit", (code) => {
+  if (!jobRecord) return;
+  try {
+    const outputs = jobRecord.outputs;
+    let state: string | null = null;
+    if (outputs) { try { state = JSON.parse(fs.readFileSync(path.join(outputs, "_STATUS.json"), "utf8"))?.state ?? null; } catch { /* no status file */ } }
+    let cost: number | null = null;
+    if (outputs && jobRecord.project) {
+      try { cost = engineCost(outputs, jobRecord.started - 60_000, Date.now() + 60_000).find((e) => e.project_id === jobRecord.project)?.cost_usd ?? null; } catch { /* no audit */ }
+    }
+    finishJob(jobRecord.db, jobRecord.id, { exit_code: code ?? 0, state: state ?? stateFromExit(code ?? 0), project: jobRecord.project, outputs_dir: outputs, cost_usd: cost });
+  } catch { /* the job then reads as lost; the run itself is unaffected */ }
+});
+
 // Say where the work will land before any of it does. Outside a project that
 // is the engine's store, and the line names the command that makes one.
 console.log(c("dim", DECLARED_PROJECT_ROOT
@@ -1041,7 +1124,7 @@ function runBudgetKey(): string {
   const abs = path.resolve(root);
   return `${path.basename(abs)}-${createHash("sha1").update(abs).digest("hex").slice(0, 12)}`;
 }
-function setRunBudgetRoot(dir: string): void { if (_runBudgetRoot === null) _runBudgetRoot = dir; }
+function setRunBudgetRoot(dir: string): void { if (_runBudgetRoot === null) _runBudgetRoot = dir; jobSaw({ outputs_dir: dir }); }
 
 /** The ceiling the OWNER named: the tighter of --max-budget and the business's
  *  own run_budget_usd, or nothing at all. Never a number of the engine's own. */
@@ -1816,6 +1899,7 @@ function printDeliverySummary(res: DeliveryResult, pid: string, oroot: string, z
   } else {
     console.log(c("red", `✗ Delivery failed (exit ${res.exitCode}).`));
   }
+  jobSaw({ project: pid, outputs_dir: oroot });
   console.log(c("dim", `  Project ID:   ${pid}`));
   console.log(c("dim", `  Deliverables: ${oroot}`));
   console.log(c("dim", `  Status:       ${path.join(oroot, "_STATUS.json")}`));
@@ -1843,7 +1927,7 @@ function claimProjectId(base: string, root: string = OUTPUTS_BASE): string {
   fs.mkdirSync(root, { recursive: true });
   for (let n = 1; ; n++) {
     const id = n === 1 ? base : `${base}-${n}`;
-    try { fs.mkdirSync(path.join(root, id)); return id; }
+    try { fs.mkdirSync(path.join(root, id)); jobSaw({ project: id }); return id; }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; }
   }
 }

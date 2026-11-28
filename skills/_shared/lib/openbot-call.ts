@@ -319,3 +319,24 @@ export async function resumeOpenBot(
   if (opts.outDir) call.outDir = opts.outDir;
   return waitFor(target, { id: call.agentId, name: call.agentName }, deliveryId, call, opts.timeoutMs, opts.home);
 }
+
+/** Start a run of one of an agent's routines, with `payload` as its input
+ *  (`POST /v1/agents/:agentId/routines/:routineId/run`, a Local scripts route).
+ *  A routine's turn notifies the person the way OpenBot notifies any finished
+ *  turn. Only an agent with Local scripts on can be reached. */
+export async function runOpenBotRoutine(
+  reference: string, routineId: string, payload: string, opts: { home?: string } = {},
+): Promise<{ ok: boolean; agent: { id: string; name: string } | null; message: string }> {
+  const target = connection(opts.home);
+  if (!target) return { ok: false, agent: null, message: NOT_RUNNING };
+  let agents: Array<{ id: string; name: string }>;
+  try { agents = await request(target, "GET", "/v1/agents"); } catch (e) { return { ok: false, agent: null, message: `OpenBot does not answer: ${(e as Error).message}` }; }
+  const agent = findAgent(Array.isArray(agents) ? agents : [], reference);
+  if (typeof agent === "string") return { ok: false, agent: null, message: agent };
+  try {
+    await request(target, "POST", `/v1/agents/${encodeURIComponent(agent.id)}/routines/${encodeURIComponent(routineId)}/run`, { payload });
+    return { ok: true, agent, message: "" };
+  } catch (e) {
+    return { ok: false, agent, message: `OpenBot refused the routine run: ${(e as Error).message}` };
+  }
+}

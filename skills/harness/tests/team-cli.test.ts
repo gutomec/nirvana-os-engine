@@ -91,15 +91,14 @@ describe("nrv team in a project (Claude Code)", () => {
     expect(s.err).toContain("nrv team init <slug>");
   }, spawnBudgetMs(1));
 
-  test("--host orca writes nothing and names what Orca lacks", () => {
+  test("--host orca prints one creation card per member and writes no other host", () => {
     const dir = path.join(root, "orca-team");
     fs.mkdirSync(path.join(dir, ".nirvana"), { recursive: true });
     fs.writeFileSync(path.join(dir, ".nirvana", "team.yaml"), TEAM_YAML);
     const s = run(["sync", "--host", "orca"], dir);
-    expect(s.code).toBe(4);
-    for (const needle of ["Orca has no team host", "--offer", "bot group has no command", "--host claude-code"]) expect(s.err).toContain(needle);
+    expect(s.code, s.out + s.err).toBe(0);
+    for (const needle of ["Orca: 0 of", "orca bot create --offer --name", "Create bot", "run this command again"]) expect(s.out).toContain(needle);
     expect(fs.existsSync(path.join(dir, ".claude"))).toBe(false);
-    expect(fs.existsSync(path.join(dir, ".nirvana", "team"))).toBe(false);
   }, spawnBudgetMs(1));
 });
 
