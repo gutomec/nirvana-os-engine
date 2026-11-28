@@ -545,7 +545,8 @@ export function resolveShimTarget(shimPath: string): { program: string; args: st
  */
 export function resolveExecutable(cli: string): { command: string; args: (a: string[]) => string[]; shell: boolean } {
   if (process.platform !== "win32") return { command: cli, args: a => a, shell: false };
-  const resolved = whichSync(cli);
+  // An explicit path (a *_BIN override) is used as given: the PATH probe cannot find it.
+  const resolved = path.isAbsolute(cli) && fs.existsSync(cli) ? cli : whichSync(cli);
   if (resolved && /\.(cmd|bat)$/i.test(resolved)) {
     const target = resolveShimTarget(resolved);
     if (target) return { command: target.program, args: a => [...target.args, ...a], shell: false };
