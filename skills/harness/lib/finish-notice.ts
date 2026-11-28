@@ -54,17 +54,24 @@ export function finishNoticeEnabled(env: NodeJS.ProcessEnv = process.env): boole
   try { return resolveSetting("notify.on_finish", { env }).value; } catch { return false; }
 }
 
-/** Tells the user, outside the agent, that `project` ended in `state`. */
-export function notifyFinish(project: string, state: string, folder: string): void {
+/** Shows `title` and `body` as a desktop notification. "off" when notices
+ *  are off (see `finishNoticeEnabled`), "none" on a system with no notifier. */
+export function showNotice(title: string, body: string): "shown" | "off" | "none" {
   try {
-    if (!finishNoticeEnabled()) return;
-    const command = finishNoticeCommand(process.platform, `Nirvana-OS: ${project} ${state}`, folder);
-    if (!command) return;
+    if (!finishNoticeEnabled()) return "off";
+    const command = finishNoticeCommand(process.platform, title, body);
+    if (!command) return "none";
     const child = spawn(command.cmd, command.args, {
       detached: true, stdio: "ignore", windowsHide: true,
       env: command.env ? { ...process.env, ...command.env } : process.env,
     });
     child.on("error", () => { /* no notifier on this machine */ });
     child.unref();
-  } catch { /* a notice is never worth a failed run */ }
+    return "shown";
+  } catch { return "none"; /* a notice is never worth a failed run */ }
+}
+
+/** Tells the user, outside the agent, that `project` ended in `state`. */
+export function notifyFinish(project: string, state: string, folder: string): void {
+  showNotice(`Nirvana-OS: ${project} ${state}`, folder);
 }

@@ -8,6 +8,7 @@
 //   nrv team sync                       validate, compile and write the team where the host reads it
 //   nrv team status                     the team, where each member is, and its last project's cost
 //   nrv team cost [<project>]           what a project of the team cost: hosts and engine, written to _COST.json
+//   nrv team finish [<project>]         the orchestrator's last step: check the delivery, total the cost, tell the person
 //   nrv team remove                     take the team's instructions out of the hosts; agents and files stay
 //   nrv team flow <squad>               a squad's workflow as a host workflow: the plan, then the record
 //
@@ -26,18 +27,24 @@ import { enumerate, resolveScope } from "../../_shared/lib/scope.ts";
 import {
   loadTeam, scopeLibrary, teamFileOf, teamHomeDir, teamSkeleton, tierModel, TEAM_SLUG_RE, type TeamMember, type TeamSpec,
 } from "../../_shared/lib/team.ts";
-import { COST_FILE, teamCost, teamProjects, type TeamCost } from "../../_shared/lib/team-cost.ts";
+import { COST_FILE, deliveryFiles, teamCost, teamProjects, type TeamCost } from "../../_shared/lib/team-cost.ts";
 import { hermesMemberId, releaseHermes, releaseOpenBot, syncClaudeCode, syncHermes, syncOpenBot, teamOfText, writeNeutral } from "../../_shared/lib/team-hosts.ts";
 import { hermesBinary, hermesProfileDir, hermesSoulFile, insideHermes } from "../../_shared/lib/hermes-bots.ts";
 import { flowPlan, forgetFlows, recordFlow, recordedFlows, squadWorkflows, workflowProblems } from "../../_shared/lib/team-flow.ts";
+import { sendHermesMessage } from "../../_shared/lib/hermes-bots.ts";
+import { runOpenBotRoutine } from "../../_shared/lib/openbot-call.ts";
+import { orcaBotAt } from "../../_shared/lib/orca-bots.ts";
+import { orcaTeamStatus, readOrcaOffers, recordOrcaOffers, releaseOrcaTeam, syncOrcaTeam } from "../../_shared/lib/orca-team.ts";
+import { showNotice } from "../lib/finish-notice.ts";
 
 const USAGE = [
   "usage: nrv team <command> [--team <slug> | --dir <folder>]",
   '  candidates "<request>"      businesses that fit the request, with their roles and clones',
   '  init <slug> ["<purpose>"]   write the team.yaml skeleton (--here: in the current project)',
-  "  sync [--host <h>]           validate, compile and write the team; host: openbot, hermes, claude-code or auto",
+  "  sync [--host <h>]           validate, compile and write the team; host: openbot, hermes, orca, claude-code or auto",
   "  status                      the team, where each member is, and its last project's cost",
   "  cost [<project>]            what a project cost (Hermes sessions, OpenBot usage, engine dispatches); writes _COST.json",
+  "  finish [<project>]          the orchestrator's last step: check delivery.md and its files, total the cost, tell the person",
   "  remove                      take the team's instructions out of the hosts; agents and files stay",
   "  flow <squad> [--workflow <name>]            the plan of a squad's workflow as an OpenBot workflow",
   "  flow <squad> --created <workflowId>         record the workflow you built, so you know when to run it",
@@ -155,25 +162,16 @@ function init(slug: string, purpose: string): void {
 
 // ── sync ─────────────────────────────────────────────────────────────
 
-function pickHost(dir: string): "openbot" | "hermes" | "claude-code" | "neutral" {
+function pickHost(dir: string): "openbot" | "hermes" | "orca" | "claude-code" | "neutral" {
   const asked = typeof flags.host === "string" ? flags.host : "auto";
-  if (asked === "openbot" || asked === "hermes" || asked === "claude-code" || asked === "neutral") return asked;
-  if (asked === "orca") {
-    // Measured on Orca 1.4.272 (2026-11-28): no supported way to build a team there.
-    fail([
-      "team: Orca has no team host. What Orca offers on 1.4.272 does not cover it:",
-      "  - a bot is created only when its owner presses Create bot: `orca bot create` requires --offer and only puts a card in a bot's chat;",
-      "  - a bot group has no command and no documented API: it is made in the sidebar (\"New bot or group\");",
-      "  - a bot's instructions are not the engine's to write: Orca rewrites AGENTS.md, CLAUDE.md and bot.json, and SOUL.md changes only when the owner asks.",
-      "Every Orca bot already knows Nirvana-OS through its memory note, and the Nirvana plugin shows the runs.",
-      "For a team, use --host claude-code in an Orca workspace (the agent there loads the members as subagents), or --host neutral.",
-    ].join("\n"), EXIT.INVALID_ARGS);
-  }
-  if (asked !== "auto") fail("team: --host is openbot, hermes, claude-code, neutral or auto", EXIT.INVALID_ARGS);
+  if (asked === "openbot" || asked === "hermes" || asked === "orca" || asked === "claude-code" || asked === "neutral") return asked;
+  if (asked !== "auto") fail("team: --host is openbot, hermes, orca, claude-code, neutral or auto", EXIT.INVALID_ARGS);
   // Whoever runs the command says where the team goes: an OpenBot agent wants
-  // OpenBot teammates; anyone else in a project folder wants project agents.
+  // OpenBot teammates, an Orca bot Orca teammates; anyone else in a project
+  // folder wants project agents.
   if (openBotAgentAt(process.cwd())) return "openbot";
   if (insideHermes()) return "hermes";
+  if (orcaBotAt(process.cwd())) return "orca";
   if (dir === process.cwd() || typeof flags.dir === "string") return "claude-code";
   return "neutral";
 }
@@ -254,11 +252,41 @@ function sync(): void {
       say(`  From a terminal, in the folder the project should use: hermes -p ${id} -z "<the request, in the person's own words>"`);
       say("  A Bot that should use another model: set it per tier under models: in team.yaml and run this command again.");
     }
+  } else if (host === "orca") {
+    // Orca creates a bot only when its owner presses Create bot, so the sync is
+    // assisted: one creation card per missing member, put up by the person's
+    // own bot, and the members' notes once their bots exist.
+    const r = syncOrcaTeam(spec, lib);
+    missing = r.missing.length;
+    if (r.missing.length) recordOrcaOffers(dir, r.missing.map((o) => o.member.id));
+    say();
+    say(`Orca: ${r.written.length} of ${spec.members.length} member(s) are bots with their instructions.`);
+    for (const w of r.written) say(`  ✓ ${w.member.name} → ${w.bot.dir}${w.changed ? "" : " (current)"}`);
+    for (const t of r.taken) say(`  ✗ ${t.member.name}: the bot of that name is in the team "${t.team}". Rename the member in team.yaml, or remove that team first (nrv team remove --team ${t.team}).`);
+    for (const f of r.failed) say(`  ✗ ${f.member.name}: ${f.reason}.`);
+    say();
+    say("Next:");
+    if (r.missing.length) {
+      say("  1. From the person's Nirvana bot chat in Orca, run each of these. Each one puts a card in that chat and creates nothing:");
+      say("     the owner presses Create bot on each card. Do not ask first: the person asked for the team.");
+      for (const o of r.missing) say(`       ${o.command}`);
+      say("  2. When the owner has pressed Create bot on every card, run this command again: it writes each new bot's instructions.");
+    } else if (r.taken.length || r.failed.length) {
+      say("  Fix the members marked ✗ above and run this command again.");
+    } else {
+      const names = spec.members.map((m) => m.name);
+      say("  Every member is a bot with its instructions. One step is the owner's, in Orca's sidebar:");
+      say(`    New group → pick ${names.join(", ")} → name it "${spec.display_name}" → Create`);
+      say(`    then, in the group: Who answers your messages → ${boss.name}.`);
+      say(`  Then the person sends the request to the group, or to ${boss.name}'s own chat. Members reach each other with`);
+      say("  `orca orchestration send --to bot:<name>` even before the group exists.");
+    }
   } else {
     say();
     say("No host was written: this command was not run by an OpenBot or Hermes agent, or inside a project folder.");
     say("  --host openbot       the OpenBot agents that carry the members' names");
     say("  --host hermes        one Bot of Hermes Agent's Bot Mode per member");
+    say("  --host orca          one Orca bot per member, created by the owner from cards the sync prints");
     say("  --host claude-code   subagents of the project in --dir <folder>");
   }
   emitAudit({ event: "x_team_synced", team: spec.team, host, members: spec.members.length, missing, team_dir: dir });
@@ -281,6 +309,9 @@ function status(): void {
     try { text = fs.readFileSync(openBotInstructionFile(a.dir), "utf8"); } catch { /* no file */ }
     if (teamOfText(text) === spec.team) openbot.set(name.toLowerCase(), a.id);
   }
+  const offered = readOrcaOffers(dir);
+  const orca = new Map(orcaTeamStatus(spec, offered).map((x) => [x.member.id, x]));
+  const orcaSeen = offered.size > 0 || [...orca.values()].some((x) => x.state !== "missing");
   for (const m of spec.members) {
     const marks = [m.id === spec.orchestrator && "orchestrator", m.id === spec.reviewer && "reviewer", m.reports_to && `answers to ${m.reports_to}`].filter(Boolean).join(", ");
     let soul = "";
@@ -288,6 +319,7 @@ function status(): void {
     const where = [
       openbot.has(m.name.toLowerCase()) && `OpenBot ${openbot.get(m.name.toLowerCase())}`,
       teamOfText(soul) === spec.team && `Hermes @${hermesMemberId(spec, m)}`,
+      orcaSeen && `Orca ${orca.get(m.id)!.state}`,
       m.id !== spec.orchestrator && fs.existsSync(path.join(dir, ".claude", "agents", `${spec.team}-${m.id}.md`)) && `Claude Code ${spec.team}-${m.id}`,
     ].filter(Boolean).join(", ") || "not on a host yet";
     say(`  ${m.name} [${m.id}] ${roleOf(m)}${m.clones.length ? ` + ${m.clones.join(", ")}` : ""}${marks ? ` — ${marks}` : ""} — ${where}`);
@@ -301,19 +333,31 @@ function status(): void {
 
 // ── cost ─────────────────────────────────────────────────────────────
 
+/** The project folder a command names (a path, or a folder under the team's
+ *  output root), or the team's newest project. */
+function projectFolder(spec: TeamSpec, project: string | undefined, command: string): string {
+  let folder = project ? path.resolve(project) : teamProjects(spec)[0];
+  if (project && !fs.existsSync(folder) && fs.existsSync(path.join(spec.output_root, project))) folder = path.join(spec.output_root, project);
+  if (!folder || !fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) {
+    fail(project ? `team ${command}: no project folder "${project}" (looked in ${spec.output_root} too).` : `team ${command}: the team has no project yet under ${spec.output_root}.`);
+  }
+  return folder!;
+}
+
+/** Count the project's cost, write `_COST.json` and record it in the audit. */
+function writeCost(spec: TeamSpec, folder: string): { c: TeamCost; file: string } {
+  const c: TeamCost = teamCost(spec, folder);
+  const file = path.join(folder, COST_FILE);
+  fs.writeFileSync(file, JSON.stringify(c, null, 2) + "\n", "utf8");
+  emitAudit({ event: "x_team_cost", team: spec.team, project_dir: folder, total_usd: c.total_usd, hermes_usd: c.sources.hermes, openbot_usd: c.sources.openbot, engine_usd: c.sources.engine, unpriced: c.unpriced });
+  return { c, file };
+}
+
 function cost(project: string | undefined): void {
   const dir = teamDir();
   const spec = loadOrFail(dir);
-  const projects = teamProjects(spec);
-  let folder = project ? path.resolve(project) : projects[0];
-  if (project && !fs.existsSync(folder) && fs.existsSync(path.join(spec.output_root, project))) folder = path.join(spec.output_root, project);
-  if (!folder || !fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) {
-    fail(project ? `team cost: no project folder "${project}" (looked in ${spec.output_root} too).` : `team cost: the team has no project yet under ${spec.output_root}.`);
-  }
-  const c: TeamCost = teamCost(spec, folder!);
-  const file = path.join(folder!, COST_FILE);
-  fs.writeFileSync(file, JSON.stringify(c, null, 2) + "\n", "utf8");
-  emitAudit({ event: "x_team_cost", team: spec.team, project_dir: folder, total_usd: c.total_usd, hermes_usd: c.sources.hermes, openbot_usd: c.sources.openbot, engine_usd: c.sources.engine, unpriced: c.unpriced });
+  const folder = projectFolder(spec, project, "cost");
+  const { c, file } = writeCost(spec, folder);
   if (flags.json) { console.log(JSON.stringify({ ok: true, file, ...c, snapshot: undefined })); return; }
   say(`Project ${folder} (${c.window.from} to ${c.window.to})`);
   say(`Total: ${usd(c.total_usd)}`);
@@ -322,6 +366,60 @@ function cost(project: string | undefined): void {
   for (const e of c.engine) say(`  engine dispatch ${e.project_id}: ${usd(e.cost_usd)}`);
   if (!c.members.length && !c.engine.length) say("  Nothing recorded for this project on Hermes, OpenBot or in the engine's audit.");
   say(`Written: ${file}. The amounts are estimates at list prices; how each is counted is in its "basis".`);
+}
+
+// ── finish ───────────────────────────────────────────────────────────
+
+async function finish(project: string | undefined): Promise<void> {
+  const dir = teamDir();
+  const spec = loadOrFail(dir);
+  const folder = projectFolder(spec, project, "finish");
+  const delivery = path.join(folder, "delivery.md");
+  if (!fs.existsSync(delivery)) {
+    fail([
+      `team finish: ${delivery} does not exist. Nothing was sent.`,
+      "Write delivery.md first (the decisions, every file with its path, each squad part with its folder, state and project id, the acts left for the person), then run this again.",
+    ].join("\n"));
+  }
+  const files = deliveryFiles(fs.readFileSync(delivery, "utf8"), folder);
+  if (!files.length) fail(`team finish: ${delivery} lists no file. List every file of the delivery by its path, then run this again. Nothing was sent.`);
+  const absent = files.filter((f) => !fs.existsSync(f));
+  if (absent.length) {
+    console.error(`team finish: ${absent.length} of the ${files.length} file(s) delivery.md lists do not exist. Nothing was sent.`);
+    for (const f of absent) console.error(`  - missing: ${f}`);
+    console.error("Write them, or correct their paths in delivery.md, then run this again.");
+    process.exit(EXIT.FAILURES);
+  }
+  const { c, file } = writeCost(spec, folder);
+  const text = [
+    `${spec.display_name} delivered a project.`,
+    `Folder: ${folder}`,
+    `Delivery: ${delivery} (${files.length} file(s))`,
+    `Cost: ${usd(c.total_usd)} (hosts ${usd(c.sources.hermes + c.sources.openbot)}, engine ${usd(c.sources.engine)}), an estimate at list prices`,
+  ].join("\n");
+  const sent: Array<{ via: string; ok: boolean; note: string }> = [];
+  const desktop = showNotice(`Nirvana-OS: ${spec.display_name} delivered`, `${folder} · ${usd(c.total_usd)}`);
+  sent.push({ via: "desktop", ok: desktop === "shown", note: desktop === "shown" ? "shown" : desktop === "off" ? "off (notify.on_finish is false, or this is a test or nested run)" : "no notifier on this system" });
+  if (spec.notify.hermes) {
+    const r = hermesBinary() ? sendHermesMessage(spec.notify.hermes, text) : { ok: false, message: "the hermes command is not installed" };
+    sent.push({ via: `hermes send --to ${spec.notify.hermes}`, ok: r.ok, note: r.ok ? "sent" : r.message });
+  }
+  if (spec.notify.openbot) {
+    const boss = spec.members.find((m) => m.id === spec.orchestrator)!;
+    const agent = spec.notify.openbot.agent ?? boss.name;
+    const r = await runOpenBotRoutine(agent, spec.notify.openbot.routine, text);
+    sent.push({ via: `OpenBot routine ${spec.notify.openbot.routine} of ${r.agent?.name ?? agent}`, ok: r.ok, note: r.ok ? "started" : r.message });
+  }
+  emitAudit({
+    event: "x_team_finished", team: spec.team, project_dir: folder, files: files.length, total_usd: c.total_usd,
+    notices: sent.map((n) => ({ via: n.via, ok: n.ok })),
+  });
+  say(`Project ${folder}: delivery.md and its ${files.length} file(s) are there.`);
+  say(`Cost: ${usd(c.total_usd)} (Hermes ${usd(c.sources.hermes)} · OpenBot ${usd(c.sources.openbot)} · engine ${usd(c.sources.engine)}), written to ${file}.`);
+  say("The person was told:");
+  for (const n of sent) say(`  ${n.ok ? "✓" : "·"} ${n.via}: ${n.note}`);
+  if (!spec.notify.hermes && !spec.notify.openbot) say("  (team.yaml names no other channel; notify.hermes or notify.openbot adds one)");
+  say("Now give the person the project folder's full path and a summary of the delivery.");
 }
 
 function remove(): void {
@@ -338,11 +436,13 @@ function remove(): void {
     try { if (teamOfText(fs.readFileSync(file, "utf8")) === spec.team) { fs.rmSync(file, { force: true }); removed.push(file); } } catch { /* not ours */ }
   }
   const hermes = releaseHermes(spec.team);
-  say(`Team ${spec.team}: its instructions were taken out of ${released.length} OpenBot agent(s), ${hermes.length} Hermes Bot(s) and ${removed.length} Claude Code subagent file(s).`);
+  const orca = releaseOrcaTeam(spec.team);
+  say(`Team ${spec.team}: its instructions were taken out of ${released.length} OpenBot agent(s), ${hermes.length} Hermes Bot(s), ${orca.length} Orca bot(s) and ${removed.length} Claude Code subagent file(s).`);
   for (const a of released) say(`  - OpenBot ${a.id}: the agent stays; delete it in OpenBot if it is no longer wanted.`);
   for (const id of hermes) say(`  - Hermes ${id}: the profile stays; the person deletes it with \`hermes profile delete ${id}\` if it is no longer wanted.`);
+  for (const o of orca) say(`  - Orca ${o.bot.name ?? o.bot.slug}: the bot stays.${o.forget ? ` Its MEMORY.md line is Orca's to remove: from that bot's chat, run ${o.forget}` : ""}`);
   say(`The team file stays: ${teamFileOf(dir)}`);
-  emitAudit({ event: "x_team_removed", team: spec.team, openbot_agents: released.length, hermes_bots: hermes.length, claude_code_files: removed.length, team_dir: dir });
+  emitAudit({ event: "x_team_removed", team: spec.team, openbot_agents: released.length, hermes_bots: hermes.length, orca_bots: orca.length, claude_code_files: removed.length, team_dir: dir });
 }
 
 // ── flow ─────────────────────────────────────────────────────────────
@@ -443,6 +543,7 @@ switch (cmd) {
   case "sync": sync(); break;
   case "status": status(); break;
   case "cost": cost(rest[0]); break;
+  case "finish": await finish(rest[0]); break;
   case "remove": remove(); break;
   default:
     console.error(USAGE);

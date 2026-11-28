@@ -50,6 +50,8 @@ export interface HermesCallResult {
   seconds: number;
   /** What the turn cost, from `--usage-file`, when the installed Hermes writes one. */
   usage: HermesUsage | null;
+  /** For a turn stopped at its time limit: the command that continues it, when the installed Hermes can. */
+  resume: string | null;
 }
 
 export interface HermesUsage { cost_usd: number | null; cost_status: string | null; model: string | null; session_id: string | null }
@@ -381,13 +383,44 @@ function readUsage(file: string | null): HermesUsage | null {
   finally { try { fs.rmSync(file, { force: true }); } catch { /* a temp file */ } }
 }
 
+/** The installed Hermes's version, `[major, minor, patch]`, from `hermes --version`; null when unknown. */
+export function hermesVersion(): [number, number, number] | null {
+  const call = hermesArgv(["--version"]);
+  if (!call) return null;
+  const r = spawnSync(call.command, call.args, { shell: call.shell, windowsHide: true, encoding: "utf8", env: childEnv(), timeout: 60_000 });
+  const m = /v?(\d+)\.(\d+)\.(\d+)/.exec(`${r.stdout ?? ""}${r.stderr ?? ""}`);
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+}
+
+/** `hermes -z --resume <session>` continues a one-shot that was stopped, from Hermes 0.21.2 (release notes, #106313). */
+export const HERMES_RESUME_ONESHOT_SINCE: [number, number, number] = [0, 21, 2];
+
+export function hermesResumesOneShot(version: [number, number, number] | null = hermesVersion()): boolean {
+  if (!version) return false;
+  for (let i = 0; i < 3; i++) if (version[i] !== HERMES_RESUME_ONESHOT_SINCE[i]) return version[i] > HERMES_RESUME_ONESHOT_SINCE[i];
+  return true;
+}
+
+/** Why a stopped turn can or cannot be continued, and the command that continues it. */
+function stoppedTurn(bot: HermesBot, outDir: string, sessionId: string | null): { reason: string; resume: string | null } {
+  const version = hermesVersion();
+  if (!hermesResumesOneShot(version)) {
+    return { reason: `the turn was stopped at its time limit. This Hermes (${version ? version.join(".") : "version unknown"}) cannot continue a one-shot; 0.21.2 and newer can`, resume: null };
+  }
+  if (!sessionId) return { reason: "the turn was stopped at its time limit, and Hermes did not report its session id, so it cannot be continued from here", resume: null };
+  return {
+    reason: "the turn was stopped at its time limit; its session can be continued",
+    resume: `hermes -p ${bot.id} --in "${outDir}" --resume ${sessionId} -z "<what to do next>"`,
+  };
+}
+
 /** Hand one task to a Hermes Bot and wait for its answer: one turn of
  *  `hermes -p <id> --in <outDir> -z`, with `--usage-file` where it exists. */
 export async function askHermesBot(reference: string, task: string, opts: { outDir: string; timeoutMs: number }): Promise<HermesCallResult> {
   const started = Date.now();
   const done = (state: HermesCallState, bot: HermesBot | null, extra: Partial<HermesCallResult> = {}): HermesCallResult => ({
     state, bot: bot ? { id: bot.id, name: bot.name } : null, answer: null, reason: null, files: [],
-    seconds: Math.round((Date.now() - started) / 1000), usage: null, ...extra,
+    seconds: Math.round((Date.now() - started) / 1000), usage: null, resume: null, ...extra,
   });
   if (!hermesBinary()) return done("unreachable", null, { reason: "the hermes command is not installed on this computer" });
   const { bot, reason } = findBot(reference);
@@ -409,9 +442,25 @@ export async function askHermesBot(reference: string, task: string, opts: { outD
     child.on("close", (code) => {
       clearTimeout(timer);
       const usage = readUsage(usageFile);
-      if (timedOut) return resolve(done("timed-out", bot, { answer: stdout.trim() || null, files: files(), usage, reason: "the turn was stopped: a Hermes one-shot cannot be picked up later" }));
+      if (timedOut) return resolve(done("timed-out", bot, { answer: stdout.trim() || null, files: files(), usage, ...stoppedTurn(bot, opts.outDir, usage?.session_id ?? null) }));
       if (code !== 0) return resolve(done("failed", bot, { answer: stdout.trim() || null, files: files(), usage, reason: stderr.trim().split(/\r?\n/).slice(-3).join(" ") || `hermes exited ${code}` }));
       resolve(done("done", bot, { answer: stdout.trim(), files: files(), usage }));
     });
   });
+}
+
+/** A `hermes send` target as its help names them: `telegram`, `telegram:<chat>[:<thread>]`, `discord:#ops`, `signal:+1555…`. */
+export const HERMES_SEND_TARGET_RE = /^[a-z][a-z0-9_-]*(:[A-Za-z0-9_#@+.-]+){0,2}$/;
+
+/** Send a message to the person through a messaging platform Hermes already
+ *  has (`hermes send --to <target> --file -`): no model, no agent loop. The text
+ *  goes on stdin, so no shell ever reads it. */
+export function sendHermesMessage(target: string, text: string): { ok: boolean; message: string } {
+  if (!HERMES_SEND_TARGET_RE.test(target)) return { ok: false, message: `"${target}" is not a hermes send target` };
+  const call = hermesArgv(["send", "--to", target, "--file", "-", "--quiet"]);
+  if (!call) return { ok: false, message: "the hermes command is not installed" };
+  const r = spawnSync(call.command, call.args, { shell: call.shell, windowsHide: true, encoding: "utf8", env: childEnv(), input: text, timeout: 60_000 });
+  if (r.error) return { ok: false, message: r.error.message };
+  if (r.status !== 0) return { ok: false, message: (r.stderr || r.stdout || "").trim().split(/\r?\n/).slice(-2).join(" ") || `hermes send exited ${r.status}` };
+  return { ok: true, message: "" };
 }

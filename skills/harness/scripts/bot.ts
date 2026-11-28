@@ -106,7 +106,13 @@ function reportHermes(result: HermesCallResult): never {
     say("Its answer:");
     say(result.answer?.trim() || "(empty)");
   } else if (result.state === "timed-out") {
-    say(`${who} was still working after ${result.seconds} s and was stopped. Ask again with a longer --timeout, or with a smaller task.`);
+    say(`${who} was still working after ${result.seconds} s and was stopped.`);
+    if (result.resume) {
+      say("Continue that turn where it stopped (same session):");
+      say(`  ${result.resume}`);
+    } else {
+      say(`${result.reason ?? "It cannot be continued"}. Ask again with a longer --timeout, or with a smaller task.`);
+    }
     for (const f of result.files) say(`  left behind: ${f}`);
   } else {
     console.error(`bot: ${result.reason ?? "the call failed"}`);

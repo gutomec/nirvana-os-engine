@@ -127,3 +127,7 @@ if (process.env.NIRVANA_OPENBOT_DB === undefined) {
 if (process.env.NIRVANA_OPENBOT_AUTOMATION_DIR === undefined) {
   process.env.NIRVANA_OPENBOT_AUTOMATION_DIR = path.join(process.env.HARNESS_LOGS_DIR!, "openbot-automation");
 }
+// And the job store every `nrv dispatch` records itself in (job-store.ts).
+if (process.env.NIRVANA_JOB_DB === undefined) {
+  process.env.NIRVANA_JOB_DB = path.join(process.env.HARNESS_LOGS_DIR!, "jobs.sqlite");
+}

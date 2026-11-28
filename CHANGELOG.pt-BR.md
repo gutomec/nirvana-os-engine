@@ -6,6 +6,18 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.18.10 — 2026-11-28
+
+Uma melhoria do código do próprio engine: como um dispatch longo cabe no limite de tempo de comando de um host, como uma equipe avisa que a entrega está pronta e como uma equipe é montada no Orca.
+
+### Dispatches longos, o aviso de entrega e equipes no Orca
+
+- **Um dispatch pode rodar em segundo plano como um job.** O Hermes recusa um comando em primeiro plano acima de 600 segundos e o Codex encerra uma chamada de ferramenta aos 60, então uma parte de squad mais demorada era cortada no meio. `nrv dispatch … --exec --detach` confere a entrada como antes, inicia a execução em segundo plano e imprime na hora um id de job. `nrv job wait <id>` retorna quando a execução termina ou depois de 540 segundos, com o código de saída do próprio dispatch ou 124 enquanto ainda roda, e assim quem chamou espera em etapas que cabem em qualquer host. `nrv job status`, `nrv job list` e `nrv job cancel` completam o conjunto. Todo dispatch, com ou sem `--detach`, fica registrado num armazenamento de jobs em `~/.nirvana/state`, com o id do projeto, a pasta de saída, o código de saída e o custo. As funções desse armazenamento não dependem da linha de comando, então um futuro servidor MCP pode reaproveitá-las.
+- **Os membros da equipe esperam em etapas.** As instruções que um membro recebe no Hermes, no OpenBot e no Orca agora dizem para iniciar uma parte de squad com `--detach`, esperar com `nrv job wait` e responder com o id do job quando o turno precisar terminar antes.
+- **Um turno do Hermes interrompido pode continuar.** Quando `nrv bot ask` interrompia um Bot do Hermes no limite de tempo, dizia que um one-shot não podia ser retomado depois. Isso está errado desde o Hermes 0.21.2. O engine lê a versão instalada e, na 0.21.2 ou mais nova, imprime o comando `hermes -p <bot> --resume <sessão> -z` que continua a mesma sessão.
+- **`nrv team finish` avisa que a entrega está pronta.** É o último passo do orquestrador. Ele recusa enquanto `delivery.md` e todos os arquivos que ele lista não existirem, e diz cada um que falta. Depois grava o custo do projeto e mostra uma notificação na área de trabalho no macOS, no Linux ou no Windows. Quando o `team.yaml` nomeia um canal em `notify:`, ele também envia o resumo com `hermes send`, ou inicia uma execução de uma rotina do OpenBot num agente com Local scripts ligado. Sem canal nomeado, só aparece a notificação na área de trabalho.
+- **O Orca é um host de equipe, com os seus cliques.** `nrv team sync --host orca` era recusado. Agora o primeiro sync imprime um comando `orca bot create --offer` pronto para cada membro que falta, cortado nos limites dos campos do Orca, para o seu bot do Nirvana rodar no chat dele; você aperta Create bot em cada cartão. O sync seguinte acha cada bot novo pelo nome no `bot.json`, grava as instruções dele em `memory/nirvana-team-<equipe>.md` com uma linha no `MEMORY.md`, acrescentada uma vez só, e imprime os passos para montar o grupo à mão. O engine nunca grava o `AGENTS.md`, o `CLAUDE.md`, o `bot.json` ou o `SOUL.md` de um bot. `nrv team status` mostra cada membro no Orca como pronto (ready), cartão pendente (card pending) ou faltando (missing).
+
 ## 0.18.9 — 2026-11-28
 
 Uma melhoria do código do próprio engine: como ele mantém uma equipe de agentes dentro das regras, deixa os perfis dela limpos, soma o custo de um projeto e aplica o modelo de cada nível.

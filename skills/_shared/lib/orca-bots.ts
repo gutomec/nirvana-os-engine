@@ -118,7 +118,7 @@ function botMemoryLine(now: Date): string {
 
 /** Put the line first among the facts ("newest first"): right before the first
  *  existing fact line, else at the end of the file. */
-function withMemoryLine(text: string, line: string): string {
+export function withMemoryLine(text: string, line: string): string {
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const lines = text.split(/\r?\n/);
   const firstFact = lines.findIndex((l) => /^\s*[-*]\s+\S/.test(l));

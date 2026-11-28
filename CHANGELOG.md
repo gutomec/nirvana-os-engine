@@ -6,6 +6,18 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.18.10 — 2026-11-28
+
+An improvement of the engine's own code: how a long dispatch fits a host's command time limit, how a team tells you its delivery is ready, and how a team is set up on Orca.
+
+### Long dispatches, the delivery notice and Orca teams
+
+- **A dispatch can run in the background as a job.** Hermes refuses a foreground command over 600 seconds and Codex stops a tool call at 60, so a squad part that takes longer was cut in the middle. `nrv dispatch … --exec --detach` checks the input as before, starts the run in the background and prints a job id at once. `nrv job wait <id>` returns when the run ends or after 540 seconds, with the dispatch's own exit code or 124 while it still runs, so a caller waits in steps that fit any host. `nrv job status`, `nrv job list` and `nrv job cancel` complete it. Every dispatch, detached or not, is recorded in a job store under `~/.nirvana/state`, with its project id, outputs folder, exit code and cost. The store's functions take no command line, so a later MCP server can reuse them.
+- **Team members wait in steps.** The instructions a member gets on Hermes, OpenBot and Orca now say to start a squad part with `--detach` and wait with `nrv job wait`, and to answer with the job id when the turn has to end first.
+- **A stopped Hermes turn can be continued.** When `nrv bot ask` stops a Hermes Bot at its time limit, it used to say a one-shot cannot be picked up later. That is wrong since Hermes 0.21.2. The engine reads the installed version, and on 0.21.2 or newer it prints the `hermes -p <bot> --resume <session> -z` command that continues the same session.
+- **`nrv team finish` tells you the delivery is ready.** It is the orchestrator's last step. It refuses until `delivery.md` and every file it lists exist, and names each missing one. Then it writes the project's cost and shows a desktop notification on macOS, Linux or Windows. When `team.yaml` names a channel under `notify:`, it also sends the summary with `hermes send`, or starts a run of an OpenBot routine on an agent with Local scripts on. With no channel named, only the desktop notice is shown.
+- **Orca is a team host, with your clicks.** `nrv team sync --host orca` was refused. The first sync now prints one ready `orca bot create --offer` command per missing member, cut to Orca's field limits, for your Nirvana bot to run from its chat; you press Create bot on each card. The next sync finds each new bot by the name in its `bot.json`, writes its instructions to `memory/nirvana-team-<team>.md` with one line in its `MEMORY.md`, added once, and prints the steps to make the group by hand. The engine never writes a bot's `AGENTS.md`, `CLAUDE.md`, `bot.json` or `SOUL.md`. `nrv team status` shows each Orca member as ready, card pending or missing.
+
 ## 0.18.9 — 2026-11-28
 
 An improvement of the engine's own code: how it holds a team of agents to its rules, keeps their profiles clean, counts what a project cost and sets each tier's model.
