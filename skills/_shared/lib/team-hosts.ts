@@ -24,13 +24,14 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import {
-  listOpenBotAgents, openBotAgentLabels, openBotInstructionFile, openBotReleaseFromTeam, openBotReserveForTeam, openBotWriteInstructions,
+  listOpenBotAgents, openBotAgentAt, openBotAgentLabels, openBotInstructionFile, openBotReleaseFromTeam, openBotReserveForTeam, openBotWriteInstructions,
   type OpenBotAgent,
 } from "./openbot.ts";
 import {
-  createHermesProfile, HERMES_PROFILE_ID_RE, hermesProfileDir, hermesSoulFile, listHermesProfiles, markHermesBot,
+  createHermesProfile, HERMES_PROFILE_ID_RE, hermesProfileDir, hermesSelf, hermesSoulFile, listHermesProfiles, markHermesBot,
+  repairHermesMember, setHermesProfileModel, type HermesProfileRepair,
 } from "./hermes-bots.ts";
-import { compileMember, type TeamLibrary, type TeamMember, type TeamSpec } from "./team.ts";
+import { compileMember, tierModel, type TeamLibrary, type TeamMember, type TeamSpec } from "./team.ts";
 
 const TEAM_BLOCK_RE = /<!-- nirvana-os:team:v\d+ ([a-z0-9-]+) -->[\s\S]*?<!-- \/nirvana-os:team -->\r?\n?/;
 const begin = (team: string) => `<!-- nirvana-os:team:v1 ${team} -->`;
@@ -39,6 +40,28 @@ const END = "<!-- /nirvana-os:team -->";
 /** The team whose section a text carries, or null. */
 export function teamOfText(text: string): string | null {
   return TEAM_BLOCK_RE.exec(text)?.[1] ?? null;
+}
+
+/** The team this process works for, when its host says it is a member: a
+ *  Hermes profile (the caller's `HERMES_HOME` or session profile) whose SOUL.md
+ *  carries a team's section, or an OpenBot agent whose workspace holds `cwd`
+ *  and whose instruction file carries one. Null for anyone else. Read only. */
+export function teamMemberCaller(cwd: string = process.cwd()): { team: string; host: "hermes" | "openbot"; id: string } | null {
+  const self = hermesSelf();
+  if (self) {
+    try {
+      const team = teamOfText(fs.readFileSync(hermesSoulFile(hermesProfileDir(self)), "utf8"));
+      if (team) return { team, host: "hermes", id: self };
+    } catch { /* a profile with no SOUL.md is no member */ }
+  }
+  const agent = openBotAgentAt(cwd);
+  if (agent) {
+    try {
+      const team = teamOfText(fs.readFileSync(openBotInstructionFile(agent.dir), "utf8"));
+      if (team) return { team, host: "openbot", id: agent.id };
+    } catch { /* no instruction file */ }
+  }
+  return null;
 }
 
 function writeFile(file: string, text: string): void {
@@ -202,6 +225,10 @@ export interface HermesSync {
   failed: Array<{ member: TeamMember; id: string; reason: string }>;
   /** Profiles that carried this team's section and are no longer members. */
   released: string[];
+  /** Member profiles whose `--clone` leftovers were repaired. */
+  repaired: Array<{ id: string } & HermesProfileRepair>;
+  /** Members whose tier model was applied, with the keys set, or why it failed. */
+  models: Array<{ id: string; set: string[]; failed: string | null }>;
 }
 
 /** The Hermes profile of a member: `<team>-<member id>`. */
@@ -212,7 +239,7 @@ const hermesRole = (m: TeamMember): string => (m.expert ? m.expert.role : `The r
 /** Write each member into the Hermes Bot `<team>-<id>`. A missing profile is
  *  created only with `create`; without it the member is reported as missing. */
 export function syncHermes(spec: TeamSpec, lib: TeamLibrary, opts: { create?: boolean } = {}): HermesSync {
-  const out: HermesSync = { written: [], missing: [], failed: [], released: [] };
+  const out: HermesSync = { written: [], missing: [], failed: [], released: [], repaired: [], models: [] };
   const ref = (m: TeamMember) => `**${m.name}** (\`@${hermesMemberId(spec, m)}\`)`;
   const kept = new Set<string>();
   for (const m of spec.members) {
@@ -238,6 +265,14 @@ export function syncHermes(spec: TeamSpec, lib: TeamLibrary, opts: { create?: bo
       if (next !== current) writeFile(file, next);
       markHermesBot(dir, { title: m.name, description: hermesRole(m) });
       out.written.push({ member: m, id, created });
+      // The profile now carries this team's section, so it is the engine's to repair.
+      const fix = repairHermesMember(id, dir);
+      if (fix.memory || fix.hook) out.repaired.push({ id, ...fix });
+      const want = tierModel(spec, m.tier, "hermes");
+      if (want.model || want.provider || want.effort) {
+        const r = setHermesProfileModel(id, dir, want);
+        if (r.set.length || r.failed) out.models.push({ id, ...r });
+      }
     } catch (e: any) { out.failed.push({ member: m, id, reason: e?.message ?? "its files could not be written" }); }
   }
   out.released = releaseHermes(spec.team, kept);

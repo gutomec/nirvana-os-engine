@@ -20,6 +20,8 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { parseDocument } from "yaml";
+import { nirvanaHome } from "./deps-home.ts";
+import { migrateHermesAuditMatcher, publishHermesYaml } from "./hermes-config.ts";
 import { resolveExecutable, whichSync } from "./host-agent-driver.ts";
 
 /** Hermes's own rule for a profile id (hermes_constants.PROFILE_ID_RE). */
@@ -46,7 +48,11 @@ export interface HermesCallResult {
   /** Files that appeared in the folder the bot worked in. */
   files: string[];
   seconds: number;
+  /** What the turn cost, from `--usage-file`, when the installed Hermes writes one. */
+  usage: HermesUsage | null;
 }
+
+export interface HermesUsage { cost_usd: number | null; cost_status: string | null; model: string | null; session_id: string | null }
 
 /** The root Hermes home, whichever profile the caller runs under. */
 export function hermesRoot(): string {
@@ -88,6 +94,12 @@ export function hermesProfileDir(id: string): string {
 
 export function hermesSoulFile(dir: string): string {
   return path.join(dir, "SOUL.md");
+}
+
+/** The agent's own notes, which Hermes injects into every turn. `USER.md`,
+ *  beside it, describes the person and is left alone. */
+export function hermesMemoryFile(dir: string): string {
+  return path.join(dir, "memories", "MEMORY.md");
 }
 
 function readMeta(dir: string): { name: string; description: string; inRoster: boolean } {
@@ -188,8 +200,135 @@ export function createHermesProfile(id: string, description: string): { ok: bool
   if (r.status !== 0) return { ok: false, message: (r.stderr || r.stdout || "").trim().split(/\r?\n/).slice(-3).join(" ") || `hermes exited ${r.status}`, cloned };
   const dir = hermesProfileDir(id);
   if (!fs.existsSync(dir)) return { ok: false, message: "hermes answered but the profile folder is not there", cloned };
-  if (cloned) { try { fs.writeFileSync(hermesSoulFile(dir), "", "utf8"); } catch { /* the copy stays */ } }
+  if (cloned) {
+    try { fs.writeFileSync(hermesSoulFile(dir), "", "utf8"); } catch { /* the copy stays */ }
+    cleanClonedProfile(id, dir, { backup: false });
+  }
+  recordCleanProfile(dir);
   return { ok: true, message: "", cloned };
+}
+
+// ── A cloned profile's leftovers ─────────────────────────────────────
+//
+// `--clone` copies the person's config, `.env`, SOUL.md, skills and the curated
+// MEMORY.md and USER.md. SOUL.md was always emptied; MEMORY.md was not, so a
+// cloned Bot started every turn with its owner's private notes (seen on
+// 2026-11-28 in a team profile: notes about books, a WhatsApp copilot and packs).
+// The copied config also kept the audit hook matcher of before 0.18.2, which
+// never fires on a file write. Both are repaired once per profile; the profile
+// is then recorded as clean, so the memory the Bot builds for its role stays.
+
+/** Where the engine records the profiles it repaired; `NIRVANA_HERMES_STATE` moves it (the test preload does). */
+function cleanStateFile(): string {
+  return process.env.NIRVANA_HERMES_STATE || path.join(nirvanaHome(), "state", "hermes-clean-profiles.json");
+}
+
+const profileKey = (dir: string): string => {
+  const r = path.resolve(dir);
+  return process.platform === "win32" || process.platform === "darwin" ? r.toLowerCase() : r;
+};
+
+function readCleanProfiles(): Record<string, string> {
+  try {
+    const doc = JSON.parse(fs.readFileSync(cleanStateFile(), "utf8"));
+    return doc && typeof doc.clean === "object" && doc.clean ? doc.clean : {};
+  } catch { return {}; }
+}
+
+function recordCleanProfile(dir: string): void {
+  try {
+    const clean = readCleanProfiles();
+    clean[profileKey(dir)] = new Date().toISOString();
+    const file = cleanStateFile();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ clean }, null, 2) + "\n", "utf8");
+  } catch { /* the next sync repairs it again, which is harmless */ }
+}
+
+export interface HermesProfileRepair {
+  /** MEMORY.md was emptied. */
+  memory: boolean;
+  /** Where its old text was kept, or null when nothing was kept. */
+  backup: string | null;
+  /** The audit hook matcher was brought to the current one. */
+  hook: boolean;
+}
+
+/** Empty a profile's MEMORY.md. With `backup`, its old text is kept first
+ *  under `~/.nirvana/backups/hermes/<profile>/MEMORY.<stamp>.md`. */
+function emptyMemory(id: string, dir: string, backup: boolean): { memory: boolean; backup: string | null } {
+  const memory = hermesMemoryFile(dir);
+  let text = "";
+  try { text = fs.readFileSync(memory, "utf8"); } catch { return { memory: false, backup: null }; }
+  if (!text.trim()) return { memory: false, backup: null };
+  try {
+    let kept: string | null = null;
+    if (backup) {
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+      kept = path.join(nirvanaHome(), "backups", "hermes", id, `MEMORY.${stamp}.md`);
+      fs.mkdirSync(path.dirname(kept), { recursive: true });
+      fs.copyFileSync(memory, kept, fs.constants.COPYFILE_EXCL);
+    }
+    fs.writeFileSync(memory, "", "utf8");
+    return { memory: true, backup: kept };
+  } catch { return { memory: false, backup: null }; }
+}
+
+/** Bring a profile's Nirvana audit hook to the current matcher. */
+function fixHookMatcher(dir: string): boolean {
+  const config = path.join(dir, "config.yaml");
+  try {
+    const raw = fs.readFileSync(config, "utf8");
+    const next = migrateHermesAuditMatcher(raw, config);
+    if (!next) return false;
+    publishHermesYaml(config, raw, next);
+    return true;
+  } catch { return false; /* no config, or one the engine will not rewrite */ }
+}
+
+function cleanClonedProfile(id: string, dir: string, opts: { backup: boolean }): HermesProfileRepair {
+  return { ...emptyMemory(id, dir, opts.backup), hook: fixHookMatcher(dir) };
+}
+
+/** Repair a team member's profile: the leftovers of `--clone`, once (its
+ *  owner's MEMORY.md, kept in a backup first), and the stale audit hook matcher,
+ *  always. A profile already recorded as clean keeps its MEMORY.md: that is the
+ *  memory the Bot built for its role. Call it only for a profile that carries a
+ *  Nirvana team's section. */
+export function repairHermesMember(id: string, dir: string): HermesProfileRepair {
+  if (readCleanProfiles()[profileKey(dir)]) return { memory: false, backup: null, hook: fixHookMatcher(dir) };
+  const r = cleanClonedProfile(id, dir, { backup: true });
+  if (memoryEmpty(dir)) recordCleanProfile(dir);
+  return r;
+}
+
+function memoryEmpty(dir: string): boolean {
+  try { return !fs.readFileSync(hermesMemoryFile(dir), "utf8").trim(); } catch { return true; }
+}
+
+// ── A Bot's model ────────────────────────────────────────────────────
+
+/** The `config.yaml` keys a tier's model settings go to. */
+const MODEL_KEYS = [["model", "model.default"], ["provider", "model.provider"], ["effort", "agent.reasoning_effort"]] as const;
+
+/** Set a profile's model, provider and reasoning effort with
+ *  `hermes -p <id> config set`, only the keys given and only where the
+ *  profile's config.yaml holds another value. Returns the keys it set. */
+export function setHermesProfileModel(id: string, dir: string, want: { provider?: string; model?: string; effort?: string }): { set: string[]; failed: string | null } {
+  let doc: any = {};
+  try { doc = parseDocument(fs.readFileSync(path.join(dir, "config.yaml"), "utf8")).toJS() ?? {}; } catch { /* no config yet: every key is set */ }
+  const current = (key: string): unknown => key.split(".").reduce((v: any, k) => (v && typeof v === "object" ? v[k] : undefined), doc);
+  const set: string[] = [];
+  for (const [field, key] of MODEL_KEYS) {
+    const value = want[field];
+    if (!value || String(current(key) ?? "") === value) continue;
+    const call = hermesArgv(["-p", id, "config", "set", key, value]);
+    if (!call) return { set, failed: "the hermes command is not installed" };
+    const r = spawnSync(call.command, call.args, { shell: call.shell, windowsHide: true, encoding: "utf8", env: childEnv(), timeout: 60_000 });
+    if (r.error || r.status !== 0) return { set, failed: `${key}: ${(r.stderr || r.stdout || r.error?.message || `hermes exited ${r.status}`).trim().split(/\r?\n/).slice(-2).join(" ")}` };
+    set.push(`${key}=${value}`);
+  }
+  return { set, failed: null };
 }
 
 /** What a called Bot is told on top of the task. */
@@ -222,20 +361,41 @@ function findBot(reference: string): { bot: HermesBot | null; reason: string | n
   return { bot: null, reason: bots.length ? `no Hermes Bot is called "${reference}". They are: ${bots.map((b) => `"${b.name}" (${b.id})`).join(", ")}` : "this Hermes has no Bot in its roster" };
 }
 
+/** Whether the installed `hermes` takes `--usage-file` on a one-shot (0.20.5 does). */
+function hermesWritesUsage(): boolean {
+  const call = hermesArgv(["--help"]);
+  if (!call) return false;
+  const r = spawnSync(call.command, call.args, { shell: call.shell, windowsHide: true, encoding: "utf8", env: childEnv(), timeout: 60_000 });
+  return /--usage-file/.test(`${r.stdout ?? ""}${r.stderr ?? ""}`);
+}
+
+/** The cost fields of a `--usage-file` report, or null when it is missing or unreadable. */
+function readUsage(file: string | null): HermesUsage | null {
+  if (!file) return null;
+  try {
+    const doc = JSON.parse(fs.readFileSync(file, "utf8"));
+    const text = (v: unknown) => (typeof v === "string" && v ? v : null);
+    const cost = typeof doc?.estimated_cost_usd === "number" ? doc.estimated_cost_usd : null;
+    return { cost_usd: cost, cost_status: text(doc?.cost_status), model: text(doc?.model), session_id: text(doc?.session_id) };
+  } catch { return null; }
+  finally { try { fs.rmSync(file, { force: true }); } catch { /* a temp file */ } }
+}
+
 /** Hand one task to a Hermes Bot and wait for its answer: one turn of
- *  `hermes -p <id> --in <outDir> -z`. */
+ *  `hermes -p <id> --in <outDir> -z`, with `--usage-file` where it exists. */
 export async function askHermesBot(reference: string, task: string, opts: { outDir: string; timeoutMs: number }): Promise<HermesCallResult> {
   const started = Date.now();
   const done = (state: HermesCallState, bot: HermesBot | null, extra: Partial<HermesCallResult> = {}): HermesCallResult => ({
     state, bot: bot ? { id: bot.id, name: bot.name } : null, answer: null, reason: null, files: [],
-    seconds: Math.round((Date.now() - started) / 1000), ...extra,
+    seconds: Math.round((Date.now() - started) / 1000), usage: null, ...extra,
   });
   if (!hermesBinary()) return done("unreachable", null, { reason: "the hermes command is not installed on this computer" });
   const { bot, reason } = findBot(reference);
   if (!bot) return done("failed", null, { reason });
   fs.mkdirSync(opts.outDir, { recursive: true });
   // `--in` is what moves the Bot's tools to the folder: without it they run in the profile's own start folder.
-  const call = hermesArgv(["-p", bot.id, "--in", opts.outDir, "-z", `${HERMES_TASK_NOTE}\nFolder for your files: ${opts.outDir}\n\n${task.trim()}`])!;
+  const usageFile = hermesWritesUsage() ? path.join(os.tmpdir(), `nrv-hermes-usage-${process.pid}-${started}.json`) : null;
+  const call = hermesArgv(["-p", bot.id, "--in", opts.outDir, "-z", `${HERMES_TASK_NOTE}\nFolder for your files: ${opts.outDir}\n\n${task.trim()}`, ...(usageFile ? ["--usage-file", usageFile] : [])])!;
   return await new Promise<HermesCallResult>((resolve) => {
     const child = spawn(call.command, call.args, { shell: call.shell, windowsHide: true, cwd: opts.outDir, env: childEnv(), stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
@@ -245,12 +405,13 @@ export async function askHermesBot(reference: string, task: string, opts: { outD
     child.stderr!.setEncoding("utf8").on("data", (d: string) => { stderr += d; });
     const timer = setTimeout(() => { timedOut = true; child.kill(); }, opts.timeoutMs);
     const files = () => filesSince(opts.outDir, started - 1000);
-    child.on("error", (e) => { clearTimeout(timer); resolve(done("failed", bot, { reason: e.message })); });
+    child.on("error", (e) => { clearTimeout(timer); resolve(done("failed", bot, { reason: e.message, usage: readUsage(usageFile) })); });
     child.on("close", (code) => {
       clearTimeout(timer);
-      if (timedOut) return resolve(done("timed-out", bot, { answer: stdout.trim() || null, files: files(), reason: "the turn was stopped: a Hermes one-shot cannot be picked up later" }));
-      if (code !== 0) return resolve(done("failed", bot, { answer: stdout.trim() || null, files: files(), reason: stderr.trim().split(/\r?\n/).slice(-3).join(" ") || `hermes exited ${code}` }));
-      resolve(done("done", bot, { answer: stdout.trim(), files: files() }));
+      const usage = readUsage(usageFile);
+      if (timedOut) return resolve(done("timed-out", bot, { answer: stdout.trim() || null, files: files(), usage, reason: "the turn was stopped: a Hermes one-shot cannot be picked up later" }));
+      if (code !== 0) return resolve(done("failed", bot, { answer: stdout.trim() || null, files: files(), usage, reason: stderr.trim().split(/\r?\n/).slice(-3).join(" ") || `hermes exited ${code}` }));
+      resolve(done("done", bot, { answer: stdout.trim(), files: files(), usage }));
     });
   });
 }

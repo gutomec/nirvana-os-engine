@@ -73,7 +73,9 @@ import { resolveCascadeRoot, loadCascade, nextAfter } from "../lib/cascade.ts";
 import { classify } from "../lib/quota-detector.ts";
 import { isInCooldown, getCooldown, markCooldown } from "../lib/cooldown-registry.ts";
 import { canonicalRuntimeName, loadRuntimeRules, decideRuntime, detectSessionHost, formatRulesForDirective, matchedVetoes, resolveDefaultRuntime, unavailableRuntimeMessage, type RuntimeDecision, type RuntimeRule } from "../lib/runtime-rules.ts";
-import { DEFAULT_MAX_DEPTH, mayDispatch, refusalMessage, roleMayDispatch, roleRefusalMessage, type DispatchRole } from "../../_shared/lib/dispatch-depth.ts";
+import { currentRole, DEFAULT_MAX_DEPTH, mayDispatch, refusalMessage, roleMayDispatch, roleRefusalMessage, type DispatchRole } from "../../_shared/lib/dispatch-depth.ts";
+import { teamMemberCaller } from "../../_shared/lib/team-hosts.ts";
+import { memberDispatchRefusal } from "../../_shared/lib/team.ts";
 import { enumerate, outputsDir, resolveScope } from "../../_shared/lib/scope.ts";
 import { paths as nirvanaPaths } from "../../_shared/lib/bun-helpers.ts";
 import { briefProblems, briefSession, briefWithRequest, parseWorkBrief, requestFile, requestWords } from "../lib/work-brief.ts";
@@ -647,6 +649,13 @@ const targetRole: DispatchRole | null = explicitTarget?.kind === "squad" ? "squa
   : explicitTarget?.kind === "judge-x" ? "planner"
   : (!autoMode && slug) ? "solo" : null;
 if (!roleMayDispatch(targetRole)) refuse(roleRefusalMessage(targetRole));
+// A team member runs on its host with no engine role, so the matrix above
+// reads it as the operator. Its host says what it is: a Hermes profile or an
+// OpenBot workspace carrying a team's section. A member hands squad parts only.
+if (!currentRole() && (autoMode || explicitTarget?.kind === "agent-x" || explicitTarget?.kind === "business" || (!explicitTarget && slug))) {
+  const member = teamMemberCaller();
+  if (member) refuse(memberDispatchRefusal(member.team));
+}
 const maxDispatchDepth = (() => {
   try { const v = Number(resolveSetting("execution.max_dispatch_depth").value); return Number.isFinite(v) ? v : DEFAULT_MAX_DEPTH; }
   catch { return DEFAULT_MAX_DEPTH; }

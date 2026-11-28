@@ -74,6 +74,16 @@ or the request is a whole project across several areas) and how: `nrv team`.
 A team member's `AGENTS.md` carries its team's section in place of this one,
 and `nrv doctor` shows it as `member of the team <slug>`. See `teams.md`.
 
+Three things follow from that section since 0.18.9. `nrv dispatch` run from
+the member's workspace refuses `--business`, `--auto` and `--agent-x` with exit
+4 and names the `--squad` command to use, so a member runs `nrv` from its
+workspace (`teams.md` §3a). The plan `nrv team sync` prints for the agents to
+create names each tier's `provider`, `model` and `reasoningEffort`, with the
+tier's `openbot:` block on top, as `create_agent` takes them. And
+`nrv team cost` reads the team's agents' rows of `agent_usage_records` in
+`openbot.db`, read only, and keeps a copy in the project's `_COST.json`,
+because OpenBot deletes an agent's usage with the agent (`teams.md` §4c).
+
 ## 4b. Handing work to an OpenBot agent: `nrv bot`
 
 The other direction: a dispatch running anywhere on this computer (Claude Code

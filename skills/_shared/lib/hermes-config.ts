@@ -122,6 +122,29 @@ export function patchHermesAuditHooks(raw: string, file: string, token: string, 
   return changed ? rendered(doc, file) : null;
 }
 
+/** The part of the command every Nirvana audit hook carries (`nrv setup --with-hermes`). */
+export const HERMES_HOOK_TOKEN = "audit-emit-from-hermes-hook.ts";
+
+/** Bring every Nirvana audit hook that still carries the matcher of earlier
+ *  releases to the current one, and add nothing. For a profile `--clone` copied
+ *  from a config written before 0.18.2: its hooks are the person's approved
+ *  ones, so a missing hook is not added here. */
+export function migrateHermesAuditMatcher(raw: string, file: string, token = HERMES_HOOK_TOKEN): string | null {
+  const doc = parseYaml(raw, file);
+  const root = rootMapping(doc, file);
+  const hooks = mapping(root.hooks, file, "hooks");
+  let changed = false;
+  for (const event of Object.keys(hooks)) {
+    const current = hookList(doc.getIn(["hooks", event]), file, `hooks.${event}`);
+    current.forEach((hook, index) => {
+      if (!hook || typeof hook.command !== "string" || !hook.command.includes(token) || hook.matcher !== HERMES_AUDIT_MATCHER_BEFORE) return;
+      doc.setIn(["hooks", event, index, "matcher"], HERMES_AUDIT_MATCHER);
+      changed = true;
+    });
+  }
+  return changed ? rendered(doc, file) : null;
+}
+
 /** Atomically publish a validated candidate after a conflict check and retained backup. */
 export function publishHermesYaml(file: string, raw: string, candidate: string, options: PublishOptions = {}): void {
   parseYaml(candidate, file);
