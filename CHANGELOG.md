@@ -6,6 +6,18 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.18.8 — 2026-11-28
+
+An improvement of the engine's own code: how a team of agents finishes its work and how its work is checked.
+
+### A team finishes on its own, and its squad work is checked
+
+- **No wait in the middle of a team's project.** A team's orchestrator used to show you the scope and the cost and wait for a yes before the long part of the work. It now decides them, writes them in `_DECISIONS.md` with what it set aside and why, finishes and delivers. Every member does the same where the work could go two ways. You read the decisions after the delivery and ask for changes.
+- **Acts outside the project still wait for you.** Sending a message, paying, publishing or deleting something the request did not authorize is prepared, not done, and the delivery lists it. The rule that a member opens no application and installs nothing stays as it was.
+- **A team's squad work goes through the quality chain.** Members were told never to call `nrv dispatch`, so a part of a team's project that a squad does skipped the squad's program checks, the gate, the seal and the audit. A member now hands that part to `nrv dispatch --squad=<squad>:<capability> --exec`, and it runs exactly as a direct dispatch of the same part: the checks and their corrections, the gate, the seal and one audit trace, at the same cost. Each member is told the capabilities of the squads its role works with, and the delivery lists each part with its state and its project id.
+- **Why the old rule existed, and what bounds the new one.** A member runs on its host, outside the engine, so the engine reads it as you and would let it dispatch anything; a member that dispatched its own business would run the whole company again for one part. So a member dispatches only a squad, and a squad's worker can dispatch nothing at all.
+- **Orca is not a team host, and `nrv team sync --host orca` says why.** On Orca 1.4.272 a bot exists only when its owner presses Create bot, a bot group has no command or documented API, and a bot's instruction files belong to Orca or to its owner. The command writes nothing and names the alternatives. Orca's bots keep using Nirvana-OS through their memory note.
+
 ## 0.18.7 — 2026-11-27
 
 ### A business seat is checked only when its work was done

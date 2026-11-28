@@ -166,6 +166,15 @@ tell them who is on it; they ask for any change afterwards. `nrv team
 status` shows the team; `nrv team remove` takes its instructions out of the
 host and leaves the agents and the file.
 
+A team finishes on its own. Its orchestrator decides scope and cost, writes
+every choice in `_DECISIONS.md` and delivers; only an act outside the project
+the request did not authorize (sending, paying, publishing, deleting) is left
+for the user. A part that is a squad's capability is handed to
+`nrv dispatch --squad=<slug>:<capability> --exec` by the member who owns it, so
+it gets the gate, the program checks, the seal and one audit trace; a member
+never dispatches a business or `--auto`. Orca is not a team host: it has no
+command that creates a bot or a group without its owner's click.
+
 A squad the user wants to **watch step by step, approve before it goes out or
 put on a schedule** becomes a workflow of the host: `nrv team flow <squad>`
 prints the plan and the call that builds it, and `--created <workflowId>`

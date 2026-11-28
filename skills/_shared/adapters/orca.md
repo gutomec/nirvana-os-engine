@@ -137,6 +137,8 @@ A bot's run is not an Orca terminal (its audit events carry no `orca` block), so
 
 An `orca.yaml` already in the project is never edited. `NIRVANA_ORCA_BOTS_DIR` moves the bots root; the test preload sets it so a test run cannot reach the owner's bots.
 
+**Teams.** `nrv team sync --host orca` is refused, and says why: on 1.4.272 `orca bot create` only proposes a bot (`--offer`, created when the owner presses Create bot), a bot group has no command and no documented API, and a bot's instruction files are Orca's or the owner's. The full list, and what a team host needs from Orca, is in `teams.md` §4.
+
 Not done, and why: a restricted mode for requests a bot takes from someone other than its owner. On 1.4.265 nothing in a bot's run says who asked, so the engine cannot tell the two apart.
 
 ## 8. The plugin

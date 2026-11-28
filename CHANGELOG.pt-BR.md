@@ -6,6 +6,18 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.18.8 — 2026-11-28
+
+Uma melhoria do código do próprio engine: como uma equipe de agentes termina o trabalho e como esse trabalho é conferido.
+
+### A equipe termina sozinha, e o trabalho de squad dela é conferido
+
+- **Nenhuma espera no meio do projeto de uma equipe.** O orquestrador da equipe mostrava o escopo e o custo e esperava um sim antes da parte longa do trabalho. Agora ele decide os dois, registra em `_DECISIONS.md` o que escolheu, o que deixou de lado e por quê, termina e entrega. Cada membro faz o mesmo onde o trabalho poderia seguir por dois caminhos. Você lê as decisões depois da entrega e pede as mudanças.
+- **Atos fora do projeto continuam esperando por você.** Enviar uma mensagem, pagar, publicar ou apagar algo que o pedido não autorizou fica preparado, não feito, e a entrega lista o que ficou. A regra de que um membro não abre aplicativo nem instala nada continua como era.
+- **O trabalho de squad da equipe passa pela cadeia de qualidade.** Os membros eram instruídos a nunca chamar `nrv dispatch`, então a parte do projeto feita por um squad pulava os verificadores do squad, o gate, o selo e a auditoria. Agora o membro entrega essa parte a `nrv dispatch --squad=<squad>:<capability> --exec`, e ela roda exatamente como um dispatch direto da mesma parte: os verificadores e suas correções, o gate, o selo e um único trace de auditoria, pelo mesmo custo. Cada membro recebe as capabilities dos squads com que o seu cargo trabalha, e a entrega lista cada parte com o estado e o id do projeto.
+- **Por que a regra antiga existia, e o que limita a nova.** Um membro roda no host dele, fora do engine, então o engine o lê como você e o deixaria despachar qualquer coisa; um membro que despachasse a própria empresa rodaria a empresa inteira de novo para uma parte. Por isso um membro só despacha um squad, e o worker de um squad não despacha nada.
+- **O Orca não é host de equipe, e `nrv team sync --host orca` diz por quê.** No Orca 1.4.272 um bot só existe quando o dono aperta Create bot, um grupo de bots não tem comando nem API documentada, e os arquivos de instrução de um bot pertencem ao Orca ou ao dono. O comando não grava nada e aponta as alternativas. Os bots do Orca continuam usando o Nirvana-OS pela nota na memória deles.
+
 ## 0.18.7 — 2026-11-27
 
 ### Um cargo da empresa só é conferido quando o trabalho dele foi feito

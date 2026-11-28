@@ -66,12 +66,15 @@ export interface TeamLibrary {
   employeeFile(roleFrom: string): string | null;
   /** The folder of a mind-clone, or null. */
   cloneDir(slug: string): string | null;
+  /** The folder of an installed squad, or null. Optional: without it no
+   *  member is told which squads its role hands work to. */
+  squadDir?(slug: string): string | null;
 }
 
 /** The library the engine sees from `cwd` (scope-aware, as every other lookup). */
 export function scopeLibrary(cwd?: string): TeamLibrary {
   const scope = resolveScope(cwd ? { cwd } : {});
-  const dirOf = (kind: "businesses" | "mind-clones", slug: string): string | null => {
+  const dirOf = (kind: "businesses" | "mind-clones" | "squads", slug: string): string | null => {
     const hit = enumerate(scope, kind).find((e) => e.slug === slug && !e.overridden);
     return hit ? hit.dir : null;
   };
@@ -87,6 +90,10 @@ export function scopeLibrary(cwd?: string): TeamLibrary {
     cloneDir(slug) {
       const dir = dirOf("mind-clones", slug);
       return dir && fs.existsSync(path.join(dir, "agent", "AGENT.md")) ? dir : null;
+    },
+    squadDir(slug) {
+      const dir = dirOf("squads", slug);
+      return dir && fs.existsSync(path.join(dir, "squad.yaml")) ? dir : null;
     },
   };
 }
@@ -266,7 +273,64 @@ function personaSection(m: TeamMember, lib: TeamLibrary): string[] {
   ];
 }
 
-/** What every member obeys, whatever the host. */
+export interface RoleSquad { slug: string; capabilities: Array<{ id: string; description: string }> }
+
+const slugList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim()) : []);
+
+/** The installed squads a member's role works with: the employee's
+ *  `squads_authorized` and `squads_preferred`, then its business's, each with
+ *  the capabilities its squad.yaml declares. An expert-x has none. */
+export function roleSquads(m: TeamMember, lib: TeamLibrary): RoleSquad[] {
+  if (!m.role_from || !lib.squadDir) return [];
+  const file = lib.employeeFile(m.role_from);
+  if (!file) return [];
+  const slugs: string[] = [];
+  try {
+    const fm = parseYaml(fs.readFileSync(file, "utf8").match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] ?? "") as any;
+    slugs.push(...slugList(fm?.squads_authorized), ...slugList(fm?.squads_preferred));
+  } catch { /* unreadable frontmatter: no squads from the seat */ }
+  try {
+    const biz = parseYaml(fs.readFileSync(path.join(path.dirname(path.dirname(file)), "business.yaml"), "utf8")) as any;
+    slugs.push(...slugList(biz?.squads_authorized), ...slugList(biz?.squads_preferred));
+  } catch { /* a business with no readable manifest adds none */ }
+  const out: RoleSquad[] = [];
+  for (const slug of [...new Set(slugs)]) {
+    const dir = lib.squadDir(slug);
+    if (!dir) continue;
+    let caps: RoleSquad["capabilities"] = [];
+    try {
+      const doc = parseYaml(fs.readFileSync(path.join(dir, "squad.yaml"), "utf8")) as any;
+      caps = (Array.isArray(doc?.capabilities) ? doc.capabilities : [])
+        .filter((c: any) => typeof c?.id === "string" && c.id)
+        .map((c: any) => ({ id: c.id, description: String(c.description ?? "").replace(/\s+/g, " ").trim() }));
+    } catch { /* a squad whose manifest does not parse is left out */ }
+    if (caps.length) out.push({ slug, capabilities: caps });
+  }
+  return out;
+}
+
+function squadSection(m: TeamMember, lib: TeamLibrary): string[] {
+  const squads = roleSquads(m, lib);
+  if (!squads.length) return [];
+  return [
+    "## Squads your role hands work to",
+    "A part of your work that one of these capabilities covers goes to `nrv dispatch --squad=<squad>:<capability id> … --exec`, as the rules above say. `nrv cards squad <squad>` prints a squad's card.",
+    ...squads.flatMap((s) => s.capabilities.map((c) => `- \`${s.slug}:${c.id}\`${c.description ? `: ${c.description}` : ""}`)),
+  ];
+}
+
+/** What every member obeys, whatever the host.
+ *
+ *  Until 0.18.8 a member was told never to call `nrv dispatch`, so a team's
+ *  work skipped the program checks, the gate and the audit chain. The reason
+ *  was the business dispatch: a member runs on its host, outside the engine,
+ *  with no `NIRVANA_DISPATCH_DEPTH` or role, so the engine reads it as the
+ *  operator and would let it dispatch anything. A team is built from business
+ *  seats, so a member dispatching its business (or `--auto`, which routes to
+ *  one) runs the whole company again for one seat's part. A squad dispatch has neither cost: an explicit
+ *  `--squad=<slug>:<capability>` skips the router, and the squad's worker runs
+ *  with the role `squad`, which dispatches nothing and gets no subagent tool.
+ *  So a member hands a squad's capability to the engine and nothing else. */
 export function sharedRules(spec: TeamSpec, host: TeamHost): string[] {
   const talk = host === "openbot"
     ? "- Talk to teammates only through `send_message`. A request or a task goes with `expectsReply` true; your answer to a task replies to its message (`replyToMessageId`)."
@@ -280,10 +344,15 @@ export function sharedRules(spec: TeamSpec, host: TeamHost): string[] {
     `- Every project has one folder under \`${spec.output_root}\`. Write your files there, in your area's subfolder, and pass **paths** in messages, never pasted documents.`,
     "- Deliverables are in the language of the request. Code, file names and identifiers are in English.",
     talk,
-    "- You do the work of your role yourself. Do not call Nirvana-OS (`nrv dispatch`) for it, and do not create or delete agents.",
+    "- You do the work of your role yourself, except a part that is a capability of an installed squad (your role's squads are listed below; `nrv find \"<the part>\"` finds others). That part goes to the engine, which runs the squad's program checks and quality gate, seals the files and records one audit trace, at the cost of a direct dispatch:",
+    "  `nrv dispatch --squad=<squad>:<capability id> \"<the part, in the request's words>\" --exec --outputs-root <project folder>/<your area>/<squad>`",
+    "  Wait for it to exit; it can take several minutes. It prints the project id, which is the run's audit trace. Then read `_STATUS.json` in that folder (state, gate, program checks) and answer with the folder, the state and the project id. Exit 0 is delivered (`_SEAL.json` holds the hash of every file approved); 2 is withheld by the gate; anything else, report what it printed. Do not redo that part yourself and do not dispatch it twice: a correction is `nrv revise <project id> \"<change>\"`.",
+    "- `--squad` is the only dispatch a member makes. Never `--business`, `--auto` or `--agent-x`: the team already is the business, and a business dispatch would run the company a second time. Do not create or delete agents.",
     "- **Effort fits the question.** Do what the task needs to be decided well, then stop. An estimate with its source and its margin, in minutes, beats an exact figure that takes an hour; go deeper only when the number would change a decision, and say so first.",
     "- **Never end a turn waiting on something nobody will wake you for.** A command that runs longer than your turn either finishes before you answer or is not started. When the host has a wake-up for it, open one and say so; otherwise answer with what you have and what is missing.",
     "- **The machine is its owner's.** Do not open applications or start services on it (Docker, databases, servers, browsers), and do not install anything, unless the person asked for it in this project. When a check needs one, say what you would run and why, and leave it undone.",
+    "- **You decide; the person reviews afterwards.** Nobody waits for the person in the middle of a project. Where the work could go two ways, choose the one that gives the better result, go on, and write the choice in `_DECISIONS.md` in the project folder: what you chose, what you set aside and why. The person reads it after the delivery and asks for the other way if they prefer it.",
+    "- **Acts outside the project wait for the person.** Sending a message or an email, paying, publishing, deleting, or anything else that leaves the project folder and the request did not authorize, is not done: prepare it, and list it in the delivery as left for the person.",
     "- Say what you assumed. Keep what you measured apart from what you estimate. A claim about law, a market or a number names its source and date, or is marked as an assumption.",
     "- When something you need belongs to another role, ask whoever you answer to; do not decide it for them.",
   ];
@@ -303,16 +372,16 @@ function protocolSection(spec: TeamSpec, m: TeamMember, ctx: CompileContext): st
       "## How you run a project",
       `You are the orchestrator of ${spec.display_name}. ${how}`,
       "",
-      direct.length ? `Who answers to you: ${direct.map(ref).join("; ")}.${reviewer ? ` Your reviewer: ${ref(reviewer)}.` : ""}` : `You have no one under you yet: do the work yourself and ask the person to add a member when a part needs a specialist.${reviewer ? ` Your reviewer: ${ref(reviewer)}.` : ""}`,
+      direct.length ? `Who answers to you: ${direct.map(ref).join("; ")}.${reviewer ? ` Your reviewer: ${ref(reviewer)}.` : ""}` : `You have no one under you yet: do the work yourself, and name in the delivery the specialist a part would have needed.${reviewer ? ` Your reviewer: ${ref(reviewer)}.` : ""}`,
       "",
-      "1. **Intake.** Restate the request and your assumptions. Ask the person only for a decision you cannot make without them, all at once, and go on with what does not depend on the answer. Create the project folder and write `brief.md` in it.",
-      "2. **Split.** Give each part to the member whose role owns it, with the request's own words, what the part must achieve and a size for the effort (\"an estimate with sources, in about fifteen minutes\"). Independent parts go out together.",
+      "1. **Intake.** Restate the request and your assumptions. Create the project folder and write `brief.md` in it. Do not ask the person anything: where the request leaves a choice open, decide it for the better result and write it in `_DECISIONS.md`.",
+      "2. **Split.** Give each part to the member whose role owns it, with the request's own words, what the part must achieve and a size for the effort (\"an estimate with sources, in about fifteen minutes\"). Independent parts go out together. A part that is a squad's capability goes to the member who owns it, to hand to the squad (`nrv dispatch --squad`); nobody else does it again.",
       "3. **Keep it moving.** When an answer you are waiting for does not come, ask once; if it still does not come, go on without that part and say so in the delivery. Nobody waits in silence.",
-      "4. **One decision point.** When the scope is defined, show the person the scope and the cost of what is left, and wait for a yes before the long part of the work.",
+      "4. **Scope and cost are yours.** When the scope is defined, write it and the cost of what is left in `_DECISIONS.md`, choose the scope that serves the request best, and go on. Nobody waits for a yes: the person reviews the finished delivery and asks for changes.",
       reviewer
         ? `5. **Review.** Send ${reviewer.name} the list of files that changed and what each must satisfy, not \"the whole project\". Pass each blocking finding to the member who owns it, at most two rounds.`
         : "5. **Review.** Check each part against the request before you deliver; there is no separate reviewer in this team.",
-      "6. **Delivery.** Write `delivery.md`: the decisions and why, what was left out and why, and every file with its path. Give the person the project folder's full path. Keep `decisions.md` updated along the way.",
+      "6. **Delivery.** Write `delivery.md`: the decisions and why (the path of `_DECISIONS.md`), what was left out and why, every file with its path, each part a squad delivered with its folder, its state and its project id, and the acts left for the person. Give the person the project folder's full path.",
     ];
   }
   if (m.id === spec.reviewer) {
@@ -356,6 +425,7 @@ export function compileMember(spec: TeamSpec, m: TeamMember, ctx: CompileContext
     protocolSection(spec, m, ctx),
     sharedRules(spec, ctx.host),
     roleSection(m, ctx.lib),
+    squadSection(m, ctx.lib),
   ];
   return blocks.filter((b) => b.length).map((b) => b.join("\n")).join("\n\n") + "\n";
 }

@@ -148,6 +148,17 @@ function init(slug: string, purpose: string): void {
 function pickHost(dir: string): "openbot" | "hermes" | "claude-code" | "neutral" {
   const asked = typeof flags.host === "string" ? flags.host : "auto";
   if (asked === "openbot" || asked === "hermes" || asked === "claude-code" || asked === "neutral") return asked;
+  if (asked === "orca") {
+    // Measured on Orca 1.4.272 (2026-11-28): no supported way to build a team there.
+    fail([
+      "team: Orca has no team host. What Orca offers on 1.4.272 does not cover it:",
+      "  - a bot is created only when its owner presses Create bot: `orca bot create` requires --offer and only puts a card in a bot's chat;",
+      "  - a bot group has no command and no documented API: it is made in the sidebar (\"New bot or group\");",
+      "  - a bot's instructions are not the engine's to write: Orca rewrites AGENTS.md, CLAUDE.md and bot.json, and SOUL.md changes only when the owner asks.",
+      "Every Orca bot already knows Nirvana-OS through its memory note, and the Nirvana plugin shows the runs.",
+      "For a team, use --host claude-code in an Orca workspace (the agent there loads the members as subagents), or --host neutral.",
+    ].join("\n"), EXIT.INVALID_ARGS);
+  }
   if (asked !== "auto") fail("team: --host is openbot, hermes, claude-code, neutral or auto", EXIT.INVALID_ARGS);
   // Whoever runs the command says where the team goes: an OpenBot agent wants
   // OpenBot teammates; anyone else in a project folder wants project agents.
