@@ -1,0 +1,92 @@
+// job-launch.ts — start an engine command as a detached job, and end one.
+//
+// `nrv dispatch --detach` and the `dispatch` and `revise` tools of `nrv mcp`
+// start their work the same way: a row in the job store first, then bun on the
+// engine's own script, detached, with its output in the job's log. The child
+// adopts the row through NIRVANA_JOB_ID and records how it ended, so the work
+// outlives whoever started it. `nrv job cancel` and the `job_cancel` tool end a
+// job the same way too: its process tree, then its run in the ledger.
+import { spawn, spawnSync } from "node:child_process";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import type { Database } from "bun:sqlite";
+import { cancelJob, createJob, finishJob, getJob, jobStoreFile, newJobId, noteJob, type Job } from "../../_shared/lib/job-store.ts";
+import { killProcessTree, pidAlive } from "./run-ledger.ts";
+
+/** The variable a detached child reads to adopt the row its parent created. */
+export const JOB_ID_ENV = "NIRVANA_JOB_ID";
+
+/** Where a job's output goes. */
+export function jobLogFile(id: string): string {
+  return path.join(path.dirname(jobStoreFile()), "jobs", `${id}.log`);
+}
+
+export interface DetachedJobInit {
+  /** The id to use; a new one when omitted. */
+  id?: string;
+  /** The script bun runs, and its arguments. */
+  script: string;
+  args: string[];
+  /** The command as recorded, without `nrv`: `["dispatch", ...]`. */
+  command: string[];
+  cwd: string;
+  env?: NodeJS.ProcessEnv;
+  project?: string | null;
+}
+
+/** Record the job, start the script in the background and return the row.
+ *  `ok: false` when no process could be started; the row then reads failed. */
+export function startDetachedJob(db: Database, init: DetachedJobInit): { ok: true; job: Job } | { ok: false; job: Job; error: string } {
+  const id = init.id ?? newJobId();
+  const logFile = jobLogFile(id);
+  createJob(db, { id, command: init.command, cwd: init.cwd, detached: true, log_file: logFile, project: init.project ?? null });
+  fs.mkdirSync(path.dirname(logFile), { recursive: true });
+  const fd = fs.openSync(logFile, "a");
+  let childPid: number | undefined;
+  let error = "";
+  try {
+    // bun itself, on the engine's own script: no shell and no launcher to resolve, on any system.
+    const child = spawn(process.execPath, [init.script, ...init.args], {
+      cwd: init.cwd, env: { ...(init.env ?? process.env), [JOB_ID_ENV]: id }, detached: true, stdio: ["ignore", fd, fd], windowsHide: true,
+    });
+    child.on("error", () => { /* recorded below: no pid */ });
+    child.unref();
+    childPid = child.pid;
+  } catch (e) { error = (e as Error).message; }
+  fs.closeSync(fd);
+  if (!childPid) {
+    finishJob(db, id, { exit_code: 1, state: "failed" });
+    return { ok: false, job: getJob(db, id)!, error: error || `the background run could not be started (see ${logFile})` };
+  }
+  noteJob(db, id, { pid: childPid });
+  return { ok: true, job: getJob(db, id)! };
+}
+
+/** End a running job: its processes (TERM, then KILL for the ones left), and
+ *  its run in the ledger the way `nrv run-track stop` closes one, so the
+ *  supervisor does not take the stopped run for a crash and resume it. */
+export function endJob(db: Database, job: Job): { job: Job | null; cancelled: boolean } {
+  const r = cancelJob(db, job.id, (pid) => {
+    const ended = killProcessTree(pid);
+    let deadline = Date.now() + 5_000;
+    while (ended.some(pidAlive) && Date.now() < deadline) Bun.sleepSync(100);
+    for (const p of ended.filter(pidAlive)) killProcessTree(p, "SIGKILL");
+    deadline = Date.now() + 2_000;
+    while (ended.some(pidAlive) && Date.now() < deadline) Bun.sleepSync(100);
+  });
+  if (r.cancelled && job.project) {
+    spawnSync(process.execPath, [path.join(import.meta.dir, "..", "scripts", "run-track.ts"), "stop", job.project], {
+      cwd: fs.existsSync(job.cwd) ? job.cwd : process.cwd(), stdio: "ignore", windowsHide: true, timeout: 30_000,
+    });
+  }
+  return r;
+}
+
+/** The last lines of a job's output, for a caller that needs to see why it stopped. */
+export function jobLogTail(job: Job, lines = 20): string {
+  if (!job.log_file) return "";
+  try {
+    const text = fs.readFileSync(job.log_file, "utf8").replace(/\x1b\[[0-9;]*m/g, "");
+    return text.split(/\r?\n/).filter((l) => l.trim()).slice(-lines).join("\n");
+  } catch { return ""; }
+}

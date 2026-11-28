@@ -74,10 +74,32 @@ import { briefWorkDirs, workElsewhereRule } from "../../_shared/lib/brief-work-d
 import { briefWithRequest } from "../lib/work-brief.ts";
 import { returnHandoffLines } from "../lib/return-handoff.ts";
 import { notifyFinish } from "../lib/finish-notice.ts";
+import { createJob, finishJob, JOB_ID_RE, noteJob, openJobStore, stateFromExit } from "../../_shared/lib/job-store.ts";
+import { JOB_ID_ENV } from "../lib/job-launch.ts";
 
 const ANSI = { reset: "\x1b[0m", bold: "\x1b[1m", dim: "\x1b[2m", green: "\x1b[32m", red: "\x1b[31m", yellow: "\x1b[33m", cyan: "\x1b[36m", lime: "\x1b[38;5;154m" };
 const noColor = process.argv.includes("--no-color") || !process.stdout.isTTY;
 function c(k: keyof typeof ANSI, s: string): string { return noColor ? s : `${ANSI[k]}${s}${ANSI.reset}`; }
+
+// A revision started as a job (the `revise` tool of `nrv mcp`, harness/lib/
+// job-launch.ts) adopts the row its starter created and records how it ended,
+// as a detached dispatch does. Only this process is that job.
+const reviseJob = (() => {
+  const id = process.env[JOB_ID_ENV];
+  delete process.env[JOB_ID_ENV];
+  if (!id || !JOB_ID_RE.test(id)) return null;
+  try {
+    const db = openJobStore();
+    createJob(db, { id, command: ["revise", ...process.argv.slice(2)], cwd: process.cwd(), pid: process.pid, detached: true });
+    const rec = { db, id, outputs: null as string | null };
+    process.on("exit", (code) => {
+      let state: string | null = null;
+      if (rec.outputs) { try { state = JSON.parse(fs.readFileSync(path.join(rec.outputs, "_STATUS.json"), "utf8"))?.state ?? null; } catch { /* no status file */ } }
+      try { finishJob(db, id, { exit_code: code ?? 0, state: state ?? stateFromExit(code ?? 0), outputs_dir: rec.outputs }); } catch { /* the job then reads as lost */ }
+    });
+    return rec;
+  } catch { return null; }
+})();
 
 function arg(name: string): string | undefined {
   const eq = process.argv.find(a => a.startsWith(`${name}=`));
@@ -124,6 +146,7 @@ if (!projectId || !change) {
   console.error('       nrv revise --last [<business|squad|agent-x>] "<change>"');
   process.exit(4);   // EXIT.INVALID_ARGS — 2 now means WITHHELD (see the table above)
 }
+if (reviseJob) { try { noteJob(reviseJob.db, reviseJob.id, { project: projectId }); } catch { /* the end records the rest */ } }
 if (lastPick) console.log(`  --last → ${projectId} (${lastPick.kind === "agent-x" ? "agent-x" : `${lastPick.kind} ${lastPick.slug}`})`);
 
 function appendAudit(payload: Record<string, any>, projectRoot?: string): void {
@@ -234,6 +257,7 @@ const slug = ((kind === "business" ? session.business_slug : session.target_slug
 const projDir = session.project_dir as string;
 const projectRoot = session.project_root as string;
 const oroot = session.outputs_root as string;
+if (reviseJob) { reviseJob.outputs = oroot; try { noteJob(reviseJob.db, reviseJob.id, { outputs_dir: oroot }); } catch { /* recorded at the end */ } }
 
 // The original worker's role, never the operator's: a business runs as one
 // solo worker, a squad as `squad`, the generalist as `agent-x`. Each may open

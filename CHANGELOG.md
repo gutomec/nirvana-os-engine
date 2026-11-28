@@ -6,6 +6,18 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.0 — 2026-11-28
+
+An improvement of the engine's own code: one MCP server that every agent host can load, so a host's agent uses the engine through tools instead of the command line.
+
+### The engine as an MCP server
+
+- **`nrv mcp` serves the engine over MCP on stdio.** It speaks the 2026-07-28 revision, where every request carries its version, and answers `server/discover` with the versions it supports. A client that opens with `initialize` gets 2025-11-25, so older clients keep working. It has eight tools, each with a JSON Schema and a description written for an agent: `find`, `dispatch`, `job_status`, `job_wait`, `job_cancel`, `job_list`, `revise` and `team_cost`. A failed call comes back as a tool error that says what to do next. The server is written in the engine itself and adds no dependency. Its stdout carries the protocol and nothing else.
+- **Work survives the server.** Hosts stop and restart the servers they start, and Codex stops a tool call after 60 seconds. `dispatch` and `revise` start the work as a detached job through the same code as `nrv dispatch --detach`, and answer with the job id at once. If the run cannot start (a squad that is not installed, a refusal), the tool says so instead of returning an id that fails later. `job_wait` blocks at most 45 seconds, reports progress while it waits when the host asks for it, and says "still running" so the agent calls it again. A host can cancel a waiting call, and `job_cancel` ends the job and every process it started. No daemon runs.
+- **A team member gets the same rules.** The check that refuses a team member's business, `--auto` and generalist dispatches now lives in one place, and the `dispatch` tool applies it exactly as `nrv dispatch` does.
+- **`nrv mcp register` writes the server into the hosts installed here.** Claude Code gets it through `claude mcp add --scope user`. Codex gets a `[mcp_servers.nirvana]` table in its `config.toml` with a tool timeout of 120 seconds. Hermes gets `mcp_servers.nirvana` in the default profile and in each Nirvana team profile, with a timeout of 120 seconds; a team profile's entry carries its own `HERMES_HOME`, so the member rules apply. Running it twice changes nothing, every file it edits is backed up first, `--dry-run` only shows what it would write, and a host that is not installed is left alone. Install never calls it; your agent runs it when you ask. OpenBot and Orca run Claude Code or Codex, which read those configs.
+- **A revision started as a job records how it ended**, like a detached dispatch, so `job_wait` reports its state and outputs.
+
 ## 0.18.10 — 2026-11-28
 
 An improvement of the engine's own code: how a long dispatch fits a host's command time limit, how a team tells you its delivery is ready, and how a team is set up on Orca.

@@ -1,0 +1,284 @@
+// mcp-server.e2e.test.ts — 0.19.0: `nrv mcp`, the engine as an MCP server.
+//
+// The server is started as a child (bun on harness/scripts/mcp.ts) and spoken
+// to in JSON-RPC over its stdin and stdout, as a host does. It answers both
+// protocol eras, starts a dispatch as a detached job and returns its id at
+// once, bounds job_wait, reports progress, honours notifications/cancelled,
+// cancels a job, and refuses a team member's business dispatch as the CLI does.
+//
+// The squad's worker is a fake `claude` on PATH that sleeps, then writes a
+// passing page. The job store, the ledger, the audit and the Hermes home are
+// in a temp folder.
+import { afterEach, describe, expect, test } from "bun:test";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { memberDispatchRefusal } from "../../_shared/lib/team.ts";
+import { writeFakeCli } from "./helpers/fake-cli.ts";
+import { makeTempRoot, removeDir } from "./helpers/temp-dirs.ts";
+
+const SKILLS = path.resolve(import.meta.dir, "..", "..");
+const MCP = path.join(SKILLS, "harness", "scripts", "mcp.ts");
+const MODERN = { "io.modelcontextprotocol/protocolVersion": "2026-07-28" };
+
+const PASSING_HTML = [
+  "<!doctype html><html><head><title>Month close</title></head><body><main>",
+  "<h1>Month close</h1><p>This local fixture contains enough structured content for deterministic validation.</p>",
+  "<p>The manifest, quality gate and publication stages all run without network access or an external runtime.</p>",
+  "</main></body></html>",
+].join("");
+
+const FAKE_CLAUDE = String.raw`
+import * as fs from "node:fs";
+import * as path from "node:path";
+await Bun.stdin.text();
+const ms = Number(process.env.FAKE_SLEEP_MS || "0");
+if (ms) await new Promise((r) => setTimeout(r, ms));
+const out = process.env.FAKE_CLAUDE_OUTPUTS_ROOT;
+fs.mkdirSync(out, { recursive: true });
+fs.writeFileSync(path.join(out, "close.html"), ${JSON.stringify(PASSING_HTML)}, "utf8");
+console.log(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "delivered", session_id: "sess-fake", total_cost_usd: 0.02 }));
+`;
+
+const roots: string[] = [];
+const children: ChildProcessWithoutNullStreams[] = [];
+afterEach(() => {
+  while (children.length) { try { children.pop()!.kill(); } catch { /* gone */ } }
+  while (roots.length) removeDir(roots.pop()!);
+});
+
+function fixture() {
+  const root = makeTempRoot("nrv-mcp-"); roots.push(root);
+  const home = path.join(root, "home");
+  const bin = path.join(root, "bin");
+  const project = path.join(root, "project");
+  for (const d of [home, project]) fs.mkdirSync(d, { recursive: true });
+  writeFakeCli(bin, "claude", FAKE_CLAUDE);
+  const squadDir = path.join(home, "squads", "ledger");
+  fs.mkdirSync(path.join(squadDir, "agents"), { recursive: true });
+  fs.writeFileSync(path.join(squadDir, "agents", "closer.md"), "# closer\n", "utf8");
+  fs.writeFileSync(path.join(squadDir, "squad.yaml"), [
+    "name: ledger", "version: 1.0.0", 'protocol: "5.0"', "description: Closes the month and states its total.",
+    "experimental_domains: true", "components:", "  agents: [closer.md]", "  tasks: []", "  workflows: []", "capabilities:",
+    "  - id: finance.close.execute", "    description: Close the month and state the total.", "    domains: [finance]", "    produces: [report]",
+    '    examples: ["feche o mês"]', "    invoke:", "      type: agent", "      ref: closer", "",
+  ].join("\n"), "utf8");
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value === undefined || /^(NIRVANA_|HARNESS_|FAKE_|NRV_|HERMES_|LLM_CASCADE|SQUADS_DIR|BUSINESSES_DIR)/.test(key)) continue;
+    env[key] = value;
+  }
+  Object.assign(env, {
+    HOME: home, USERPROFILE: home, NIRVANA_HOME: home, SQUADS_DIR: path.join(home, "squads"), NIRVANA_SKILLS_DIR: SKILLS,
+    NIRVANA_HOST_RUNTIME: "claude-code", NIRVANA_RUN_LEDGER_DB: path.join(root, "ledger.sqlite"), NIRVANA_STATE_DB: path.join(root, "state.db"),
+    HARNESS_LOGS_DIR: path.join(root, "logs"), NIRVANA_JOB_DB: path.join(root, "jobs.sqlite"),
+    NIRVANA_NO_UPDATE_CHECK: "1", NIRVANA_SCOPE_QUIET: "1", NRV_PREFLIGHT: "0", NIRVANA_JUDGE_ENABLED: "false", NIRVANA_NOTIFY_ON_FINISH: "off",
+    NIRVANA_ORCA_BOTS_DIR: path.join(root, "orca-bots"), NIRVANA_HERMES_BIN: path.join(root, "no-hermes"),
+    PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`,
+  });
+  return { root, home, project, env };
+}
+
+/** A host's side of the connection: send a message, await the answer to an id, see the notifications. */
+class Client {
+  private buf = "";
+  private waiters = new Map<string, (msg: any) => void>();
+  readonly answers = new Map<string, any>();
+  readonly notifications: any[] = [];
+  readonly stderr: string[] = [];
+  private next = 1;
+  constructor(readonly child: ChildProcessWithoutNullStreams) {
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+      this.buf += chunk;
+      let nl: number;
+      while ((nl = this.buf.indexOf("\n")) >= 0) {
+        const line = this.buf.slice(0, nl); this.buf = this.buf.slice(nl + 1);
+        if (!line.trim()) continue;
+        const msg = JSON.parse(line); // stdout must carry only protocol messages
+        if (msg.id !== undefined && msg.method === undefined) {
+          const key = String(msg.id);
+          this.answers.set(key, msg);
+          this.waiters.get(key)?.(msg);
+        } else this.notifications.push(msg);
+      }
+    });
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (c: string) => this.stderr.push(c));
+  }
+  raw(text: string): void { this.child.stdin.write(text); }
+  notify(method: string, params: Record<string, unknown> = {}): void { this.raw(JSON.stringify({ jsonrpc: "2.0", method, params }) + "\n"); }
+  send(method: string, params: Record<string, unknown> = {}, eol = "\n"): { id: number; answer: Promise<any> } {
+    const id = this.next++;
+    const answer = new Promise<any>((resolve) => this.waiters.set(String(id), resolve));
+    this.raw(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + eol);
+    return { id, answer };
+  }
+  async request(method: string, params: Record<string, unknown> = {}, eol = "\n"): Promise<any> { return this.send(method, params, eol).answer; }
+  async call(name: string, args: Record<string, unknown>, meta: Record<string, unknown> = {}): Promise<any> {
+    const r = await this.request("tools/call", { name, arguments: args, _meta: { ...MODERN, ...meta } });
+    expect(r.error, JSON.stringify(r.error)).toBeUndefined();
+    return r.result;
+  }
+}
+
+function start(fx: ReturnType<typeof fixture>, extra: Record<string, string> = {}, cwd = fx.project): Client {
+  const child = spawn(process.execPath, [MCP], { cwd, env: { ...fx.env, ...extra }, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+  children.push(child);
+  return new Client(child);
+}
+
+const text = (result: any): string => result.content.map((c: any) => c.text).join("\n");
+
+/** job_wait until the job ends (each call blocks at most 45 s). */
+async function waitDone(client: Client, id: string, meta: Record<string, unknown> = {}): Promise<any> {
+  for (let i = 0; i < 6; i++) {
+    const r = await client.call("job_wait", { job_id: id }, meta);
+    if (!r.structuredContent.still_running) return r;
+  }
+  throw new Error("job did not end");
+}
+
+describe("nrv mcp: the protocol", () => {
+  test("legacy initialize (2025-11-25), the fallback for another version, ping, and CRLF lines", async () => {
+    const client = start(fixture());
+    const init = await client.request("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "test", version: "1" } }, "\r\n");
+    expect(init.result.protocolVersion).toBe("2025-11-25");
+    expect(init.result.capabilities.tools).toBeDefined();
+    expect(init.result.serverInfo.name).toBe("nirvana");
+    expect(init.result.instructions).toContain("job_wait");
+    client.notify("notifications/initialized");
+    // A client that asks initialize for 2026-07-28 (or an older one) gets the legacy version this server speaks.
+    const other = await client.request("initialize", { protocolVersion: "2026-07-28", capabilities: {}, clientInfo: { name: "test", version: "1" } });
+    expect(other.result.protocolVersion).toBe("2025-11-25");
+    expect((await client.request("ping")).result).toEqual({});
+    const list = await client.request("tools/list", {}, "\r\n");
+    expect(list.result.resultType).toBeUndefined();
+    expect(list.result.tools.map((t: any) => t.name)).toEqual(["find", "dispatch", "job_status", "job_wait", "job_cancel", "job_list", "revise", "team_cost"]);
+    for (const t of list.result.tools) {
+      expect(t.inputSchema.type).toBe("object");
+      expect(t.description.length).toBeGreaterThan(40);
+    }
+  }, 30_000);
+
+  test("modern 2026-07-28: no handshake, server/discover, per-request version, and the unsupported-version error", async () => {
+    const client = start(fixture());
+    const discover = await client.request("server/discover", { _meta: MODERN });
+    expect(discover.result.supportedVersions).toEqual(["2026-07-28", "2025-11-25"]);
+    expect(discover.result.resultType).toBe("complete");
+    expect(discover.result._meta["io.modelcontextprotocol/serverInfo"].name).toBe("nirvana");
+    const list = await client.request("tools/list", { _meta: MODERN });
+    expect(list.result.resultType).toBe("complete");
+    expect(list.result.tools).toHaveLength(8);
+    expect(typeof list.result.ttlMs).toBe("number");
+    const bad = await client.request("tools/list", { _meta: { "io.modelcontextprotocol/protocolVersion": "1900-01-01" } });
+    expect(bad.error.code).toBe(-32022);
+    expect(bad.error.data).toEqual({ supported: ["2026-07-28", "2025-11-25"], requested: "1900-01-01" });
+    const unknown = await client.request("tools/call", { name: "nope", arguments: {}, _meta: MODERN });
+    expect(unknown.error.code).toBe(-32602);
+    expect((await client.request("no/such", { _meta: MODERN })).error.code).toBe(-32601);
+    client.raw("this is not json\n");
+    const status = await client.call("job_status", { job_id: "job-20200101-000000-abcdef" });
+    expect(status.isError).toBe(true);
+    expect(text(status)).toContain("job_list");
+    expect(client.notifications.length).toBe(0);
+  }, 30_000);
+});
+
+describe("nrv mcp: dispatch as a job", () => {
+  test("dispatch returns a job id at once; job_wait times out as still running, then ends delivered, with progress", async () => {
+    const fx = fixture();
+    const outputs = path.join(fx.project, "finance");
+    const client = start(fx, { FAKE_SLEEP_MS: "4000", FAKE_CLAUDE_OUTPUTS_ROOT: outputs });
+    const t0 = Date.now();
+    const d = await client.call("dispatch", { target: "squad", slug: "ledger:finance.close.execute", request: "Feche o mês.", outputs_root: "finance" });
+    expect(d.isError, text(d)).toBeUndefined();
+    expect(Date.now() - t0).toBeLessThan(15_000);
+    const id = d.structuredContent.job_id;
+    expect(id).toMatch(/^job-\d{8}-\d{6}-[0-9a-f]{6}$/);
+    expect(d.structuredContent.status).toBe("running");
+    expect(text(d)).toContain(`job_wait with job_id "${id}"`);
+    expect(d.structuredContent.command).toEqual(["nrv", "dispatch", "--squad=ledger:finance.close.execute", "Feche o mês.", "--exec", `--outputs-root=${outputs}`]);
+
+    const early = await client.call("job_wait", { job_id: id, timeout_s: 1 });
+    expect(early.isError).toBeUndefined();
+    expect(early.structuredContent.still_running).toBe(true);
+    expect(text(early)).toContain("still running");
+
+    const done = await waitDone(client, id, { progressToken: "tok-1" });
+    expect(done.structuredContent.status).toBe("finished");
+    expect(done.structuredContent.state).toBe("delivered");
+    expect(done.structuredContent.outputs_dir).toBe(outputs);
+    expect(done.structuredContent.project).toBeTruthy();
+    expect(text(done)).toContain("passed the gate");
+    const progress = client.notifications.filter((n) => n.method === "notifications/progress");
+    expect(progress.length).toBeGreaterThan(0);
+    for (const p of progress) { expect(p.params.progressToken).toBe("tok-1"); expect(typeof p.params.message).toBe("string"); }
+    // Within one call, progress only goes up.
+    expect(progress.map((p) => p.params.progress)[0]).toBe(1);
+
+    const status = await client.call("job_status", { job_id: id });
+    expect(status.structuredContent.state).toBe("delivered");
+    const list = await client.call("job_list", {});
+    expect(list.structuredContent.jobs[0].job_id).toBe(id);
+  }, 180_000);
+
+  test("job_cancel ends a running job; notifications/cancelled drops a job_wait without an answer", async () => {
+    const fx = fixture();
+    const outputs = path.join(fx.project, "slow");
+    const client = start(fx, { FAKE_SLEEP_MS: "120000", FAKE_CLAUDE_OUTPUTS_ROOT: outputs });
+    const d = await client.call("dispatch", { target: "squad", slug: "ledger:finance.close.execute", request: "Feche o mês.", outputs_root: outputs });
+    expect(d.isError, text(d)).toBeUndefined();
+    const id = d.structuredContent.job_id;
+
+    const pending = client.send("tools/call", { name: "job_wait", arguments: { job_id: id, timeout_s: 30 }, _meta: MODERN });
+    await Bun.sleep(500);
+    client.notify("notifications/cancelled", { requestId: pending.id, reason: "the user moved on" });
+    expect((await client.request("ping", { _meta: MODERN })).result.resultType).toBe("complete");
+    await Bun.sleep(1500);
+    expect(client.answers.has(String(pending.id))).toBe(false);
+
+    const c = await client.call("job_cancel", { job_id: id });
+    expect(c.isError).toBeUndefined();
+    expect(c.structuredContent.status).toBe("cancelled");
+    const w = await client.call("job_wait", { job_id: id, timeout_s: 1 });
+    expect(w.structuredContent.status).toBe("cancelled");
+    expect(text(w)).toContain("cancelled");
+    const again = await client.call("job_cancel", { job_id: id });
+    expect(text(again)).toContain("Nothing to cancel");
+  }, 120_000);
+
+  test("a dispatch that cannot run is an error with its reason, not a job id that fails later", async () => {
+    const client = start(fixture());
+    const r = await client.call("dispatch", { target: "squad", slug: "nope:x.y", request: "a part" });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toContain("stopped before it got to work");
+    const bad = await client.call("dispatch", { target: "squad", request: "no slug" });
+    expect(bad.isError).toBe(true);
+    expect(text(bad)).toContain("<squad>:<capability id>");
+    const rev = await client.call("revise", { project: "../etc", change: "x" });
+    expect(rev.isError).toBe(true);
+  }, 60_000);
+});
+
+describe("nrv mcp: the member rules", () => {
+  test("a Hermes team member's business and auto dispatches are refused as the CLI refuses them; a squad is not", async () => {
+    const fx = fixture();
+    const member = path.join(fx.root, "hermes", "profiles", "crew-writer");
+    fs.mkdirSync(member, { recursive: true });
+    fs.writeFileSync(path.join(member, "SOUL.md"), "My soul.\n\n<!-- nirvana-os:team:v1 crew -->\nYou are the writer.\n<!-- /nirvana-os:team -->\n", "utf8");
+    const client = start(fx, { HERMES_HOME: member });
+    const refusal = memberDispatchRefusal("crew");
+    for (const args of [{ target: "business", slug: "acme", request: "a whole launch" }, { target: "auto", request: "a whole launch" }]) {
+      const r = await client.call("dispatch", args);
+      expect(r.isError, JSON.stringify(args)).toBe(true);
+      expect(text(r)).toBe(refusal);
+    }
+    const squad = await client.call("dispatch", { target: "squad", slug: "nope:x.y", request: "a part" });
+    expect(text(squad)).not.toContain("member of the team");
+    // The same business from the person's own session is not this refusal.
+    const owner = start(fx);
+    const r = await owner.call("dispatch", { target: "business", slug: "acme", request: "a whole launch" });
+    expect(text(r)).not.toContain("member of the team");
+  }, 90_000);
+});

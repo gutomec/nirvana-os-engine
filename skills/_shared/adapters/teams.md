@@ -130,6 +130,14 @@ and the folder. A member whose turn has to end first answers with the job id,
 and whoever picks the work up waits on it. The job store is described in
 `docs/CLI.md` (`nrv job`). A Claude Code subagent keeps the plain command.
 
+Since 0.19.0 a member whose host has the engine's MCP server (`nrv mcp
+register`, `mcp.md`) can do the same with tools: `dispatch` with target
+`squad` returns the job id, and `job_wait` returns within 45 s and says
+"still running" until the part ends. The server applies the member rules of
+§3 exactly as `nrv dispatch` does: a member's `business` and `auto` dispatches
+are refused. On Hermes, `nrv mcp register` writes the server into each team
+profile with that profile's `HERMES_HOME`, so the server knows the caller.
+
 Each member whose role is an employee is told the capabilities of the squads
 its role works with (the employee's `squads_authorized` and `squads_preferred`,
 then its business's), and `nrv find` finds others.

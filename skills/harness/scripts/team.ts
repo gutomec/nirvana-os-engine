@@ -27,7 +27,7 @@ import { enumerate, resolveScope } from "../../_shared/lib/scope.ts";
 import {
   loadTeam, scopeLibrary, teamFileOf, teamHomeDir, teamSkeleton, tierModel, TEAM_SLUG_RE, type TeamMember, type TeamSpec,
 } from "../../_shared/lib/team.ts";
-import { COST_FILE, deliveryFiles, teamCost, teamProjects, type TeamCost } from "../../_shared/lib/team-cost.ts";
+import { deliveryFiles, teamCost, teamProjectFolder, teamProjects, writeTeamCost } from "../../_shared/lib/team-cost.ts";
 import { hermesMemberId, releaseHermes, releaseOpenBot, syncClaudeCode, syncHermes, syncOpenBot, teamOfText, writeNeutral } from "../../_shared/lib/team-hosts.ts";
 import { hermesBinary, hermesProfileDir, hermesSoulFile, insideHermes } from "../../_shared/lib/hermes-bots.ts";
 import { flowPlan, forgetFlows, recordFlow, recordedFlows, squadWorkflows, workflowProblems } from "../../_shared/lib/team-flow.ts";
@@ -251,6 +251,7 @@ function sync(): void {
       say("  With Hermes Desktop: the Bots are in the Bots roster; the person opens the orchestrator's Bot Chat and sends the request there.");
       say(`  From a terminal, in the folder the project should use: hermes -p ${id} -z "<the request, in the person's own words>"`);
       say("  A Bot that should use another model: set it per tier under models: in team.yaml and run this command again.");
+      say("  Optional, when the person asks for it: `nrv mcp register --host hermes` gives every Bot the engine's MCP tools (dispatch as a job, job_wait), instead of the command line.");
     }
   } else if (host === "orca") {
     // Orca creates a bot only when its owner presses Create bot, so the sync is
@@ -336,28 +337,18 @@ function status(): void {
 /** The project folder a command names (a path, or a folder under the team's
  *  output root), or the team's newest project. */
 function projectFolder(spec: TeamSpec, project: string | undefined, command: string): string {
-  let folder = project ? path.resolve(project) : teamProjects(spec)[0];
-  if (project && !fs.existsSync(folder) && fs.existsSync(path.join(spec.output_root, project))) folder = path.join(spec.output_root, project);
-  if (!folder || !fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) {
+  const folder = teamProjectFolder(spec, project);
+  if (!folder) {
     fail(project ? `team ${command}: no project folder "${project}" (looked in ${spec.output_root} too).` : `team ${command}: the team has no project yet under ${spec.output_root}.`);
   }
   return folder!;
-}
-
-/** Count the project's cost, write `_COST.json` and record it in the audit. */
-function writeCost(spec: TeamSpec, folder: string): { c: TeamCost; file: string } {
-  const c: TeamCost = teamCost(spec, folder);
-  const file = path.join(folder, COST_FILE);
-  fs.writeFileSync(file, JSON.stringify(c, null, 2) + "\n", "utf8");
-  emitAudit({ event: "x_team_cost", team: spec.team, project_dir: folder, total_usd: c.total_usd, hermes_usd: c.sources.hermes, openbot_usd: c.sources.openbot, engine_usd: c.sources.engine, unpriced: c.unpriced });
-  return { c, file };
 }
 
 function cost(project: string | undefined): void {
   const dir = teamDir();
   const spec = loadOrFail(dir);
   const folder = projectFolder(spec, project, "cost");
-  const { c, file } = writeCost(spec, folder);
+  const { c, file } = writeTeamCost(spec, folder);
   if (flags.json) { console.log(JSON.stringify({ ok: true, file, ...c, snapshot: undefined })); return; }
   say(`Project ${folder} (${c.window.from} to ${c.window.to})`);
   say(`Total: ${usd(c.total_usd)}`);
@@ -390,7 +381,7 @@ async function finish(project: string | undefined): Promise<void> {
     console.error("Write them, or correct their paths in delivery.md, then run this again.");
     process.exit(EXIT.FAILURES);
   }
-  const { c, file } = writeCost(spec, folder);
+  const { c, file } = writeTeamCost(spec, folder);
   const text = [
     `${spec.display_name} delivered a project.`,
     `Folder: ${folder}`,

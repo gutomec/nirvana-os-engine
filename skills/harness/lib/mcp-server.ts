@@ -1,0 +1,597 @@
+// mcp-server.ts — the engine as a Model Context Protocol server over stdio.
+//
+// One integration every agent host can load: Claude Code, Codex and Hermes
+// start `nrv mcp` themselves, and OpenBot and Orca reach it through the agent
+// CLIs they run. Hand-written on purpose: JSON-RPC 2.0 over newline-delimited
+// stdio is small, and the engine adds no dependency for it.
+//
+// Two protocol eras, served by the same process:
+//   modern  2026-07-28: no handshake; each request carries its version in
+//           `_meta["io.modelcontextprotocol/protocolVersion"]`, `server/discover`
+//           says what the server supports, a version it does not know gets
+//           UnsupportedProtocolVersionError (-32022) listing the supported ones.
+//   legacy  2025-11-25: `initialize` / `notifications/initialized`, `ping`.
+//
+// No daemon, and no work in this process. `dispatch` and `revise` start the
+// work as a detached job of the job store (job-launch.ts, the code path of
+// `nrv dispatch --detach`), so it survives the host killing or recycling this
+// server. No tool blocks longer than TOOL_MAX_WAIT_S: Codex stops a tool call
+// at 60 s, and `job_wait` returns "still running" for the agent to call again.
+//
+// stdout carries the protocol and nothing else: every console method writes to
+// stderr while the server runs.
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { getJob, JOB_ID_RE, jobOutcome, listJobs, newJobId, openJobStore, refreshJob, type Job, type JobStatus } from "../../_shared/lib/job-store.ts";
+import { dispatchCallerRefusal } from "../../_shared/lib/dispatch-caller.ts";
+import { isSafeId } from "../../_shared/lib/run-id.ts";
+import { loadTeam, scopeLibrary, teamFileOf, teamHomeDir, TEAM_SLUG_RE } from "../../_shared/lib/team.ts";
+import { teamProjectFolder, writeTeamCost } from "../../_shared/lib/team-cost.ts";
+import { endJob, jobLogFile, jobLogTail, startDetachedJob } from "./job-launch.ts";
+import { pidAlive } from "./run-ledger.ts";
+
+export const PROTOCOL_MODERN = "2026-07-28";
+export const PROTOCOL_LEGACY = "2025-11-25";
+export const SUPPORTED_VERSIONS = [PROTOCOL_MODERN, PROTOCOL_LEGACY];
+/** The longest any tool call blocks, under Codex's 60 s tool timeout. */
+export const TOOL_MAX_WAIT_S = 45;
+/** `job_wait` without a timeout. */
+export const JOB_WAIT_DEFAULT_S = 40;
+/** How long `dispatch` and `revise` watch a new job for a refusal before answering. */
+const EARLY_EXIT_MS = 3_000;
+const PROGRESS_EVERY_MS = 5_000;
+
+const META_VERSION = "io.modelcontextprotocol/protocolVersion";
+const META_SERVER_INFO = "io.modelcontextprotocol/serverInfo";
+const UNSUPPORTED_VERSION = -32022;
+
+const SCRIPTS = path.join(import.meta.dir, "..", "scripts");
+const SKILLS = path.join(import.meta.dir, "..", "..");
+
+function engineVersion(): string {
+  try { return fs.readFileSync(path.join(SKILLS, "VERSION"), "utf8").trim() || "unknown"; } catch { return "unknown"; }
+}
+
+export const SERVER_INSTRUCTIONS = [
+  "Nirvana-OS runs the person's own businesses and squads (agents with a gate and an audit) on this computer.",
+  "Route first: `find` lists the businesses and squads that fit a request; read them and choose.",
+  "Then `dispatch` starts the work as a background job and returns its job_id at once. The work goes on if this server stops.",
+  `Wait with \`job_wait\` (it returns within ${TOOL_MAX_WAIT_S} s); while it says running, call it again with the same job_id. \`job_status\` shows where a job is, \`job_cancel\` ends it, \`job_list\` lists the newest.`,
+  "A delivered project is changed with `revise` (project id and the change), never by editing its files yourself. `team_cost` totals what a team's project cost.",
+].join(" ");
+
+// ── tools ────────────────────────────────────────────────────────────
+
+interface ToolDef {
+  name: string;
+  title: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  annotations: Record<string, boolean | string>;
+}
+
+const jobIdProp = { type: "string", description: "The job id that `dispatch` or `revise` returned, like job-20261128-190000-a1b2c3.", pattern: JOB_ID_RE.source };
+
+export const TOOLS: ToolDef[] = [
+  {
+    name: "find",
+    title: "Find who fits a request",
+    description: "Shortlist the businesses and squads (with capability ids) in the person's library that fit a request, ranked by words, no model call. It is a list to choose from, not a decision: read the candidates, then call `dispatch` with the one you chose. Same as `nrv find`.",
+    inputSchema: { type: "object", properties: { request: { type: "string", description: "The request, in the person's words.", minLength: 1 } }, required: ["request"], additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: "dispatch",
+    title: "Start a dispatch",
+    description: "Start a squad, a business or the automatic route on a request, as a background job, and return its job_id at once (the work takes minutes). The engine runs it, checks it with its gate and delivers files on this computer. Then call `job_wait` with the job_id until it ends. target squad: slug is `<squad>:<capability id>` (or `<squad>`) from `find`. target business: slug is the business. target auto: no slug, the engine routes. The request is passed verbatim. A team member may dispatch only squads.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        target: { type: "string", enum: ["squad", "business", "auto"], description: "What runs the request." },
+        slug: { type: "string", description: "squad: `<squad>:<capability id>` or `<squad>`; business: the business slug; auto: omit." },
+        request: { type: "string", minLength: 1, description: "The request, verbatim, in the person's words." },
+        outputs_root: { type: "string", description: "Optional folder where the deliverables go (relative to the server's folder or absolute). Without it the engine picks the project's outputs folder." },
+      },
+      required: ["target", "request"], additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  },
+  {
+    name: "job_status",
+    title: "Where a job is",
+    description: "The state of a job right now, without waiting: running, finished (with its delivery state: delivered, withheld, failed, ...), cancelled or lost; its project id, outputs folder and cost.",
+    inputSchema: { type: "object", properties: { job_id: jobIdProp }, required: ["job_id"], additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: "job_wait",
+    title: "Wait for a job",
+    description: `Wait for a job to end, at most timeout_s seconds (default ${JOB_WAIT_DEFAULT_S}, at most ${TOOL_MAX_WAIT_S}). It reports progress while it waits. When it answers that the job is still running, call it again with the same job_id; that is the normal way to wait for a long dispatch. When the job ended it says how, and where the files are.`,
+    inputSchema: {
+      type: "object",
+      properties: { job_id: jobIdProp, timeout_s: { type: "number", minimum: 0, maximum: TOOL_MAX_WAIT_S, description: `Seconds to wait, 0 to ${TOOL_MAX_WAIT_S}.` } },
+      required: ["job_id"], additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: "job_cancel",
+    title: "Cancel a job",
+    description: "End a running job and every process it started, and close its run. Files it already wrote stay. Use it only when the person asks to stop the work.",
+    inputSchema: { type: "object", properties: { job_id: jobIdProp }, required: ["job_id"], additionalProperties: false },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: "job_list",
+    title: "List jobs",
+    description: "The newest jobs of this computer, with their state and project id.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        limit: { type: "integer", minimum: 1, maximum: 100, description: "How many, default 20." },
+        status: { type: "string", enum: ["running", "finished", "cancelled", "lost"], description: "Only jobs in this state." },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: "revise",
+    title: "Revise a delivery",
+    description: "Apply a change to a project the engine delivered, continuing the worker that made it, then check it again with the gate. Starts a background job and returns its job_id; wait with `job_wait`. Same as `nrv revise <project> \"<change>\"`.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        project: { type: "string", minLength: 1, description: "The project id of the delivery (job_status shows it)." },
+        change: { type: "string", minLength: 1, description: "The change, in the person's words." },
+      },
+      required: ["project", "change"], additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  },
+  {
+    name: "team_cost",
+    title: "What a team's project cost",
+    description: "Total what one project of a team cost: the members' sessions on Hermes and OpenBot, and the engine's own dispatches; writes _COST.json in the project folder. Same as `nrv team cost`. Name the team by slug, or by the folder holding .nirvana/team.yaml; without either, the server's folder is used. Without project, the team's newest project.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        team: { type: "string", description: "The team slug (a team under ~/.nirvana/teams)." },
+        dir: { type: "string", description: "The folder that holds .nirvana/team.yaml." },
+        project: { type: "string", description: "The project folder, or its name under the team's output root." },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+];
+
+interface ToolResult { content: Array<{ type: "text"; text: string }>; structuredContent?: Record<string, unknown>; isError?: boolean }
+
+const ok = (text: string, structured?: Record<string, unknown>): ToolResult => ({ content: [{ type: "text", text }], ...(structured ? { structuredContent: structured } : {}) });
+const toolError = (text: string, structured?: Record<string, unknown>): ToolResult => ({ ...ok(text, structured), isError: true });
+
+class CallCancelled extends Error {}
+
+export interface CallContext {
+  cwd: string;
+  signal: AbortSignal;
+  /** Sends `notifications/progress` when the call carried a progressToken; a no-op otherwise. */
+  progress: (progress: number, message: string, total?: number) => void;
+}
+
+const elapsedOf = (job: Job): number => Math.max(0, Math.round(((job.ended_at ? Date.parse(job.ended_at) : Date.now()) - Date.parse(job.started_at)) / 1000));
+const human = (s: number) => (s >= 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s} s`);
+
+function jobSummary(job: Job): Record<string, unknown> {
+  const { code, line } = jobOutcome(job);
+  return {
+    job_id: job.id, status: job.status, state: job.state, exit_code: job.status === "running" ? null : code, outcome: line,
+    project: job.project, outputs_dir: job.outputs_dir, status_file: job.outputs_dir ? path.join(job.outputs_dir, "_STATUS.json") : null,
+    cost_usd: job.cost_usd, started_at: job.started_at, ended_at: job.ended_at, elapsed_s: elapsedOf(job), log_file: job.log_file,
+    command: ["nrv", ...job.command],
+  };
+}
+
+/** What a job is, in words an agent can act on. */
+function describeJob(job: Job): string {
+  const lines: string[] = [];
+  const s = elapsedOf(job);
+  if (job.status === "running") {
+    lines.push(`Job ${job.id} is running (${human(s)} so far). Call job_wait with job_id "${job.id}" to wait for it.`);
+  } else if (job.status === "cancelled") {
+    lines.push(`Job ${job.id} was cancelled after ${human(s)}; nothing more runs. Files it already wrote stay.`);
+  } else if (job.status === "lost") {
+    lines.push(`Job ${job.id} is lost: its process ended after ${human(s)} without recording how.${job.outputs_dir ? ` Read ${path.join(job.outputs_dir, "_STATUS.json")}.` : ""}`);
+  } else {
+    const state = job.state ?? "finished";
+    lines.push(`Job ${job.id} ended after ${human(s)}: ${state} (exit ${job.exit_code ?? "?"}).`);
+    if (state === "delivered") lines.push("The delivery passed the gate; tell the person where the files are.");
+    else if (state === "withheld") lines.push("The gate withheld the delivery after its corrections; the findings are in the outputs folder. Tell the person, or ask for a change with revise.");
+    else if (state === "quota_wait") lines.push("A runtime's quota ran out; the run resumes after the reset named in _STATUS.json.");
+  }
+  if (job.project) lines.push(`Project id: ${job.project}`);
+  if (job.outputs_dir) lines.push(`Outputs: ${job.outputs_dir}`);
+  if (job.status !== "running" && typeof job.cost_usd === "number") lines.push(`Engine cost: US$ ${job.cost_usd.toFixed(4)}`);
+  if (job.status === "finished" && job.project && ["delivered", "withheld"].includes(job.state ?? "")) lines.push(`To change it: revise with project "${job.project}".`);
+  const failed = job.status === "lost" || (job.status === "finished" && !["delivered", "withheld", "quota_wait"].includes(job.state ?? ""));
+  if (failed) {
+    const tail = jobLogTail(job, 15);
+    if (tail) lines.push("", "Last lines of its output:", tail);
+    if (job.log_file) lines.push(`Full output: ${job.log_file}`);
+  }
+  return lines.join("\n");
+}
+
+function store() { return openJobStore(); }
+
+function needJob(args: Record<string, unknown>): Job | ToolResult {
+  const id = typeof args.job_id === "string" ? args.job_id.trim() : "";
+  if (!JOB_ID_RE.test(id)) return toolError(`job_id must be a job id like job-20261128-190000-a1b2c3 (got "${id}"). job_list shows the jobs of this computer.`);
+  const db = store();
+  const job = getJob(db, id);
+  if (!job) return toolError(`There is no job "${id}" on this computer. job_list shows the jobs that exist.`);
+  return refreshJob(db, job, pidAlive);
+}
+
+const isResult = (x: Job | ToolResult): x is ToolResult => (x as ToolResult).content !== undefined;
+
+async function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) throw new CallCancelled();
+  await new Promise<void>((resolve, reject) => {
+    const t = setTimeout(() => { signal.removeEventListener("abort", onAbort); resolve(); }, ms);
+    const onAbort = () => { clearTimeout(t); reject(new CallCancelled()); };
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+/** Watch a new job for a moment: a refusal or a bad input ends it at once, and
+ *  the caller gets that instead of a job id that only fails later. */
+async function earlyEnd(id: string, signal: AbortSignal): Promise<Job | null> {
+  const deadline = Date.now() + EARLY_EXIT_MS;
+  const db = store();
+  while (Date.now() < deadline) {
+    const raw = getJob(db, id);
+    if (!raw) return null;
+    const job = refreshJob(db, raw, pidAlive);
+    if (job.status !== "running") return job;
+    await sleep(200, signal);
+  }
+  return null;
+}
+
+async function startJob(kind: "dispatch" | "revise", script: string, args: string[], ctx: CallContext, label: string, id?: string): Promise<ToolResult> {
+  let db;
+  try { db = store(); } catch (e) { return toolError(`The job store cannot be opened: ${(e as Error).message}. Run \`nrv doctor\` in a terminal.`); }
+  const started = startDetachedJob(db, { id, script, args, command: [kind, ...args], cwd: ctx.cwd });
+  if (!started.ok) return toolError(`The ${kind} could not be started in the background: ${started.error}`, jobSummary(started.job));
+  const ended = await earlyEnd(started.job.id, ctx.signal);
+  if (ended && !(ended.status === "finished" && ended.state === "delivered")) {
+    return toolError([`The ${kind} stopped before it got to work (${jobOutcome(ended).line}).`, describeJob(ended), "Fix what the output says and call it again."].join("\n"), jobSummary(ended));
+  }
+  const job = ended ?? getJob(db, started.job.id)!;
+  if (job.status !== "running") return ok(describeJob(job), jobSummary(job));
+  return ok([
+    `Started job ${job.id}: ${label}. It runs in the background and goes on if this server stops.`,
+    `Next: call job_wait with job_id "${job.id}". It returns within ${TOOL_MAX_WAIT_S} s; while it says running, call it again.`,
+    `job_status shows where it is; job_cancel stops it. Its output: ${job.log_file}`,
+  ].join("\n"), jobSummary(job));
+}
+
+const SLUG_RE = /^[a-z0-9][a-z0-9._-]*$/;
+const SQUAD_TARGET_RE = /^[a-z0-9][a-z0-9._-]*(:[A-Za-z0-9][A-Za-z0-9._-]*)?$/;
+
+async function toolDispatch(args: Record<string, unknown>, ctx: CallContext): Promise<ToolResult> {
+  const target = args.target;
+  const request = typeof args.request === "string" ? args.request : "";
+  const slug = typeof args.slug === "string" ? args.slug.trim() : "";
+  if (target !== "squad" && target !== "business" && target !== "auto") return toolError('target must be "squad", "business" or "auto".');
+  if (!request.trim()) return toolError("request is empty: pass the person's request verbatim.");
+  if (target === "squad" && !SQUAD_TARGET_RE.test(slug)) return toolError('target squad needs slug "<squad>:<capability id>" (or "<squad>"), as `find` lists it.');
+  if (target === "business" && !SLUG_RE.test(slug)) return toolError("target business needs slug: the business's slug, as `find` lists it.");
+  if (target === "auto" && slug) return toolError('target auto routes by itself: omit slug, or use target "squad" or "business" with it.');
+  // The same rules as `nrv dispatch`, before anything is created.
+  const refusal = dispatchCallerRefusal({ kind: target === "squad" ? "squad" : null, auto: target === "auto", slug: target === "business" ? slug : null }, ctx.cwd);
+  if (refusal) return toolError(refusal);
+  const id = newJobId();
+  const head = target === "squad" ? [`--squad=${slug}`] : target === "business" ? [slug] : ["--auto"];
+  // A request that starts like a flag would be read as one: it goes in a brief file, unchanged.
+  let brief: string[] = [request];
+  if (/^-/.test(request)) {
+    const file = jobLogFile(id).replace(/\.log$/, ".brief.md");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, request, "utf8");
+    brief = [`--brief-file=${file}`];
+  }
+  const outputs = typeof args.outputs_root === "string" && args.outputs_root.trim() ? [`--outputs-root=${path.resolve(ctx.cwd, args.outputs_root.trim())}`] : [];
+  const label = target === "auto" ? "the automatic route" : `${target} ${slug}`;
+  return startJob("dispatch", path.join(SCRIPTS, "dispatch.ts"), [...head, ...brief, "--exec", ...outputs], ctx, label, id);
+}
+
+async function toolRevise(args: Record<string, unknown>, ctx: CallContext): Promise<ToolResult> {
+  const project = typeof args.project === "string" ? args.project.trim() : "";
+  const change = typeof args.change === "string" ? args.change : "";
+  if (!isSafeId(project)) return toolError(`project must be a project id (letters, digits, '.', '_', '-'), as job_status shows it (got "${project}").`);
+  if (!change.trim()) return toolError("change is empty: say what to change, in the person's words.");
+  if (change.startsWith("--")) return toolError("change must not start with \"--\" (it would be read as a flag): start it with a word.");
+  return startJob("revise", path.join(SCRIPTS, "revise.ts"), [project, change], ctx, `revision of ${project}`);
+}
+
+async function toolJobWait(args: Record<string, unknown>, ctx: CallContext): Promise<ToolResult> {
+  const first = needJob(args);
+  if (isResult(first)) return first;
+  let timeout = JOB_WAIT_DEFAULT_S;
+  if (args.timeout_s !== undefined) {
+    const t = Number(args.timeout_s);
+    if (!Number.isFinite(t) || t < 0) return toolError(`timeout_s is seconds, 0 to ${TOOL_MAX_WAIT_S}.`);
+    timeout = Math.min(TOOL_MAX_WAIT_S, t);
+  }
+  const db = store();
+  const deadline = Date.now() + timeout * 1000;
+  let job = first;
+  let ticks = 0;
+  let nextProgress = 0;
+  while (job.status === "running") {
+    const now = Date.now();
+    if (now >= nextProgress) {
+      ctx.progress(++ticks, `job ${job.id} running for ${human(elapsedOf(job))}`);
+      nextProgress = now + PROGRESS_EVERY_MS;
+    }
+    const left = deadline - now;
+    if (left <= 0) break;
+    await sleep(Math.min(500, left), ctx.signal);
+    const raw = getJob(db, job.id);
+    if (!raw) break;
+    job = refreshJob(db, raw, pidAlive);
+  }
+  if (job.status === "running") {
+    return ok(`Job ${job.id} is still running after ${human(elapsedOf(job))}. Call job_wait again with job_id "${job.id}".`, { ...jobSummary(job), still_running: true });
+  }
+  return ok(describeJob(job), { ...jobSummary(job), still_running: false });
+}
+
+function toolJobCancel(args: Record<string, unknown>): ToolResult {
+  const job = needJob(args);
+  if (isResult(job)) return job;
+  if (job.status !== "running") return ok(`Job ${job.id} is not running (${jobOutcome(job).line}). Nothing to cancel.`, jobSummary(job));
+  const r = endJob(store(), job);
+  const after = r.job ?? job;
+  return ok(`Job ${job.id} cancelled: its processes were ended${job.project ? ` and its run ${job.project} closed` : ""}. Files it already wrote stay where they are.`, jobSummary(after));
+}
+
+function toolJobList(args: Record<string, unknown>): ToolResult {
+  const status = typeof args.status === "string" ? args.status as JobStatus : undefined;
+  if (status && !["running", "finished", "cancelled", "lost"].includes(status)) return toolError("status is running, finished, cancelled or lost.");
+  const limit = Math.max(1, Math.min(100, Number(args.limit) || 20));
+  const db = store();
+  const jobs = listJobs(db, { limit, status }).map((j) => refreshJob(db, j, pidAlive));
+  const text = jobs.length
+    ? jobs.map((j) => `${j.id}  ${j.status === "finished" ? (j.state ?? "finished") : j.status}  ${j.project ?? "-"}  ${j.started_at}  nrv ${j.command.slice(0, 2).join(" ")}`).join("\n")
+    : (status ? `No ${status} job.` : "No job on this computer yet. dispatch starts one.");
+  return ok(text, { jobs: jobs.map(jobSummary) });
+}
+
+async function toolFind(args: Record<string, unknown>): Promise<ToolResult> {
+  const request = typeof args.request === "string" ? args.request.trim() : "";
+  if (!request) return toolError("request is empty: pass the request to find candidates for.");
+  const { preflightReindex } = await import("./preflight-index.ts");
+  const { renderShortlist, shortlist } = await import("../scripts/find.ts");
+  const { createRequire } = await import("node:module");
+  const loader = createRequire(import.meta.url)(path.join(import.meta.dir, "registry-loader.js"));
+  preflightReindex();
+  const list = await shortlist(request, loader.loadAll());
+  return ok(renderShortlist(request, list), { shortlist: list as unknown as Record<string, unknown> });
+}
+
+function toolTeamCost(args: Record<string, unknown>, ctx: CallContext): ToolResult {
+  let dir = ctx.cwd;
+  if (typeof args.dir === "string" && args.dir.trim()) dir = path.resolve(ctx.cwd, args.dir.trim());
+  else if (typeof args.team === "string" && args.team.trim()) {
+    if (!TEAM_SLUG_RE.test(args.team.trim())) return toolError(`"${args.team}" is not a team slug (lowercase letters, digits and '-').`);
+    dir = teamHomeDir(args.team.trim());
+  }
+  const file = teamFileOf(dir);
+  if (!fs.existsSync(file)) return toolError(`No team at ${file}. Name the team with team (its slug) or dir (the folder holding .nirvana/team.yaml).`);
+  const { spec, problems } = loadTeam(file, scopeLibrary(dir));
+  if (!spec || problems.length) return toolError([`${file} has ${problems.length} problem(s); fix them first (\`nrv team sync\` lists them too):`, ...problems.map((p) => `  - ${p}`)].join("\n"));
+  const project = typeof args.project === "string" && args.project.trim() ? args.project.trim() : null;
+  const folder = teamProjectFolder(spec, project && !path.isAbsolute(project) && fs.existsSync(path.join(ctx.cwd, project)) ? path.join(ctx.cwd, project) : project);
+  if (!folder) return toolError(project ? `No project folder "${project}" (looked in ${spec.output_root} too).` : `The team has no project yet under ${spec.output_root}.`);
+  const { c, file: costFile } = writeTeamCost(spec, folder);
+  const usd = (n: number) => `US$ ${n.toFixed(4)}`;
+  const lines = [
+    `Project ${folder} (${c.window.from} to ${c.window.to})`,
+    `Total: ${usd(c.total_usd)}`,
+    `  Hermes ${usd(c.sources.hermes)} · OpenBot ${usd(c.sources.openbot)} · engine ${usd(c.sources.engine)}`,
+    ...c.members.map((m) => `  ${m.name} (${m.host} ${m.where}): ${usd(m.cost_usd)} over ${m.items} ${m.host === "hermes" ? "session(s)" : "record(s)"}${m.unpriced ? `, ${m.unpriced} with no price` : ""}`),
+    ...c.engine.map((e) => `  engine dispatch ${e.project_id}: ${usd(e.cost_usd)}`),
+    ...(!c.members.length && !c.engine.length ? ["  Nothing recorded for this project on Hermes, OpenBot or in the engine's audit."] : []),
+    `Written: ${costFile}. The amounts are estimates at list prices; how each is counted is in its "basis".`,
+  ];
+  const { snapshot: _snapshot, ...rest } = c;
+  return ok(lines.join("\n"), { file: costFile, ...rest } as unknown as Record<string, unknown>);
+}
+
+export async function callTool(name: string, args: Record<string, unknown>, ctx: CallContext): Promise<ToolResult> {
+  switch (name) {
+    case "find": return toolFind(args);
+    case "dispatch": return toolDispatch(args, ctx);
+    case "job_status": { const j = needJob(args); return isResult(j) ? j : ok(describeJob(j), jobSummary(j)); }
+    case "job_wait": return toolJobWait(args, ctx);
+    case "job_cancel": return toolJobCancel(args);
+    case "job_list": return toolJobList(args);
+    case "revise": return toolRevise(args, ctx);
+    case "team_cost": return toolTeamCost(args, ctx);
+  }
+  throw new Error(`unknown tool ${name}`);
+}
+
+// ── JSON-RPC over stdio ──────────────────────────────────────────────
+
+type Id = string | number;
+interface RpcError { code: number; message: string; data?: unknown }
+
+export interface ServerOptions {
+  write?: (line: string) => void;
+  cwd?: string;
+  log?: (line: string) => void;
+}
+
+/** The protocol state of one stdio connection. `handleLine` takes one line of
+ *  input; replies go to `write`, one JSON message per line. */
+export class McpServer {
+  private write: (line: string) => void;
+  private log: (line: string) => void;
+  private cwd: string;
+  private inflight = new Map<string, AbortController>();
+  private pending = new Set<Promise<void>>();
+  /** The legacy version an `initialize` negotiated, if one did. */
+  legacyVersion: string | null = null;
+  private serverInfo = { name: "nirvana", title: "Nirvana-OS", version: engineVersion() };
+
+  constructor(opts: ServerOptions = {}) {
+    this.write = opts.write ?? ((line) => { process.stdout.write(line + "\n"); });
+    this.log = opts.log ?? ((line) => { process.stderr.write(`[nrv mcp] ${line}\n`); });
+    this.cwd = opts.cwd ?? process.cwd();
+  }
+
+  private send(msg: Record<string, unknown>): void { this.write(JSON.stringify({ jsonrpc: "2.0", ...msg })); }
+  private reply(id: Id, result: unknown): void { this.send({ id, result }); }
+  private fail(id: Id | null, error: RpcError): void { this.send({ id, error }); }
+
+  handleLine(raw: string): void {
+    const line = raw.replace(/\r$/, "").trim();
+    if (!line) return;
+    let msg: any;
+    try { msg = JSON.parse(line); } catch { this.fail(null, { code: -32700, message: "Parse error: each line must be one JSON-RPC message" }); return; }
+    if (Array.isArray(msg)) { this.fail(null, { code: -32600, message: "Invalid Request: batches are not supported; send one message per line" }); return; }
+    if (!msg || typeof msg !== "object" || msg.jsonrpc !== "2.0") { this.fail(msg?.id ?? null, { code: -32600, message: "Invalid Request: jsonrpc must be \"2.0\"" }); return; }
+    if (typeof msg.method !== "string") return; // a response: this server sends no requests
+    if (msg.id === undefined || msg.id === null) { this.notification(msg.method, msg.params ?? {}); return; }
+    const p = this.request(msg.id, msg.method, msg.params ?? {}).catch((e) => {
+      this.log(`${msg.method} failed: ${(e as Error)?.stack ?? e}`);
+      this.fail(msg.id, { code: -32603, message: `Internal error: ${(e as Error)?.message ?? e}` });
+    });
+    this.pending.add(p);
+    p.finally(() => this.pending.delete(p));
+  }
+
+  /** Wait for every request in flight (the tests, and a clean exit). */
+  async drain(): Promise<void> { while (this.pending.size) await Promise.all([...this.pending]); }
+
+  /** Abort every request in flight: stdin closed, nobody will read the answers. */
+  abortAll(): void { for (const c of this.inflight.values()) c.abort(); }
+
+  private notification(method: string, params: any): void {
+    if (method === "notifications/cancelled") {
+      const key = params?.requestId !== undefined ? String(params.requestId) : "";
+      const c = this.inflight.get(key);
+      if (c) { this.log(`request ${key} cancelled${params?.reason ? `: ${params.reason}` : ""}`); c.abort(); }
+      return;
+    }
+    // notifications/initialized and anything else: nothing to do.
+  }
+
+  private async request(id: Id, method: string, params: any): Promise<void> {
+    const meta = params && typeof params._meta === "object" && params._meta ? params._meta : {};
+    const requested = meta[META_VERSION];
+    const modern = typeof requested === "string";
+    if (modern && !SUPPORTED_VERSIONS.includes(requested)) {
+      this.fail(id, { code: UNSUPPORTED_VERSION, message: "Unsupported protocol version", data: { supported: SUPPORTED_VERSIONS, requested } });
+      return;
+    }
+    const complete = (result: Record<string, unknown>) => (modern
+      ? { resultType: "complete", ...result, _meta: { ...(result._meta as object ?? {}), [META_SERVER_INFO]: this.serverInfo } }
+      : result);
+
+    switch (method) {
+      case "initialize": {
+        const asked = typeof params?.protocolVersion === "string" ? params.protocolVersion : "";
+        // initialize is the legacy era. The legacy version this server speaks is
+        // 2025-11-25; asked for another, it answers with that one (the client
+        // decides whether it can go on), as the legacy lifecycle prescribes.
+        this.legacyVersion = PROTOCOL_LEGACY;
+        if (asked && asked !== PROTOCOL_LEGACY) this.log(`initialize asked for ${asked}; answering ${PROTOCOL_LEGACY}`);
+        this.reply(id, { protocolVersion: PROTOCOL_LEGACY, capabilities: { tools: { listChanged: false } }, serverInfo: this.serverInfo, instructions: SERVER_INSTRUCTIONS });
+        return;
+      }
+      case "server/discover":
+        this.reply(id, {
+          resultType: "complete", supportedVersions: SUPPORTED_VERSIONS, capabilities: { tools: {} },
+          _meta: { [META_SERVER_INFO]: this.serverInfo }, instructions: SERVER_INSTRUCTIONS, ttlMs: 3_600_000, cacheScope: "private",
+        });
+        return;
+      case "ping":
+        this.reply(id, complete({}));
+        return;
+      case "tools/list":
+        this.reply(id, complete({ tools: TOOLS, ...(modern ? { ttlMs: 3_600_000, cacheScope: "private" } : {}) }));
+        return;
+      case "tools/call": {
+        const name = typeof params?.name === "string" ? params.name : "";
+        if (!TOOLS.some((t) => t.name === name)) {
+          this.fail(id, { code: -32602, message: `Unknown tool "${name}". tools/list names them: ${TOOLS.map((t) => t.name).join(", ")}` });
+          return;
+        }
+        const args = params?.arguments && typeof params.arguments === "object" && !Array.isArray(params.arguments) ? params.arguments : {};
+        const token = meta.progressToken;
+        const key = String(id);
+        const controller = new AbortController();
+        this.inflight.set(key, controller);
+        let last = 0;
+        const ctx: CallContext = {
+          cwd: this.cwd, signal: controller.signal,
+          progress: (progress, message, total) => {
+            if ((typeof token !== "string" && typeof token !== "number") || controller.signal.aborted || progress <= last) return;
+            last = progress;
+            this.send({ method: "notifications/progress", params: { progressToken: token, progress, ...(total !== undefined ? { total } : {}), message } });
+          },
+        };
+        try {
+          let result: ToolResult;
+          try { result = await callTool(name, args, ctx); }
+          catch (e) {
+            if (e instanceof CallCancelled) throw e;
+            this.log(`${name}: ${(e as Error)?.stack ?? e}`);
+            result = toolError(`${name} failed inside the engine: ${(e as Error)?.message ?? e}. Run \`nrv doctor\` in a terminal, or try again.`);
+          }
+          if (!controller.signal.aborted) this.reply(id, complete(result as unknown as Record<string, unknown>));
+        } catch (e) {
+          if (!(e instanceof CallCancelled)) throw e;
+          // A cancelled request gets no answer.
+        } finally { this.inflight.delete(key); }
+        return;
+      }
+      default:
+        this.fail(id, { code: -32601, message: `Method not found: ${method}` });
+    }
+  }
+}
+
+/** Serve on this process's stdin and stdout until stdin closes. */
+export async function serveStdio(): Promise<void> {
+  // stdout is the protocol channel: nothing else may reach it.
+  const toErr = (...a: unknown[]) => { process.stderr.write(a.map((x) => (typeof x === "string" ? x : Bun.inspect(x))).join(" ") + "\n"); };
+  console.log = toErr; console.info = toErr; console.debug = toErr; console.warn = toErr;
+  const server = new McpServer();
+  let buffer = "";
+  process.stdin.setEncoding("utf8");
+  await new Promise<void>((resolve) => {
+    process.stdin.on("data", (chunk: string) => {
+      buffer += chunk;
+      let nl: number;
+      while ((nl = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, nl);
+        buffer = buffer.slice(nl + 1);
+        server.handleLine(line);
+      }
+    });
+    process.stdin.on("end", () => { if (buffer.trim()) server.handleLine(buffer); buffer = ""; resolve(); });
+    process.stdin.on("error", () => resolve());
+  });
+  // The client closed its side: answer what is quick, give up a long wait after
+  // a few seconds. The jobs themselves go on either way.
+  await Promise.race([server.drain(), new Promise((r) => setTimeout(r, 5_000))]);
+  server.abortAll();
+  await server.drain();
+}

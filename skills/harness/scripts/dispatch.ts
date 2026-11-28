@@ -40,7 +40,7 @@ import { isSafeId, runFolderId } from "../../_shared/lib/run-id.ts";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
@@ -73,9 +73,7 @@ import { resolveCascadeRoot, loadCascade, nextAfter } from "../lib/cascade.ts";
 import { classify } from "../lib/quota-detector.ts";
 import { isInCooldown, getCooldown, markCooldown } from "../lib/cooldown-registry.ts";
 import { canonicalRuntimeName, loadRuntimeRules, decideRuntime, detectSessionHost, formatRulesForDirective, matchedVetoes, resolveDefaultRuntime, unavailableRuntimeMessage, type RuntimeDecision, type RuntimeRule } from "../lib/runtime-rules.ts";
-import { currentRole, DEFAULT_MAX_DEPTH, mayDispatch, refusalMessage, roleMayDispatch, roleRefusalMessage, type DispatchRole } from "../../_shared/lib/dispatch-depth.ts";
-import { teamMemberCaller } from "../../_shared/lib/team-hosts.ts";
-import { memberDispatchRefusal } from "../../_shared/lib/team.ts";
+import { dispatchCallerRefusal } from "../../_shared/lib/dispatch-caller.ts";
 import { enumerate, outputsDir, resolveScope } from "../../_shared/lib/scope.ts";
 import { paths as nirvanaPaths } from "../../_shared/lib/bun-helpers.ts";
 import { briefProblems, briefSession, briefWithRequest, parseWorkBrief, requestFile, requestWords } from "../lib/work-brief.ts";
@@ -118,7 +116,8 @@ import { freezeExecutionSnapshot } from "../lib/runtime-snapshot.ts";
 import * as runBudget from "../lib/run-budget.ts";
 import { returnHandoffLines } from "../lib/return-handoff.ts";
 import { notifyFinish } from "../lib/finish-notice.ts";
-import { createJob, finishJob, JOB_ID_RE, JOB_WAIT_DEFAULT_S, jobStoreFile, newJobId, noteJob, openJobStore, stateFromExit } from "../../_shared/lib/job-store.ts";
+import { createJob, finishJob, JOB_ID_RE, JOB_WAIT_DEFAULT_S, jobStoreFile, noteJob, openJobStore, stateFromExit } from "../../_shared/lib/job-store.ts";
+import { JOB_ID_ENV, startDetachedJob } from "../lib/job-launch.ts";
 import { engineCost } from "../../_shared/lib/team-cost.ts";
 
 // Back-compat re-exports: these helpers moved to lib/delivery-pipeline.ts in
@@ -643,27 +642,15 @@ function refuse(message: string): never {
   process.exit(4);
 }
 const cliArgs = process.argv.slice(2);
-// Who may dispatch what (_shared/lib/dispatch-depth.ts), first: it is about the
-// caller, not the input. The driver refuses the spawn as well; refusing here
-// means a worker that tries gets the rule before a folder, a ledger row or a
-// router call exists.
-const targetRole: DispatchRole | null = explicitTarget?.kind === "squad" ? "squad"
-  : explicitTarget?.kind === "agent-x" ? "agent-x"
-  : explicitTarget?.kind === "judge-x" ? "planner"
-  : (!autoMode && slug) ? "solo" : null;
-if (!roleMayDispatch(targetRole)) refuse(roleRefusalMessage(targetRole));
-// A team member runs on its host with no engine role, so the matrix above
-// reads it as the operator. Its host says what it is: a Hermes profile or an
-// OpenBot workspace carrying a team's section. A member hands squad parts only.
-if (!currentRole() && (autoMode || explicitTarget?.kind === "agent-x" || explicitTarget?.kind === "business" || (!explicitTarget && slug))) {
-  const member = teamMemberCaller();
-  if (member) refuse(memberDispatchRefusal(member.team));
+// Who may dispatch what, first: it is about the caller, not the input. The
+// driver refuses the spawn as well; refusing here means a worker that tries
+// gets the rule before a folder, a ledger row or a router call exists. The
+// rules (role, team member, depth) are in _shared/lib/dispatch-caller.ts, which
+// the `dispatch` tool of `nrv mcp` applies too.
+{
+  const refusal = dispatchCallerRefusal({ kind: explicitTarget?.kind ?? null, auto: autoMode, slug });
+  if (refusal) refuse(refusal);
 }
-const maxDispatchDepth = (() => {
-  try { const v = Number(resolveSetting("execution.max_dispatch_depth").value); return Number.isFinite(v) ? v : DEFAULT_MAX_DEPTH; }
-  catch { return DEFAULT_MAX_DEPTH; }
-})();
-if (!mayDispatch(maxDispatchDepth)) refuse(refusalMessage(maxDispatchDepth));
 for (const warning of argvWarnings(cliArgs, (autoMode || explicitTarget) ? 1 : 2)) console.error(c("yellow", `⚠ ${warning}`));
 for (const [i, a] of cliArgs.entries()) {
   const eq = a.indexOf("=");
@@ -917,33 +904,18 @@ const pinnedCascade: typeof runWithCascade = (cascadeArgs) => runWithCascade({ .
 // prints the job id and returns. That child, and every dispatch without the
 // flag, records itself: its pid now, its project id and outputs folder when it
 // has them, and how it ended on the way out.
-const JOB_ID_ENV = "NIRVANA_JOB_ID";
 if (process.argv.includes("--detach")) {
-  const id = newJobId();
   const childArgs = cliArgs.filter((a) => a !== "--detach");
-  const logFile = path.join(path.dirname(jobStoreFile()), "jobs", `${id}.log`);
   let db: ReturnType<typeof openJobStore>;
   try { db = openJobStore(); } catch (e) { refuse(`--detach needs the job store (${jobStoreFile()}): ${(e as Error).message}`); }
-  createJob(db!, { id, command: ["dispatch", ...childArgs], cwd: process.cwd(), detached: true, log_file: logFile, project: projectId ?? null });
-  fs.mkdirSync(path.dirname(logFile), { recursive: true });
-  const fd = fs.openSync(logFile, "a");
-  let childPid: number | undefined;
-  try {
-    // bun itself, on this same script: no shell and no launcher to resolve, on any system.
-    const child = spawn(process.execPath, [import.meta.path, ...childArgs], {
-      cwd: process.cwd(), env: { ...process.env, [JOB_ID_ENV]: id }, detached: true, stdio: ["ignore", fd, fd], windowsHide: true,
-    });
-    child.on("error", () => { /* recorded below: no pid */ });
-    child.unref();
-    childPid = child.pid;
-  } catch { childPid = undefined; }
-  fs.closeSync(fd);
-  if (!childPid) {
-    finishJob(db!, id, { exit_code: 1, state: "failed" });
+  const started = startDetachedJob(db!, { script: import.meta.path, args: childArgs, command: ["dispatch", ...childArgs], cwd: process.cwd(), project: projectId ?? null });
+  const id = started.job.id;
+  const logFile = started.job.log_file!;
+  if (!started.ok) {
     console.error(c("red", `✗ nrv dispatch --detach: the background run could not be started (see ${logFile}).`));
     process.exit(1);
   }
-  noteJob(db!, id, { pid: childPid });
+  const childPid = started.job.pid;
   console.log(id);
   console.error(c("dim", `  started in the background (pid ${childPid}); its output: ${logFile}`));
   console.error(c("cyan", "  Wait for it, in steps that fit any command time limit:"));
