@@ -49,6 +49,12 @@ if (!process.env.NIRVANA_STATE_DIR) {
   process.env.NIRVANA_STATE_DIR = path.join(process.env.HARNESS_LOGS_DIR!, "squads-state");
 }
 
+// And the library's gap log (clone-gaps.ts): a fixture seat that writes its
+// own card must not land in the owner's ~/.nirvana/state/clone-gaps.jsonl.
+if (!process.env.NIRVANA_CLONE_GAPS) {
+  process.env.NIRVANA_CLONE_GAPS = path.join(process.env.HARNESS_LOGS_DIR!, "clone-gaps.jsonl");
+}
+
 // The LLM judge runs by default on report deliverables, through whatever
 // runtime is on PATH. On a machine that has a real one installed, every test
 // that reaches the gate would call it (and spend) where CI, with none installed,

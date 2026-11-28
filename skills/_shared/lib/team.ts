@@ -237,7 +237,7 @@ export function teamSkeleton(slug: string, purpose: string): string {
     "# A team built from the Nirvana-OS library. Edit this file, then run `nrv team sync`.",
     "# - role_from: <business>/<employee>, from an installed business (`nrv team candidates \"<request>\"` lists them).",
     "# - clones: mind-clones for that role, only ones that fit (`nrv find-clone \"<what the role needs>\"`). None is fine.",
-    "# - expert: for a role no business has: role, delivers, done_when. Keep it short; it gets no clone.",
+    "# - expert: for a role no business has: role, delivers, done_when. Keep it short; it gets no clone assigned and finds one per task.",
     "# - tier: lead for the orchestrator, department leads and the reviewer; member for the others.",
     "# Start small: the orchestrator, the leads the request needs and a reviewer. Add members when the work asks for them.",
     `team: ${slug}`,
@@ -320,6 +320,24 @@ function personaSection(m: TeamMember, lib: TeamLibrary): string[] {
     ...lines,
     "",
     `Read these files before your first task and work with ${m.clones.length > 1 ? "these people's methods; use the one that fits the task and say which" : "this person's method and judgment"}.`,
+  ];
+}
+
+/** The rule a member with no clone follows (the owner's, 2026-11-28): it looks
+ *  for the best clone for the demand at run time and, when the library has none
+ *  above the gate, writes a minimal card for the work and records the gap. An
+ *  expert-x follows it too. A member that carries clones gets none of this. */
+export function noCloneSection(spec: TeamSpec, m: TeamMember): string[] {
+  if (m.clones.length) return [];
+  const seat = `${spec.team}/${m.id}`;
+  return [
+    "## When your role has no clone",
+    "No mind-clone is assigned to you. For each task, before you start it:",
+    "1. Run `nrv find-clone \"<the demand: your role and this task, in a sentence>\"`. It lists only the clones that pass the library's relevance gate.",
+    "2. When it lists one, open the first clone's `agent/AGENT.md` and `agent/SOUL.md` (`nrv inspect-clone <slug>` locates them) and do the task in that clone's method. Say which clone you used in your answer.",
+    "3. When it lists none, create a simple, effective clone for this work: a short card at `<project folder>/<your area>/clones/<slug>.md` with who it is (a person whose method fits, or an archetype), the method in a few lines, how it decides, and what done means for this task. No biography, no persona pipeline. Do the task as that card, name the card in your answer, and record the gap:",
+    `   \`nrv find-clone "<the same demand>" --record-gap --seat ${seat} --card <card path>\``,
+    "   The card stays in the project; it does not enter the library.",
   ];
 }
 
@@ -498,6 +516,7 @@ export function compileMember(spec: TeamSpec, m: TeamMember, ctx: CompileContext
       `You are **${m.name}**, a member of ${spec.display_name}${spec.purpose ? `: ${spec.purpose.replace(/\s+/g, " ")}` : "."}${lead ? ` You answer to ${ref(lead)}.` : ""}${m.focus ? `\n\nYour focus in this team: ${m.focus}` : ""}`,
     ],
     personaSection(m, ctx.lib),
+    noCloneSection(spec, m),
     protocolSection(spec, m, ctx),
     sharedRules(spec, ctx.host),
     roleSection(m, ctx.lib),

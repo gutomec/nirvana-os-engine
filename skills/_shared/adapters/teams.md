@@ -77,6 +77,17 @@ clone first, when the role is central. `nrv find-clone` offers only clones that
 cover the need. An expert-x gets no persona and no method, so the model works
 freely; the lead's review and the reviewer hold the quality.
 
+A member that carries no clone, an expert-x included, finds one per task. Its
+instructions tell it to run `nrv find-clone "<the demand>"` before each task and
+work in the method of the first clone listed (only clones above the relevance
+gate are listed). When none is listed, it writes a minimal card for that work in
+its area of the project (`<area>/clones/<slug>.md`: who or which archetype, the
+method in a few lines, how it decides, what done means), works as that card and
+records the gap with `nrv find-clone "<the demand>" --record-gap --seat
+<team>/<member> --card <path>`. The gap goes to
+`~/.nirvana/state/clone-gaps.jsonl`; the card never enters the library on its
+own. A member with clones in `team.yaml` does not get this rule.
+
 ## 3. What every member is told
 
 Its role (the employee file's text and acceptance criteria, or the card), its

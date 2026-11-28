@@ -6,6 +6,17 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.1 — 2026-11-28
+
+An improvement of the engine's own code: a business seat or a team member with no clone now finds the clone that fits its part of the request, and creates a simple one when the library has none.
+
+### Seats with no clone
+
+- **A seat with no clone gets the library's best fit for this request.** For every seat that carries no assigned or pinned clone, the engine searches the library on the seat's role and this run's part, with the same score gate the request's voices pass. A clone above the gate is offered on that seat as the best fit for this request, listed with the other voices and granted to the worker like a seat voice. A clone the search ranks first but that covers too few of the terms is never offered, since a wrong clone is worse than none.
+- **When nothing passes the gate, the seat creates a minimal clone.** The prompt tells the worker to write a short card for that work before it plays the seat: who it is or which archetype, the method in a few lines, how it decides and what done means. The card goes in the run's working folder (`_work/clones/<seat>.md`), and the worker names it in `participation.json` under `created_clones`. A seat the worker does not play needs no card.
+- **A created card never enters the library on its own.** The engine records each one as a gap in the library, in `~/.nirvana/state/clone-gaps.jsonl`, with the seat, the demand and the card's path, and emits `x_clone_created`. A demand that keeps coming back can become a real clone later. A seat's own clones and the voices the request names keep their priority: when the request names a voice, the seats do not search.
+- **Team members follow the same rule.** A member with no clone, an expert-x included, is told to run `nrv find-clone "<the demand>"` for each task, use the first clone it lists, and otherwise write the minimal card in its area of the project and record it with `nrv find-clone "<the demand>" --record-gap --seat <team>/<member> --card <path>`.
+
 ## 0.19.0 — 2026-11-28
 
 An improvement of the engine's own code: one MCP server that every agent host can load, so a host's agent uses the engine through tools instead of the command line.

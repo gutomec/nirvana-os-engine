@@ -34,7 +34,7 @@ For **execution requests** ("use as empresas", "rode pela empresa X", "produza u
 After delivery, confirm in `~/.harness-logs/$(date +%Y-%m-%d)/audit.jsonl`:
 - `event=brief_received` (from brief-business.ts)
 - `event=dispatch_business` (or `dispatch_squad` for fallback) with this trace_id
-- `event=x_business_solo_started` (its `voices` are the clones offered), then `x_seat_credited` for each seat and `x_clone_credited` for each clone the worker declares it used
+- `event=x_business_solo_started` (its `voices` are the clones offered), then `x_seat_credited` for each seat, `x_clone_credited` for each clone the worker declares it used and `x_clone_created` for each card it wrote for a seat with no clone
 - `event=handoff_phase_advanced` for `plan → execute` and `execute → complete`
 - `event=verify_passed` (from verify-deliverable.ts)
 - `event=gate_passed` (from quality-gate.ts) with the rubrics list
@@ -54,6 +54,17 @@ for or, when it asks for none, up to three the library's search finds above its
 coverage gate), and uses a squad by reading its card
 (`nrv cards squad <slug>`) and working as its agents. It never dispatches: not a
 squad, not a seat, not another business.
+
+A seat that carries no clone gets one for this request. The engine searches the
+library on the seat's role and the run's part, with the same score gate, and
+offers the best clone above it on that seat. When none passes, the prompt tells
+the worker to write a minimal card for that work (who or which archetype, the
+method in a few lines, how it decides, what done means) in
+`_work/clones/<seat>.md` and to name it under `created_clones` in
+`participation.json`. The card stays in the run; the engine records the demand
+as a library gap in `~/.nirvana/state/clone-gaps.jsonl`, so a demand that keeps
+coming back can become a real clone. When the request names a voice, the seats
+do not search.
 
 It works in phases with its state in `_work/PROGRESS.md`, writes the
 deliverables under the outputs root and nothing elsewhere, and ends with
