@@ -66,8 +66,62 @@ below. They come from a 15-agent team that ran a full project on OpenBot on
 | Never end a turn waiting on something nobody will wake you for | That download outlived the turn: 35 minutes with nobody working |
 | The machine is its owner's: no applications, services or installs unasked | A member opened Docker Desktop on a machine with no room for it |
 | The reviewer reviews a list of files, in one pass | The reviewer re-read the project and cost the most without finishing |
-| One decision point: scope and cost, before the long part | The budget question arrived three times, each with new numbers |
+| Scope and cost are decided once by the orchestrator, written in `_DECISIONS.md`, and the work goes on | The budget question arrived three times, each with new numbers |
 | The orchestrator asks once for a late answer, then goes on | A chain of three waited in silence |
+
+Since 0.18.8 nobody on a team waits for the person in the middle of a
+project. Where the work could go two ways, the member chooses the better
+result and writes the choice in the project's `_DECISIONS.md` (chosen, set
+aside, why), the same convention a dispatched worker follows; the person reads
+it after the delivery and asks for the other way. What still waits for the
+person is an act outside the project the request did not authorize: sending,
+paying, publishing, deleting. It is prepared, not done, and `delivery.md`
+lists it.
+
+## 3a. A squad's part goes through the engine
+
+A part of the work that is a capability of an installed squad is handed to the
+engine, and the member does not do it again:
+
+```
+nrv dispatch --squad=<squad>:<capability id> "<the part>" --exec --outputs-root <project folder>/<area>/<squad>
+```
+
+That run is the same as a direct dispatch of the part: the explicit capability
+skips the router, the squad's program checks run and their findings go back to
+its worker, the gate decides, the files are sealed (`_SEAL.json`) and the
+whole chain is one audit trace, named by the project id the command prints. The
+member reads `_STATUS.json` in that folder and answers with the folder, the
+state and the project id; the orchestrator lists each such part in
+`delivery.md`. A correction is `nrv revise <project id>`.
+
+Each member whose role is an employee is told the capabilities of the squads
+its role works with (the employee's `squads_authorized` and `squads_preferred`,
+then its business's), and `nrv find` finds others.
+
+Why it used to be forbidden, and what bounds it now. Up to 0.18.7 every member
+was told never to call `nrv dispatch`. No commit says why; the code does. A
+member runs on its host, outside the engine, with no `NIRVANA_DISPATCH_DEPTH`
+and no role, so the engine reads it as the operator and lets it dispatch
+anything. A team is built from business seats, so a member dispatching its
+business, or `--auto` (which routes to one), runs the whole company again
+for one seat's part: the cost of a business run per member, and the case the
+role matrix refuses for a dispatched seat ("a seat that convenes another
+company is the runaway"). A squad
+dispatch has neither: the squad's worker runs with the role `squad`, which
+dispatches nothing (`dispatch refused: a squad executes, it never
+dispatches`), and with no subagent tool. So `--squad` is the only dispatch a
+member makes; `--business`, `--auto` and `--agent-x` stay forbidden by its
+instructions. The engine cannot enforce that for a host agent, because the
+host starts it without the engine's role. A member that broke it would still
+be bounded below: a dispatched business is one `solo` worker that opens
+nothing.
+
+Proof: `harness/tests/team-delivery.e2e.test.ts` runs the command a member is
+told, from the team's project folder with a host agent's environment and a
+fake worker, and checks the program check's correction, the gate, the seal, a
+single trace, the squad worker's refused dispatch, and the same worker calls
+and cost as the same part dispatched directly.
 
 ## 4. Hosts
 
@@ -77,6 +131,30 @@ below. They come from a 15-agent team that ran a full project on OpenBot on
 | OpenBot (Nightly Labs) | One marked section in the `AGENTS.md` of the agent that carries the member's name; the generic Nirvana-OS section is taken out of it | The host's own agent, with `create_agent`: the engine only reads the app's database. `nrv team sync` names the agents to create |
 | Hermes Agent (Bot Mode) | One Bot per member: the profile `<team>-<member id>`, a marked section in its `SOUL.md`, its name and role in the roster (`profile.yaml`) | The engine, with `hermes profile create`, as soon as the team is synced |
 | Any other | `<team folder>/.nirvana/team/members/<id>.md`, always written | Whoever points the host at those files |
+| Orca | Nothing: `--host orca` is refused with the reasons below | Nobody |
+
+**Orca has no team host.** Checked on 2026-11-28 against Orca 1.4.272 (its
+CLI's `--help` and `agent-context`) and orca.dev/docs/bots. Three things are
+missing, and a host built without them would be a fake:
+
+- **Creating a bot.** `orca bot create` requires `--offer`: it puts a card in
+  a bot's chat, and the bot exists only when the owner presses Create bot. The
+  docs show creation in the sidebar only. A team must be created at once, so
+  that is a person in the middle of the run.
+- **Creating a group.** No command and no documented API. A group is made in
+  the sidebar ("New bot or group"); the docs give its membership rules and say
+  members talk by being mentioned in the group room, nothing a program can call.
+- **Writing a member's instructions.** Orca rewrites `AGENTS.md`, `CLAUDE.md`
+  and `bot.json`; `SOUL.md` changes only when the owner asks, past the first
+  line `--purpose` sets. The engine writes only the bot's memory note
+  (`orca.md` §7).
+
+What stays: every Orca bot knows Nirvana-OS through that note and can run a
+dispatch, the Nirvana plugin shows the runs, and in an Orca workspace
+`--host claude-code` gives the agent there the members as subagents. When Orca
+ships a bot and group command that needs no click, the host follows the
+Hermes one: a bot per member, its instructions in a file Orca keeps, and the
+group.
 
 On OpenBot an agent belongs to one team at a time. A member taken out of the
 file, or a removed team, has its section taken out; the agent is never deleted
@@ -179,9 +257,14 @@ drawn, and no other host has an adapter for this.
 
 - The engine does not decide the team: `nrv team candidates` is a keyword
   shortlist and the agent chooses the roles.
-- A team's delivery does not go through the engine's quality gate or its audit
-  chain; `x_team_synced` and `x_team_removed` are the only audit events. The
-  reviewer is a member of the team.
+- Only the parts that are a squad's capability go through the engine's gate
+  and audit chain (§3a). The rest of a team's delivery, the work members do in
+  their own role, is checked by the lead's review and the reviewer, not by the
+  gate; the program checks a business employee declares do not run on it.
+  `x_team_synced` and `x_team_removed` are the team's own audit events.
+- The rule that a member dispatches only squads is in its instructions; a host
+  agent carries no engine role, so the engine cannot refuse a member's
+  `--business` the way it refuses a squad's.
 - OpenMausBot has no adapter yet: point its bots at the neutral files.
 - Measured once, on one project: 15 agents, about 2 h 40 min and about US$ 101
   at list prices for 247 files. The rules of §3 were written after that run and

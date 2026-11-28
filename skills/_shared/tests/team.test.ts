@@ -141,17 +141,70 @@ describe("what a member is told", () => {
   });
 
   test("the orchestrator runs the project; the reviewer reviews a list, in one pass", () => {
-    expect(of("director")).toContain("One decision point.");
+    expect(of("director")).toContain("Scope and cost are yours.");
     expect(of("director")).toContain("Send Reviewer the list of files that changed");
     expect(of("reviewer")).toContain("Review that list and nothing else.");
   });
 
   test("everyone gets the rules the pilot paid for", () => {
     const rules = sharedRules(spec, "openbot").join("\n");
-    for (const needle of ["Effort fits the question", "Never end a turn waiting", "The machine is its owner's", "Docker", "Do not call Nirvana-OS"]) expect(rules).toContain(needle);
+    for (const needle of ["Effort fits the question", "Never end a turn waiting", "The machine is its owner's", "Docker", "`--squad` is the only dispatch a member makes"]) expect(rules).toContain(needle);
     expect(rules).toContain("send_message");
     expect(sharedRules(spec, "claude-code").join("\n")).not.toContain("send_message");
     for (const m of spec.members) expect(of(m.id, "openbot")).toContain("The machine is its owner's");
+  });
+});
+
+describe("nobody waits for the person inside a project", () => {
+  const spec = loadTeam(teamAt(GOOD).file, lib).spec!;
+  const all = (host: "neutral" | "openbot" | "claude-code" | "hermes") => spec.members.map((m) => compileMember(spec, m, { host, lib }));
+
+  test("the orchestrator decides scope and cost, records them and goes on", () => {
+    for (const host of ["neutral", "openbot", "claude-code", "hermes"] as const) {
+      const boss = compileMember(spec, spec.members[0], { host, lib });
+      expect(boss).not.toMatch(/wait for a yes|One decision point|Ask the person only/i);
+      expect(boss).toContain("Nobody waits for a yes");
+      expect(boss).toContain("_DECISIONS.md");
+      expect(boss).toContain("the acts left for the person");
+    }
+  });
+
+  test("every member records its choices and leaves outside acts to the person", () => {
+    for (const host of ["neutral", "openbot", "claude-code", "hermes"] as const) {
+      for (const t of all(host)) {
+        expect(t).toContain("You decide; the person reviews afterwards.");
+        expect(t).toContain("Acts outside the project wait for the person.");
+        for (const act of ["Sending", "paying", "publishing", "deleting"]) expect(t).toContain(act);
+        expect(t).toContain("The machine is its owner's.");
+      }
+    }
+  });
+});
+
+describe("a squad's capability goes through the engine", () => {
+  const withSquads = path.join(libDir, "businesses", "acme", "employees", "analyst.md");
+  fs.writeFileSync(withSquads, "---\nname: analyst\nrole: Analyst\nsquads_authorized: [ledger, ghost]\n---\n# Analyst\n");
+  fs.writeFileSync(path.join(libDir, "businesses", "acme", "business.yaml"), "name: acme\nsquads_preferred: [ledger]\n");
+  const squadDir = path.join(libDir, "squads", "ledger");
+  fs.mkdirSync(squadDir, { recursive: true });
+  fs.writeFileSync(path.join(squadDir, "squad.yaml"), "name: ledger\ncapabilities:\n  - id: finance.close.execute\n    description: Close the month\n");
+  const squadLib: TeamLibrary = { ...lib, squadDir: (s) => (s === "ledger" ? squadDir : null) };
+  const spec = loadTeam(teamAt(GOOD.replace("role_from: acme/writer", "role_from: acme/analyst").replace("clones: [ada]", "clones: []")).file, squadLib).spec!;
+
+  test("a seat whose role uses a squad is told each capability and the one command", () => {
+    const t = compileMember(spec, spec.members.find((m) => m.id === "writer")!, { host: "hermes", lib: squadLib });
+    expect(t).toContain("## Squads your role hands work to");
+    expect(t).toContain("- `ledger:finance.close.execute`: Close the month");
+    expect(t).not.toContain("ghost");
+    expect(t).toContain("nrv dispatch --squad=<squad>:<capability id>");
+    expect(t).toContain("--exec --outputs-root <project folder>/<your area>/<squad>");
+    expect(t).toContain("Never `--business`, `--auto` or `--agent-x`");
+    expect(t).toContain("nrv revise <project id>");
+  });
+
+  test("a member with no squad gets no list, and a library without squads lists none", () => {
+    expect(compileMember(spec, spec.members.find((m) => m.id === "director")!, { host: "neutral", lib: squadLib })).not.toContain("## Squads your role hands work to");
+    expect(compileMember(spec, spec.members.find((m) => m.id === "writer")!, { host: "neutral", lib })).not.toContain("## Squads your role hands work to");
   });
 });
 

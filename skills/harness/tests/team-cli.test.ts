@@ -90,6 +90,17 @@ describe("nrv team in a project (Claude Code)", () => {
     expect(s.code).toBe(1);
     expect(s.err).toContain("nrv team init <slug>");
   }, spawnBudgetMs(1));
+
+  test("--host orca writes nothing and names what Orca lacks", () => {
+    const dir = path.join(root, "orca-team");
+    fs.mkdirSync(path.join(dir, ".nirvana"), { recursive: true });
+    fs.writeFileSync(path.join(dir, ".nirvana", "team.yaml"), TEAM_YAML);
+    const s = run(["sync", "--host", "orca"], dir);
+    expect(s.code).toBe(4);
+    for (const needle of ["Orca has no team host", "--offer", "bot group has no command", "--host claude-code"]) expect(s.err).toContain(needle);
+    expect(fs.existsSync(path.join(dir, ".claude"))).toBe(false);
+    expect(fs.existsSync(path.join(dir, ".nirvana", "team"))).toBe(false);
+  }, spawnBudgetMs(1));
 });
 
 describe("nrv team run by an OpenBot agent", () => {
