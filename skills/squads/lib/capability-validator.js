@@ -289,9 +289,10 @@ function validateAll(squadDir) {
     if (!Array.isArray(components[bucket])) return;
     for (const file of components[bucket]) {
       const exts = defaultExt(bucket);
-      const tries = file.includes('/')
-        ? [path.join(squadDir, file)]
-        : [path.join(squadDir, subdir, file), ...exts.map(e => path.join(squadDir, subdir, file + e))];
+      // A path entry (`workflows/main-pipeline`) resolves like a bare one: the
+      // literal first, then each default extension (SQUAD_PROTOCOL_V6 §28.6).
+      const base = file.includes('/') ? path.join(squadDir, file) : path.join(squadDir, subdir, file);
+      const tries = [base, ...exts.map(e => base + e)];
       const found = tries.find(p => fs.existsSync(p));
       const candidate = found || tries[0];
       const exists = !!found;
@@ -309,8 +310,11 @@ function validateAll(squadDir) {
       if (!cap || !cap.invoke || typeof cap.invoke.ref !== 'string') return;
       const ref = cap.invoke.ref;
       // Allow external references or skip if it's a bare agent name.
-      const candidate = path.join(squadDir, ref);
-      if (!fs.existsSync(candidate) && cap.invoke.type !== 'agent') {
+      // Same resolution as the components above: the literal, then the
+      // extensions a workflow, task or agent may be encoded in (§28.6).
+      const exts = cap.invoke.type === 'workflow' ? ['', '.md', '.yaml', '.yml'] : ['', '.md'];
+      const resolves = exts.some(e => fs.existsSync(path.join(squadDir, ref + e)));
+      if (!resolves && cap.invoke.type !== 'agent') {
         result.warnings.push(
           `capabilities[${idx}].invoke.ref does not resolve on disk: ${ref}`
         );

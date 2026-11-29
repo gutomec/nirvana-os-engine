@@ -6,6 +6,15 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.2 — 2026-11-29
+
+An improvement of the engine's own code: the squad validator the pack build runs now resolves a workflow written the way the protocol asks for it.
+
+### Workflow references
+
+- **A `components.workflows` entry written as a path without extension resolves.** `workflows/main-pipeline` is now found as `workflows/main-pipeline.md` (or `.yaml`, `.yml`) by `validate-squad.ts`, as a bare name already was. Before, only the literal path was tried, so the form the v6 gate asks for (§28.6) failed the pack build while `nrv validate` admitted the same squad.
+- **A capability's `invoke.ref` resolves the same way.** The warning that a ref does not resolve on disk now tries the literal and each extension the target may be encoded in, so a ref without extension no longer reads as missing.
+
 ## 0.19.1 — 2026-11-28
 
 An improvement of the engine's own code: a business seat or a team member with no clone now finds the clone that fits its part of the request, and creates a simple one when the library has none.
