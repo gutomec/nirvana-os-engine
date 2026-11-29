@@ -17,7 +17,7 @@
  * terminal and no flag records none (the engine defaults hold).
  */
 
-import { cpSync, existsSync, mkdirSync, chmodSync, readdirSync, rmSync, writeFileSync, readFileSync, statSync, symlinkSync, lstatSync, renameSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, chmodSync, readdirSync, rmSync, writeFileSync, readFileSync, statSync, symlinkSync, lstatSync, renameSync, realpathSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { basename, dirname, join, resolve, relative, sep } from "node:path";
 import { createHash } from "node:crypto";
@@ -216,7 +216,10 @@ function installDeps(): void {
   if (existsSync(repoNM)) {
     // dereference on Windows: preserving internal node_modules symlinks throws
     // EPERM without Developer Mode; materializing copies is robust on every OS.
-    try { cpSync(repoNM, NIRVANA_DEPS, { recursive: true, dereference: IS_WINDOWS }); console.log("  ✓ deps in ~/.nirvana/node_modules"); }
+    // A checkout whose node_modules is itself a link (a worktree sharing another
+    // checkout's deps) is copied from the folder it points to: cpSync refuses a
+    // link to a directory as the source.
+    try { cpSync(realpathSync(repoNM), NIRVANA_DEPS, { recursive: true, dereference: IS_WINDOWS }); console.log("  ✓ deps in ~/.nirvana/node_modules"); }
     catch { console.log("  ! could not copy deps — run 'bun install' in the pack, then copy node_modules to ~/.nirvana/"); }
   } else {
     console.log("  ! bun install did not produce node_modules — run 'bun install' in the pack manually.");
