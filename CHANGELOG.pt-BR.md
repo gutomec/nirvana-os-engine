@@ -15,6 +15,10 @@ Um aperfeiçoamento do código do engine: o validador de squads que o build dos 
 - **Uma entrada de `components.workflows` escrita como caminho sem extensão é encontrada.** `workflows/main-pipeline` agora resolve como `workflows/main-pipeline.md` (ou `.yaml`, `.yml`) no `validate-squad.ts`, como um nome solto já resolvia. Antes, só o caminho literal era testado, e a forma que o portão v6 pede (§28.6) derrubava o build dos packs enquanto o `nrv validate` admitia o mesmo squad.
 - **O `invoke.ref` de uma capacidade resolve do mesmo jeito.** O aviso de que uma referência não existe em disco agora testa o literal e cada extensão em que o alvo pode estar escrito, e uma referência sem extensão deixa de parecer ausente.
 
+### Instalação
+
+- **Um checkout cujo `node_modules` é um link instala as dependências.** O instalador copiava o `node_modules` usando o próprio link como origem, e a cópia recusa isso. As dependências nunca chegavam a `~/.nirvana/node_modules`, e o primeiro comando que precisava delas falhava. Agora ele copia a pasta para onde o link aponta.
+
 ## 0.19.1 — 2026-11-28
 
 Uma melhoria do código do próprio engine: um cargo de empresa ou um membro de equipe sem clone agora encontra o clone que serve para a sua parte do pedido, e cria um simples quando a biblioteca não tem nenhum.

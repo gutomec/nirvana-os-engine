@@ -15,6 +15,10 @@ An improvement of the engine's own code: the squad validator the pack build runs
 - **A `components.workflows` entry written as a path without extension resolves.** `workflows/main-pipeline` is now found as `workflows/main-pipeline.md` (or `.yaml`, `.yml`) by `validate-squad.ts`, as a bare name already was. Before, only the literal path was tried, so the form the v6 gate asks for (§28.6) failed the pack build while `nrv validate` admitted the same squad.
 - **A capability's `invoke.ref` resolves the same way.** The warning that a ref does not resolve on disk now tries the literal and each extension the target may be encoded in, so a ref without extension no longer reads as missing.
 
+### Install
+
+- **A checkout whose `node_modules` is a link installs its dependencies.** The installer copied `node_modules` with the link itself as the source, which the copy refuses, so the dependencies never reached `~/.nirvana/node_modules` and the first command that needed them failed. It now copies from the folder the link points to.
+
 ## 0.19.1 — 2026-11-28
 
 An improvement of the engine's own code: a business seat or a team member with no clone now finds the clone that fits its part of the request, and creates a simple one when the library has none.
