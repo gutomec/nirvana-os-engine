@@ -34,10 +34,11 @@ import { squadRunEnv } from "../../_shared/lib/squad-env.ts";
 import { findCloneForTask, type CloneHit } from "../../_shared/lib/clone-search.ts";
 import { parseWorkBrief, requestFile } from "./work-brief.ts";
 import { altitudeWorkerLine, briefAltitude, type BriefAltitude } from "./brief-altitude.ts";
-import { missingVoiceNotice, selectVoices, unsettledVoiceNotice, voiceQuery, type VoiceRerank, type VoiceSelection } from "./clone-voices.ts";
+import { missingVoiceNotice, selectVoices, unsettledVoiceNotice, voiceGate, voiceQuery, type VoiceRerank, type VoiceSelection } from "./clone-voices.ts";
 import { jevVoiceRerank } from "./jev-voice.ts";
 import { jevEnabled } from "../../_shared/lib/typesafe-client.ts";
 import { cloneNamesOf } from "./clone-names.ts";
+import { recordCloneGap } from "../../_shared/lib/clone-gaps.ts";
 
 export interface SeatVoice { slug: string; name?: string; dir: string | null; files: string[]; pinned?: boolean }
 
@@ -48,7 +49,16 @@ export interface Seat {
   voices: SeatVoice[];
   /** The closed set of squads the seat declares, or null when it may use any. */
   squads: string[] | null;
+  /** A seat with no clone: the library's best fit for its part of this request, or the card it writes (seatFits). */
+  fit?: SeatFit;
 }
+
+/** What a seat that carries no clone gets for this request: the library clone
+ *  that best fits its part, above the score gate, or the card it creates when
+ *  none does. */
+export type SeatFit =
+  | { kind: "library"; slug: string; name?: string; dir: string; files: string[]; why: string; demand: string }
+  | { kind: "create"; card: string; demand: string };
 
 type CloneLookup = (slug: string) => { dir: string; files: string[] } | null;
 
@@ -250,7 +260,7 @@ export function requestVoices(
   brief: string, seats: Seat[], cloneLookup: CloneLookup,
   names: Array<{ slug: string; name: string }>, search: (query: string, gateQuery?: string) => CloneHit[], limit = 3,
   opts: { suggested?: string[]; extraQuery?: string; rerank?: VoiceRerank } = {},
-): { voices: RequestVoice[]; missing: string[]; ambiguous: VoiceSelection["ambiguous"]; overflow: string[] } {
+): { voices: RequestVoice[]; missing: string[]; ambiguous: VoiceSelection["ambiguous"]; overflow: string[]; how: VoiceSelection["how"] } {
   const sel = selectVoices({
     // The seats' assigned voices are candidates too: a person the request only
     // describes ("o autor de Rápido e Devagar") is often one of them.
@@ -266,7 +276,37 @@ export function requestVoices(
     const hit = cloneLookup(v.slug)!;
     return { ...v, dir: hit.dir, files: hit.files };
   });
-  return { voices, missing: sel.missing, ambiguous: sel.ambiguous, overflow: sel.overflow };
+  return { voices, missing: sel.missing, ambiguous: sel.ambiguous, overflow: sel.overflow, how: sel.how };
+}
+
+/** Where a seat's created card goes: the run's working folder, never the library. */
+export const seatCardFile = (outputsRoot: string, seat: string) => path.join(workDir(outputsRoot), "clones", `${seat}.md`);
+
+/**
+ * The owner's rule (2026-11-28): a seat with no clone analyses the demand, uses
+ * the best clone in the library for it, and when none is good enough creates a
+ * simple, effective one. The engine runs the search here, per seat, on the
+ * seat's role and this run's part, with the same gate the request's voices pass
+ * (a wrong clone is worse than none). A seat that carries a clone is left as it is.
+ */
+export function seatFits(
+  seats: Seat[], brief: string, context: string,
+  search: (query: string, gateQuery?: string) => CloneHit[], cloneLookup: CloneLookup, outputsRoot: string,
+): Seat[] {
+  const part = voiceQuery(brief);
+  return seats.map((s) => {
+    if (s.voices.length) return s;
+    const demand = [s.role, part].filter(Boolean).join("\n");
+    let hits: CloneHit[] = [];
+    try { hits = search([demand, context].filter(Boolean).join("\n"), demand); } catch { hits = []; }
+    for (const h of hits) {
+      if (h.below_gate !== false || !voiceGate(h)) continue;
+      const found = cloneLookup(h.slug);
+      if (!found) continue;
+      return { ...s, fit: { kind: "library", slug: h.slug, name: h.display_name, dir: found.dir, files: found.files, why: `matches ${h.coverage.matched}/${h.coverage.total} of the seat's terms`, demand } };
+    }
+    return { ...s, fit: { kind: "create", card: seatCardFile(outputsRoot, s.slug), demand } };
+  });
 }
 
 /** What the business does, for the voice search: its description, domains and products. */
@@ -403,10 +443,22 @@ export function buildSoloPrompt(
 
   lines.push("## Seats", "", "To work as a seat, open its file first.", "");
   for (const s of seats) {
-    const own = s.voices.length ? s.voices.map((v) => `\`${v.slug}\``).join(", ") : "none";
+    const own = s.voices.length ? s.voices.map((v) => `\`${v.slug}\``).join(", ")
+      : s.fit?.kind === "library" ? `none of its own; best fit for this request: \`${s.fit.slug}\``
+        : s.fit?.kind === "create" ? "none, and none in the library fits its part (see below)" : "none";
     lines.push(`- \`${s.slug}\`${s.role ? ` (${s.role})` : ""}: \`${s.file}\` · voices: ${own}`);
   }
   lines.push("");
+  const toCreate = seats.filter((s) => s.fit?.kind === "create");
+  if (toCreate.length) {
+    lines.push("## Seats with no clone", "", "No clone in the library fits these seats' part of this request. Before you work as one of them, create a simple, effective clone for that work and use it:", "");
+    for (const s of toCreate) lines.push(`- \`${s.slug}\`${s.role ? ` (${s.role})` : ""}: write \`${(s.fit as { card: string }).card}\``);
+    lines.push(
+      "",
+      "Keep the card short: who it is (a person whose method fits, or an archetype), the method in a few lines, how it decides, and what done means for this part. No biography, no persona pipeline. Work as that card for the seat's part and name it in participation.json under `created_clones`. A seat you do not play needs no card. The card stays in this run; the engine records it as a gap in the library.",
+      "",
+    );
+  }
 
   // Each clone once, wherever it comes from: a seat carries it or the request fits it.
   const clones = new Map<string, { name?: string; dir: string | null; note: string }>();
@@ -416,6 +468,13 @@ export function buildSoloPrompt(
     if (clones.has(v.slug)) continue;
     if (extras.seatVoicesListed && !extras.seatVoicesListed.has(v.slug)) continue;
     clones.set(v.slug, { name: v.name, dir: v.dir, note: v.pinned ? "seat voice, pinned" : "seat voice" });
+  }
+  for (const s of seats) {
+    if (s.fit?.kind !== "library") continue;
+    const seen = clones.get(s.fit.slug);
+    const note = `best fit for this request on seat \`${s.slug}\`, ${s.fit.why}`;
+    if (seen) seen.note += `; ${note}`;
+    else clones.set(s.fit.slug, { name: s.fit.name, dir: s.fit.dir, note });
   }
   const unsettled = extras.unsettledVoices ? unsettledVoiceNotice(extras.unsettledVoices) : "";
   if (clones.size || extras.missingVoices?.length || unsettled) {
@@ -458,7 +517,7 @@ export function buildSoloPrompt(
   lines.push(
     `- \`${summaryFileOf(args.outputsRoot)}\`: one page at most. What you delivered and where, the decisions you took, what is still open. ${SUMMARY_HANDOFF_RULE} The orchestrator reads only this.`,
     `- \`${claimsFileOf(args.outputsRoot)}\`: a JSON array with one entry per "Done when" item of the brief, in order: \`{"id": "d1", "evidence": "<file>:<lines>, <what it shows>"}\`. A file under \`_work/\` or \`_review/\` is run state, never proof.`,
-    `- \`${participationFile(args.projectDir)}\` (outside the deliverables on purpose): \`{"seats": [{"seat": "<slug>", "files": ["<path>"]}], "squads": ["<slug>"], "clones": ["<slug>"]}\`, naming only what you actually used.`,
+    `- \`${participationFile(args.projectDir)}\` (outside the deliverables on purpose): \`{"seats": [{"seat": "<slug>", "files": ["<path>"]}], "squads": ["<slug>"], "clones": ["<slug>"]${toCreate.length ? `, "created_clones": [{"seat": "<slug>", "slug": "<card slug>", "file": "<card path>"}]` : ""}}\`, naming only what you actually used.`,
   );
   return lines.join("\n");
 }
@@ -477,6 +536,16 @@ export function seatsPlayed(projectDir: string, seats: Seat[]): string[] {
     const d = JSON.parse(fs.readFileSync(participationFile(projectDir), "utf8"));
     const listed = (Array.isArray(d?.seats) ? d.seats : []).map((s: any) => String(typeof s === "string" ? s : s?.seat ?? s?.slug ?? ""));
     return [...new Set(listed.filter((s: string) => known.has(s)))] as string[];
+  } catch { return []; }
+}
+
+/** Cards the worker declares it created for a seat with no clone, from participation.json. */
+export function clonesCreated(projectDir: string): Array<{ seat: string; slug: string; file: string }> {
+  try {
+    const d = JSON.parse(fs.readFileSync(participationFile(projectDir), "utf8"));
+    return (Array.isArray(d?.created_clones) ? d.created_clones : [])
+      .map((c: any) => ({ seat: String(c?.seat ?? "").trim(), slug: String(c?.slug ?? "").trim(), file: String(c?.file ?? "").trim() }))
+      .filter((c: { seat: string; file: string }) => c.seat && c.file);
   } catch { return []; }
 }
 
@@ -500,15 +569,28 @@ export function creditSoloRun(o: {
   emit: (event: string, payload: Record<string, unknown>) => void;
   projectId: string; projectDir: string; slug: string; runtime: Runtime;
   seats: Seat[]; voices: RequestVoice[];
+  /** Test seam: where a created card's gap goes (default: clone-gaps.ts). */
+  recordGap?: typeof recordCloneGap;
 }): string[] {
   const base = { trace_id: o.projectId, project_id: o.projectId, business_slug: o.slug };
   const played = seatsPlayed(o.projectDir, o.seats);
   for (const seat of played) o.emit("x_seat_credited", { ...base, employee: seat, evidence: "declared", runtime: o.runtime });
   const seatVoices = new Set(o.seats.flatMap((s) => s.voices.map((v) => v.slug)));
   const offered = new Set(o.voices.map((v) => v.slug));
+  const fitted = new Set(o.seats.flatMap((s) => (s.fit?.kind === "library" ? [s.fit.slug] : [])));
   for (const clone of clonesUsed(o.projectDir)) {
-    const source = seatVoices.has(clone) ? "seat" : offered.has(clone) ? "request" : "own-choice";
+    const source = seatVoices.has(clone) ? "seat" : offered.has(clone) ? "request" : fitted.has(clone) ? "seat-fit" : "own-choice";
     o.emit("x_clone_credited", { ...base, clone, source, evidence: "declared", runtime: o.runtime });
+  }
+  // A card written for a seat with no clone stays in the run; the demand it
+  // answered is recorded as a gap in the library, so a repeated one can become a real clone.
+  const recordGap = o.recordGap ?? recordCloneGap;
+  for (const c of clonesCreated(o.projectDir)) {
+    const seat = o.seats.find((s) => s.slug === c.seat);
+    if (!seat || !fs.existsSync(c.file)) continue;
+    const demand = seat.fit?.demand ?? seat.role;
+    recordGap({ source: "business", seat: `${o.slug}/${seat.slug}`, demand, card: c.file, ...(c.slug ? { slug: c.slug } : {}), project_id: o.projectId });
+    o.emit("x_clone_created", { ...base, employee: seat.slug, card: c.file, ...(c.slug ? { clone: c.slug } : {}), evidence: "declared", runtime: o.runtime });
   }
   return played;
 }
@@ -544,7 +626,7 @@ export function prepareBusinessSolo(args: BusinessSoloArgs): PreparedSolo {
   let displayNames = new Map<string, string>();
   const names = args.cloneNames ?? (() => cloneNamesOf(loadCloneRegistry({ cwd: args.projectDir }) as Record<string, any>));
   try { displayNames = new Map(names().map((c) => [c.slug, c.name])); } catch { /* names are a courtesy */ }
-  const seats = readSeats(args.bizDir, cloneLookup, (slug) => displayNames.get(slug));
+  let seats = readSeats(args.bizDir, cloneLookup, (slug) => displayNames.get(slug));
   const memory = args.memoryDirs ? { dirs: args.memoryDirs, newer: null } : businessMemory(args.slug, args.bizDir, args.projectRoot);
   fs.mkdirSync(workDir(args.outputsRoot), { recursive: true });
   try { fs.rmSync(participationFile(args.projectDir), { force: true }); } catch { /* best effort */ }
@@ -562,8 +644,9 @@ export function prepareBusinessSolo(args: BusinessSoloArgs): PreparedSolo {
   let missingVoices: string[] = [];
   let unsettledVoices: Pick<VoiceSelection, "ambiguous" | "overflow"> = { ambiguous: [], overflow: [] };
   const context = businessContext(args.bizDir);
+  const search = args.voiceSearch ?? ((q: string, gateQuery?: string) => findCloneForTask(q, { limit: 6, cwd: args.projectDir, gateQuery }));
+  let asked = false;
   try {
-    const search = args.voiceSearch ?? ((q: string, gateQuery?: string) => findCloneForTask(q, { limit: 6, cwd: args.projectDir, gateQuery }));
     // With a TypeSafe key (and routing.jev on), the Jev picks among the candidates before the lexical search.
     const rerank = args.voiceRerank === undefined
       ? (jevEnabled({ cwd: args.projectDir }) ? jevVoiceRerank(loadCloneRegistry({ cwd: args.projectDir }) as Record<string, any>, { cwd: args.projectDir }) : undefined)
@@ -571,7 +654,10 @@ export function prepareBusinessSolo(args: BusinessSoloArgs): PreparedSolo {
     const sel = requestVoices(briefText, seats, cloneLookup, names(), search, 3, { suggested: args.suggestedClones, extraQuery: context, ...(rerank ? { rerank } : {}) });
     ({ voices, missing: missingVoices } = sel);
     unsettledVoices = { ambiguous: sel.ambiguous, overflow: sel.overflow };
+    asked = sel.how === "asked";
   } catch { voices = []; } // a library that cannot be read leaves the seats' own voices
+  // The voices the request names lead: a seat with no clone searches only when the request names none.
+  if (!asked) seats = seatFits(seats, briefText, context, search, cloneLookup, args.outputsRoot);
   const seatVoicesListed = listedSeatVoices(seats, voiceQuery(briefText, context), args.seatVoiceRank ?? ((q, slugs) => rankAmong(q, slugs, args.projectDir)));
   const inputs = briefInputPaths(briefText, args.projectRoot);
   const userWords = requestFile(briefText, { baseDirs: [args.projectRoot], briefFile });
@@ -586,6 +672,7 @@ export function prepareBusinessSolo(args: BusinessSoloArgs): PreparedSolo {
   // brief and the inputs the brief names.
   const dirs = [args.projectDir, args.outputsRoot, args.bizDir, ...memory.dirs, path.dirname(briefFile)];
   for (const s of seats) for (const v of s.voices) if (v.dir) dirs.push(v.dir);
+  for (const s of seats) if (s.fit?.kind === "library") dirs.push(s.fit.dir);
   for (const v of voices) dirs.push(v.dir);
   for (const q of [...Object.keys(squadCards), ...authorized]) {
     const d = squadDirOf(q);

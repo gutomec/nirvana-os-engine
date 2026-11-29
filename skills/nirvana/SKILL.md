@@ -165,6 +165,11 @@ anything smaller is one dispatch.
    the sync again once the bots exist: it writes their instructions and prints
    the steps of the group, which the owner makes in Orca's sidebar.
 
+A member with no clone, and every expert-x, looks for the best clone for each
+task with `nrv find-clone` and, when the library has none, writes a short card
+for the work and records the gap; a business seat with no clone gets the same
+in a dispatch.
+
 Create the team without asking first: the user asked for it. When it is ready,
 tell them who is on it; they ask for any change afterwards. `nrv team
 status` shows the team and what its last project cost; `nrv team remove` takes

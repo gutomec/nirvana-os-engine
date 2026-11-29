@@ -6,6 +6,17 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.1 — 2026-11-28
+
+Uma melhoria do código do próprio engine: um cargo de empresa ou um membro de equipe sem clone agora encontra o clone que serve para a sua parte do pedido, e cria um simples quando a biblioteca não tem nenhum.
+
+### Cargos sem clone
+
+- **Um cargo sem clone recebe o melhor clone da biblioteca para este pedido.** Para cada cargo que não carrega clone atribuído nem fixado, o engine busca na biblioteca pelo papel do cargo e pela parte desta execução, com o mesmo corte de pontuação que as vozes do pedido passam. Um clone acima do corte é oferecido nesse cargo como o mais adequado para este pedido, listado com as outras vozes e liberado para o worker como uma voz de cargo. Um clone que a busca põe em primeiro mas que cobre poucos termos nunca é oferecido, porque um clone errado é pior que nenhum.
+- **Quando nada passa o corte, o cargo cria um clone mínimo.** O prompt diz ao worker para escrever um cartão curto para aquele trabalho antes de atuar no cargo: quem é ou qual arquétipo, o método em poucas linhas, como decide e o que significa pronto. O cartão fica na pasta de trabalho da execução (`_work/clones/<cargo>.md`), e o worker o declara no `participation.json` em `created_clones`. Um cargo que o worker não ocupa não precisa de cartão.
+- **Um cartão criado nunca entra na biblioteca sozinho.** O engine registra cada um como uma lacuna da biblioteca, em `~/.nirvana/state/clone-gaps.jsonl`, com o cargo, a demanda e o caminho do cartão, e emite `x_clone_created`. Uma demanda que se repete pode virar um clone de verdade depois. Os clones do próprio cargo e as vozes que o pedido nomeia mantêm a prioridade: quando o pedido nomeia uma voz, os cargos não buscam.
+- **Os membros de equipe seguem a mesma regra.** Um membro sem clone, inclusive um expert-x, é instruído a rodar `nrv find-clone "<a demanda>"` a cada tarefa, usar o primeiro clone listado e, se não houver nenhum, escrever o cartão mínimo na sua área do projeto e registrá-lo com `nrv find-clone "<a demanda>" --record-gap --seat <equipe>/<membro> --card <caminho>`.
+
 ## 0.19.0 — 2026-11-28
 
 Uma melhoria do código do próprio engine: um servidor MCP que qualquer host de agentes consegue carregar, para que o agente do host use o engine por ferramentas em vez da linha de comando.

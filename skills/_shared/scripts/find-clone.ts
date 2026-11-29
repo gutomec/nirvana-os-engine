@@ -5,15 +5,36 @@
 // "se não solicitado, pesquise um clone útil" step. Thin CLI over
 // findCloneForTask (BM25 over the clone registry).
 
+import * as path from "node:path";
 import { parseArgs } from "../lib/bun-helpers.ts";
 import { findCloneForTask } from "../lib/clone-search.ts";
+import { cloneGapsFile, recordCloneGap } from "../lib/clone-gaps.ts";
 
 const { positional, flags } = parseArgs();
 const task = positional.join(" ").trim();
 
 if (!task || flags.h || flags.help) {
   console.error('usage: nrv find-clone "<task>" [--limit N] [--all] [--json]');
+  console.error('       nrv find-clone "<task>" --record-gap --seat <team>/<member> --card <path>');
   process.exit(task ? 0 : 2);
+}
+
+// A seat or member that found no clone and wrote its own card records the
+// demand as a gap in the library (clone-gaps.ts); the card stays where it is.
+if (flags["record-gap"]) {
+  const seat = typeof flags.seat === "string" ? flags.seat.trim() : "";
+  const card = typeof flags.card === "string" ? flags.card.trim() : "";
+  if (!seat || !card) {
+    console.error("--record-gap needs --seat <team>/<member> and --card <path>");
+    process.exit(2);
+  }
+  const file = cloneGapsFile();
+  if (!recordCloneGap({ source: "team", seat, demand: task, card: path.resolve(card) }, file)) {
+    console.error(`could not write ${file}`);
+    process.exit(1);
+  }
+  console.log(`gap recorded in ${file}`);
+  process.exit(0);
 }
 
 const limit = flags.limit ? parseInt(String(flags.limit), 10) || 8 : 8;
