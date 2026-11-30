@@ -30,9 +30,9 @@ function minimalPdf(): string {
 }
 
 describe("pdf-valid rubric", () => {
-  test(".pdf is gateable and mapped to pdf-valid", () => {
+  test(".pdf is gateable and mapped to pdf-valid and pdf-layout", () => {
     expect(GATEABLE_EXTS.has(".pdf")).toBeTrue();
-    expect(rubricsForExt(".pdf")).toEqual(["pdf-valid"]);
+    expect(rubricsForExt(".pdf")).toEqual(["pdf-valid", "pdf-layout"]);
   });
 
   test("a minimal valid PDF passes", async () => {

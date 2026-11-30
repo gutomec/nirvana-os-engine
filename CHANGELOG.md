@@ -6,6 +6,20 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.3 — 2026-11-30
+
+An improvement of the engine's own code: the gate now measures the printed page of every PDF, and a criterion a program decides no longer stops the judge from reporting a defect it can see.
+
+### PDF layout
+
+- **Every PDF delivery is measured where its words landed.** A new rubric, `pdf-layout`, reads the boxes of the PDF's text layer (`pdftotext -bbox`, poppler) and sends back a PDF where text prints over other text or runs off the page, naming the words, the page and the position. Before, the gate checked a PDF's structure only and gave a judge no text of it, so nothing looked at the printed page. A résumé shipped on 2026-11-29 with a URL printed across the next card's label, approved twice.
+- **It does not mistake design for a defect.** Words of very different sizes (a display numeral over its caption), text set at an angle (a diagonal watermark) and rules of dots are left out, and two words must share a quarter of the narrower one's width, so full-width punctuation and joined Devanagari glyphs pass.
+- **Like the HTML layout check, a finding goes back for correction** and is not serious; if it survives the rounds, the delivery ships with reservations that name it. With no `pdftotext` on the machine the rubric is skipped, never failed. `quality_gate.pdf_layout` turns it off.
+
+### Criteria a program decides
+
+- **The judge may report what it sees, even on a criterion a program checks.** The judge was told those criteria were not its to judge. Some squad programs read a report the worker wrote about its own file, so a false pass silenced the judge as well. It is still told not to contradict a program's rule, and it now reports a visible defect at its full severity.
+
 ## 0.19.2 — 2026-11-29
 
 An improvement of the engine's own code: the squad validator the pack build runs now resolves a workflow written the way the protocol asks for it.
