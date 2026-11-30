@@ -106,6 +106,7 @@ export async function evaluate(args: { artifact: string; content?: string; offli
     r = spawnSync("pdftotext", ["-bbox", args.artifact, "-"], { windowsHide: true, encoding: "utf8", timeout: 60_000, maxBuffer: 256 * 1024 * 1024 });
   } catch { return skipped("pdftotext (poppler) is not on this machine"); }
   if (r.error) return skipped("pdftotext (poppler) is not on this machine");
+  if (r.status !== 0 && /Usage:/.test(r.stderr || "") && !/-bbox/.test(r.stderr || "")) return skipped("this pdftotext has no -bbox (xpdf); the measure needs poppler's");
   if (r.status !== 0) return skipped(`pdftotext could not read the file: ${(r.stderr || "").trim().slice(0, 200)}`);
   const pages = parseBbox(r.stdout || "");
   if (!pages.some((p) => p.words.length)) return skipped("the PDF has no text layer to measure");

@@ -66,7 +66,10 @@ describe("criteria a program decides", () => {
   });
 });
 
-const hasPoppler = spawnSync("pdftotext", ["-v"], { encoding: "utf8" }).error === undefined;
+// Poppler's pdftotext, the one with -bbox. Windows runners carry xpdf's, which has
+// no -bbox: there the rubric skips, and these tests have nothing to measure.
+const help = spawnSync("pdftotext", ["-h"], { encoding: "utf8" });
+const hasPoppler = help.error === undefined && /-bbox\b/.test(`${help.stdout}${help.stderr}`);
 describe.skipIf(!hasPoppler)("on a real PDF", () => {
   test("a clean PDF passes", async () => {
     const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "pdf-layout-"));
