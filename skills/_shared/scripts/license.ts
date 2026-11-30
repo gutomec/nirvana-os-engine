@@ -94,6 +94,12 @@ function verifyProvenance(): VResult {
   }
 }
 
+/** How the machine is named on squads.sh/dashboard/machines: its own name and system. */
+function machineLabel(): string {
+  const os = ({ darwin: "macOS", win32: "Windows", linux: "Linux" } as Record<string, string>)[platform()] ?? platform();
+  return `${hostname().replace(/\.local$/i, "")} · ${os}`;
+}
+
 function machineId(): string {
   return createHash("sha256")
     .update(`${hostname()}|${platform()}|${arch()}|${homedir()}`)
@@ -120,6 +126,7 @@ function printStatus(v: VResult): void {
     v.status === "unsigned" ? `${YEL}unsigned${RST}` :
     `${YEL}INVALID (does not match the official key)${RST}`;
   console.log(`  Signature:       ${sig}`);
+  console.log(`  This machine:    ${machineLabel()}, code ${machineId().slice(0, 8)} ${DIM}(the code shown on squads.sh/dashboard/machines)${RST}`);
   if (existsSync(STORE_ACT)) {
     try {
       const a = JSON.parse(readFileSync(STORE_ACT, "utf8"));
@@ -147,7 +154,7 @@ async function activate(label?: string): Promise<number> {
     return 1;
   }
   const mid = machineId();
-  const payload = { license_key: key, machine_id: mid, machine_label: label || hostname() };
+  const payload = { license_key: key, machine_id: mid, machine_label: label || machineLabel() };
   try {
     const res = await fetch(ACTIVATE_URL, {
       method: "POST",
@@ -189,7 +196,7 @@ async function check(): Promise<number> {
     const res = await fetch(VALIDATE_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ license_key: key, machine_id: machineId() }),
+      body: JSON.stringify({ license_key: key, machine_id: machineId(), machine_label: machineLabel() }),
     });
     const json: Record<string, unknown> = await res.json().catch(() => ({}));
     if (json.ok === true) {

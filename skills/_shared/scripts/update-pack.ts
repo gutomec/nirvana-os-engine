@@ -40,6 +40,12 @@ const slugArg = args.find((a) => !a.startsWith("-")) || null;
 // single legacy file, then the current folder (license-store.ts).
 const PROV = process.env.NIRVANA_PROVENANCE || findProvenance(slugArg, { home: HOME, env: {} });
 
+/** How the machine is named on squads.sh/dashboard/machines: its own name and system. */
+function machineLabel(): string {
+  const os = ({ darwin: "macOS", win32: "Windows", linux: "Linux" } as Record<string, string>)[platform()] ?? platform();
+  return `${hostname().replace(/\.local$/i, "")} · ${os}`;
+}
+
 function machineId(): string {
   return createHash("sha256").update(`${hostname()}|${platform()}|${arch()}|${HOME}`).digest("hex").slice(0, 32);
 }
@@ -130,7 +136,7 @@ async function main(): Promise<number> {
         method: "POST", headers: { "Content-Type": "application/json" },
         // pack: with Genesis Circle (full access), the --check of ANOTHER pack
         // needs THAT pack's version, not the genesis one's.
-        body: JSON.stringify({ license_key: prov.license_key, machine_id: machine, pack: slug }),
+        body: JSON.stringify({ license_key: prov.license_key, machine_id: machine, machine_label: machineLabel(), pack: slug }),
       });
       const j: Record<string, unknown> = await res.json().catch(() => ({}));
       const remote = (j.version as string) || null;
@@ -151,13 +157,13 @@ async function main(): Promise<number> {
   try {
     const res = await fetch(PACK_UPDATE_URL, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ license_key: prov.license_key, machine_id: machine, pack: slug }),
+      body: JSON.stringify({ license_key: prov.license_key, machine_id: machine, machine_label: machineLabel(), pack: slug }),
     });
     const j: Record<string, unknown> = await res.json().catch(() => ({}));
     if (!res.ok || !j.url) {
       console.log(`  ${YEL}Could not update: ${(j.error as string) || `HTTP ${res.status}`}.${RST}`);
       if (j.error === "license_inactive") console.log(`  ${DIM}Your license is not active (refund/revocation?). Contact support.${RST}`);
-      if (j.error === "seat_limit_reached") console.log(`  ${DIM}Machine limit reached (max_seats=${j.max_seats}).${RST}`);
+      if (j.error === "seat_limit_reached") console.log(`  ${DIM}Machine limit reached (max_seats=${j.max_seats}). Remove an old machine at ${(j.manage_url as string) || "https://squads.sh/dashboard/machines"} to free a seat.${RST}`);
       console.log(`  ${DIM}Offline use is NOT blocked.${RST}\n`);
       return 0; // soft
     }
