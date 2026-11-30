@@ -262,7 +262,8 @@ describe("a judge finding against a criterion a program decides", () => {
     expect(prompt).toContain("keep the program's criterion");
     const note = settledCriteriaNote([check({ run: "x.ts" })]);
     expect(note).toContain("## Settled by program");
-    expect(note).toContain("not yours to judge");
+    expect(note).toContain("Do not report a finding, and do not propose a fix, that would change what these criteria fix");
+    expect(note).toContain("yours to report at its full severity");
     expect(settledCriteriaNote([])).toBe("");
   }, spawnBudgetMs(6));
 

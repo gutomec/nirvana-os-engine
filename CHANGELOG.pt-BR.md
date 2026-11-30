@@ -6,6 +6,20 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.3 — 2026-11-30
+
+Uma melhoria do código do próprio engine: o gate agora mede a página impressa de todo PDF, e um critério que um programa decide não impede mais o juiz de apontar um defeito que ele vê.
+
+### Layout de PDF
+
+- **Toda entrega em PDF é medida onde as palavras caíram.** Uma rubrica nova, `pdf-layout`, lê as caixas da camada de texto do PDF (`pdftotext -bbox`, poppler) e devolve o PDF em que um texto é impresso por cima de outro ou sai da página, com as palavras, a página e a posição. Antes, o gate conferia só a estrutura do PDF e não dava texto dele a juiz nenhum, então ninguém olhava a página impressa. Um currículo saiu em 29/11/2026 com uma URL impressa por cima do rótulo do cartão vizinho, aprovado duas vezes.
+- **Ela não confunde design com defeito.** Palavras de tamanhos muito diferentes (um numeral grande sobre a legenda), texto em ângulo (uma marca d'água diagonal) e fios de pontos ficam de fora, e duas palavras precisam dividir um quarto da largura da menor, então pontuação de largura cheia e glifos unidos do devanágari passam.
+- **Como a checagem de layout do HTML, o achado volta para correção** e não é grave; se sobreviver às rodadas, a entrega sai com ressalvas que o nomeiam. Sem `pdftotext` na máquina a rubrica é pulada, nunca reprovada. `quality_gate.pdf_layout` a desliga.
+
+### Critérios que um programa decide
+
+- **O juiz pode apontar o que vê, mesmo num critério que um programa confere.** O juiz ouvia que esses critérios não eram dele. Alguns programas de squad leem um relatório que o próprio worker escreveu sobre o arquivo, então um falso aprovado calava o juiz também. Ele continua sem poder contrariar a regra de um programa, e agora aponta um defeito visível com a gravidade que ele tem.
+
 ## 0.19.2 — 2026-11-29
 
 Um aperfeiçoamento do código do engine: o validador de squads que o build dos packs usa agora encontra um workflow escrito do jeito que o protocolo pede.

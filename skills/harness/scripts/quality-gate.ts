@@ -101,7 +101,7 @@ export function rubricsForExt(ext: string): string[] {
     case ".css":
       return ["css-composite-alpha", "secret-leak"];
     case ".pdf":
-      return ["pdf-valid"];
+      return ["pdf-valid", "pdf-layout"];
     case ".ts":
     case ".js":
     case ".py":
@@ -118,7 +118,7 @@ export function rubricsForExt(ext: string): string[] {
  *  kinds as serious (delivery-pipeline.ts SERIOUS_RUBRICS); a layout finding
  *  goes back for correction and is not. */
 export const ALWAYS_RUBRICS: ReadonlySet<string> = new Set([
-  "secret-leak", "json-valid", "html-valid", "html-layout", "pdf-valid", "yaml-valid", "brief-fidelity",
+  "secret-leak", "json-valid", "html-valid", "html-layout", "pdf-valid", "pdf-layout", "yaml-valid", "brief-fidelity",
 ]);
 
 /** The heuristic rubrics of `ext` that run beside the judge. */
