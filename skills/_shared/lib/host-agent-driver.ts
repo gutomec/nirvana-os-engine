@@ -2180,13 +2180,18 @@ export function agyStreamConversationId(stdout: string): string | null {
   return null;
 }
 
+/** agy's message for a `--conversation` id it does not know: a warning on 1.3.3, an error since 1.5.20. */
+const AGY_CONVERSATION_NOT_FOUND = /conversation\s+["'`]?[^"'`\s]*["'`]?\s+not found/i;
+
 /**
- * A resume agy did not honour, read from its output, or null when it held (or
- * nothing says otherwise). Two signs, either one enough: stderr carries
- * `conversation "<id>" not found` (agy 1.3.3), or the envelope's conversation
- * id differs from the one asked for. agy exits 0 in both cases, having run the
- * turn in a new conversation, so the caller must not re-run it: the result
- * carries the warning and the new id (null when the envelope named none).
+ * A resume agy did not honour, read from the output of a turn that ran, or
+ * null when it held (or nothing says otherwise). Two signs, either one enough:
+ * stderr carries `conversation "<id>" not found` (agy 1.3.3), or the envelope's
+ * conversation id differs from the one asked for. agy exits 0 in both cases,
+ * having run the turn in a new conversation, so the caller must not re-run it:
+ * the result carries the warning and the new id (null when the envelope named
+ * none). A refusal before any turn (agy 1.5.20 and newer) is not this; the
+ * runner reports it as a failed run.
  */
 export function agyResumeLost(requested: string, stdout: string, stderr: string): { newId: string | null; warning: string } | null {
   let returned: string | null = null;
@@ -2195,7 +2200,7 @@ export function agyResumeLost(requested: string, stdout: string, stderr: string)
     const id = j?.session_id || j?.sessionId || j?.conversation_id;
     if (typeof id === "string" && id) returned = id;
   } catch { /* no envelope: only stderr can tell */ }
-  const notFound = /conversation\s+["'`]?[^"'`\s]*["'`]?\s+not found/i.test(stderr);
+  const notFound = AGY_CONVERSATION_NOT_FOUND.test(stderr);
   if (!notFound && (returned === null || returned === requested)) return null;
   const newId = returned !== null && returned !== requested ? returned : null;
   const why = notFound ? `agy reported conversation "${requested}" not found` : `agy answered from conversation ${returned}`;
@@ -2331,7 +2336,16 @@ function runAntigravity(opts: RunHeadlessOpts): RunHeadlessResult {
   // `--conversation <id>` with exit 0, `warning: conversation "<id>" not found`
   // on stderr and a NEW conversation_id in the envelope: the turn ran, paid,
   // with none of the previous context. Not re-run; said, and the new id kept.
-  const lost = resumeById ? agyResumeLost(opts.sessionId!, j ? JSON.stringify(j) : "", stderr) : null;
+  // agy 1.5.20 and newer refuse that id instead, before any session exists: a
+  // non-zero exit, `conversation "<id>" not found`, no stream event. Nothing
+  // ran, so it is a failed resume, not a lost one: no warning claims a turn,
+  // and the callers recover as they do for any runtime whose session is gone
+  // (the pipeline's cold retry, `nrv revise`'s fresh session).
+  const turnStarted = j !== null || agyStreamConversationId(r.stdout || "") !== null;
+  if (resumeById && !turnStarted && exitCode !== 0 && AGY_CONVERSATION_NOT_FOUND.test(stderr)) {
+    envelopeError = `agy refused --conversation ${opts.sessionId}: conversation not found; no turn ran`;
+  }
+  const lost = resumeById && turnStarted ? agyResumeLost(opts.sessionId!, j ? JSON.stringify(j) : "", stderr) : null;
   if (lost) sessionId = lost.newId;
 
   // No USD in agy's envelope (1.3.3: token counts only, and no model name). The
