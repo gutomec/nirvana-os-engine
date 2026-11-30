@@ -6,6 +6,13 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## Não lançado
+
+### Os runtimes mudaram, e os registros acompanham
+
+- **agy: um resume que ele recusa não é mais relatado como um que rodou.** Desde o agy 1.5.20, um id de `--conversation` desconhecido numa execução headless sai com erro antes de existir qualquer sessão, onde a 1.3.3 respondia a partir de uma conversa nova. O engine ainda lia a recusa como um resume perdido, então a correção de uma revisão solo registrava que "rodou sem o contexto anterior" e auditava `x_resume_lost` para um turno que nunca aconteceu. A recusa agora é um resume que falhou, escrito de modo que a recuperação existente o reconheça: a nova tentativa a frio do pipeline de entrega, e a sessão nova do `nrv revise` alimentada com o brief, as entregas e os achados do portão. O comportamento da 1.3.3 mantém o aviso.
+- **Registros dos adapters conferidos em 2026-11-30** contra o agy 1.5.18 e seu changelog até a 1.5.20. Também conferidos, sem nada a mudar: Claude Code 2.1.332, Codex 0.172.0, grok 1.0.92, pi 1.7.0, Kimi Code 2.8.1, qwen-code 0.29.1, opencode 2.4.3, Hermes 0.23.5, OpenClaw `v2026.11.12`, Orca 1.4.284 e os branches principais do OpenBot e do OpenMausBot.
+
 ## 0.19.2 — 2026-11-29
 
 Um aperfeiçoamento do código do engine: o validador de squads que o build dos packs usa agora encontra um workflow escrito do jeito que o protocolo pede.
