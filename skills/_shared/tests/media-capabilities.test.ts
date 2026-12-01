@@ -58,7 +58,7 @@ describe("detectMediaCapabilities", () => {
     const caps = detectMediaCapabilities({ env: { OPENAI_API_KEY: "sk-secret", GOOGLE_API_KEY: "g-secret", RUNWAY_API_KEY: " " }, home: tmp(), platform: "linux", which: none });
     expect(caps.image).toEqual([{ id: "gpt-image", via: "env", detail: "OPENAI_API_KEY" }, { id: "imagen", via: "env", detail: "GOOGLE_API_KEY" }]);
     expect(caps.video).toEqual([{ id: "veo", via: "env", detail: "GOOGLE_API_KEY" }]);
-    expect(caps.tts).toEqual([{ id: "openai", via: "env", detail: "OPENAI_API_KEY" }]);
+    expect(caps.tts).toEqual([{ id: "openai", via: "env", detail: "OPENAI_API_KEY" }, { id: "gemini-tts", via: "env", detail: "GOOGLE_API_KEY" }]);
     expect(JSON.stringify(caps) + mediaSection(caps) + renderMediaCapabilities(caps)).not.toContain("secret");
   });
 
@@ -72,6 +72,17 @@ describe("detectMediaCapabilities", () => {
     const win = detectMediaCapabilities({ env: {}, home: tmp(), platform: "win32", which });
     expect(win.tools.say).toBe(false);
     expect(win.tts.map((p) => p.id)).toEqual(["piper"]);
+  });
+
+  test("a saved Google AI Studio browser session is a voice provider; an empty profile is not", () => {
+    const home = tmp();
+    const profile = path.join(home, ".nirvana", "cache", "aistudio-profile");
+    fs.mkdirSync(path.join(profile, "Default"), { recursive: true });
+    expect(detectMediaCapabilities({ env: {}, home, platform: "linux", which: none }).tts).toEqual([]);
+    fs.mkdirSync(path.join(profile, "Default", "Network"), { recursive: true });
+    fs.writeFileSync(path.join(profile, "Default", "Network", "Cookies"), "");
+    expect(detectMediaCapabilities({ env: {}, home, platform: "win32", which: none }).tts)
+      .toEqual([{ id: "aistudio", via: "browser", detail: "Google AI Studio session, gemini-3.8-flash-tts" }]);
   });
 
   test("Playwright browsers are found in the engine cache or the platform default", () => {
