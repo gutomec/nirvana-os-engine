@@ -6,6 +6,14 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.4 — 2026-11-30
+
+An improvement of the engine's own code: a machine now tells squads.sh its name, so a buyer can tell their machines apart and free a seat.
+
+- `nrv update`, `nrv update --check` and `nrv license activate` send `<computer name> · <system>` (for example `MacBook-Pro · macOS`) with the machine id. Until now only `nrv license activate` sent a name, so most machines showed as unnamed on squads.sh/dashboard/machines.
+- `nrv license` prints this machine's name and the short code the dashboard shows.
+- When the machine limit is reached, `nrv update` names the page where an old machine is removed.
+
 ## 0.19.3 — 2026-11-30
 
 An improvement of the engine's own code: the gate now measures the printed page of every PDF, and a criterion a program decides no longer stops the judge from reporting a defect it can see.
