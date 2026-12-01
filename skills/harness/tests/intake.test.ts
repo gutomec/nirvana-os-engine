@@ -194,7 +194,7 @@ describe("nrv dispatch writes the sections into the worker's brief", () => {
     fs.mkdirSync(path.join(projectRoot, ".nirvana"), { recursive: true });
     writeSquad(path.join(home, "squads", "intake-squad"), ["media: [video, tts]"]);
     const env: Record<string, string> = {};
-    for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(NIRVANA_|HARNESS_|NRV_|SQUADS_DIR|BUSINESSES_DIR|OPENAI_API_KEY|ELEVENLABS_API_KEY)/.test(k)) env[k] = v;
+    for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(NIRVANA_|HARNESS_|NRV_|SQUADS_DIR|BUSINESSES_DIR|OPENAI_API_KEY|ELEVENLABS_API_KEY|GEMINI_API_KEY|GOOGLE_API_KEY|REPLICATE_API_TOKEN|FAL_KEY|RUNWAY_API_KEY|LUMA_API_KEY|HEYGEN_API_KEY)/.test(k)) env[k] = v;
     Object.assign(env, {
       HOME: home, NIRVANA_HOME: home, SQUADS_DIR: path.join(home, "squads"), NIRVANA_SKILLS_DIR: SKILLS, NIRVANA_PROJECT_ROOT: projectRoot,
       NIRVANA_HOST_RUNTIME: "claude-code", NIRVANA_RUN_LEDGER_DB: path.join(root, "ledger.sqlite"), NIRVANA_STATE_DB: path.join(root, "state.db"),
