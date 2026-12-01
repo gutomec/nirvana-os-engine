@@ -20,13 +20,13 @@ const hostMcp = require("./host-mcp.js") as {
 
 export type MediaKind = "image" | "video" | "tts";
 export const MEDIA_KINDS: MediaKind[] = ["image", "video", "tts"];
-export type Provider = { id: string; via: "mcp" | "env" | "cli"; detail: string };
+export type Provider = { id: string; via: "mcp" | "env" | "cli" | "browser"; detail: string };
 export type MediaCapabilities = { image: Provider[]; video: Provider[]; tts: Provider[]; tools: Record<string, boolean> };
 
 /** API keys, first name set wins per provider; the detail names the variable, never its value. */
 const ENV_PROVIDERS: Array<{ vars: string[]; offers: Array<[MediaKind, string]> }> = [
   { vars: ["OPENAI_API_KEY"], offers: [["image", "gpt-image"], ["tts", "openai"]] },
-  { vars: ["GEMINI_API_KEY", "GOOGLE_API_KEY"], offers: [["image", "imagen"], ["video", "veo"]] },
+  { vars: ["GEMINI_API_KEY", "GOOGLE_API_KEY"], offers: [["image", "imagen"], ["video", "veo"], ["tts", "gemini-tts"]] },
   { vars: ["ELEVENLABS_API_KEY"], offers: [["tts", "elevenlabs"]] },
   { vars: ["REPLICATE_API_TOKEN"], offers: [["image", "replicate"], ["video", "replicate"]] },
   { vars: ["FAL_KEY"], offers: [["image", "fal"], ["video", "fal"]] },
@@ -83,6 +83,12 @@ export interface DetectOptions {
   which?: (bin: string) => string | null;
 }
 
+/** A Chromium profile with a cookie store: Default/Cookies or, on newer
+ *  builds, Default/Network/Cookies. */
+export function hasAiStudioSession(profileDir: string): boolean {
+  return ["Cookies", path.join("Network", "Cookies")].some((f) => fs.existsSync(path.join(profileDir, "Default", f)));
+}
+
 export function detectMediaCapabilities(opts: DetectOptions = {}): MediaCapabilities {
   const env = opts.env ?? process.env;
   const home = opts.home ?? os.homedir();
@@ -113,6 +119,12 @@ export function detectMediaCapabilities(opts: DetectOptions = {}): MediaCapabili
     piper: on("piper"),
   };
   if (out.tools.hyperframes) add("video", { id: "hyperframes", via: "cli", detail: "renders HTML compositions to video" });
+  // The person's own Google AI Studio, through the browser profile a squad
+  // signs in once (tutorial-video's aistudio-login). Its presence says a
+  // session was saved, not that it is still valid; nothing is opened here.
+  if (hasAiStudioSession(path.join(home, ".nirvana", "cache", "aistudio-profile"))) {
+    add("tts", { id: "aistudio", via: "browser", detail: "Google AI Studio session, gemini-3.8-flash-tts" });
+  }
   if (out.tools.say) add("tts", { id: "say", via: "cli", detail: "macOS voices" });
   if (out.tools.edge_tts) add("tts", { id: "edge-tts", via: "cli", detail: "edge-tts" });
   if (out.tools.piper) add("tts", { id: "piper", via: "cli", detail: "piper" });

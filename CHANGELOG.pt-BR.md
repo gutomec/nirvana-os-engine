@@ -6,6 +6,13 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.6 — 2026-12-01
+
+Uma melhoria no código do próprio engine: o `nrv media` agora enxerga as ferramentas de voz do Google que um squad de narração pode usar.
+
+- **Uma chave da API do Gemini ou do Google também oferece fala** (`gemini-tts`), ao lado de imagem e vídeo, e o squad que narra fica sabendo que pode chamar os modelos de texto para fala do Google.
+- **Uma sessão salva do Google AI Studio conta como provedor de voz** (`aistudio`, pelo navegador). O squad que faz o login da pessoa uma vez guarda a sessão em `~/.nirvana/cache/aistudio-profile`; quando esse perfil tem cookies salvos, o `## Media available` do worker lista o provedor. Isso indica que uma sessão foi salva, não que ela ainda vale; nada é aberto para conferir.
+
 ## 0.19.5 — 2026-12-01
 
 Uma melhoria no código do próprio engine: um squad ou uma empresa pode declarar as perguntas que vale a pena fazer ao usuário, e o worker fica sabendo que mídia esta máquina consegue produzir antes de prometer qualquer uma.
