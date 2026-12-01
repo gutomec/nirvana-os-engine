@@ -56,6 +56,8 @@ switch (cmd) {
   case "find": runScript(join(H, "find.ts"), rest);
   case "validate": case "verify": runScript(join(S, "verify.ts"), rest);
   case "evidence": runScript(join(H, "evidence.ts"), rest);
+  case "intake": runScript(join(H, "intake.ts"), rest);
+  case "media": runScript(join(H, "media.ts"), rest);
   case "watch": case "tail": runScript(join(H, "watch.ts"), rest);
   case "watch-fs": case "fswatch": runScript(join(H, "watch-fs.ts"), rest);
   case "index": runScript(join(H, "index.ts"), rest);

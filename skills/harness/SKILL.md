@@ -71,6 +71,13 @@ professional default, and report each decision and its reason, in the message
 that says the run went out (§4) and in the return report (§6). The user changes
 one by asking, which is a revise (§7).
 
+Once §2 has chosen the target, `nrv intake <business|squad>[:<capability>]`
+lists the questions it declares. Ask only those the request does not already
+answer ("um PDF" answers `format`). Under `auto`, or when no one can be asked,
+take each `default` and report it as a decision. The answers go into the brief
+under `## Intake`, one `name: value` line each, or on the dispatch as
+`--intake <name>=<value>`; a required question left unanswered gets its default.
+
 ## 2. Pick the businesses
 
 One business when one covers the request; several when parts belong to

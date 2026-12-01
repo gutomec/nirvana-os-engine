@@ -97,6 +97,28 @@ const Feature = z.enum([
 // Squad Protocol v6 §22 (capabilities and the manifest)
 // ──────────────────────────────────────────────────────────────────────
 
+// Intake (§22.12, Business Protocol §6.14): a question the orchestrator asks the
+// user before dispatch. `options` lists the allowed values, each a string or
+// { value, label }; `default` is the value used when nobody can be asked, and
+// it must be one of the options when both are declared.
+const IntakeOption = z.union([z.string().min(1), z.object({ value: z.string().min(1), label: z.string().min(1) }).strict()])
+const IntakeDefault = z.union([z.string(), z.number(), z.boolean()])
+const intakeOptionValue = (o: z.infer<typeof IntakeOption>): string => typeof o === 'string' ? o : o.value
+const defaultInOptions = (q: { options?: z.infer<typeof IntakeOption>[]; default?: unknown }): boolean =>
+  !q.options?.length || q.default === undefined || q.options.map(intakeOptionValue).includes(String(q.default))
+const DEFAULT_NOT_IN_OPTIONS = { message: 'intake: default must be one of options' }
+/** Media a squad or business needs to deliver (Squad Protocol §5.1, Business Protocol §6.15). */
+const MediaKind = z.enum(['image', 'video', 'tts'])
+
+export const IntakeQuestionSchema = z.object({
+  name: z.string().regex(SNAKE_CASE),
+  ask: z.string().min(1),
+  options: z.array(IntakeOption).min(1).optional(),
+  default: IntakeDefault.optional(),
+  required: z.boolean().default(true),
+  description: z.string().optional(),
+}).strict().refine(defaultInOptions, DEFAULT_NOT_IN_OPTIONS)
+
 export const CapabilitySchema = z.object({
   id: z.string().regex(CAPABILITY_ID),
   description: z.string().min(20).max(LIMITS.capability_description_max!),
@@ -108,7 +130,10 @@ export const CapabilitySchema = z.object({
     schema: z.string().optional(),
     required: z.boolean().default(true),
     description: z.string().optional(),
-  }).strict()).optional(),
+    ask: z.string().min(1).optional(),
+    options: z.array(IntakeOption).min(1).optional(),
+    default: IntakeDefault.optional(),
+  }).strict().refine(defaultInOptions, DEFAULT_NOT_IN_OPTIONS)).optional(),
   outputs: z.array(z.object({
     name: z.string().regex(SNAKE_CASE),
     type: z.enum(['file', 'string', 'json', 'array', 'markdown', 'html', 'binary']),
@@ -227,6 +252,7 @@ export const SquadManifestSchema = z.object({
   io: z.object({}).passthrough().optional(),            // I/O contract beyond per-capability inputs/outputs
   memory: z.object({}).passthrough().optional(),        // squad-scoped memory config
   instrumentation: z.object({}).passthrough().optional(), // §26 telemetry opt-in
+  media: z.array(MediaKind).optional(),                   // media the squad needs: dispatch tells its worker what this machine has
 // Philosophy (b): tolerate unknown top-level keys (user/system extras) instead
 // of failing; the capability validator WARNs per unknown key for visibility.
 }).passthrough()
@@ -424,6 +450,10 @@ export const BusinessManifestSchema = z.object({
   // entry is a sentence; the count ceiling is configurable.
   not_for: z.array(z.string().min(5).max(80)).max(LIMITS.business_not_for_max!).optional(),
   run_budget_usd: z.number().min(0).optional(),
+  // Questions the orchestrator asks before dispatch (§6.14) and the media the
+  // business needs (§6.15).
+  intake: z.array(IntakeQuestionSchema).optional(),
+  media: z.array(MediaKind).optional(),
   // `required` makes every delivery of this business reviewed under
   // review.policy "rule" (harness/lib/solo-review.ts).
   review: z.enum(['required']).optional(),

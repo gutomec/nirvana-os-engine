@@ -329,6 +329,27 @@ review: required          # the only accepted value; absent = no marker
 
 `review: required` marks the business's work as sensitive. Under `review.policy: rule` every delivery of such a business is reviewed (§14.4). The field is declared in the manifest schema.
 
+### 6.14 Intake questions
+
+```yaml
+intake:
+  - name: format                      # snake_case
+    ask: "Which format do you want: an interactive HTML page, a printable PDF, or a narrated video?"
+    options: [html, pdf, video]       # strings or { value, label }; optional
+    default: html                     # used when nobody can be asked; must be one of options
+    required: true                    # default true
+```
+
+The questions the orchestrator asks the user before it dispatches the business, the same shape as a squad capability's intake inputs (Squad Protocol §22.12). `nrv intake <business>` prints them; the answers go into the brief under `## Intake` (`name: value`) or on `nrv dispatch --intake <name>=<value>`, and a required question with no answer gets its `default` (`x_intake_default`).
+
+### 6.15 Media
+
+```yaml
+media: [image, video]     # image | video | tts
+```
+
+The media the business needs to deliver. When declared, dispatch writes a `## Media available` section into the worker's brief with what this machine has (`nrv media`) and the rule to use only that and explain how to enable the rest.
+
 ---
 
 ## §7 Seats (employees)

@@ -170,6 +170,19 @@ class CapabilityInput(BaseModel):
     schema_: Optional[str] = Field(default=None, alias="schema")
     required: bool = True
     description: Optional[str] = None
+    # Intake (§22.12): the question the orchestrator asks, the allowed values
+    # (a string or {value, label}) and the value used when nobody can be asked.
+    ask: Optional[str] = None
+    options: Optional[list[Union[str, dict[str, str]]]] = None
+    default_: Optional[Union[str, int, float, bool]] = Field(default=None, alias="default")
+
+    @model_validator(mode="after")
+    def _default_in_options(self) -> "CapabilityInput":
+        if self.options and self.default_ is not None:
+            values = [o if isinstance(o, str) else o.get("value") for o in self.options]
+            if str(self.default_) not in values:
+                raise ValueError("intake: default must be one of options")
+        return self
 
 
 class CapabilityOutput(BaseModel):
@@ -290,6 +303,7 @@ class SquadManifest(StrictModel):
     io: Optional[dict] = None          # input/output contract beyond per-capability inputs/outputs
     memory: Optional[dict] = None      # squad-scoped memory config (e.g. persistent + garbage_collection)
     instrumentation: Optional[dict] = None  # §26 telemetry opt-in
+    media: Optional[list[Literal["image", "video", "tts"]]] = None  # media the squad needs
 
 
 # ──────────────────────────────────────────────────────────────────────

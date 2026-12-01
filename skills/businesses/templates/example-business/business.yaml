@@ -30,6 +30,12 @@ not_for:                    # exclusion fences (§6): 2-4 content words, 5-80 ch
 
 authority_level: tier-3
 run_budget_usd: 0            # per-run ceiling in USD; 0 = unlimited (v2 §6.11)
+# intake:                    # questions the orchestrator asks before dispatch (v2 §6.14); optional
+#   - name: format
+#     ask: "Which format do you want: an interactive HTML page, a printable PDF, or a narrated video?"
+#     options: [html, pdf, video]
+#     default: html
+# media: [image, tts]         # media this business needs: image | video | tts (v2 §6.15); optional
 operation_mode: zero_human
 
 runtime_requirements:
