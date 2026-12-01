@@ -6,6 +6,12 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.7 — 2026-12-01
+
+A fix to the engine's own code: a revision the owner asks for is now part of what the quality gate judges.
+
+- **The gate judged a revised delivery against the original brief only.** A revision that changed the brief ("replace the simple example with one that uses three businesses") was graded as a regression, and the correcting worker was told to undo it, so the owner's change was reverted while the run reported success. Each `nrv revise` change is now appended to `revisions.md` in the run's folder, and the gate and the correcting worker read the brief followed by every revision, newest last, each one superseding the brief and the older revisions wherever they conflict.
+
 ## 0.19.6 — 2026-12-01
 
 An improvement of the engine's own code: `nrv media` now sees the voice tools a narration squad can use from Google.
