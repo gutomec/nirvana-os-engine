@@ -119,6 +119,8 @@ import { notifyFinish } from "../lib/finish-notice.ts";
 import { createJob, finishJob, JOB_ID_RE, JOB_WAIT_DEFAULT_S, jobStoreFile, noteJob, openJobStore, stateFromExit } from "../../_shared/lib/job-store.ts";
 import { JOB_ID_ENV, startDetachedJob } from "../lib/job-launch.ts";
 import { engineCost } from "../../_shared/lib/team-cost.ts";
+import { applyIntake, businessIntake, intakeFlags, squadIntake } from "../lib/intake.ts";
+import { declaresMediaNeeds, detectMediaCapabilities, mediaSection } from "../../_shared/lib/media-capabilities.ts";
 
 // Back-compat re-exports: these helpers moved to lib/delivery-pipeline.ts in
 // routing-360 Phase 4.2 (the pipeline is shared by all three dispatch paths).
@@ -150,7 +152,7 @@ function arg(name: string, fallback?: string): string | undefined {
 // filter(!startsWith("--")) treats the "X" in "--project X" as a positional,
 // which made "--project caso-bruno" leak its value as the inline brief and
 // override --brief-file. Skip the token after each known value-flag.
-const VALUE_FLAGS = new Set(["--project", "--runtime", "--manifest", "--brief-file", "--outputs-root", "--max-budget", "--timeout", "--max-revisions", "--execution-mode", "--gauntlet-intensity", "--business", "--squad", "--run-id", "--mode", "--scope", "-s", "--continue-from"]);
+const VALUE_FLAGS = new Set(["--project", "--runtime", "--manifest", "--brief-file", "--outputs-root", "--max-budget", "--timeout", "--max-revisions", "--execution-mode", "--gauntlet-intensity", "--business", "--squad", "--run-id", "--mode", "--scope", "-s", "--continue-from", "--intake"]);
 /** Flags that take no value. With VALUE_FLAGS, everything this command reads
  *  (`--scope`/`-s` is read by the scope resolver). */
 const BOOLEAN_FLAGS = new Set(["--auto", "--agent-x", "--judge-x", "--exec", "--run", "--claude-code", "--scaffold-only", "--zip", "--pdf", "--html",
@@ -678,6 +680,10 @@ for (const [flag, value, valid, expects] of [
 if (projectId !== undefined && !isSafeId(projectId)) {
   refuse(`--project must be a plain id (letters, digits, '.', '_', '-'), never a path: '${projectId}'`);
 }
+// --intake <name>=<value>, repeatable: the orchestrator's answers to the
+// target's intake questions (lib/intake.ts), written into the brief below.
+const intakeArgs = intakeFlags(cliArgs);
+if (intakeArgs.errors.length) refuse(intakeArgs.errors[0]);
 let brief = inlineBrief;
 // The brief file's own text, when the run's brief is that file unchanged: the
 // worker then reads the file itself, so a decision appended to it mid-run
@@ -1529,6 +1535,40 @@ if (wantAutoBrief) {
     } catch (e: any) {
       console.error(c("yellow", `  [auto-brief] amplifier failed (${e?.message || e}); using the original brief`));
     }
+  }
+}
+
+// The target is known here (business slug, or the squads of a squad-only
+// route), and every executor below reads `brief`. Two sections join it:
+//   ## Intake           the answers to the questions the target declares
+//                       (`nrv intake`): the brief's own, then --intake, then the
+//                       default of each required one nobody answered;
+//   ## Media available  what this machine can make besides text, only for a
+//                       target that declares media needs, detected once.
+if (pendingCascade?.kind !== "judge-x" && pendingCascade?.kind !== "agent-x") {
+  const squadTargets = pendingCascade?.kind === "squad-only"
+    ? pendingCascade.squads.map((sq) => ({ slug: sq, dir: resolveEntityDir("squads", sq, PROJECT_ROOT),
+      capability: (pendingCascade as { plan: DispatchPlan }).plan.steps.find((st) => st.kind === "squad" && st.slug === sq)?.capability ?? null }))
+    : [];
+  const bizTargetDir = slug && !squadTargets.length ? resolveEntityDir("businesses", slug, PROJECT_ROOT) : null;
+  const questions = bizTargetDir ? businessIntake(bizTargetDir) : squadTargets.flatMap((t) => {
+    const cap = t.capability ?? resolveSquadCapability({ slug: t.slug, brief: brief! }).capabilityId;
+    return squadIntake(t.dir, cap);
+  });
+  if (questions.length || Object.keys(intakeArgs.answers).length) {
+    const intake = applyIntake(brief!, questions, intakeArgs.answers);
+    brief = intake.brief;
+    for (const name of intake.defaulted) {
+      const value = intake.answers[name];
+      console.log(c("dim", `  intake: ${name} not answered; default used: ${value}`));
+      emit("x_intake_default", { project_id: projectId || null, target: bizTargetDir ? `business:${slug}` : `squad:${squadTargets.map((t) => t.slug).join(",")}`, name, value });
+    }
+    for (const name of intake.unanswered) console.error(c("yellow", `⚠ intake: ${name} is required, has no answer and no default; the worker decides and says so`));
+    for (const name of intake.offOptions) console.error(c("yellow", `⚠ intake: ${name}=${intake.answers[name]} is not one of the declared options; kept as given`));
+  }
+  const needsMedia = bizTargetDir ? declaresMediaNeeds("business", bizTargetDir) : squadTargets.some((t) => declaresMediaNeeds("squad", t.dir));
+  if (needsMedia && !/^##\s+Media available\s*$/im.test(brief!)) {
+    brief = `${brief!.trimEnd()}\n\n${mediaSection(detectMediaCapabilities({ cwd: PROJECT_ROOT }))}\n`;
   }
 }
 

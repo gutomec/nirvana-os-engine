@@ -150,6 +150,10 @@ case "$cmd" in
     exec "$BUN_BIN" "$SKILLS/_shared/scripts/verify.ts" "$@" ;;
   evidence)
     exec "$BUN_BIN" "$SKILLS/harness/scripts/evidence.ts" "$@" ;;
+  intake)
+    exec "$BUN_BIN" "$SKILLS/harness/scripts/intake.ts" "$@" ;;
+  media)
+    exec "$BUN_BIN" "$SKILLS/harness/scripts/media.ts" "$@" ;;
   watch|tail)
     exec "$BUN_BIN" "$SKILLS/harness/scripts/watch.ts" "$@" ;;
   watch-fs|fswatch)

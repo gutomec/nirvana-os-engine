@@ -6,6 +6,21 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.5 — 2026-12-01
+
+An improvement of the engine's own code: a squad or business can declare the questions worth asking its user, and a worker learns which media this machine can make before it promises any.
+
+### Intake questions
+
+- **A capability input can carry the question that fills it.** `ask` (the question, in English), `options` (strings or `{ value, label }`) and `default` (the value used when nobody can be asked) join `inputs[]` in `squad.yaml`. A business declares the same shape under a new top-level `intake:`. The validators reject a `default` outside its `options` and a question without a `name`.
+- **`nrv intake <business|squad>[:<capability>] [--format=json]` lists them**, so the orchestrator asks only those the request does not already answer ("um PDF" answers `format`). Under `orchestrator.decisions: auto` it takes each default and reports it as a decision.
+- **`nrv dispatch --intake <name>=<value>` (repeatable)** writes the answers into the brief under `## Intake`, one `name: value` line each. A required question left unanswered gets its default, recorded as `x_intake_default`, so the worker's brief always carries the value it works from.
+
+### Media available
+
+- **`nrv media [--format=json]` says what this machine can make besides text**, detected offline: API key names (OpenAI, Gemini or Google, ElevenLabs, Replicate, fal, Runway, Luma, HeyGen; never their values), MCP servers configured for the runtimes classified by name, and programs on PATH (ffmpeg, ffprobe, hyperframes, Playwright browsers, whisper, `say` on macOS, edge-tts, piper). Nothing is called and nothing is spent.
+- **A squad or business that needs media gets a `## Media available` section in its worker's brief**: one line per kind (image, video, tts), one for tools, and the rule to use only what is listed and, for media that is not, explain under "What to enable" how to turn it on and deliver the rest. The need is declared with a new optional `media: [image, video, tts]` in `squad.yaml` or `business.yaml`, or read from a capability's `tools_required` or the squad's `dependencies.yaml`. Detection runs once per dispatch.
+
 ## 0.19.4 — 2026-11-30
 
 An improvement of the engine's own code: a machine now tells squads.sh its name, so a buyer can tell their machines apart and free a seat.

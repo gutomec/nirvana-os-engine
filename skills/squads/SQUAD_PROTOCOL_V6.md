@@ -152,6 +152,7 @@ runtime_requirements: { policy: active }
 | `features_optional[]` | free strings; a missing one degrades (§18.2) |
 | `output` | accepted, ignored: the engine owns the output path (§16bis) |
 | `legacy`, `io`, `memory`, `instrumentation` | accepted blocks, carried, not interpreted |
+| `media[]` | optional; `image`, `video`, `tts`: the media the squad needs. Dispatch then writes a `## Media available` section into the worker's brief (§22.13) |
 
 Unknown top-level keys are tolerated and passed through, and the capability validator warns on each. `components` and each capability are `.strict()`: an unknown key there fails `manifest_schema`.
 
@@ -561,7 +562,7 @@ Enforced by `CapabilitySchema` (`.strict()`):
 
 | Field | Rule |
 |---|---|
-| `inputs[]` | `name` (snake_case), `type` (`file`, `string`, `json`, `array`, `number`, `boolean`, `url`), `formats[]`, `schema`, `required` (default `true`), `description` |
+| `inputs[]` | `name` (snake_case), `type` (`file`, `string`, `json`, `array`, `number`, `boolean`, `url`), `formats[]`, `schema`, `required` (default `true`), `description`, and the intake fields `ask`, `options[]`, `default` (§22.12) |
 | `outputs[]` | `name` (snake_case), `type` (`file`, `string`, `json`, `array`, `markdown`, `html`, `binary`), `format`, `schema`, `description`. The singular `output:` is rejected (`capability_outputs_shape`) |
 | `tools_required[]` | semantic tool names (§10.7) |
 | `produces[]` | artifact-type slugs, kebab-case, 3 to 80 characters, 1 to 40 entries. One slug per artifact type; synonyms go in `keywords` |
@@ -631,6 +632,33 @@ A capability is what the squad promises, by name, and is discoverable. A workflo
 Cutting for **precision** is legitimate: a redundant keyword, a fourth synonym, a sentence a router cannot match on. Measure it: run the self-retrieval gate before and after, and on the neighbours. If retrieval does not improve, the cut was loss.
 
 Cutting for **cost** is prohibited: removing capabilities, shortening descriptions or dropping example briefs to save tokens. The default router is agentic and reads for meaning, so a more accurate description is strictly better, and the BM25 shortlist is indexed per capability, so it does not pay for squad size either. Descriptions here were once truncated mid-word at 500 characters, and the fix was a rewrite as complete text. If a corpus does not fit a context budget, tier the digest or split the file; never make the library know less. A reviewer rejects a change justified by token cost and asks for the retrieval measurement.
+
+
+### 22.12 Intake questions
+
+A worker never asks the user anything; the orchestrator may, once, before it dispatches. An input that declares `ask` is a question worth that round:
+
+```yaml
+inputs:
+  - name: format
+    type: string
+    required: true
+    options: [html, pdf, video]          # or { value: pdf, label: "A printable PDF" }
+    default: html
+    ask: "Which format do you want: an interactive HTML page, a printable PDF, or a narrated video?"
+```
+
+| Field | Rule |
+|---|---|
+| `ask` | the question, in English; the orchestrator asks it in the user's language |
+| `options[]` | allowed values, each a string or `{ value, label }`; at least one when present |
+| `default` | the value used when nobody can be asked; must be one of `options` when both are declared |
+
+`nrv intake <squad>[:<capability>]` prints the questions (`--format=json` for an agent). The orchestrator asks only those the request does not already answer and writes the answers into the brief under `## Intake`, one `name: value` line each, or passes them as `nrv dispatch --intake <name>=<value>`. When a required question has no answer, dispatch fills its `default`, records `x_intake_default` and the worker's brief carries the value.
+
+### 22.13 Media available
+
+A squad that needs media declares it: `media: [image, video, tts]` in `squad.yaml`, or a capability `tools_required` entry or a `dependencies.yaml` that names images, video or speech. Its dispatch then detects, offline, what the machine has (API key names, MCP servers configured for the runtimes, programs on PATH; `nrv media` prints the same) and writes a `## Media available` section into the worker's brief: one line per kind, one for tools, and the rule that the worker uses only what is listed and, for media that is not, explains under "What to enable" how the user can enable it and delivers the rest.
 
 ---
 

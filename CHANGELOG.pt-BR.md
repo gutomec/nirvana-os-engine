@@ -6,6 +6,21 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.5 — 2026-12-01
+
+Uma melhoria no código do próprio engine: um squad ou uma empresa pode declarar as perguntas que vale a pena fazer ao usuário, e o worker fica sabendo que mídia esta máquina consegue produzir antes de prometer qualquer uma.
+
+### Perguntas de intake
+
+- **Um input de capability pode trazer a pergunta que o preenche.** `ask` (a pergunta, em inglês), `options` (strings ou `{ value, label }`) e `default` (o valor usado quando não há a quem perguntar) entram em `inputs[]` no `squad.yaml`. Uma empresa declara o mesmo formato num novo `intake:` de nível superior. Os validadores recusam um `default` fora das `options` e uma pergunta sem `name`.
+- **`nrv intake <empresa|squad>[:<capability>] [--format=json]` lista as perguntas**, e o orquestrador pergunta só as que o pedido ainda não responde ("um PDF" responde `format`). Com `orchestrator.decisions: auto`, ele usa cada default e o relata como decisão.
+- **`nrv dispatch --intake <nome>=<valor>` (repetível)** grava as respostas no brief, na seção `## Intake`, uma linha `nome: valor` cada. Uma pergunta obrigatória sem resposta recebe o default, registrado como `x_intake_default`, e o brief do worker sempre traz o valor com que ele trabalha.
+
+### Mídia disponível
+
+- **`nrv media [--format=json]` diz o que esta máquina produz além de texto**, detectado offline: nomes de chaves de API (OpenAI, Gemini ou Google, ElevenLabs, Replicate, fal, Runway, Luma, HeyGen; nunca os valores), servidores MCP configurados nos runtimes, classificados pelo nome, e programas no PATH (ffmpeg, ffprobe, hyperframes, navegadores do Playwright, whisper, `say` no macOS, edge-tts, piper). Nada é chamado e nada é gasto.
+- **Um squad ou uma empresa que precisa de mídia recebe uma seção `## Media available` no brief do worker**: uma linha por tipo (image, video, tts), uma para as ferramentas e a regra de usar só o que está listado e, para a mídia que não está, explicar em "What to enable" como ativá-la e entregar o resto. A necessidade é declarada com um novo campo opcional `media: [image, video, tts]` no `squad.yaml` ou no `business.yaml`, ou lida do `tools_required` de uma capability ou do `dependencies.yaml` do squad. A detecção roda uma vez por dispatch.
+
 ## 0.19.4 — 2026-11-30
 
 Uma melhoria no código do próprio engine: a máquina agora informa o nome dela ao squads.sh, e o comprador consegue distinguir as máquinas e liberar um lugar.

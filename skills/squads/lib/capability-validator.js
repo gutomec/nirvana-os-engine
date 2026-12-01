@@ -265,7 +265,7 @@ function validateAll(squadDir) {
   const KNOWN_TOP_LEVEL = new Set([
     'name', 'version', 'protocol', 'description', 'author', 'license', 'slashPrefix',
     'tags', 'capabilities', 'experimental_domains', 'components', 'runtime_requirements',
-    'features_required', 'features_optional', 'output', 'legacy', 'io', 'memory', 'instrumentation',
+    'features_required', 'features_optional', 'output', 'legacy', 'io', 'memory', 'instrumentation', 'media',
   ]);
   if (manifest && typeof manifest === 'object') {
     for (const key of Object.keys(manifest)) {

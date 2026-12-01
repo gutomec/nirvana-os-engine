@@ -24,6 +24,11 @@
         formats: [text, markdown]           # opcional, hint p/ runtime
         required: true
         description: "{{INPUT_DESCRIPTION}}"
+        # Intake (SQUAD_PROTOCOL_V6.md §22.12), optional: a question the orchestrator
+        # asks the user before dispatch when the request does not answer it.
+        # ask: "Which format do you want: an interactive HTML page, a printable PDF, or a narrated video?"
+        # options: [html, pdf, video]       # strings or { value, label }
+        # default: html                     # used when nobody can be asked; one of options
 
     outputs:
       - name: {{OUTPUT_NAME}}
