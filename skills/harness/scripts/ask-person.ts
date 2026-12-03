@@ -45,7 +45,11 @@ const list = (name: string): string[] => {
   return out;
 };
 const text = (value: unknown) => (typeof value === "string" ? value : "");
-const fail = (line: string, code: number = EXIT.INVALID_ARGS): never => { console.error(line); process.exit(code); };
+// Plain text on stderr: a worker reads these lines (the --wait-for id among
+// them), and console.error paints them red under the FORCE_COLOR a worker's
+// environment often carries, which glued escape codes to the id.
+function note(line: string): void { process.stderr.write(`${line}\n`); }
+const fail = (line: string, code: number = EXIT.INVALID_ARGS): never => { note(line); process.exit(code); };
 
 if (flags.help || flags.h) { console.log(USAGE); process.exit(EXIT.OK); }
 
@@ -70,20 +74,20 @@ async function await_(id: string): Promise<never> {
     const answer = readAnswer(runFolder, id);
     if (answer) {
       console.log(answer.answer);
-      if (answer.by === "default") console.error(`(nobody answered in time; the default stands)`);
+      if (answer.by === "default") note(`(nobody answered in time; the default stands)`);
       process.exit(EXIT.OK);
     }
     const now = Date.now();
     if (now >= Date.parse(question.deadline)) {
       const { answer: standing } = answerQuestion(runFolder, id, { answer: question.default, by: "default" });
       console.log(standing.answer);
-      if (standing.by === "default") console.error(`(nobody answered in time; the default stands)`);
+      if (standing.by === "default") note(`(nobody answered in time; the default stands)`);
       process.exit(EXIT.OK);
     }
     if (now >= until) {
       const left = Math.max(1, Math.round((Date.parse(question.deadline) - now) / 60_000));
-      console.error(`No answer yet. Keep waiting with: nrv ask-person --wait-for ${id}`);
-      console.error(`(the person has about ${left} min more; then your default stands: ${question.default})`);
+      note(`No answer yet. Keep waiting with: nrv ask-person --wait-for ${id}`);
+      note(`(the person has about ${left} min more; then your default stands: ${question.default})`);
       process.exit(STILL_WAITING_EXIT);
     }
     if (now - touched >= TOUCH_EVERY_MS) { touchQuestion(runFolder, id); touched = now; }
@@ -103,7 +107,7 @@ if (!question || !fallback) fail(USAGE);
 
 if (!followed || decisions === "auto") {
   console.log(fallback);
-  console.error(decisions === "auto"
+  note(decisions === "auto"
     ? "(orchestrator.decisions is auto: decide yourself; record the decision in _DECISIONS.md)"
     : "(nobody follows this run to answer: go with your default and record it in _DECISIONS.md)");
   process.exit(EXIT.OK);
@@ -113,9 +117,9 @@ const timeoutMin = Number(resolveSetting("orchestrator.question_timeout_min").va
 const asked = askQuestion(runFolder, { question, options: list("option"), default: fallback, why: text(flags.why), timeoutMin, actor });
 if (!asked) {
   console.log(fallback);
-  console.error(`(this run already asked its ${MAX_QUESTIONS_PER_RUN} questions: go with your default and record it in _DECISIONS.md)`);
+  note(`(this run already asked its ${MAX_QUESTIONS_PER_RUN} questions: go with your default and record it in _DECISIONS.md)`);
   process.exit(EXIT.OK);
 }
 notifyDesktop("A run is waiting for you", question);
-console.error(`Asked (${asked.id}). Waiting for the answer; the default after ${timeoutMin} min: ${fallback}`);
+note(`Asked (${asked.id}). Waiting for the answer; the default after ${timeoutMin} min: ${fallback}`);
 await await_(asked.id);

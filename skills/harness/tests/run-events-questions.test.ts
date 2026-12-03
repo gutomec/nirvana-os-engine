@@ -142,6 +142,15 @@ describe("questions", () => {
     expect(events[1].actor).toEqual({ kind: "person", id: "desktop" });
   });
 
+  test("what the worker reads carries no color codes, even under FORCE_COLOR", () => {
+    const run = temp("nrv-questions-color-");
+    const r = spawnSync(process.execPath, [ASK, "Which color?", "--default", "Blue", "--wait", "0"], { encoding: "utf8", env: cleanEnv({ NIRVANA_RUN_WORKSPACE: run, NIRVANA_ASK_PERSON: "1", FORCE_COLOR: "1" }) });
+    expect(r.status).toBe(75);
+    expect(r.stderr).not.toContain("\x1b[");
+    const id = /--wait-for (\S+)/.exec(r.stderr)![1]!;
+    expect(id).toMatch(/^q-[0-9a-z]+-[0-9a-f]{4}$/);
+  });
+
   test("past the deadline the default stands", () => {
     const run = temp("nrv-questions-deadline-");
     const q = askQuestion(run, { question: "Which color?", default: "Blue", timeoutMin: 0.002 })!;
