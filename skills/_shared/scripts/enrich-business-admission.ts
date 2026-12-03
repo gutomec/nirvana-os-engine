@@ -89,11 +89,11 @@ export interface Route { pattern: string; route_to: string; why?: string }
 export interface Generated { not_for: string[]; example_briefs: string[]; routes: Route[]; readme: string | null }
 export interface Needs { notFor: boolean; briefLangs: boolean; routes: boolean; readme: boolean }
 
-/** The gate's own compile: `(?i)` prefix → the i flag, nothing else. */
+/** The gate's own compile, the same as router.js: always case-insensitive, a
+ *  leading `(?i)` dropped. */
 export function compileRoute(pattern: string): RegExp | null {
   try {
-    const ci = pattern.startsWith("(?i)");
-    return new RegExp(ci ? pattern.slice(4) : pattern, ci ? "i" : "");
+    return new RegExp(pattern.replace(/^\(\?i\)/, ""), "i");
   } catch { return null; }
 }
 

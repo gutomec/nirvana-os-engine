@@ -384,6 +384,19 @@ describe("warnings", () => {
     expect(idsOf(all)).not.toContain("auto_route_never_fires");
   }, spawnBudgetMs(2));
 
+  test("a route fires the way the router fires it: case-insensitive, with or without (?i)", () => {
+    const manifest = [
+      "name: case-biz", "version: 1.0.0", 'protocol: "2.0"',
+      "description: Writes and reviews the fixture report for a team, from the brief to a document they can read.",
+      "domains: [fixture_domain]", "produces: [fixture-report]", "keywords: [fixture, relatorio]",
+      "example_briefs:", '  - "Revise the fixture report before the team reads it"',
+      '  - "preciso do relatório de fixture a partir deste brief"', '  - "write the fixture report and review it"',
+      'not_for: ["logo design"]', "runtime_requirements:", "  policy: active", "",
+    ].join("\n");
+    const lower = check("case-biz", { manifest, routing: 'auto_routes:\n  - pattern: "\\\\brevise\\\\b"\n    route_to: ceo\n' }).findings;
+    expect(idsOf(lower)).not.toContain("auto_route_never_fires");
+  }, spawnBudgetMs(2));
+
   test("seat_thin is baselineable debt, not a verdict", () => {
     const thin = ["---", "name: second", "role: Second seat", "description: A seat whose body says nothing about how it works at all.", "---", "", "# second", ""].join("\n");
     const r = root();
