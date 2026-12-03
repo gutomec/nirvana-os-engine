@@ -6,6 +6,13 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.7 — 2026-12-01
+
+Uma correção no código do próprio engine: a revisão pedida pelo dono agora faz parte do que o gate de qualidade julga.
+
+- **O gate julgava uma entrega revisada só contra o brief original.** Uma revisão que mudava o brief ("troque o exemplo simples por um que use três empresas") era avaliada como regressão, e o worker de correção recebia a ordem de desfazê-la; a mudança do dono era revertida enquanto a execução dizia que tinha dado certo. Cada mudança do `nrv revise` agora é acrescentada a `revisions.md` na pasta da execução, e o gate e o worker de correção leem o brief seguido de todas as revisões, a mais nova por último, cada uma valendo sobre o brief e sobre as anteriores onde houver conflito.
+- **O validador de empresas lia as rotas de um jeito diferente do roteador.** O `router.js` compara todo padrão de `auto_routes` sem diferenciar maiúsculas; o validador, e o enriquecedor de admissão, só faziam isso quando o padrão começava com `(?i)`, e uma rota que funciona era acusada como `auto_route_never_fires` sempre que o pedido de exemplo diferia só na caixa ("Revise o tutorial" contra `revis\w*`). Os dois agora compilam o padrão como o roteador.
+
 ## 0.19.6 — 2026-12-01
 
 Uma melhoria no código do próprio engine: o `nrv media` agora enxerga as ferramentas de voz do Google que um squad de narração pode usar.

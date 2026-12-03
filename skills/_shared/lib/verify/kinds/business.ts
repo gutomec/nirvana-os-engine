@@ -240,11 +240,13 @@ function autoRoutes(b: BusinessRead): Array<{ pattern: string; route_to: string;
   return out;
 }
 
-/** Compiles a router pattern the way router.js does: `(?i)` becomes the flag. */
+/** Compiles a router pattern the way router.js does: always case-insensitive,
+ *  with a leading `(?i)` dropped. Compiling it case-sensitively here reported
+ *  a route as dead when its example brief only differed in case ("Revise o
+ *  tutorial" against `revis\w*`), while the router fired on it. */
 function compilePattern(pattern: string): RegExp | null {
   try {
-    const ci = pattern.startsWith("(?i)");
-    return new RegExp(ci ? pattern.slice(4) : pattern, ci ? "i" : "");
+    return new RegExp(pattern.replace(/^\(\?i\)/, ""), "i");
   } catch { return null; }
 }
 

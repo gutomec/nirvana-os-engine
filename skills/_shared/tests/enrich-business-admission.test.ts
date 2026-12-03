@@ -65,9 +65,9 @@ const GOOD = {
 const ctxAll = { needs: ALL, slug: "edu-fixture", seats: SEATS, existingBriefs: EXISTING_BRIEFS, existingNotFor: [] as string[] };
 
 describe("compileRoute is the gate's compile", () => {
-  test("(?i) becomes the i flag; without it the regex is case-sensitive; garbage is null", () => {
+  test("case-insensitive like router.js, with or without (?i); garbage is null", () => {
     expect(compileRoute("(?i)bncc")!.test("Curriculo BNCC")).toBe(true);
-    expect(compileRoute("bncc")!.test("Curriculo BNCC")).toBe(false);
+    expect(compileRoute("bncc")!.test("Curriculo BNCC")).toBe(true);
     expect(compileRoute("(?i)(unclosed")).toBeNull();
   });
 });

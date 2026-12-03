@@ -72,6 +72,7 @@ import { scopeGuard } from "../../_shared/lib/scope-guard.ts";
 import { stamp } from "../../_shared/lib/audit-provenance.ts";
 import { briefWorkDirs, workElsewhereRule } from "../../_shared/lib/brief-work-dirs.ts";
 import { briefWithRequest } from "../lib/work-brief.ts";
+import { briefWithRevisions, readRevisions, recordRevision } from "../lib/owner-revisions.ts";
 import { returnHandoffLines } from "../lib/return-handoff.ts";
 import { notifyFinish } from "../lib/finish-notice.ts";
 import { createJob, finishJob, JOB_ID_RE, noteJob, openJobStore, stateFromExit } from "../../_shared/lib/job-store.ts";
@@ -308,6 +309,9 @@ function readBrief(): string | null {
   return null;
 }
 const brief = readBrief();
+// The owner's revisions travel with the run: this one is recorded before the
+// worker starts, and the gate below judges against the brief plus all of them.
+recordRevision(projDir, change);
 
 /** The squad's own folder, as squad-exec granted it to the run; none for a business or agent-x. */
 function squadDirs(): string[] {
@@ -551,9 +555,10 @@ function rezip(): string | null {
 }
 
 const deliveryArgs: DeliveryArgs = {
-  // The run's own brief: the claims check reads its "Done when", and the judge
-  // grades against it. The change request stands in only when the run kept none.
-  brief: brief ?? change,
+  // The run's own brief followed by the owner's revisions (newest wins): the
+  // claims check reads its "Done when", and the judge grades against it. The
+  // change request stands in only when the run kept no brief.
+  brief: brief ? briefWithRevisions(brief, readRevisions(projDir)) : change,
   outputsRoot: oroot,
   // The dispatch records its --manifest in session.json, so a revision keeps
   // the completeness proof instead of silently falling back to the disk scan.
