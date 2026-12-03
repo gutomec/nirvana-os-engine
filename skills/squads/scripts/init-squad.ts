@@ -157,8 +157,12 @@ const subs: Record<string, string> = {
   "{{TASK_1}}": state.TASK_1,
   "{{TASK_2}}": state.TASK_2,
 };
+// A value the template puts in double quotes goes in as a JSON string, which
+// YAML reads as the same double-quoted scalar: a quote or a backslash in a
+// description cannot end the field and break the manifest.
 const substitute = (text: string): string => {
   let out = text;
+  for (const [k, v] of Object.entries(subs)) out = out.split(`"${k}"`).join(JSON.stringify(v));
   for (const [k, v] of Object.entries(subs)) out = out.split(k).join(v);
   return out;
 };

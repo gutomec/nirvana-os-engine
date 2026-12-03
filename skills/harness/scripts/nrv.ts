@@ -136,6 +136,9 @@ switch (cmd) {
   case "search": runScript(join(H, "search.ts"), rest);
   case "export": runScript(join(H, "export.ts"), rest);
   case "ask": runScript(join(H, "ask.ts"), rest);
+  case "ask-person": runScript(join(H, "ask-person.ts"), rest);
+  case "scaffold": runScript(join(S, "scaffold.ts"), rest);
+  case "schema": runScript(join(S, "schema.ts"), rest);
   case "exec": runScript(join(H, "exec.ts"), rest);
   case "build-catalog": runScript(join(H, "build-catalog.ts"), rest);
   case "eval-recall": runScript(join(H, "eval-recall.ts"), rest);

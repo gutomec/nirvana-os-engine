@@ -222,6 +222,15 @@ under `orchestrator.decisions: auto` decide and report it. Pass
 the answer on with `nrv brief decide` while the run is live, `nrv revise` (§7)
 after it ended.
 
+A run started with `--ask-person` may hand a decision to the person itself
+(`nrv ask-person`, under `orchestrator.decisions: ask`): the job then reads
+`waiting_on_person`. Pass the flag only when you keep following the job.
+`nrv job questions <id>` lists what it asks; answer from the request and the
+conversation when you can, otherwise ask the user, then
+`nrv job answer <id> <question-id> "<answer>"`. Unanswered, the worker's
+default stands after `orchestrator.question_timeout_min`. `nrv job events <id>`
+tells what the run is doing: its phases, who is at work, the gate's verdict.
+
 `nrv brief decide` is only for a question the worker asked while it runs. Once
 the run is past that point, or has ended, a change goes through `nrv revise` (§7).
 

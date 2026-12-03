@@ -108,6 +108,38 @@ export function listSquads() {
   }).sort((a, b) => a.slug.localeCompare(b.slug));
 }
 
+// A README is the entry's own document, read whole up to this size: a reader
+// shows it, so cutting it at a preview's length showed half a page.
+const README_MAX_CHARS = 64 * 1024;
+function readReadme(dir: string): string | null {
+  const file = path.join(dir, "README.md");
+  try { return fs.readFileSync(file, "utf8").slice(0, README_MAX_CHARS); } catch { return null; }
+}
+
+// Every file of an entry, as paths relative to its folder and sizes: what is
+// there to open. Hidden files and folders stay out; the list stops at
+// ENTRY_FILES_MAX so a folder someone filled with exports cannot swell a reply.
+const ENTRY_FILES_MAX = 500;
+function listEntryFiles(dir: string): Array<{ path: string; bytes: number }> {
+  const out: Array<{ path: string; bytes: number }> = [];
+  const walk = (folder: string, prefix: string) => {
+    let entries: fs.Dirent[] = [];
+    try { entries = fs.readdirSync(folder, { withFileTypes: true }); } catch { return; }
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of entries) {
+      if (out.length >= ENTRY_FILES_MAX || entry.name.startsWith(".")) continue;
+      const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+      const abs = path.join(folder, entry.name);
+      if (entry.isDirectory()) walk(abs, rel);
+      else if (entry.isFile()) {
+        try { out.push({ path: rel, bytes: fs.statSync(abs).size }); } catch { /* gone meanwhile */ }
+      }
+    }
+  };
+  walk(dir, "");
+  return out;
+}
+
 export function getSquadDetail(slug: string) {
   const scope = resolveScope();
   const match = enumerate(scope, "squads").find(e => e.slug === slug && !e.overridden);
@@ -121,11 +153,7 @@ export function getSquadDetail(slug: string) {
   const stateFile = path.join(paths.SQUADS_STATE_DIR, slug, "activated.json");
   const state = fs.existsSync(stateFile) ? readJson<any>(stateFile, null) : null;
 
-  // README (first 4KB)
-  const readmePath = path.join(match.dir, "README.md");
-  const readme = fs.existsSync(readmePath)
-    ? fs.readFileSync(readmePath, "utf8").slice(0, 4096)
-    : null;
+  const readme = readReadme(match.dir);
 
   // Agents/tasks/workflows file lists (just names, not contents)
   const ls = (sub: string) => {
@@ -222,6 +250,8 @@ export function getBusinessDetail(slug: string) {
     org_chart_raw: orgChartRaw,
     routing_raw: routingRaw,
     memory_preview: memoryPreview,
+    readme: readReadme(match.dir),
+    files: listEntryFiles(match.dir),
     employees,
     employees_md: employeesMd,
   };
@@ -1001,7 +1031,42 @@ function walkMindCloneFiles(baseDir: string): Array<{ rel: string; abs: string; 
   return out;
 }
 
-export function getMindClone(category: string, slug: string, locale?: string) {
+/**
+ * One document of a mind-clone, by its path in the clone's file tree. Only a
+ * path the tree lists is served, so nothing outside the clone's folder is.
+ */
+export function getMindCloneFile(category: string, slug: string, rel: string) {
+  const clone = getMindClone(category, slug, undefined, { contents: false });
+  const file = clone?.files.find(f => f.path === rel);
+  if (!clone || !file) return null;
+  const { content, truncated } = readCapped(file.abs_path, file.bytes);
+  return { category: clone.category, slug, path: file.path, bytes: file.bytes, truncated, language: file.language, content };
+}
+
+// Individual files are capped so an unusually large memory or playbook entry
+// cannot blow the JSON reply; a truncated one says so, for a "preview only".
+const MIND_CLONE_FILE_MAX_BYTES = 256 * 1024;
+function readCapped(abs: string, bytes: number): { content: string; truncated: boolean } {
+  try {
+    if (bytes <= MIND_CLONE_FILE_MAX_BYTES) return { content: fs.readFileSync(abs, "utf8"), truncated: false };
+    const fd = fs.openSync(abs, "r");
+    try {
+      const buf = Buffer.alloc(MIND_CLONE_FILE_MAX_BYTES);
+      fs.readSync(fd, buf, 0, MIND_CLONE_FILE_MAX_BYTES, 0);
+      return { content: buf.toString("utf8"), truncated: true };
+    } finally { fs.closeSync(fd); }
+  } catch {
+    return { content: "", truncated: false };
+  }
+}
+
+/**
+ * `contents: false` lists the tree without each file's content (the legacy
+ * `content` concatenation of AGENT, SOUL and MANIFEST stays): a reader asks for
+ * a document when it opens it, with getMindCloneFile.
+ */
+export function getMindClone(category: string, slug: string, locale?: string, opts: { contents?: boolean } = {}) {
+  const withContents = opts.contents !== false;
   const scope = resolveScope();
 
   // Prefix with category, unless the synthetic `_root` category which means
@@ -1026,26 +1091,14 @@ export function getMindClone(category: string, slug: string, locale?: string) {
       const tree = walkMindCloneFiles(canonicalDir);
       if (tree.length === 0) continue;
 
-      // Build a `files` array with content for every file.
-      // Cap individual file size to 256 KB so we don't blow the JSON response
-      // for unusually large memory/playbook entries; truncated files include
-      // a `truncated_at_bytes` marker so the UI can show "preview only".
-      const MAX_BYTES = 256 * 1024;
+      // Build a `files` array, with each file's content unless only the tree
+      // was asked for (the three documents of the legacy `content` are read
+      // either way).
+      const LEGACY = new Set(["agent/AGENT.md", "AGENT.md", "agent/SOUL.md", "MANIFEST.yaml", "manifest.yaml"]);
       const files = tree.map(f => {
-        let content = "";
-        let truncated = false;
-        try {
-          if (f.bytes <= MAX_BYTES) {
-            content = fs.readFileSync(f.abs, "utf8");
-          } else {
-            const fd = fs.openSync(f.abs, "r");
-            const buf = Buffer.alloc(MAX_BYTES);
-            fs.readSync(fd, buf, 0, MAX_BYTES, 0);
-            fs.closeSync(fd);
-            content = buf.toString("utf8");
-            truncated = true;
-          }
-        } catch { /* leave content empty */ }
+        const { content, truncated } = withContents || LEGACY.has(f.rel)
+          ? readCapped(f.abs, f.bytes)
+          : { content: "", truncated: f.bytes > MIND_CLONE_FILE_MAX_BYTES };
         // Categorize by top-level directory for UI grouping
         const top = f.rel.includes("/") ? f.rel.split("/")[0] : "_root";
         const language =
@@ -1083,7 +1136,7 @@ export function getMindClone(category: string, slug: string, locale?: string) {
         is_translation: false,
         // NEW — full file tree for the UI
         dir: canonicalDir,
-        files,
+        files: withContents ? files : files.map(({ content: _content, ...rest }) => rest),
         total_bytes: files.reduce((s, f) => s + f.bytes, 0),
         file_count: files.length,
       };
@@ -1107,7 +1160,7 @@ export function getMindClone(category: string, slug: string, locale?: string) {
             path: filename, abs_path: full,
             bytes: Buffer.byteLength(content, "utf8"),
             truncated: false, category: "_root", language: "markdown",
-            content,
+            ...(withContents ? { content } : {}),
           }],
           total_bytes: Buffer.byteLength(content, "utf8"),
           file_count: 1,
@@ -1120,7 +1173,7 @@ export function getMindClone(category: string, slug: string, locale?: string) {
   // (clones live directly under the mind-clones root, no category dir). If the
   // prefixed lookup missed, retry against the flat root so the DNA still
   // resolves. The recursive call uses "_root", so it cannot recurse again.
-  if (category !== "_root") return getMindClone("_root", slug, locale);
+  if (category !== "_root") return getMindClone("_root", slug, locale, opts);
   return null;
 }
 

@@ -25,6 +25,7 @@ import {
   listAvailableLogDates,
   listMindClones,
   getMindClone,
+  getMindCloneFile,
   getDecisions,
   getDecision,
   appendDecision,
@@ -2175,10 +2176,16 @@ export async function startServer(opts: ServerOptions) {
       }
 
       if (p === "/api/mind-clones") return json({ mind_clones: listMindClones() });
+      // GET /api/mind-clones/<category>/<slug>[?files=list]   the clone; files=list leaves each file's content out
+      // GET /api/mind-clones/<category>/<slug>/files/<path>    one document of it
       if (p.startsWith("/api/mind-clones/")) {
-        const rest = decodeURIComponent(p.slice("/api/mind-clones/".length)).split("/");
-        if (rest.length !== 2) return notFound("expected /api/mind-clones/<category>/<slug>");
-        const mc = getMindClone(rest[0], rest[1]);
+        const rest = p.slice("/api/mind-clones/".length).split("/").map(decodeURIComponent);
+        if (rest.length >= 4 && rest[2] === "files") {
+          const doc = getMindCloneFile(rest[0], rest[1], rest.slice(3).join("/"));
+          return doc ? json(doc) : notFound(`no document ${rest.slice(3).join("/")} in mind-clone ${rest[0]}/${rest[1]}`);
+        }
+        if (rest.length !== 2) return notFound("expected /api/mind-clones/<category>/<slug>[/files/<path>]");
+        const mc = getMindClone(rest[0], rest[1], undefined, { contents: u.searchParams.get("files") !== "list" });
         return mc ? json(mc) : notFound(`mind-clone ${rest[0]}/${rest[1]} not found`);
       }
 

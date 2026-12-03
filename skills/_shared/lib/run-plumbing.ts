@@ -58,12 +58,12 @@ export const RUN_STATE_FILES: ReadonlySet<string> = new Set([
   "_SUMMARY.md", "_CLAIMS.json", "_QA-RESERVATIONS.md", "_STATUS.json", "_GATE-FINDINGS.md",
   "_SEAL.json", "_DECISIONS.md", "_CAPABILITIES.md", "checks.json",
   "solo-prompt.md", "agent-prompt.md", "participation.json", "session.json",
-  "HANDOFF.json", "audit.jsonl",
+  "HANDOFF.json", "audit.jsonl", "_EVENTS.jsonl",
 ]);
 
-/** The worker's scratch folder and the reviewer's folder: everything under
- *  them is run state, at any depth. */
-const RUN_STATE_DIRS: ReadonlySet<string> = new Set(["_work", "_review"]);
+/** The worker's scratch folder, the reviewer's folder and the questions the
+ *  run asked the person: everything under them is run state, at any depth. */
+const RUN_STATE_DIRS: ReadonlySet<string> = new Set(["_work", "_review", "_QUESTIONS"]);
 
 /**
  * True when `relPath` (relative to an outputs root, a run folder or an archive
