@@ -35,7 +35,7 @@ export type RunPhase = "brief" | "work" | "review" | "verify" | "gate" | "revisi
 
 /** Who an event is about: the engine, the business or squad at work, an employee or agent, the person. */
 export interface RunActor {
-  kind: "engine" | "business" | "squad" | "employee" | "agent" | "worker" | "reviewer" | "judge" | "person";
+  kind: "engine" | "business" | "squad" | "employee" | "agent" | "worker" | "reviewer" | "judge" | "person" | "bot";
   id: string;
   name?: string;
 }

@@ -1,0 +1,132 @@
+// bot-turn.ts — one turn of one of the person's bots (nirvana-bots.ts): the
+// task goes to the bot's runtime with its SOUL.md and the engine's MCP server,
+// in a folder of its own that holds what it makes. The bot continues its
+// runtime session from the turn before, unless another of its calls is
+// running now.
+//
+// The bot reaches Nirvana through `nrv mcp`, started by its runtime with the
+// bot's name and call in the environment: that is how the server knows a bot
+// is asking, and asks the person before any work starts (bot-approval.ts).
+// On claude-code the bot has file and web tools and the nirvana server, and
+// no shell; on codex it works under Codex's workspace sandbox.
+//
+// The turn writes the call's events (_EVENTS.jsonl): started, what it does
+// (from the hooks), the person's approvals, and how it ended.
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { appendRunEvent, type RunActor } from "../../_shared/lib/run-events.ts";
+import { botSession, botSoul, saveBotSession, type NirvanaBot } from "../../_shared/lib/nirvana-bots.ts";
+import { DEFAULT_ALLOWED_TOOLS, runHeadless } from "../../_shared/lib/host-agent-driver.ts";
+import { RUN_WORKSPACE_ENV } from "../../_shared/lib/run-workspace.ts";
+import { serverLaunch } from "./mcp-register.ts";
+
+export const BOT_MCP_NAME = "nirvana";
+
+/** Set on the bot's MCP server: who is asking, and the call its approvals belong to. */
+export const BOT_ENV = {
+  id: "NIRVANA_BOT_ID",
+  name: "NIRVANA_BOT_NAME",
+  run: "NIRVANA_BOT_RUN",
+  job: "NIRVANA_BOT_JOB",
+  /** Where the call was made from: the work a bot starts runs there. */
+  cwd: "NIRVANA_BOT_CWD",
+} as const;
+
+export const BOT_DIRECTIVE = [
+  "## Working as a Nirvana bot",
+  "",
+  "- The current folder is yours for this task: the files you make here are what you deliver.",
+  "- The nirvana tools are the person's Nirvana. `find` shortlists the businesses and squads that fit a request; `dispatch` starts one of them, and `job_wait` follows it until it ends.",
+  "- Starting work spends the person's tokens, so `dispatch` and `revise` ask the person first. When the answer is to wait, call `approval_wait` with the id it gives; never ask twice for the same work. If the person refuses, do not start it another way: say what you would have done.",
+  "- End with a short answer: what you did, and where the files are.",
+].join("\n");
+
+export interface BotTurnResult {
+  state: "done" | "failed";
+  answer: string | null;
+  reason: string | null;
+  /** Files the bot made in its folder, relative to it. */
+  files: string[];
+  seconds: number;
+  costUsd: number | null;
+  sessionId: string | null;
+}
+
+/** The files a turn left in its folder, without the engine's own (`_…`) and hidden ones. */
+export function madeFiles(folder: string): string[] {
+  const out: string[] = [];
+  const walk = (dir: string, rel: string) => {
+    let entries: fs.Dirent[];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      if (entry.name.startsWith("_") || entry.name.startsWith(".")) continue;
+      const relative = rel ? `${rel}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) walk(path.join(dir, entry.name), relative);
+      else if (entry.isFile() && out.length < 500) out.push(relative);
+    }
+  };
+  walk(folder, "");
+  return out.sort();
+}
+
+export interface BotTurnOptions {
+  /** The call's folder: where the bot works and its events go. */
+  folder: string;
+  /** Where the call was made from. */
+  cwd: string;
+  job: string | null;
+  timeoutMs: number;
+  /** Continue the bot's session; false when another call of the bot runs now. */
+  resume: boolean;
+}
+
+export function runBotTurn(bot: NirvanaBot, task: string, opts: BotTurnOptions): BotTurnResult {
+  const actor: RunActor = { kind: "bot", id: bot.id, name: bot.name };
+  fs.mkdirSync(opts.folder, { recursive: true });
+  appendRunEvent(opts.folder, { type: "run.started", job: opts.job, actor, data: { bot: bot.id, name: bot.name, runtime: bot.runtime, task } });
+  appendRunEvent(opts.folder, { type: "agent.started", job: opts.job, actor, data: { runtime: bot.runtime, model: bot.model } });
+  const started = Date.now();
+  const launch = serverLaunch(process.env);
+  const turn = (sessionId: string | null) => runHeadless({
+    runtime: bot.runtime,
+    prompt: task,
+    cwd: opts.folder,
+    model: bot.model ?? undefined,
+    appendSystemPrompt: `${botSoul(bot).trim()}\n\n${BOT_DIRECTIVE}`,
+    ...(sessionId ? { sessionId } : {}),
+    yolo: false,
+    ...(bot.runtime === "claude-code" ? { allowedTools: [...DEFAULT_ALLOWED_TOOLS, `mcp__${BOT_MCP_NAME}`] } : {}),
+    timeoutMs: opts.timeoutMs,
+    label: `bot ${bot.id}`,
+    // The hooks write what the bot does into the call's events.
+    env: { [RUN_WORKSPACE_ENV]: opts.folder },
+    mcpServers: {
+      [BOT_MCP_NAME]: {
+        command: launch.command,
+        args: launch.args,
+        env: {
+          [BOT_ENV.id]: bot.id,
+          [BOT_ENV.name]: bot.name,
+          [BOT_ENV.run]: opts.folder,
+          [BOT_ENV.cwd]: opts.cwd,
+          ...(opts.job ? { [BOT_ENV.job]: opts.job } : {}),
+          ...(process.env.NIRVANA_SKILLS_DIR ? { NIRVANA_SKILLS_DIR: process.env.NIRVANA_SKILLS_DIR } : {}),
+        },
+      },
+    },
+  });
+  const previous = opts.resume ? botSession(bot) : null;
+  let result = turn(previous);
+  // A session the runtime no longer has: the bot starts a new one.
+  if (!result.ok && previous && result.resumeLost) result = turn(null);
+  const seconds = Math.round((Date.now() - started) / 1000);
+  const answer = (result.answer ?? result.result ?? "").trim() || null;
+  if (result.ok && result.sessionId) saveBotSession(bot, result.sessionId);
+  if (answer) fs.writeFileSync(path.join(opts.folder, "_ANSWER.md"), `${answer}\n`, "utf8");
+  const files = madeFiles(opts.folder);
+  const state = result.ok ? "done" : "failed";
+  const reason = result.ok ? null : (result.error || result.stderr?.trim().split("\n").slice(-3).join(" ") || `the ${bot.runtime} turn failed (exit ${result.exitCode})`);
+  appendRunEvent(opts.folder, { type: "agent.finished", job: opts.job, actor, data: { ok: result.ok, seconds, files: files.length } });
+  appendRunEvent(opts.folder, { type: "run.finished", job: opts.job, actor, data: { state, seconds, ...(answer ? { answer } : {}), ...(reason ? { reason } : {}) } });
+  return { state, answer, reason, files, seconds, costUsd: typeof result.costUsd === "number" ? result.costUsd : null, sessionId: result.sessionId ?? null };
+}

@@ -14,6 +14,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { memberDispatchRefusal } from "../../_shared/lib/team.ts";
+import { answerQuestion, listQuestions } from "../../_shared/lib/run-questions.ts";
 import { writeFakeCli } from "./helpers/fake-cli.ts";
 import { makeTempRoot, removeDir } from "./helpers/temp-dirs.ts";
 
@@ -154,7 +155,7 @@ describe("nrv mcp: the protocol", () => {
     expect((await client.request("ping")).result).toEqual({});
     const list = await client.request("tools/list", {}, "\r\n");
     expect(list.result.resultType).toBeUndefined();
-    expect(list.result.tools.map((t: any) => t.name)).toEqual(["find", "dispatch", "job_status", "job_wait", "job_cancel", "job_list", "revise", "team_cost"]);
+    expect(list.result.tools.map((t: any) => t.name)).toEqual(["find", "dispatch", "job_status", "job_wait", "job_cancel", "job_list", "revise", "team_cost", "approval_wait"]);
     for (const t of list.result.tools) {
       expect(t.inputSchema.type).toBe("object");
       expect(t.description.length).toBeGreaterThan(40);
@@ -169,7 +170,7 @@ describe("nrv mcp: the protocol", () => {
     expect(discover.result._meta["io.modelcontextprotocol/serverInfo"].name).toBe("nirvana");
     const list = await client.request("tools/list", { _meta: MODERN });
     expect(list.result.resultType).toBe("complete");
-    expect(list.result.tools).toHaveLength(8);
+    expect(list.result.tools).toHaveLength(9);
     expect(typeof list.result.ttlMs).toBe("number");
     const bad = await client.request("tools/list", { _meta: { "io.modelcontextprotocol/protocolVersion": "1900-01-01" } });
     expect(bad.error.code).toBe(-32022);
@@ -281,4 +282,52 @@ describe("nrv mcp: the member rules", () => {
     const r = await owner.call("dispatch", { target: "business", slug: "acme", request: "a whole launch" });
     expect(text(r)).not.toContain("member of the team");
   }, 90_000);
+});
+
+describe("nrv mcp for a bot: the person approves the work first", () => {
+  test("a bot's dispatch waits for the person: refused, then approved and started once", async () => {
+    const fx = fixture();
+    const run = path.join(fx.root, "bot-call");
+    fs.mkdirSync(run, { recursive: true });
+    const outputs = path.join(fx.project, "finance");
+    const client = start(fx, { NIRVANA_BOT_ID: "pixel", NIRVANA_BOT_NAME: "Pixel", NIRVANA_BOT_RUN: run, NIRVANA_BOT_CWD: fx.project, FAKE_CLAUDE_OUTPUTS_ROOT: outputs }, run);
+    const asked = async (count: number) => {
+      for (let i = 0; i < 100 && listQuestions(run).length < count; i++) await new Promise((r) => setTimeout(r, 100));
+      return listQuestions(run)[count - 1]!;
+    };
+
+    // Refused: nothing starts, and the bot hears what the person said.
+    const first = client.call("dispatch", { target: "squad", slug: "ledger:finance.close.execute", request: "feche o mês de dezembro" });
+    const q1 = await asked(1);
+    expect(q1.question).toBe('Pixel wants to start squad ledger:finance.close.execute: "feche o mês de dezembro"');
+    expect(q1.options).toEqual(["Approve", "Refuse"]);
+    expect(q1.default).toBe("Refuse");
+    expect(q1.asked_by).toEqual({ kind: "bot", id: "pixel", name: "Pixel" });
+    answerQuestion(run, q1.id, { answer: "não, use outro squad", by: "person", via: "test" });
+    const refused = await first;
+    expect(refused.isError).toBe(true);
+    expect(text(refused)).toContain('The person did not approve it. They said: "não, use outro squad".');
+    expect((await client.call("job_list", {})).structuredContent.jobs).toHaveLength(0);
+
+    // Approved: the job the person saw starts, once, in the folder the call came from.
+    const second = client.call("dispatch", { target: "squad", slug: "ledger:finance.close.execute", request: "feche o mês", outputs_root: outputs });
+    const q2 = await asked(2);
+    answerQuestion(run, q2.id, { answer: "Approve", by: "person", via: "test" });
+    const started = await second;
+    expect(started.isError, text(started)).toBeFalsy();
+    const job = started.structuredContent.job_id as string;
+    expect(started.structuredContent.command).toContain("--squad=ledger:finance.close.execute");
+    const again = await client.call("approval_wait", { id: q2.id });
+    expect(text(again)).toContain("it already started");
+    expect(again.structuredContent.job_id).toBe(job);
+    expect((await client.call("job_list", {})).structuredContent.jobs).toHaveLength(1);
+    const done = await waitDone(client, job);
+    expect(done.structuredContent.state).toBe("delivered");
+    const events = fs.readFileSync(path.join(run, "_EVENTS.jsonl"), "utf8");
+    expect(events).toContain(`"started":"${job}"`);
+
+    // Someone who is not a bot has no approval to wait for.
+    const plain = start(fx);
+    expect(text(await plain.call("approval_wait", { id: q2.id }))).toContain("approval_wait is for bots");
+  }, 120_000);
 });

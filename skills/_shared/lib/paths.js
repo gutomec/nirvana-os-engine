@@ -173,6 +173,8 @@ function resolvePaths(opts = {}) {
     BUSINESSES_DIR:           cfg('BUSINESSES_DIR')           || join(NIRVANA_HOME, 'businesses'),
     BUSINESSES_LIBRARY:       cfg('BUSINESSES_LIBRARY')       || join(NIRVANA_HOME, 'businesses', '_library'),
     DNA_LIBRARY:              cfg('DNA_LIBRARY')              || join(NIRVANA_HOME, 'businesses', '_library', 'dna'),
+    // The person's own bots (nrv bot): one folder each, with bot.yaml and SOUL.md.
+    BOTS_DIR:                 cfg('BOTS_DIR')                 || join(NIRVANA_HOME, 'bots'),
 
     // Project-anchored: registry/state/logs follow the project WHENEVER a project
     // root exists (any scope mode — see projectScoped note above). HOME is the
