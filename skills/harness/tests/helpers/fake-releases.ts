@@ -84,16 +84,21 @@ export function startFakeReleases(dir: string): FakeReleaseServer {
           assets: r.noAsset ? [] : [{ name: "nirvana-os-engine.tar.gz", browser_download_url: `${base}/download/v${r.version}/nirvana-os-engine.tar.gz` }],
         })));
       }
-      const m = /^\/download\/v([^/]+)\/nirvana-os-engine\.tar\.gz$/.exec(url.pathname);
-      if (m) return new Response(fs.readFileSync(tarball(m[1])));
+      // Every asset has its .sha256 beside it, as the real release publishes.
+      const sum = (file: string) => new Response(`${new Bun.CryptoHasher("sha256").update(fs.readFileSync(file)).digest("hex")}  nirvana-os-engine.tar.gz\n`);
+      const m = /^\/download\/v([^/]+)\/nirvana-os-engine\.tar\.gz(\.sha256)?$/.exec(url.pathname);
+      if (m) return m[2] ? sum(tarball(m[1])) : new Response(fs.readFileSync(tarball(m[1])));
       if (url.pathname === "/latest/nirvana-os-engine.tar.gz" && latest) return new Response(fs.readFileSync(tarball(latest)));
+      if (url.pathname === "/latest/nirvana-os-engine.tar.gz.sha256" && latest) return sum(tarball(latest));
       return new Response("not found", { status: 404 });
     },
   });
   const base = `http://127.0.0.1:${server.port}`;
   return {
     base,
-    env: { NIRVANA_ENGINE_RELEASES_API: `${base}/releases`, NIRVANA_ENGINE_LATEST_URL: `${base}/latest/nirvana-os-engine.tar.gz` },
+    // NIRVANA_DEV: the bootstrap honours a release API and asset URLs outside
+    // the official GitHub releases only in engine development.
+    env: { NIRVANA_DEV: "1", NIRVANA_ENGINE_RELEASES_API: `${base}/releases`, NIRVANA_ENGINE_LATEST_URL: `${base}/latest/nirvana-os-engine.tar.gz` },
     setReleases(list) { releases = list; },
     setLatest(v) { latest = v; },
     setRateLimited(on) { limited = on; },

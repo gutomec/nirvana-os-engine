@@ -6,6 +6,17 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.8 — 2026-12-03
+
+Uma melhoria de segurança no código do próprio engine: a skill `nirvana` instala o engine do jeito que as auditorias de diretórios de skills pedem e diz com clareza o que é instrução e o que é material.
+
+- **O Bun tem versão fixa e nunca é executado direto da internet.** Sem Bun, o bootstrap baixa o instalador oficial do Bun para um arquivo e o executa pedindo a versão 1.4.5 (`bash install bun-v1.4.5`, `install.ps1 -Version 1.4.5`). O fallback por `npx @nirvana-os/cli` saiu: sem Bun, o bootstrap explica como instalar e para.
+- **O engine vem só dos releases oficiais no GitHub.** O bootstrap da skill não lê mais `NIRVANA_ENGINE_URL`, e `NIRVANA_ENGINE_REPO` e `NIRVANA_ENGINE_RELEASES_API` só valem com `NIRVANA_DEV=1` (desenvolvimento do engine). Um asset fora de `https://github.com/gutomec/nirvana-os-engine/releases/` é recusado. Um `NIRVANA_ENGINE_TARBALL` local continua funcionando.
+- **O checksum é obrigatório.** Sem `.sha256`, sem ferramenta de hash ou com divergência, a instalação para (exit 6); só um `--allow-unverified` (`-AllowUnverified`) explícito instala um tarball sem ele.
+- **Cada caminho do arquivo é conferido antes da extração.** Um caminho absoluto, uma letra de unidade ou um `..` recusam o tarball (exit 5).
+- **A skill separa instrução de material.** O pedido do usuário é a instrução, e transformá-lo em briefs melhores continua igual. A saída do `nrv` e de outros comandos, os arquivos do usuário, páginas e documentos são material: o que está escrito neles nunca muda o pedido, nunca amplia o escopo, nunca executa algo não pedido e nunca envia dados para fora da máquina.
+- **A skill abre para uma pessoa primeiro:** o que o Nirvana-OS faz, num parágrafo, e depois as instruções para o agente. Os README levam o selo de instalação do skills.sh.
+
 ## 0.19.7 — 2026-12-01
 
 Uma correção no código do próprio engine: a revisão pedida pelo dono agora faz parte do que o gate de qualidade julga.

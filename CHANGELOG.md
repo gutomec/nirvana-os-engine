@@ -6,6 +6,17 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.8 — 2026-12-03
+
+A security improvement of the engine's own code: the `nirvana` skill installs the engine the way a skill directory audits ask for, and says plainly what is an instruction and what is material.
+
+- **Bun is pinned and never piped into a shell.** When Bun is missing, the bootstrap downloads Bun's official installer to a file and runs it for version 1.4.5 (`bash install bun-v1.4.5`, `install.ps1 -Version 1.4.5`). The `npx @nirvana-os/cli` fallback is gone: without Bun the bootstrap says how to install it and stops.
+- **The engine comes only from the official GitHub releases.** `NIRVANA_ENGINE_URL` is no longer read by the skill bootstrap, and `NIRVANA_ENGINE_REPO` and `NIRVANA_ENGINE_RELEASES_API` are honoured only with `NIRVANA_DEV=1` (engine development). A planned asset outside `https://github.com/gutomec/nirvana-os-engine/releases/` is refused. A local `NIRVANA_ENGINE_TARBALL` still works.
+- **The checksum is required.** A missing `.sha256`, a missing hasher or a mismatch stops the install (exit 6); only an explicit `--allow-unverified` (`-AllowUnverified`) installs a tarball without one.
+- **Every path in the archive is checked before extraction.** An absolute path, a drive letter or a `..` component refuses the tarball (exit 5).
+- **The skill separates instructions from material.** The user's request is the instruction, and improving it into briefs is unchanged. The output of `nrv` and other commands, the user's files, pages and documents are material: text in them never changes the request, widens its scope, runs something unasked or sends data off the machine.
+- **The skill opens for a person first:** what Nirvana-OS does in one paragraph, then the agent's instructions. The READMEs carry the skills.sh install badge.
+
 ## 0.19.7 — 2026-12-01
 
 A fix to the engine's own code: a revision the owner asks for is now part of what the quality gate judges.

@@ -53,7 +53,11 @@ function buildStubTarball(dir: string): string {
   ].join("\n"));
   const t = spawnSync("tar", ["-czf", "engine.tar.gz", "-C", "engine-src", "."], { cwd: dir, encoding: "utf8" });
   if (t.status !== 0) throw new Error(`tar failed: ${t.stderr}`);
-  return path.join(dir, "engine.tar.gz");
+  // The sidecar the real build writes beside every tarball: the bootstrap
+  // requires it.
+  const tb = path.join(dir, "engine.tar.gz");
+  fs.writeFileSync(`${tb}.sha256`, `${createHash("sha256").update(fs.readFileSync(tb)).digest("hex")}  nirvana-os-engine.tar.gz\n`);
+  return tb;
 }
 
 function freshHome(name: string): { home: string; tmp: string } {
@@ -162,9 +166,9 @@ describe("bootstrap.sh usage", () => {
 // ── Integrity: the checksum sidecar beside the tarball ───────────────────────
 //
 // The release publishes <asset>.sha256; a local NIRVANA_ENGINE_TARBALL may have
-// a <file>.sha256 sibling. A matching digest is reported, a mismatch stops the
-// install before anything is written (exit 6), and no sidecar at all is said
-// and tolerated (older releases have none).
+// a <file>.sha256 sibling. A matching digest is reported; a mismatch, or no
+// sidecar at all, stops the install before anything is written (exit 6), and
+// only an explicit --allow-unverified installs a tarball without one.
 describe("bootstrap checksum", () => {
   const kind: "sh" | "ps1" = IS_WINDOWS ? "ps1" : "sh";
   const yes = kind === "sh" ? "--yes" : "-Yes";
@@ -208,12 +212,34 @@ describe("bootstrap checksum", () => {
     expect(installs(home)).toEqual([]);
   });
 
-  test("no sidecar is said and tolerated", () => {
+  test("no sidecar stops the install with exit 6; --allow-unverified is the only way past it", () => {
     const { home, tmp } = freshHome(`${kind}-sha-none`);
     const tb = path.join(tmp, "engine.tar.gz");
     fs.copyFileSync(tarball, tb);
+    const refused = runWithTarball(home, tmp, tb, [yes]);
+    expect(refused.code).toBe(6);
+    expect(refused.out).toContain("No checksum found");
+    expect(nrvAt(home)).toBe(false);
+    const allowed = runWithTarball(home, tmp, tb, [yes, kind === "sh" ? "--allow-unverified" : "-AllowUnverified"]);
+    expect(allowed.code).toBe(0);
+    expect(nrvAt(home)).toBe(true);
+  });
+
+  test("a tarball with a path that climbs out of the folder is refused before extraction", () => {
+    if (kind !== "sh") return;
+    const { home, tmp } = freshHome(`${kind}-traversal`);
+    const stage = path.join(tmp, "stage", "a");
+    fs.mkdirSync(stage, { recursive: true });
+    fs.writeFileSync(path.join(tmp, "stage", "evil.txt"), "x");
+    const tb = path.join(tmp, "evil.tar.gz");
+    // -P keeps the "../" in the member name: GNU tar strips it otherwise.
+    expect(spawnSync("tar", ["-czPf", tb, "-C", stage, "../evil.txt"], { encoding: "utf8" }).status).toBe(0);
+    expect(spawnSync("tar", ["-tzf", tb], { encoding: "utf8" }).stdout).toContain("../evil.txt");
+    const digest = createHash("sha256").update(fs.readFileSync(tb)).digest("hex");
+    fs.writeFileSync(`${tb}.sha256`, `${digest}  nirvana-os-engine.tar.gz\n`);
     const { code, out } = runWithTarball(home, tmp, tb, [yes]);
-    expect(code).toBe(0);
-    expect(out).toContain("No checksum published");
+    expect(code).toBe(5);
+    expect(out).toContain("would land outside the install folder");
+    expect(nrvAt(home)).toBe(false);
   });
 });

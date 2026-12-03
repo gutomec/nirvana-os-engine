@@ -1,33 +1,37 @@
 #!/bin/sh
 # bootstrap.sh — install the Nirvana-OS engine from the `nirvana` skill.
 #
-#   sh bootstrap.sh [--yes] [--dry-run] [--update]
+#   sh bootstrap.sh [--yes] [--dry-run] [--update] [--allow-unverified]
 #
-# The skill carries no engine. This script puts one on the machine the way
-# `npx @nirvana-os/cli` does, without needing Node: it finds or installs Bun in
-# user space, downloads the engine release tarball, extracts it and runs the
+# The skill carries no engine. This script puts one on the machine without
+# needing Node: it finds or installs Bun (a pinned version, in user space),
+# downloads the engine release tarball from the official GitHub releases,
+# verifies its sha256, checks every path in it, extracts it and runs the
 # engine's own installer (scripts/install.ts --no-starter). Everything after
 # that (nrv in ~/.local/bin, the PATH line, audit hooks, runtime links, the
 # empty content roots, the registry index) is the installer's job, not this
 # file's.
 #
 # Environment (all optional):
-#   NIRVANA_ENGINE_TARBALL   local tarball, used instead of any download
-#   NIRVANA_ENGINE_URL       full URL override
+#   NIRVANA_ENGINE_TARBALL   local tarball, used instead of any download; it
+#                            needs its <file>.sha256 sibling (or --allow-unverified)
 #
 # Release channel: with an engine already installed and no override above, the
 # installed version's channel picks the release (engine-release.ts beside this
 # file): a prerelease moves to the newest greater release, a stable engine to
 # the newest greater stable, and an older version is never installed.
-#   NIRVANA_ENGINE_REPO      owner/repo (default gutomec/nirvana-os-engine)
+#   NIRVANA_DEV=1            engine development only: honours NIRVANA_ENGINE_REPO
+#                            and NIRVANA_ENGINE_RELEASES_API, and lets a release
+#                            asset come from somewhere other than the official
+#                            GitHub releases. Without it, nothing redirects the source.
 #   NIRVANA_BOOTSTRAP_YES=1  same as --yes
 #   NIRVANA_SKIP_PATH_PERSIST, NIRVANA_HOME, SQUADS_DIR, BUSINESSES_DIR,
 #   DNA_LIBRARY              passed through to the installer untouched
 #
-# Integrity: the release publishes nirvana-os-engine.tar.gz.sha256 beside the
-# tarball (a local NIRVANA_ENGINE_TARBALL may have a <file>.sha256 sibling).
-# When a checksum is found it is verified and a mismatch stops everything;
-# when none is published, or no hasher exists, the script says so and goes on.
+# Integrity: every release publishes nirvana-os-engine.tar.gz.sha256 beside the
+# tarball. The checksum is required: a missing checksum, a missing hasher or a
+# mismatch stops everything (exit 6) unless --allow-unverified is passed. The
+# archive is then listed and refused if any path is absolute or climbs with "..".
 #
 # Exit codes: 0 engine present or installed · 2 usage · 3 no consent ·
 #   4 missing prerequisite · 5 download failed · 6 checksum mismatch ·
@@ -35,6 +39,7 @@
 set -eu
 
 YES="${NIRVANA_BOOTSTRAP_YES:-}"
+UNVERIFIED_OK=""
 DRY=""
 UPDATE=""
 for a in "$@"; do
@@ -42,16 +47,25 @@ for a in "$@"; do
     --yes) YES=1 ;;
     --dry-run) DRY=1 ;;
     --update) UPDATE=1 ;;
-    -h|--help) sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-    *) echo "bootstrap.sh: unknown option '$a' (accepted: --yes --dry-run --update)" >&2; exit 2 ;;
+    --allow-unverified) UNVERIFIED_OK=1 ;;
+    -h|--help) sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "bootstrap.sh: unknown option '$a' (accepted: --yes --dry-run --update --allow-unverified)" >&2; exit 2 ;;
   esac
 done
 
 HOME_DIR="${HOME:-$(cd ~ && pwd)}"
 LOCAL_NRV="$HOME_DIR/.local/bin/nrv"
 ENGINE_DIR="$HOME_DIR/.nirvana/skills/harness"
-REPO="${NIRVANA_ENGINE_REPO:-gutomec/nirvana-os-engine}"
-URL="${NIRVANA_ENGINE_URL:-https://github.com/$REPO/releases/latest/download/nirvana-os-engine.tar.gz}"
+OFFICIAL_REPO="gutomec/nirvana-os-engine"
+# Bun is pinned: the installer that runs is the one this version was tested with.
+BUN_VERSION="1.4.5"
+REPO="$OFFICIAL_REPO"
+if [ "${NIRVANA_DEV:-}" = "1" ]; then
+  REPO="${NIRVANA_ENGINE_REPO:-$OFFICIAL_REPO}"
+else
+  unset NIRVANA_ENGINE_RELEASES_API
+fi
+URL="https://github.com/$REPO/releases/latest/download/nirvana-os-engine.tar.gz"
 PATH_LINE='export PATH="$HOME/.local/bin:$PATH"'
 INSTALLED_VER="$(tr -d '[:space:]' < "$HOME_DIR/.nirvana/skills/VERSION" 2>/dev/null || true)"
 HELPER="$(cd "$(dirname "$0")" && pwd)/engine-release.ts"
@@ -108,24 +122,17 @@ find_bun() {
 }
 BUN="$(find_bun || true)"
 if [ -z "$BUN" ]; then
-  echo "Bun not found; installing in user space ($HOME_DIR/.bun, no sudo)..."
-  if command -v curl >/dev/null 2>&1 && curl -fsSL https://bun.sh/install | bash; then
+  # Bun's official installer, saved to a file first (never piped into a shell)
+  # and asked for the pinned version.
+  echo "Bun not found; installing Bun $BUN_VERSION in user space ($HOME_DIR/.bun, no sudo)..."
+  BUN_SETUP="$(mktemp "${TMPDIR:-/tmp}/bun-install-XXXXXX")"
+  if fetch "https://bun.sh/install" "$BUN_SETUP" && bash "$BUN_SETUP" "bun-v$BUN_VERSION"; then
     BUN="$(find_bun || true)"
   fi
+  rm -f "$BUN_SETUP"
 fi
 if [ -z "$BUN" ]; then
-  if command -v node >/dev/null 2>&1; then
-    case "$INSTALLED_VER" in
-      *-*) if [ -z "${NIRVANA_ENGINE_URL:-}${NIRVANA_ENGINE_TARBALL:-}" ]; then
-             echo "Bun could not be installed, and npx @nirvana-os/cli would replace the installed $INSTALLED_VER with an older stable. Install Bun and re-run." >&2
-             exit 4
-           fi ;;
-    esac
-    echo "Bun could not be installed; falling back to npx @nirvana-os/cli (Node)."
-    exec npx -y @nirvana-os/cli
-  fi
-  echo "Bun could not be installed and Node is absent. Install Bun and re-run:" >&2
-  echo "  curl -fsSL https://bun.sh/install | bash" >&2
+  echo "Bun could not be installed. Install Bun $BUN_VERSION (https://bun.sh) and re-run." >&2
   exit 4
 fi
 PATH="$(dirname "$BUN"):$PATH"; export PATH
@@ -136,7 +143,7 @@ PATH="$(dirname "$BUN"):$PATH"; export PATH
 # release list cannot be read, "latest" is downloaded and installed only if it
 # is newer (GUARD, checked after extraction).
 GUARD=""
-if [ -n "$INSTALLED_VER" ] && [ -z "${NIRVANA_ENGINE_URL:-}" ] && [ -z "${NIRVANA_ENGINE_TARBALL:-}" ] && [ -f "$HELPER" ]; then
+if [ -n "$INSTALLED_VER" ] && [ -z "${NIRVANA_ENGINE_TARBALL:-}" ] && [ -f "$HELPER" ]; then
   OUT="$("$BUN" "$HELPER" plan --installed "$INSTALLED_VER" --repo "$REPO" || true)"
   PLAN="$(printf '%s\n' "$OUT" | sed -n 1p)"
   REASON="$(printf '%s\n' "$OUT" | sed -n 2p)"
@@ -155,6 +162,14 @@ if [ -n "$INSTALLED_VER" ] && [ -z "${NIRVANA_ENGINE_URL:-}" ] && [ -z "${NIRVAN
     *) GUARD=1 ;;
   esac
 fi
+# The asset comes from the official GitHub releases, whatever the plan said.
+case "$URL" in
+  "https://github.com/$OFFICIAL_REPO/releases/"*) ;;
+  *) if [ "${NIRVANA_DEV:-}" != "1" ]; then
+       echo "Refusing to download the engine from $URL: only https://github.com/$OFFICIAL_REPO/releases/ is accepted." >&2
+       exit 5
+     fi ;;
+esac
 
 # 6-7. The tarball, extracted with RELATIVE paths: an absolute Windows path
 # carries a ":" and the GNU tar of Git Bash reads it as a remote host.
@@ -176,14 +191,20 @@ else
   fi
   if fetch "$URL.sha256" engine.tar.gz.sha256 2>/dev/null; then EXPECTED="$(cut -c1-64 < engine.tar.gz.sha256)"; fi
 fi
-# Verify the bytes against the published checksum when both exist.
+# The checksum is required. Without one (or without a hasher) nothing is
+# installed unless the person passed --allow-unverified.
+unverified() {
+  if [ -n "$UNVERIFIED_OK" ]; then echo "$1; installing anyway (--allow-unverified)." >&2; return 0; fi
+  echo "$1. Nothing was installed. Re-run with --allow-unverified only if you trust this tarball." >&2
+  exit 6
+}
 if [ -n "$EXPECTED" ]; then
   if command -v sha256sum >/dev/null 2>&1; then ACTUAL="$(sha256sum engine.tar.gz | cut -c1-64)"
   elif command -v shasum >/dev/null 2>&1; then ACTUAL="$(shasum -a 256 engine.tar.gz | cut -c1-64)"
   elif command -v openssl >/dev/null 2>&1; then ACTUAL="$(openssl dgst -sha256 -r engine.tar.gz | cut -c1-64)"
   else ACTUAL=""; fi
   if [ -z "$ACTUAL" ]; then
-    echo "No sha256 tool found (sha256sum, shasum or openssl); checksum not verified." >&2
+    unverified "No sha256 tool found (sha256sum, shasum or openssl); the checksum cannot be verified"
   elif [ "$ACTUAL" != "$EXPECTED" ]; then
     echo "Checksum mismatch: the engine tarball is not the one the release published." >&2
     echo "  expected $EXPECTED" >&2
@@ -194,7 +215,13 @@ if [ -n "$EXPECTED" ]; then
     echo "Checksum verified (sha256 $EXPECTED)."
   fi
 else
-  echo "No checksum published for this asset; proceeding without integrity verification."
+  unverified "No checksum found for this tarball"
+fi
+# Every path in the archive stays inside it: no absolute path, no "..".
+BAD="$(tar -tzf engine.tar.gz | grep -E '^/|^[A-Za-z]:|(^|/)\.\.(/|$)' | head -1 || true)"
+if [ -n "$BAD" ]; then
+  echo "Refusing the engine tarball: it contains the path '$BAD', which would land outside the install folder." >&2
+  exit 5
 fi
 mkdir -p src
 tar -xzf engine.tar.gz -C src
