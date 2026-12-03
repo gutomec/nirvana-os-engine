@@ -1,36 +1,45 @@
 # bootstrap.ps1 — install the Nirvana-OS engine from the `nirvana` skill (Windows).
 #
-#   powershell -ExecutionPolicy Bypass -File bootstrap.ps1 [-Yes] [-DryRun] [-Update]
+#   powershell -ExecutionPolicy Bypass -File bootstrap.ps1 [-Yes] [-DryRun] [-Update] [-AllowUnverified]
 #
-# Mirror of bootstrap.sh: finds or installs Bun in user space, downloads the
-# engine release tarball, extracts it and runs the engine's own installer
-# (scripts/install.ts --no-starter). Same environment variables, same exit
-# codes: 0 present or installed, 2 usage, 3 no consent, 4 missing prerequisite,
-# 5 download failed, 6 checksum mismatch, 7 installer failed.
+# Mirror of bootstrap.sh: finds or installs Bun (pinned, user space), downloads
+# the engine release tarball from the official GitHub releases, requires its
+# sha256, checks every path in it, extracts it and runs the engine's own
+# installer (scripts/install.ts --no-starter). Same environment variables
+# (NIRVANA_DEV=1 alone honours NIRVANA_ENGINE_REPO / NIRVANA_ENGINE_RELEASES_API
+# and a non-official asset URL), same exit codes: 0 present or installed,
+# 2 usage, 3 no consent, 4 missing prerequisite, 5 download failed or refused,
+# 6 checksum missing or mismatched, 7 installer failed.
 #
-# Release channel: with an engine already installed and no NIRVANA_ENGINE_URL
-# or NIRVANA_ENGINE_TARBALL, the installed version's channel picks the release
-# (engine-release.ts beside this file); an older version is never installed.
+# Release channel: with an engine already installed and no NIRVANA_ENGINE_TARBALL,
+# the installed version's channel picks the release (engine-release.ts beside
+# this file); an older version is never installed.
 #
 # Console strings stay unaccented on purpose: PowerShell 5.1 reads a BOM-less
 # .ps1 as ANSI and a non-ASCII character reaches the user as mojibake.
 param(
   [switch]$Yes,
   [switch]$DryRun,
-  [switch]$Update
+  [switch]$Update,
+  [switch]$AllowUnverified
 )
 $ErrorActionPreference = "Stop"
 
 $profileDir = $env:USERPROFILE
 $localNrv = Join-Path $profileDir ".local\bin\nrv.cmd"
 $engineDir = Join-Path $profileDir ".nirvana\skills\harness"
-$repo = if ($env:NIRVANA_ENGINE_REPO) { $env:NIRVANA_ENGINE_REPO } else { "gutomec/nirvana-os-engine" }
-$url = if ($env:NIRVANA_ENGINE_URL) { $env:NIRVANA_ENGINE_URL } else { "https://github.com/$repo/releases/latest/download/nirvana-os-engine.tar.gz" }
+$officialRepo = "gutomec/nirvana-os-engine"
+# Bun is pinned: the installer that runs is the one this version was tested with.
+$bunVersion = "1.4.5"
+$dev = ($env:NIRVANA_DEV -eq "1")
+$repo = if ($dev -and $env:NIRVANA_ENGINE_REPO) { $env:NIRVANA_ENGINE_REPO } else { $officialRepo }
+if (-not $dev) { Remove-Item Env:NIRVANA_ENGINE_RELEASES_API -ErrorAction SilentlyContinue }
+$url = "https://github.com/$repo/releases/latest/download/nirvana-os-engine.tar.gz"
 if ($env:NIRVANA_BOOTSTRAP_YES -eq "1") { $Yes = $true }
 $installedVerFile = Join-Path $profileDir ".nirvana\skills\VERSION"
 $installedVer = if (Test-Path $installedVerFile) { (Get-Content $installedVerFile -Raw).Trim() } else { "" }
 $helper = Join-Path $PSScriptRoot "engine-release.ts"
-$explicitSource = [bool]($env:NIRVANA_ENGINE_URL -or $env:NIRVANA_ENGINE_TARBALL)
+$explicitSource = [bool]$env:NIRVANA_ENGINE_TARBALL
 
 # 1. Already here?
 $nrvOnPath = [bool](Get-Command nrv -ErrorAction SilentlyContinue)
@@ -80,22 +89,18 @@ function Find-Bun {
 }
 $bun = Find-Bun
 if (-not $bun) {
-  Write-Host "Bun not found; installing in user space (no admin)..."
-  try { powershell -NoProfile -ExecutionPolicy Bypass -Command "irm bun.sh/install.ps1 | iex" } catch { }
+  # Bun's official installer, saved to a file first (never piped into iex) and
+  # asked for the pinned version.
+  Write-Host "Bun not found; installing Bun $bunVersion in user space (no admin)..."
+  $bunSetup = Join-Path ([IO.Path]::GetTempPath()) ("bun-install-" + [IO.Path]::GetRandomFileName() + ".ps1")
+  try {
+    Invoke-WebRequest -UseBasicParsing -Uri "https://bun.sh/install.ps1" -OutFile $bunSetup
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $bunSetup -Version $bunVersion
+  } catch { } finally { Remove-Item -Force $bunSetup -ErrorAction SilentlyContinue }
   $bun = Find-Bun
 }
 if (-not $bun) {
-  if (Get-Command node -ErrorAction SilentlyContinue) {
-    if ($installedVer -like "*-*" -and -not $explicitSource) {
-      Write-Host "Bun could not be installed, and npx @nirvana-os/cli would replace the installed $installedVer with an older stable. Install Bun and re-run."
-      exit 4
-    }
-    Write-Host "Bun could not be installed; falling back to npx @nirvana-os/cli (Node)."
-    & npx -y @nirvana-os/cli
-    exit $LASTEXITCODE
-  }
-  Write-Host "Bun could not be installed and Node is absent. Install Bun and re-run:"
-  Write-Host '  powershell -c "irm bun.sh/install.ps1 | iex"'
+  Write-Host "Bun could not be installed. Install Bun $bunVersion (https://bun.sh) and re-run."
   exit 4
 }
 $env:Path = (Split-Path -Parent $bun) + ";" + $env:Path
@@ -114,6 +119,11 @@ if ($installedVer -and -not $explicitSource -and (Test-Path $helper)) {
     if ($parts.Count -ge 3 -and $parts[0] -eq "fallback") { $url = $parts[2] }
     $guard = $true
   }
+}
+# The asset comes from the official GitHub releases, whatever the plan said.
+if (-not $env:NIRVANA_ENGINE_TARBALL -and -not $dev -and -not $url.StartsWith("https://github.com/$officialRepo/releases/")) {
+  Write-Host "Refusing to download the engine from ${url}: only https://github.com/$officialRepo/releases/ is accepted."
+  exit 5
 }
 
 # 6-7. The tarball, extracted with RELATIVE paths (an absolute path carries a ":").
@@ -140,7 +150,8 @@ try {
       $expected = (Get-Content (Join-Path $work "engine.tar.gz.sha256") -First 1).Substring(0, 64)
     } catch { $expected = "" }
   }
-  # Verify the bytes against the published checksum when both exist.
+  # The checksum is required; without one nothing is installed unless the
+  # person passed -AllowUnverified.
   if ($expected) {
     $actual = (Get-FileHash -Algorithm SHA256 (Join-Path $work "engine.tar.gz")).Hash.ToLower()
     if ($actual -ne $expected.ToLower()) {
@@ -151,9 +162,18 @@ try {
       exit 6
     }
     Write-Host "Checksum verified (sha256 $actual)."
+  } elseif ($AllowUnverified) {
+    Write-Host "No checksum found for this tarball; installing anyway (-AllowUnverified)."
   } else {
-    Write-Host "No checksum published for this asset; proceeding without integrity verification."
+    Write-Host "No checksum found for this tarball. Nothing was installed. Re-run with -AllowUnverified only if you trust this tarball."
+    exit 6
   }
+  # Every path in the archive stays inside it: no absolute path, no "..".
+  Push-Location $work
+  $listing = @(& tar -tzf engine.tar.gz)
+  Pop-Location
+  $bad = $listing | Where-Object { $_ -match '^[/\\]' -or $_ -match '^[A-Za-z]:' -or $_ -match '(^|[/\\])\.\.([/\\]|$)' } | Select-Object -First 1
+  if ($bad) { Write-Host "Refusing the engine tarball: it contains the path '$bad', which would land outside the install folder."; exit 5 }
   New-Item -ItemType Directory -Path (Join-Path $work "src") | Out-Null
   Push-Location $work
   & tar -xzf engine.tar.gz -C src
