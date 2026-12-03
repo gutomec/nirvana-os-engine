@@ -6,6 +6,13 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.9 — 2026-12-03
+
+Uma correção de segurança no código do próprio engine: o Glance, o cockpit local, não aceita mais trabalho vindo de outros sites abertos no navegador.
+
+- **Uma página aberta no navegador conseguia iniciar trabalho pelo Glance.** Em loopback, a única credencial do Glance é estar nesta máquina, e toda página aberta no navegador da pessoa também está. Os endpoints de ação (`/api/actions/*`, o chat incluído) não conferiam a origem nem o tipo do corpo, então um POST simples vindo de outro site iniciava um job, e esse job roda com a autonomia total do engine. Agora toda requisição em loopback passa por uma fronteira de navegador antes de qualquer rota: uma requisição que nomeia um host diferente de `localhost`, `127.0.0.1` ou `[::1]` na porta do Glance é recusada (421), o que também fecha o DNS rebinding nas leituras; uma escrita de outra origem, ou marcada como cross-site, é recusada (403); uma escrita cujo corpo não é JSON é recusada (415). A página do próprio cockpit, e os programas que não enviam o cabeçalho `Origin`, funcionam como antes.
+- **O Glance começa somente leitura.** O `nrv glance` liga os endpoints de escrita só com `--allow-actions`, que a documentação e as instruções dos agentes já passam; `--read-only` prevalece sobre ele. Uma instância servida (`--host` fora do loopback) continua exigindo a chave Bearer.
+
 ## 0.19.8 — 2026-12-03
 
 Uma melhoria de segurança no código do próprio engine: a skill `nirvana` instala o engine do jeito que as auditorias de diretórios de skills pedem e diz com clareza o que é instrução e o que é material.

@@ -3,12 +3,12 @@
  * glance.ts — Nirvana Glance entrypoint.
  *
  * Usage:
- *   bun glance.ts                          # auto-port, opens browser, Apple theme
+ *   bun glance.ts                          # auto-port, opens browser, Apple theme, read-only
  *   bun glance.ts --port 4242              # fixed port
  *   bun glance.ts --no-open                # don't auto-open browser
  *   bun glance.ts --idle-min 60            # 60min idle timeout (default 30)
  *   bun glance.ts --theme awwwards         # awwwards-style hero
- *   bun glance.ts --allow-actions          # enables write endpoints (Phase 5)
+ *   bun glance.ts --allow-actions          # enables write endpoints (chat, setup, actions)
  *   bun glance.ts --host 0.0.0.0           # served instance: requires a Bearer credential
  *                                          # (nrv serve keygen --glance) and pins this
  *                                          # process's logs to its own project (tenancy)
@@ -27,8 +27,9 @@ if (flags.help || flags.h) {
   console.log(`glance — Nirvana cockpit (web UI)
 
 USAGE
-  glance                              full cockpit on 127.0.0.1 (actions ON), opens browser
-  glance --read-only                  browse only; disable all write endpoints
+  glance                              cockpit on 127.0.0.1, read-only, opens browser
+  glance --allow-actions              full cockpit: chat, setup, saving settings, actions
+  glance --read-only                  browse only, even with --allow-actions
   glance --port 4242                  fixed port instead of auto
   glance --no-open                    don't auto-open the browser
   glance --idle-min 60                idle timeout in minutes (default 30; 0 = never shut down on idle)
@@ -36,12 +37,15 @@ USAGE
   glance --host 0.0.0.0               served instance — see SERVED below
   glance -h | --help                  this message
 
-WRITE ACTIONS (ON by default)
-  The cockpit operates the system out of the box — chat, setup (copy squads/
-  businesses/mind-clones into a project), save .env changes (live-reload), and
-  the actions menu (index, audit-batch, run-smoke, …). The server binds to
-  127.0.0.1 only, so it stays private to this machine.
-  Use --read-only for a safe, look-but-don't-touch session.
+WRITE ACTIONS (--allow-actions)
+  With --allow-actions the cockpit operates the system: chat, setup (copy
+  squads/businesses/mind-clones into a project), save .env changes
+  (live-reload), and the actions menu (index, audit-batch, run-smoke, …).
+  Work it starts runs with the engine's full autonomy, so it is off unless
+  asked for. The server binds to 127.0.0.1 only, and on loopback it answers
+  only to its own host name (no DNS rebinding) and takes writes only from its
+  own page or from a program, with a JSON body: other sites open in the
+  browser cannot reach it.
 
 SERVED (--host beyond loopback)
   Every request needs Authorization: Bearer <token>, minted with
@@ -56,11 +60,11 @@ SERVED (--host beyond loopback)
 EXECUTION
   A Message in an adopted project runs in a child dispatch process (the server
   never blocks). NIRVANA_GLANCE_EXECUTION=0 (or nrv config set glance.execution false)
-  keeps the cockpit up without spawning anything; --read-only disables execution as well.
+  keeps the cockpit up without spawning anything; without --allow-actions there is no execution.
 
 EXAMPLES
-  glance                              # full cockpit (most common usage)
-  glance --read-only                  # browse without any write capability
+  glance --allow-actions              # full cockpit (most common usage)
+  glance                              # browse without any write capability
   glance --theme apple-dark           # dark cockpit
 
 The cockpit auto-detects the project root from \$cwd (walks up looking for
@@ -84,11 +88,12 @@ if (host !== "127.0.0.1" && host !== "localhost" && host !== "::1") {
     console.error(`[glance] WARNING: bound to ${host} with zero --glance keys — every request will be refused until you run \`nrv serve keygen --glance\`.`);
   }
 }
-// Glance is the Nirvana-OS control cockpit: write actions (setup, saving .env,
-// chat, running actions) come ENABLED by default. The server binds only to
-// 127.0.0.1, so it stays restricted to this machine. --read-only returns to
-// read-only mode; --allow-actions is still accepted (no-op, compatibility).
-const allowActions = !flags["read-only"];
+// Glance is the Nirvana-OS control cockpit. It starts read-only: write actions
+// (setup, saving .env, chat, running actions) start work with the engine's full
+// autonomy, so they are on only when asked for with --allow-actions, as every
+// doc and agent invocation passes. On loopback the browser boundary in the
+// server also keeps other sites out; --read-only wins over --allow-actions.
+const allowActions = !!flags["allow-actions"] && !flags["read-only"];
 const themeFlag = (flags.theme as string) || "apple";
 const theme = (["apple", "apple-dark", "awwwards"].includes(themeFlag) ? themeFlag : "apple") as "apple" | "apple-dark" | "awwwards";
 
