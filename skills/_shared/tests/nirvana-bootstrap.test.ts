@@ -232,7 +232,9 @@ describe("bootstrap checksum", () => {
     fs.mkdirSync(stage, { recursive: true });
     fs.writeFileSync(path.join(tmp, "stage", "evil.txt"), "x");
     const tb = path.join(tmp, "evil.tar.gz");
-    expect(spawnSync("tar", ["-czf", tb, "-C", stage, "../evil.txt"], { encoding: "utf8" }).status).toBe(0);
+    // -P keeps the "../" in the member name: GNU tar strips it otherwise.
+    expect(spawnSync("tar", ["-czPf", tb, "-C", stage, "../evil.txt"], { encoding: "utf8" }).status).toBe(0);
+    expect(spawnSync("tar", ["-tzf", tb], { encoding: "utf8" }).stdout).toContain("../evil.txt");
     const digest = createHash("sha256").update(fs.readFileSync(tb)).digest("hex");
     fs.writeFileSync(`${tb}.sha256`, `${digest}  nirvana-os-engine.tar.gz\n`);
     const { code, out } = runWithTarball(home, tmp, tb, [yes]);
