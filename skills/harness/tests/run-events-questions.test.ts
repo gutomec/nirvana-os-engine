@@ -228,7 +228,9 @@ describe("a dispatch someone follows", () => {
     expect(question, "the worker never asked").not.toBeNull();
     expect(question!.options).toEqual(["formal", "friendly"]);
     expect(JSON.parse(run(JOB, ["status", id, "--json"]).stdout).job.state).toBe("waiting_on_person");
-    expect(run(JOB, ["answer", id, question!.id, "friendly", "--via", "desktop"]).status).toBe(0);
+    // As the desktop app answers: the person's text in the environment, off the command line.
+    const answered = spawnSync(process.execPath, [JOB, "answer", id, question!.id, "--via", "desktop"], { cwd: project, encoding: "utf8", env: { ...env, NIRVANA_ANSWER: "friendly" } });
+    expect(answered.status, answered.stderr).toBe(0);
 
     const done = run(JOB, ["wait", id, "--timeout", "150", "--json"]);
     expect(done.status, done.stdout + done.stderr).toBe(0);

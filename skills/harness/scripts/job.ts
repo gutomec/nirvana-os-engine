@@ -7,7 +7,7 @@
 //   nrv job list [--limit <n>] [--status <s>] [--project <dir>] [--json] the newest jobs first
 //   nrv job events <id> [--follow] [--timeout <s>] [--json]   what the run did, in order (its _EVENTS.jsonl)
 //   nrv job questions <id> [--json]                   what the run asks the person, answered or not
-//   nrv job answer <id> <question-id> <answer...>     answer one; the worker goes on with it
+//   nrv job answer <id> <question-id> <answer...>     answer one; the worker goes on with it (or the answer in NIRVANA_ANSWER)
 //
 // `nrv dispatch … --exec --detach` starts a job and prints its id. `wait` is
 // bounded (default 540 s, at most 570 s) so it fits a host's command limit,
@@ -202,8 +202,10 @@ if (cmd === "answer") {
   const db = store();
   const job = needJob(db);
   const questionId = positional[2];
-  const answer = positional.slice(3).join(" ").trim();
-  if (!questionId || !answer) fail(`usage: nrv job answer <id> <question-id> <answer...>`, EXIT.INVALID_ARGS);
+  // NIRVANA_ANSWER: for an app that must not put the person's free text on a
+  // command line a shell reads (a .cmd shim on Windows).
+  const answer = (positional.length > 3 ? positional.slice(3).join(" ") : process.env.NIRVANA_ANSWER ?? "").trim();
+  if (!questionId || !answer) fail(`usage: nrv job answer <id> <question-id> <answer...>  (or the answer in NIRVANA_ANSWER)`, EXIT.INVALID_ARGS);
   if (job.status !== "running" || !job.run_dir) fail(`job answer: job ${job.id} is not running; its questions took their defaults`, EXIT.INVALID_ARGS);
   const asked = listQuestions(job.run_dir!).find((q) => q.id === questionId);
   if (!asked) fail(`job answer: job ${job.id} has no question "${questionId}". See them: nrv job questions ${job.id}`, EXIT.INVALID_ARGS);
