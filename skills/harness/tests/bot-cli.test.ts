@@ -2,7 +2,7 @@
 // OpenBot agent is open to local scripts and Hermes has no Bot: every answer
 // says what to do next. Then with one Hermes Bot in the roster. Then the
 // person's own bots: made, listed, asked (on a fake claude that shows what
-// the bot was given), asked as a background job, and removed.
+// the bot was given), asked as a background job, given connectors, and removed.
 import { afterAll, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -29,9 +29,20 @@ import * as path from "node:path";
 const task = await Bun.stdin.text();
 const args = Bun.argv.slice(2);
 const at = (flag) => args[args.indexOf(flag) + 1];
+// The connectors it offers: its list, then the first line of a run, which says who is signed in.
+if (args[0] === "mcp" && args[1] === "list") {
+  console.log("Checking MCP server health…\n\nclaude.ai Gmail: https://gmailmcp.googleapis.com/mcp/v1 - ✔ Connected\nlocal-notes: notes-mcp --stdio - ✔ Connected");
+  process.exit(0);
+}
+if (args.includes("stream-json")) {
+  console.log(JSON.stringify({ type: "system", subtype: "init", mcp_servers: [{ name: "claude.ai Gmail", status: "needs-auth" }, { name: "local-notes", status: "connected" }] }));
+  await new Promise((r) => setTimeout(r, 30_000));
+  process.exit(0);
+}
 const mcp = args.includes("--mcp-config") ? JSON.parse(fs.readFileSync(at("--mcp-config"), "utf8")) : null;
+const settings = args.includes("--settings") && fs.existsSync(at("--settings")) ? JSON.parse(fs.readFileSync(at("--settings"), "utf8")) : null;
 const prompt = args.includes("--append-system-prompt-file") ? fs.readFileSync(at("--append-system-prompt-file"), "utf8") : at("--append-system-prompt");
-fs.writeFileSync(path.join(process.env.FAKE_LOG_DIR, "call-" + Date.now() + ".json"), JSON.stringify({ args, task, cwd: process.cwd(), mcp, prompt, workspace: process.env.NIRVANA_RUN_WORKSPACE }));
+fs.writeFileSync(path.join(process.env.FAKE_LOG_DIR, "call-" + Date.now() + ".json"), JSON.stringify({ args, task, cwd: process.cwd(), mcp, settings, prompt, workspace: process.env.NIRVANA_RUN_WORKSPACE }));
 fs.writeFileSync(path.join(process.cwd(), "poster.txt"), "a poster for: " + task);
 console.log(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "Made poster.txt.", session_id: args.includes("--resume") ? at("--resume") : at("--session-id"), total_cost_usd: 0.01 }));
 `);
@@ -157,6 +168,50 @@ describe("nrv bot: the person's own bots", () => {
     expect(approvalState(caller, id, new Date(asked.getTime() + 60_000)).state).toBe("waiting");
     expect(approvalState(caller, id, new Date(asked.getTime() + 5 * 60_000))).toEqual({ state: "refused", answer: "Refuse", by: "default" });
   });
+
+  test("connectors: the runtime's offer, given to a bot, and a turn that loads only them", () => {
+    const offered = run(["connectors", "estudio-de-poster", "--json"]);
+    expect(offered.code, offered.err).toBe(0);
+    expect(JSON.parse(offered.out)).toEqual({
+      ok: true, bot: { id: "estudio-de-poster", name: "Estúdio de Pôster", runtime: "claude-code" }, connectors: [],
+      available: [
+        { name: "claude.ai Gmail", url: "https://gmailmcp.googleapis.com/mcp/v1", status: "needs-auth", source: "claude.ai" },
+        { name: "local-notes", url: null, status: "connected", source: "local" },
+      ],
+    });
+    expect(run(["connectors", "estudio-de-poster"]).out).toContain('"claude.ai Gmail": needs-auth (sign in to it in Claude Code: /mcp)');
+
+    const given = [{ name: "claude.ai Gmail", url: "https://gmailmcp.googleapis.com/mcp/v1", access: "ask" }, { name: "local-notes", access: "allowed" }];
+    const set = run(["connectors", "estudio-de-poster", "--set", "--json"], { NIRVANA_BOT_CONNECTORS: JSON.stringify(given) });
+    expect(set.code, set.err).toBe(0);
+    expect(JSON.parse(set.out).connectors).toEqual(given);
+    expect(fs.readFileSync(path.join(home, "bots", "estudio-de-poster", "bot.yaml"), "utf8")).toContain("access: ask");
+    expect(run(["connectors", "estudio-de-poster", "--set"], { NIRVANA_BOT_CONNECTORS: JSON.stringify([{ name: "x", url: "http://example.com", access: "ask" }]) }).err).toContain("an https URL");
+    expect(run(["connectors", "revisor", "--set"], { NIRVANA_BOT_CONNECTORS: JSON.stringify(given) }).err).toContain("Revisor runs on codex, and connectors work on claude-code bots for now.");
+    expect(run(["connectors", "revisor", "--json"]).out).toContain("A bot on codex has no connectors yet");
+
+    // The turn: no strict flag; the settings keep the nirvana server and the two connectors, and Gmail asks.
+    const r = run(["ask", "estudio-de-poster", "leia meus e-mails", "--json"]);
+    expect(r.code, r.err).toBe(0);
+    const call = calls().at(-1);
+    expect(call.args).not.toContain("--strict-mcp-config");
+    expect(call.settings).toEqual({
+      allowedMcpServers: [{ serverCommand: [call.mcp.mcpServers.nirvana.command, ...call.mcp.mcpServers.nirvana.args] }, { serverUrl: "https://gmailmcp.googleapis.com/mcp/v1" }, { serverName: "local-notes" }],
+      permissions: { ask: ["mcp__claude_ai_Gmail"] },
+    });
+    expect(call.args[call.args.indexOf("--permission-prompt-tool") + 1]).toBe("mcp__nirvana__permission_prompt");
+    expect(call.args[call.args.indexOf("--allowedTools") + 1].split(" ")).toEqual(["Write", "Edit", "Read", "Glob", "Grep", "WebSearch", "WebFetch", "mcp__nirvana", "ToolSearch", "mcp__local-notes"]);
+    expect(call.prompt).toContain("You may also use these connectors of the person's: Gmail (the person approves each use), local-notes.");
+
+    // Taken away: the next turn is closed again.
+    expect(JSON.parse(run(["connectors", "estudio-de-poster", "--set", "--json"], { NIRVANA_BOT_CONNECTORS: "[]" }).out).connectors).toEqual([]);
+    expect(fs.readFileSync(path.join(home, "bots", "estudio-de-poster", "bot.yaml"), "utf8")).not.toContain("connectors");
+    run(["ask", "estudio-de-poster", "outro"]);
+    const closed = calls().at(-1);
+    expect(closed.args).toContain("--strict-mcp-config");
+    expect(closed.args).not.toContain("--permission-prompt-tool");
+    expect(closed.settings).toBeNull();
+  }, spawnBudgetMs(12));
 
   test("remove takes the bot away", () => {
     expect(run(["remove", "revisor"]).out).toContain("Removed Revisor (revisor).");

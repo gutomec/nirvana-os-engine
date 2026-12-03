@@ -16,6 +16,7 @@ import * as path from "node:path";
 import { parse, stringify } from "yaml";
 import { paths } from "./bun-helpers.ts";
 import { envPath } from "./env-path.js";
+import { connectorsWorkOn, readConnectors, type BotConnector } from "./bot-connectors.ts";
 
 /** A bot's id: its folder's name, what `nrv bot ask` takes. */
 export const BOT_ID_RE = /^[a-z0-9][a-z0-9-]{0,47}$/;
@@ -31,6 +32,8 @@ export interface NirvanaBot {
   runtime: BotRuntime;
   model: string | null;
   created_at: string | null;
+  /** The person's connectors it may use (bot-connectors.ts); none by default. */
+  connectors: BotConnector[];
 }
 
 export function botsDir(): string {
@@ -64,7 +67,26 @@ export function readBot(id: string): NirvanaBot | null {
     runtime: raw.runtime,
     model: typeof raw.model === "string" && raw.model.trim() ? raw.model.trim() : null,
     created_at: typeof raw.created_at === "string" ? raw.created_at : null,
+    connectors: readConnectors(raw.connectors),
   };
+}
+
+/** Gives the bot these connectors, in place of the ones it had; an empty list takes them all away. */
+export function setBotConnectors(id: string, connectors: unknown): NirvanaBot {
+  const bot = readBot(id);
+  if (!bot) throw new Error(`There is no bot "${id}".`);
+  if (!Array.isArray(connectors)) throw new Error("The connectors are a list.");
+  const list = readConnectors(connectors);
+  if (list.length !== connectors.length) throw new Error("Each connector needs a name, an access of ask or allowed, and an https URL when it has one.");
+  if (list.length && !connectorsWorkOn(bot.runtime)) throw new Error(`${bot.name} runs on ${bot.runtime}, and connectors work on claude-code bots for now.`);
+  const file = path.join(bot.dir, "bot.yaml");
+  const raw = (parse(fs.readFileSync(file, "utf8")) ?? {}) as Record<string, unknown>;
+  if (list.length) raw.connectors = list;
+  else delete raw.connectors;
+  const temporary = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(temporary, stringify(raw), "utf8");
+  fs.renameSync(temporary, file);
+  return readBot(id)!;
 }
 
 /** Every bot whose bot.yaml reads, by name. */

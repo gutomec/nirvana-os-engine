@@ -28,7 +28,10 @@ import { isSafeId } from "../../_shared/lib/run-id.ts";
 import { loadTeam, scopeLibrary, teamFileOf, teamHomeDir, TEAM_SLUG_RE } from "../../_shared/lib/team.ts";
 import { teamProjectFolder, writeTeamCost } from "../../_shared/lib/team-cost.ts";
 import { endJob, jobLogFile, jobLogTail, startDetachedJob } from "./job-launch.ts";
-import { APPROVAL_TIMEOUT_MIN, approvalState, askApproval, botCaller, claimStart, withoutBotEnv, type BotCaller } from "./bot-approval.ts";
+import { APPROVAL_TIMEOUT_MIN, approvalState, askApproval, askToolUse, botCaller, claimStart, grantedForCall, grantForCall, toolUseState, withoutBotEnv, type BotCaller } from "./bot-approval.ts";
+import { appendRunEvent } from "../../_shared/lib/run-events.ts";
+import { connectorLabel, connectorOfTool, connectorToolPrefix } from "../../_shared/lib/bot-connectors.ts";
+import { readBot } from "../../_shared/lib/nirvana-bots.ts";
 import { pidAlive } from "./run-ledger.ts";
 
 export const PROTOCOL_MODERN = "2026-07-28";
@@ -174,6 +177,27 @@ export const TOOLS: ToolDef[] = [
   },
 ];
 
+/** The tool a bot's Claude Code asks when the bot wants a tool it may not use on its own
+ *  (bot-turn.ts passes it as `--permission-prompt-tool`). Listed only for a bot. */
+export const PERMISSION_TOOL: ToolDef = {
+  name: "permission_prompt",
+  title: "Ask the person to approve a tool",
+  description: "Called by a bot's runtime, never by the bot: it asks the person before the bot uses one of their connectors.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      tool_name: { type: "string", description: "The tool the bot wants to use." },
+      input: { type: "object", description: "What the bot would give it." },
+      tool_use_id: { type: "string" },
+    },
+    required: ["tool_name", "input"],
+  },
+  annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+};
+
+/** The tools this server offers: a bot's runtime also gets the permission tool. */
+export const listedTools = (): ToolDef[] => (botCaller() ? [...TOOLS, PERMISSION_TOOL] : TOOLS);
+
 interface ToolResult { content: Array<{ type: "text"; text: string }>; structuredContent?: Record<string, unknown>; isError?: boolean }
 
 const ok = (text: string, structured?: Record<string, unknown>): ToolResult => ({ content: [{ type: "text", text }], ...(structured ? { structuredContent: structured } : {}) });
@@ -312,6 +336,43 @@ async function toolApprovalWait(args: Record<string, unknown>, ctx: CallContext)
   const id = typeof args.id === "string" ? args.id.trim() : "";
   if (!APPROVAL_ID_RE.test(id)) return toolError(`id must be the approval id dispatch or revise gave, like q-mx1abc-1f2e (got "${id}").`);
   return awaitApproval(caller, id, ctx);
+}
+
+/**
+ * Claude Code's question about a tool the bot may not use on its own. Only a
+ * connector of the bot's is ever allowed: an "allowed" one at once, an "ask"
+ * one when the person approves it. This is the one tool that waits for the
+ * person longer than TOOL_MAX_WAIT_S, up to APPROVAL_TIMEOUT_MIN: only Claude
+ * Code calls it, and it waits for the answer (measured on 2.1.336: 5 min 10 s).
+ */
+async function toolPermissionPrompt(args: Record<string, unknown>, ctx: CallContext): Promise<ToolResult> {
+  const decide = (decision: Record<string, unknown>) => ok(JSON.stringify(decision));
+  const caller = botCaller();
+  if (!caller) return decide({ behavior: "deny", message: "Only a bot's runtime asks this." });
+  const tool = typeof args.tool_name === "string" ? args.tool_name : "";
+  const input = args.input && typeof args.input === "object" && !Array.isArray(args.input) ? args.input : {};
+  const connector = connectorOfTool(tool, readBot(caller.id)?.connectors ?? []);
+  const note = (allowed: boolean, how: string) =>
+    appendRunEvent(caller.run, { type: "note", job: caller.job, actor: { kind: "bot", id: caller.id, name: caller.name }, data: { tool, connector: connector?.name ?? null, allowed, how } });
+  const deny = (how: string, message: string) => { note(false, how); return decide({ behavior: "deny", message }); };
+  const allow = (how: string) => { note(true, how); return decide({ behavior: "allow", updatedInput: input }); };
+  if (!connector) return deny("not-a-connector", `${tool || "That tool"} is not one this bot may use.`);
+  const label = connectorLabel(connector.name);
+  if (connector.access === "allowed") return allow("allowed");
+  if (grantedForCall(caller, connector.name)) return allow("approved-for-call");
+  const question = askToolUse(caller, { tool, connector: connector.name, prefix: connectorToolPrefix(connector.name), label, input });
+  if (!question) return deny("too-many-questions", `This call already asked the person as often as one call may, so ${label} was not used. Do not try it another way: say what you would have done with it.`);
+  for (;;) {
+    const state = toolUseState(caller, question, label);
+    if (state === "approved") return allow("approved");
+    if (state === "approved-for-call") {
+      grantForCall(caller, connector.name);
+      return allow("approved-for-call");
+    }
+    if (state === "unanswered") return deny(state, `Nobody answered in ${APPROVAL_TIMEOUT_MIN} minutes, so ${label} was not used. Do not try it another way: say what you would have done with it.`);
+    if (state !== "waiting") return deny(state, `The person did not approve this use of ${label}. Do not try it another way: say what you would have done with it.`);
+    await sleep(1000, ctx.signal);
+  }
 }
 
 async function launchJob(kind: "dispatch" | "revise", script: string, args: string[], ctx: CallContext, label: string, id?: string, cwd: string = ctx.cwd, env?: NodeJS.ProcessEnv): Promise<ToolResult> {
@@ -477,6 +538,7 @@ export async function callTool(name: string, args: Record<string, unknown>, ctx:
     case "revise": return toolRevise(args, ctx);
     case "team_cost": return toolTeamCost(args, ctx);
     case "approval_wait": return toolApprovalWait(args, ctx);
+    case "permission_prompt": return toolPermissionPrompt(args, ctx);
   }
   throw new Error(`unknown tool ${name}`);
 }
@@ -580,12 +642,12 @@ export class McpServer {
         this.reply(id, complete({}));
         return;
       case "tools/list":
-        this.reply(id, complete({ tools: TOOLS, ...(modern ? { ttlMs: 3_600_000, cacheScope: "private" } : {}) }));
+        this.reply(id, complete({ tools: listedTools(), ...(modern ? { ttlMs: 3_600_000, cacheScope: "private" } : {}) }));
         return;
       case "tools/call": {
         const name = typeof params?.name === "string" ? params.name : "";
-        if (!TOOLS.some((t) => t.name === name)) {
-          this.fail(id, { code: -32602, message: `Unknown tool "${name}". tools/list names them: ${TOOLS.map((t) => t.name).join(", ")}` });
+        if (!listedTools().some((t) => t.name === name)) {
+          this.fail(id, { code: -32602, message: `Unknown tool "${name}". tools/list names them: ${listedTools().map((t) => t.name).join(", ")}` });
           return;
         }
         const args = params?.arguments && typeof params.arguments === "object" && !Array.isArray(params.arguments) ? params.arguments : {};

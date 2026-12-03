@@ -8,6 +8,11 @@
 //   the bot cannot change it after the person saw it;
 // - it starts that job once, whoever asks again;
 // - it lasts APPROVAL_TIMEOUT_MIN; silence is a refusal.
+//
+// A connector of the person's that the bot may use only when asked
+// (bot-connectors.ts) goes the same way, one use at a time: Claude Code asks
+// the engine's permission tool, which asks the person. The person may approve
+// that use, every use of that connector for the rest of the call, or neither.
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { answerQuestion, askQuestion, readAnswer, readQuestion, touchQuestion } from "../../_shared/lib/run-questions.ts";
@@ -17,7 +22,11 @@ import { BOT_ENV } from "./bot-turn.ts";
 export const APPROVAL_TIMEOUT_MIN = 5;
 export const APPROVE = "Approve";
 export const REFUSE = "Refuse";
+/** The answer that approves every use of a connector for the rest of the call. */
+export const approveForCall = (label: string) => `Approve ${label} for this call`;
 const APPROVALS_DIR = "_APPROVALS";
+/** The connectors the person approved for the rest of the call. */
+const GRANTS_FILE = "connectors.json";
 /** What the person may answer, in their words, to mean yes. */
 const YES = /^(approve|approved|yes|y|ok|okay|go|sim|s|aprovar|aprovo|aprovado|pode|claro)[.!]*$/i;
 
@@ -134,4 +143,84 @@ export function claimStart(caller: BotCaller, question: string, job: string): st
   const approval = readApproval(caller, question);
   appendRunEvent(caller.run, { type: "note", job: caller.job, actor: actorOf(caller), data: { started: job, label: approval?.label ?? null } });
   return null;
+}
+
+/** A use of one of the person's connectors, for them to approve. */
+export interface ToolUse {
+  /** The runtime's name for the tool, `mcp__<server>__<tool>`. */
+  tool: string;
+  /** Its server's name, and the prefix its tools carry. */
+  connector: string;
+  prefix: string;
+  /** The name the person reads. */
+  label: string;
+  input: unknown;
+}
+
+const grantsFile = (caller: BotCaller) => path.join(caller.run, APPROVALS_DIR, GRANTS_FILE);
+
+function grants(caller: BotCaller): string[] {
+  try {
+    const data: unknown = JSON.parse(fs.readFileSync(grantsFile(caller), "utf8"));
+    return Array.isArray(data) ? data.filter((name): name is string => typeof name === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Did the person approve every use of this connector for the rest of the call? */
+export function grantedForCall(caller: BotCaller, connector: string): boolean {
+  return grants(caller).includes(connector);
+}
+
+export function grantForCall(caller: BotCaller, connector: string): void {
+  const now = grants(caller);
+  if (now.includes(connector)) return;
+  fs.mkdirSync(path.join(caller.run, APPROVALS_DIR), { recursive: true });
+  const temporary = `${grantsFile(caller)}.${process.pid}.tmp`;
+  fs.writeFileSync(temporary, JSON.stringify([...now, connector]), { encoding: "utf8", mode: 0o600 });
+  fs.renameSync(temporary, grantsFile(caller));
+}
+
+/** What the tool was given, short enough for a question. */
+function inputLine(input: unknown): string {
+  if (!input || typeof input !== "object" || Object.keys(input).length === 0) return "";
+  const text = JSON.stringify(input);
+  return text.length > 300 ? `${text.slice(0, 299)}…` : text;
+}
+
+/** Asks the person to approve the use. Null when the call already asked as often as a call may. */
+export function askToolUse(caller: BotCaller, use: ToolUse, now: Date = new Date()): string | null {
+  const tool = use.tool.startsWith(`${use.prefix}__`) ? use.tool.slice(use.prefix.length + 2) : use.tool;
+  const input = inputLine(use.input);
+  const question = askQuestion(caller.run, {
+    question: `${caller.name} wants to use ${use.label} (${tool})${input ? `: ${input}` : ""}`,
+    options: [APPROVE, approveForCall(use.label), REFUSE],
+    default: REFUSE,
+    why: `It acts on your ${use.label}, outside Nirvana.`,
+    timeoutMin: APPROVAL_TIMEOUT_MIN,
+    actor: actorOf(caller),
+    job: caller.job,
+  }, now);
+  return question?.id ?? null;
+}
+
+export type ToolUseState = "approved" | "approved-for-call" | "refused" | "unanswered" | "waiting" | "unknown";
+
+/** Where the person's answer stands; past its deadline, silence becomes the refusal. */
+export function toolUseState(caller: BotCaller, question: string, label: string, now: Date = new Date()): ToolUseState {
+  const asked = readQuestion(caller.run, question);
+  if (!asked) return "unknown";
+  let answer = readAnswer(caller.run, question);
+  if (!answer && now.getTime() >= Date.parse(asked.deadline)) {
+    answer = answerQuestion(caller.run, question, { answer: asked.default, by: "default", job: caller.job }, now).answer;
+  }
+  if (!answer) {
+    touchQuestion(caller.run, question, now);
+    return "waiting";
+  }
+  if (answer.by !== "person") return "unanswered";
+  const said = answer.answer.trim();
+  if (said === approveForCall(label)) return "approved-for-call";
+  return YES.test(said) ? "approved" : "refused";
 }

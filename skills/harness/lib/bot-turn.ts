@@ -8,7 +8,10 @@
 // bot's name and call in the environment: that is how the server knows a bot
 // is asking, and asks the person before any work starts (bot-approval.ts).
 // On claude-code the bot has file and web tools and the nirvana server, and
-// no shell; on codex it works under Codex's workspace sandbox.
+// no shell; on codex it works under Codex's workspace sandbox. On claude-code
+// it also has the connectors the person gave it (bot-connectors.ts), and no
+// other server of theirs: an "allowed" one's tools run, an "ask" one's go
+// through the nirvana server's permission tool, which asks the person.
 //
 // The turn writes the call's events (_EVENTS.jsonl): started, what it does
 // (from the hooks), the person's approvals, and how it ended.
@@ -19,8 +22,11 @@ import { botSession, botSoul, saveBotSession, type NirvanaBot } from "../../_sha
 import { DEFAULT_ALLOWED_TOOLS, runHeadless } from "../../_shared/lib/host-agent-driver.ts";
 import { RUN_WORKSPACE_ENV } from "../../_shared/lib/run-workspace.ts";
 import { serverLaunch } from "./mcp-register.ts";
+import { claudeConnectorRules, connectorLabel, type BotConnector } from "../../_shared/lib/bot-connectors.ts";
 
 export const BOT_MCP_NAME = "nirvana";
+/** The nirvana server's tool that answers a bot's permission prompts (mcp-server.ts). */
+export const BOT_PERMISSION_TOOL = `mcp__${BOT_MCP_NAME}__permission_prompt`;
 
 /** Set on the bot's MCP server: who is asking, and the call its approvals belong to. */
 export const BOT_ENV = {
@@ -40,6 +46,16 @@ export const BOT_DIRECTIVE = [
   "- Starting work spends the person's tokens, so `dispatch` and `revise` ask the person first. When the answer is to wait, call `approval_wait` with the id it gives; never ask twice for the same work. If the person refuses, do not start it another way: say what you would have done.",
   "- End with a short answer: what you did, and where the files are.",
 ].join("\n");
+
+/** The directive, with the person's connectors the bot may use. */
+export function botDirective(connectors: BotConnector[]): string {
+  if (!connectors.length) return BOT_DIRECTIVE;
+  const named = connectors.map((c) => `${connectorLabel(c.name)}${c.access === "ask" ? " (the person approves each use)" : ""}`).join(", ");
+  return [
+    BOT_DIRECTIVE,
+    `- You may also use these connectors of the person's: ${named}. Load their tools with ToolSearch when you need them. A use the person does not approve is not tried another way: say what you would have done.`,
+  ].join("\n");
+}
 
 export interface BotTurnResult {
   state: "done" | "failed";
@@ -87,15 +103,19 @@ export function runBotTurn(bot: NirvanaBot, task: string, opts: BotTurnOptions):
   appendRunEvent(opts.folder, { type: "agent.started", job: opts.job, actor, data: { runtime: bot.runtime, model: bot.model } });
   const started = Date.now();
   const launch = serverLaunch(process.env);
+  const connectors = bot.runtime === "claude-code" ? bot.connectors : [];
+  const rules = claudeConnectorRules(connectors);
   const turn = (sessionId: string | null) => runHeadless({
     runtime: bot.runtime,
     prompt: task,
     cwd: opts.folder,
     model: bot.model ?? undefined,
-    appendSystemPrompt: `${botSoul(bot).trim()}\n\n${BOT_DIRECTIVE}`,
+    appendSystemPrompt: `${botSoul(bot).trim()}\n\n${botDirective(connectors)}`,
     ...(sessionId ? { sessionId } : {}),
     yolo: false,
-    ...(bot.runtime === "claude-code" ? { allowedTools: [...DEFAULT_ALLOWED_TOOLS, `mcp__${BOT_MCP_NAME}`] } : {}),
+    ...(bot.runtime === "claude-code" ? { allowedTools: [...DEFAULT_ALLOWED_TOOLS, `mcp__${BOT_MCP_NAME}`, ...(connectors.length ? ["ToolSearch", ...rules.allow] : [])] } : {}),
+    ...(connectors.length ? { connectors: { allowedMcpServers: rules.allowedMcpServers, ask: rules.ask } } : {}),
+    ...(rules.ask.length ? { permissionPromptTool: BOT_PERMISSION_TOOL } : {}),
     timeoutMs: opts.timeoutMs,
     label: `bot ${bot.id}`,
     // The hooks write what the bot does into the call's events.

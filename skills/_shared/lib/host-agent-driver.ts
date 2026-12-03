@@ -1351,6 +1351,16 @@ export interface RunHeadlessOpts {
    *  them to its own (`-c mcp_servers.<name>.*`). Other runtimes ignore it.
    *  A bot's turn passes the engine's own server here (nirvana-bots.ts). */
   mcpServers?: Record<string, McpServerLaunch>;
+  /** claude-code: the person's own MCP servers this run may use besides
+   *  `mcpServers` (a bot's connectors, bot-connectors.ts). The run then loads
+   *  the person's MCP configuration without `--strict-mcp-config`, and the
+   *  run's settings keep only these servers and its own (`allowedMcpServers`),
+   *  with an `ask` rule on the tools in `ask`. Not with `claudeSettings`. */
+  connectors?: { allowedMcpServers: Array<Record<string, string>>; ask: string[] };
+  /** claude-code: the MCP tool that answers the run's permission prompts
+   *  (`--permission-prompt-tool`): a tool the run may not use on its own goes
+   *  there instead of being refused. */
+  permissionPromptTool?: string;
 }
 
 export interface McpServerLaunch {
@@ -1897,8 +1907,19 @@ function runClaudeCode(opts: RunHeadlessOpts): RunHeadlessResult {
     fs.writeFileSync(file, JSON.stringify({ mcpServers }), { encoding: "utf8", mode: 0o600 });
     settingsTmp.push(file);
     args.push("--mcp-config", file);
-    if (!opts.noTools) args.push("--strict-mcp-config");
+    if (!opts.noTools && !opts.connectors) args.push("--strict-mcp-config");
   }
+  // The person's connectors the run may use, and nothing else of their MCP
+  // configuration: `allowedMcpServers` also has to name the run's own servers,
+  // by their exact command, or they would not load either.
+  if (opts.connectors && !opts.noTools) {
+    const file = path.join(os.tmpdir(), `nrv-settings-${randomUUID()}.json`);
+    const allowedMcpServers = [...servers.map(([, s]) => ({ serverCommand: [s.command, ...s.args] })), ...opts.connectors.allowedMcpServers];
+    fs.writeFileSync(file, JSON.stringify({ allowedMcpServers, permissions: { ask: opts.connectors.ask } }), { encoding: "utf8", mode: 0o600 });
+    settingsTmp.push(file);
+    args.push("--settings", file);
+  }
+  if (opts.permissionPromptTool) args.push("--permission-prompt-tool", opts.permissionPromptTool);
 
   // The directive goes LAST, and under a shell it does not go through argv at all
   // (claudeDirectiveArgs). Defence in depth: the file delivery is the cure, and last

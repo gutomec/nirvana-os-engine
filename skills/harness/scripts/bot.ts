@@ -10,6 +10,8 @@
 //   nrv bot status <deliveryId> [--out <dir>]     pick up a call that waited for its person
 //   nrv bot create "<name>" --runtime <r>         a new bot of the person's own
 //   nrv bot remove <id>                           remove one of the person's own bots
+//   nrv bot connectors <id>                       the person's connectors it may use, and the ones its runtime offers
+//   nrv bot connectors <id> --set                 gives it the connectors in NIRVANA_BOT_CONNECTORS (JSON)
 //
 // A detached call is a job like a dispatch: its folder (~/.nirvana/state/
 // bot-calls/<job>) holds the files it made, its events and its questions, so
@@ -30,7 +32,8 @@ import { EXIT, parseArgs } from "../../_shared/lib/bun-helpers.ts";
 import { nirvanaHome } from "../../_shared/lib/deps-home.ts";
 import { finishJob, getJob, JOB_ID_RE, listJobs, newJobId, noteJob, openJobStore } from "../../_shared/lib/job-store.ts";
 import { appendRunEvent, type RunActor } from "../../_shared/lib/run-events.ts";
-import { BOT_RUNTIMES, botsDir, createBot, findBot, nirvanaBots, removeBot, type NirvanaBot } from "../../_shared/lib/nirvana-bots.ts";
+import { BOT_RUNTIMES, botsDir, createBot, findBot, nirvanaBots, removeBot, setBotConnectors, type NirvanaBot } from "../../_shared/lib/nirvana-bots.ts";
+import { availableConnectors, connectorLabel } from "../../_shared/lib/bot-connectors.ts";
 import { JOB_ID_ENV, startDetachedJob } from "../lib/job-launch.ts";
 import { madeFiles, runBotTurn, type BotTurnResult } from "../lib/bot-turn.ts";
 import { emitAudit } from "../../_shared/lib/audit-emit.ts";
@@ -48,6 +51,8 @@ const USAGE = [
   `  create "<name>" --runtime <${BOT_RUNTIMES.join("|")}> [--description "<what it does>"] [--model <id>] [--id <id>]`,
   "                                          a bot of your own, in BOTS_DIR (~/bots)",
   "  remove <id>                             remove one of your bots (its calls' files stay)",
+  "  connectors <id>                         the connectors of yours it may use, and the ones its runtime offers",
+  "  connectors <id> --set                   gives it the connectors in NIRVANA_BOT_CONNECTORS: [{name, url?, access: ask|allowed}]",
   "  --timeout <90s|10m|2h>                  how long to wait (default 30m)   --json  machine-readable",
   "  --host <nirvana|openbot|hermes>         where the agent lives, when the name exists in more than one",
 ].join("\n");
@@ -341,6 +346,36 @@ if (cmd === "remove") {
   if (!bot || !removeBot(bot.id)) fail(`bot: you have no bot "${id}". nrv bot list shows them.`);
   if (json) { console.log(JSON.stringify({ ok: true, removed: bot!.id })); process.exit(EXIT.OK); }
   say(`Removed ${bot!.name} (${bot!.id}). The files its calls made stay in ${callsDir()}.`);
+  process.exit(EXIT.OK);
+}
+
+if (cmd === "connectors") {
+  const [id] = rest;
+  if (!id || rest.length > 1) fail(USAGE, EXIT.INVALID_ARGS);
+  const bot = findBot(id);
+  if (!bot) fail(`bot: you have no bot "${id}". nrv bot list shows them.`);
+  if (flags.set !== undefined) {
+    let given: unknown;
+    try { given = JSON.parse(process.env.NIRVANA_BOT_CONNECTORS ?? ""); } catch { fail("bot: NIRVANA_BOT_CONNECTORS is not JSON", EXIT.INVALID_ARGS); }
+    try {
+      const saved = setBotConnectors(bot!.id, given);
+      if (json) { console.log(JSON.stringify({ ok: true, bot: { id: saved.id, name: saved.name, runtime: saved.runtime }, connectors: saved.connectors })); process.exit(EXIT.OK); }
+      say(saved.connectors.length ? `${saved.name} may use: ${saved.connectors.map((c) => `${connectorLabel(c.name)} (${c.access})`).join(", ")}.` : `${saved.name} has no connector of yours now.`);
+      process.exit(EXIT.OK);
+    } catch (e) {
+      fail(`bot: ${(e as Error).message}`, EXIT.INVALID_ARGS);
+    }
+  }
+  const offered = await availableConnectors(bot!.runtime);
+  if (json) {
+    console.log(JSON.stringify({ ok: true, bot: { id: bot!.id, name: bot!.name, runtime: bot!.runtime }, connectors: bot!.connectors, available: offered.connectors, ...(offered.connectors ? {} : { reason: offered.reason }) }));
+    process.exit(EXIT.OK);
+  }
+  say(bot!.connectors.length ? `${bot!.name} may use: ${bot!.connectors.map((c) => `${connectorLabel(c.name)} (${c.access})`).join(", ")}.` : `${bot!.name} has no connector of yours.`);
+  if (!offered.connectors) { say(offered.reason); process.exit(EXIT.OK); }
+  say("");
+  say(`What ${bot!.runtime} offers (${offered.connectors.length}):`);
+  for (const c of offered.connectors) say(`  "${c.name}": ${c.status}${c.status === "needs-auth" ? " (sign in to it in Claude Code: /mcp)" : ""}`);
   process.exit(EXIT.OK);
 }
 
