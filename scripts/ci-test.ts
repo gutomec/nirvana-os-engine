@@ -64,6 +64,13 @@ export function retryArgs(original: string[], files: string[]): string[] {
   return [...options, ...files.map((f) => (f.startsWith("./") || f.startsWith("/") ? f : `./${f}`))];
 }
 
+/** Retry only when every failure the summary counts is placed in a file. The report
+ *  may count one test twice (a timeout and its hook, measured on macOS in CI), so it
+ *  may place more than the summary counts, never fewer. */
+export function canRetry(files: string[], placed: number, counted: number | undefined): boolean {
+  return files.length > 0 && counted !== undefined && counted <= placed;
+}
+
 function note(text: string): void {
   const summary = process.env.GITHUB_STEP_SUMMARY;
   if (summary) appendFileSync(summary, text + "\n");
@@ -77,7 +84,7 @@ if (import.meta.main) {
   const report = join(work, "first.xml");
   const { files, failures } = existsSync(report) ? failedFiles(readFileSync(report, "utf8")) : { files: [], failures: 0 };
   const counted = summaryFailCount(first.output);
-  if (files.length === 0 || counted === undefined || counted !== failures) {
+  if (!canRetry(files, failures, counted)) {
     console.log(`\nci-test: ${counted ?? "?"} failure(s) in the summary, ${failures} placed in a file by the report; not retrying what cannot be named.`);
     process.exit(first.code);
   }

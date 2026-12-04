@@ -93,8 +93,23 @@ jobs:
       # scripts/ci-test.ts gives a file that failed one second run: one that then
       # passes turns the job green and is named as unstable in the job summary;
       # one that fails again fails the job.
+      #
+      # Each run also records the durations it measured on this runner, kept as
+      # an artifact: scripts/test-durations.json is refreshed from the Windows
+      # ones, since a split balanced on another system's times comes out uneven.
       - name: unit — the whole suite
-        run: bun scripts/ci-test.ts skills --timeout=30000 --shard=${{ matrix.shard }} --timings=scripts/test-durations.json
+        run: |
+          cp scripts/test-durations.json "$RUNNER_TEMP/test-durations.json"
+          bun scripts/ci-test.ts skills --timeout=30000 --shard=${{ matrix.shard }} --timings="$RUNNER_TEMP/test-durations.json" --update-timings
+
+      - name: Keep the measured durations
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-durations-${{ matrix.os }}-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/test-durations.json
+          if-no-files-found: ignore
+          retention-days: 30
 
       - name: nrv doctor (warnings ok; falha crítica reprova)
         if: matrix.shard == '1/1' || matrix.shard == '1/3'

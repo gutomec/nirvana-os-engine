@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { failedFiles, retryArgs, summaryFailCount } from "../../../scripts/ci-test.ts";
+import { canRetry, failedFiles, retryArgs, summaryFailCount } from "../../../scripts/ci-test.ts";
 
 const SCRIPT = path.resolve(import.meta.dir, "..", "..", "..", "scripts", "ci-test.ts");
 
@@ -23,6 +23,14 @@ describe("reading a run", () => {
     expect(summaryFailCount(" 4 pass\n 2 fail\n")).toBe(2);
     expect(summaryFailCount("(fail) x 1 fail inside a name\n 0 pass\n 3 fail\n")).toBe(3);
     expect(summaryFailCount("nothing here")).toBeUndefined();
+  });
+
+  test("a retry needs every counted failure placed in a file; the report may count one twice", () => {
+    expect(canRetry(["a.test.ts"], 2, 1)).toBe(true);
+    expect(canRetry(["a.test.ts"], 1, 1)).toBe(true);
+    expect(canRetry(["a.test.ts"], 1, 2)).toBe(false);
+    expect(canRetry([], 0, 1)).toBe(false);
+    expect(canRetry(["a.test.ts"], 1, undefined)).toBe(false);
   });
 
   test("the second run keeps the options and drops the shard and the timings", () => {
