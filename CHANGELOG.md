@@ -6,6 +6,10 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## Unreleased
+
+- **`optional: true` on a system tool is honoured.** A missing optional tool is now a warning (`optional_missing`, with the original status as `cause`) and the squad activates; the recovery block lists it without handing it to the agent. Before, the flag was read by nobody: an optional engine whose install line opens a download page failed the squad on every machine without it. Measured on the published packs (2026-12-04): `game-ai-npc` failed on macOS and Linux for its optional Unity and Unreal.
+
 ## 0.19.10 — 2026-12-03
 
 A run now tells what it is doing while it runs, a run someone follows can ask them a question instead of guessing, a library entry is easier to start and to read, and the person can keep bots of their own that use Nirvana and wait for the person's approval before starting work.

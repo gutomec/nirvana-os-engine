@@ -413,6 +413,18 @@ function fetchAndExecute(cmd) {
   return { url: url[0], shell: run[1] || run[2], form: 'two_stage' };
 }
 
+// `optional: true` on a system tool: the squad runs without it, so a tool that
+// is still missing after the attempt is a warning (`optional_missing`, with the
+// original status as `cause`), never a failure or a consent prompt that holds
+// the squad. Until now the flag was read by nobody, and an optional engine
+// whose install line opens a download page failed the squad on every machine.
+const OPTIONAL_MISSING = new Set(['install_failed', 'install_completed_but_check_failed', 'install_unsupported_platform', 'confirmation_required', 'missing_system_tool']);
+function optionalSystem(dep, result) {
+  if (!dep || typeof dep !== 'object' || dep.optional !== true) return result;
+  if (!result || !OPTIONAL_MISSING.has(result.status)) return result;
+  return { ...result, status: 'optional_missing', cause: result.status };
+}
+
 function installSystem(dep, dryRun, confirmHeavy) {
   // Bare prereq string (e.g. "ffmpeg >= 6.0", "node >= 20"): we can only verify
   // presence — auto-installing a system tool needs a package-manager mapping we
@@ -1072,7 +1084,7 @@ function activate(slug, opts = {}) {
 
   // System tools
   if (Array.isArray(deps.system)) {
-    log.steps.system = deps.system.map(d => installSystem(d, dryRun, opts.confirmHeavyDownloads));
+    log.steps.system = deps.system.map(d => optionalSystem(d, installSystem(d, dryRun, opts.confirmHeavyDownloads)));
   }
 
   // Python and local Node deps share ONE pass over the squad's environment,
@@ -1140,7 +1152,7 @@ function activate(slug, opts = {}) {
       // Missing API keys / system prereqs do NOT block activation — the squad
       // installs its code deps and runs in degraded mode until the user supplies
       // them. Surfaced as warnings so the caller can prompt the user.
-      else if (item.status === 'missing_required' || item.status === 'missing_system_tool' || item.status === 'python_unavailable') warnings.push({ step: stepName, ...item });
+      else if (item.status === 'missing_required' || item.status === 'missing_system_tool' || item.status === 'python_unavailable' || item.status === 'optional_missing') warnings.push({ step: stepName, ...item });
       // An MCP server the squad declares and no host configuration names: the
       // engine cannot install it (it belongs to the runtime), so it is a warning
       // with the file to edit, never a failure.
