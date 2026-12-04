@@ -23,7 +23,13 @@ const ASK = path.join(SKILLS, "harness", "scripts", "ask-person.ts");
 const HOOK = path.join(SKILLS, "_shared", "scripts", "audit-emit-from-hook.ts");
 
 const roots: string[] = [];
-afterEach(() => { while (roots.length) removeDir(roots.pop()!); });
+// An open job store keeps its file locked on Windows, so it closes before its folder goes.
+const stores: Array<ReturnType<typeof openJobStore>> = [];
+afterEach(() => {
+  while (stores.length) stores.pop()!.close();
+  while (roots.length) removeDir(roots.pop()!);
+});
+const store = (file: string) => { const db = openJobStore(file); stores.push(db); return db; };
 const temp = (prefix: string) => { const dir = makeTempRoot(prefix); roots.push(dir); return dir; };
 
 /** The environment of a test process: the person's own NIRVANA_ variables never leak in. */
@@ -110,7 +116,7 @@ describe("questions", () => {
   test("ask-person waits in steps (exit 75), takes the person's answer from nrv job answer, and the job reads waiting_on_person meanwhile", () => {
     const run = temp("nrv-questions-run-");
     const jobs = path.join(temp("nrv-questions-jobs-"), "jobs.sqlite");
-    const db = openJobStore(jobs);
+    const db = store(jobs);
     const job = createJob(db, { command: ["dispatch", "test"], cwd: run, pid: process.pid });
     noteJob(db, job.id, { run_dir: run, project: path.basename(run) });
     const env = cleanEnv({ NIRVANA_RUN_WORKSPACE: run, NIRVANA_ASK_PERSON: "1", NIRVANA_JOB_DB: jobs, NIRVANA_HOST_RUNTIME: "codex" });
@@ -164,7 +170,7 @@ describe("questions", () => {
   test("job list --project keeps the jobs started in that folder", () => {
     const root = temp("nrv-jobs-project-");
     const jobs = path.join(root, "jobs.sqlite");
-    const db = openJobStore(jobs);
+    const db = store(jobs);
     const inside = path.join(root, "site");
     fs.mkdirSync(path.join(inside, "sub"), { recursive: true });
     createJob(db, { command: ["dispatch", "a"], cwd: path.join(inside, "sub") });
