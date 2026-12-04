@@ -9,6 +9,8 @@
 //   nrv bot ask … --detach                        the same as a background job (`nrv job`)
 //   nrv bot status <deliveryId> [--out <dir>]     pick up a call that waited for its person
 //   nrv bot create "<name>" --runtime <r>         a new bot of the person's own
+//   nrv bot show <id>                             one of the person's bots, with its instructions
+//   nrv bot edit <id> [--name …] [--runtime …]    change its name, what it does, runtime, model or instructions
 //   nrv bot remove <id>                           remove one of the person's own bots
 //   nrv bot connectors <id>                       the person's connectors it may use, and the ones its runtime offers
 //   nrv bot connectors <id> --set                 gives it the connectors in NIRVANA_BOT_CONNECTORS (JSON)
@@ -32,7 +34,9 @@ import { EXIT, parseArgs } from "../../_shared/lib/bun-helpers.ts";
 import { nirvanaHome } from "../../_shared/lib/deps-home.ts";
 import { finishJob, getJob, JOB_ID_RE, listJobs, newJobId, noteJob, openJobStore } from "../../_shared/lib/job-store.ts";
 import { appendRunEvent, type RunActor } from "../../_shared/lib/run-events.ts";
-import { BOT_RUNTIMES, botsDir, createBot, findBot, nirvanaBots, removeBot, setBotConnectors, type NirvanaBot } from "../../_shared/lib/nirvana-bots.ts";
+import {
+  BOT_RUNTIMES, botsDir, botSoul, createBot, findBot, nirvanaBots, removeBot, setBotConnectors, soulIsWritten, updateBot, type BotChanges, type NirvanaBot,
+} from "../../_shared/lib/nirvana-bots.ts";
 import { availableConnectors, connectorLabel } from "../../_shared/lib/bot-connectors.ts";
 import { JOB_ID_ENV, startDetachedJob } from "../lib/job-launch.ts";
 import { madeFiles, runBotTurn, type BotTurnResult } from "../lib/bot-turn.ts";
@@ -50,6 +54,9 @@ const USAGE = [
   "  status <deliveryId> [--out <dir>]       pick up a call that waited for its person or ran out of time",
   `  create "<name>" --runtime <${BOT_RUNTIMES.join("|")}> [--description "<what it does>"] [--model <id>] [--id <id>]`,
   "                                          a bot of your own, in BOTS_DIR (~/bots)",
+  "  show <id>                               one of your bots, with its instructions (SOUL.md)",
+  '  edit <id> [--name "<name>"] [--description "<what it does>"] [--runtime <r>] [--model <id>|--no-model] [--instructions <file>|--default-instructions]',
+  "                                          change it; NIRVANA_BOT_CHANGES (JSON) takes the same, soul for the instructions",
   "  remove <id>                             remove one of your bots (its calls' files stay)",
   "  connectors <id>                         the connectors of yours it may use, and the ones its runtime offers",
   "  connectors <id> --set                   gives it the connectors in NIRVANA_BOT_CONNECTORS: [{name, url?, access: ask|allowed}]",
@@ -333,6 +340,49 @@ if (cmd === "create") {
     say(`Made ${bot.name} (${bot.id}), on ${bot.runtime}, in ${bot.dir}.`);
     say(`Its instructions are ${path.join(bot.dir, "SOUL.md")}; change them as you like.`);
     say(`Ask it something: nrv bot ask ${bot.id} "<what you need>"`);
+    process.exit(EXIT.OK);
+  } catch (e) {
+    fail(`bot: ${(e as Error).message}`, EXIT.INVALID_ARGS);
+  }
+}
+
+if (cmd === "show") {
+  const [id] = rest;
+  if (!id || rest.length > 1) fail(USAGE, EXIT.INVALID_ARGS);
+  const bot = findBot(id);
+  if (!bot) fail(`bot: you have no bot "${id}". nrv bot list shows them.`);
+  const soul = botSoul(bot!);
+  if (json) { console.log(JSON.stringify({ ok: true, bot, soul, soul_written: soulIsWritten(bot!, soul) })); process.exit(EXIT.OK); }
+  say(`${bot!.name} (${bot!.id}), on ${bot!.runtime}${bot!.model ? ` with ${bot!.model}` : ""}${bot!.connectors.length ? `, with ${bot!.connectors.length} connector(s)` : ""}.`);
+  if (bot!.description) say(bot!.description);
+  say("");
+  say(`Its instructions (${path.join(bot!.dir, "SOUL.md")}${soulIsWritten(bot!, soul) ? ", as Nirvana wrote them" : ", as you wrote them"}):`);
+  say(soul.trimEnd());
+  process.exit(EXIT.OK);
+}
+
+if (cmd === "edit") {
+  const [id] = rest;
+  if (!id || rest.length > 1) fail(USAGE, EXIT.INVALID_ARGS);
+  const bot = findBot(id);
+  if (!bot) fail(`bot: you have no bot "${id}". nrv bot list shows them.`);
+  // A person's words may come in the environment, as JSON: they never pass through a shell that way.
+  let changes: BotChanges = {};
+  if (process.env.NIRVANA_BOT_CHANGES) {
+    try { changes = JSON.parse(process.env.NIRVANA_BOT_CHANGES) as BotChanges; } catch { fail("bot: NIRVANA_BOT_CHANGES is not JSON", EXIT.INVALID_ARGS); }
+    if (!changes || typeof changes !== "object" || Array.isArray(changes)) fail("bot: NIRVANA_BOT_CHANGES is an object", EXIT.INVALID_ARGS);
+  }
+  for (const key of ["name", "description", "runtime", "model"] as const) if (typeof flags[key] === "string") changes[key] = flags[key];
+  if (flags["no-model"] === true) changes.model = null;
+  if (flags["default-instructions"] === true) changes.soul = null;
+  if (typeof flags.instructions === "string") {
+    try { changes.soul = fs.readFileSync(path.resolve(flags.instructions), "utf8"); } catch { fail(`bot: cannot read ${flags.instructions}`, EXIT.INVALID_ARGS); }
+  }
+  if (Object.keys(changes).length === 0) fail(USAGE, EXIT.INVALID_ARGS);
+  try {
+    const saved = updateBot(bot!.id, changes);
+    if (json) { console.log(JSON.stringify({ ok: true, bot: saved })); process.exit(EXIT.OK); }
+    say(`${saved.name} (${saved.id}) is on ${saved.runtime}${saved.model ? ` with ${saved.model}` : ""}. Its instructions are ${path.join(saved.dir, "SOUL.md")}.`);
     process.exit(EXIT.OK);
   } catch (e) {
     fail(`bot: ${(e as Error).message}`, EXIT.INVALID_ARGS);

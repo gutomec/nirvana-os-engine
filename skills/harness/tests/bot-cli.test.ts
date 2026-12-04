@@ -2,7 +2,8 @@
 // OpenBot agent is open to local scripts and Hermes has no Bot: every answer
 // says what to do next. Then with one Hermes Bot in the roster. Then the
 // person's own bots: made, listed, asked (on a fake claude that shows what
-// the bot was given), asked as a background job, given connectors, and removed.
+// the bot was given), asked as a background job, given connectors, shown and
+// changed, and removed.
 import { afterAll, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -213,8 +214,58 @@ describe("nrv bot: the person's own bots", () => {
     expect(closed.settings).toBeNull();
   }, spawnBudgetMs(12));
 
+  test("show and edit: a new name and role rewrite instructions Nirvana wrote, keep the person's own, and a runtime without connectors is refused", () => {
+    const soulOf = () => fs.readFileSync(path.join(home, "bots", "revisor", "SOUL.md"), "utf8");
+    const shown = JSON.parse(run(["show", "revisor", "--json"]).out);
+    expect(shown.bot).toMatchObject({ id: "revisor", name: "Revisor", runtime: "codex", model: "gpt-5.5" });
+    expect(shown.soul).toContain("You are Revisor");
+    expect(shown.soul_written).toBe(true);
+
+    // Name and role from the environment, as the app sends them; the id stays; the instructions follow.
+    const renamed = run(["edit", "revisor", "--json"], { NIRVANA_BOT_CHANGES: JSON.stringify({ name: "Revisora de Copy", description: "Revisa os textos de lançamento." }) });
+    expect(renamed.code, renamed.err).toBe(0);
+    expect(JSON.parse(renamed.out).bot).toMatchObject({ id: "revisor", name: "Revisora de Copy", description: "Revisa os textos de lançamento.", runtime: "codex", model: "gpt-5.5" });
+    expect(soulOf()).toContain("You are Revisora de Copy");
+    expect(soulOf()).toContain("Revisa os textos de lançamento.");
+
+    // Instructions of the person's own stay when the role changes, and come back on request.
+    const own = "# Revisora\n\nRevise com rigor e responda em português.";
+    expect(run(["edit", "revisor"], { NIRVANA_BOT_CHANGES: JSON.stringify({ soul: own }) }).code).toBe(0);
+    expect(soulOf()).toBe(`${own}\n`);
+    expect(run(["edit", "revisor", "--description", "Revisa e-mails."]).code).toBe(0);
+    expect(soulOf()).toBe(`${own}\n`);
+    expect(JSON.parse(run(["show", "revisor", "--json"]).out).soul_written).toBe(false);
+    expect(run(["show", "revisor"]).out).toContain("as you wrote them");
+    expect(run(["edit", "revisor", "--default-instructions"]).code).toBe(0);
+    expect(soulOf()).toContain("Revisa e-mails.");
+
+    // Runtime and model: to claude-code on its default model, by flags.
+    const moved = run(["edit", "revisor", "--runtime", "claude-code", "--no-model"]);
+    expect(moved.code, moved.err).toBe(0);
+    expect(moved.out).toContain("Revisora de Copy (revisor) is on claude-code.");
+    const yaml = fs.readFileSync(path.join(home, "bots", "revisor", "bot.yaml"), "utf8");
+    expect(yaml).not.toContain("model:");
+    expect(yaml).toContain("created_at:");
+    expect(yaml).toContain("updated_at:");
+
+    // With connectors it stays on claude-code; what cannot be a bot is refused and nothing changes.
+    expect(run(["connectors", "revisor", "--set"], { NIRVANA_BOT_CONNECTORS: JSON.stringify([{ name: "local-notes", access: "allowed" }]) }).code).toBe(0);
+    const back = run(["edit", "revisor", "--runtime", "codex"]);
+    expect(back.code).toBe(4);
+    expect(back.err).toContain("take them away first, or keep it on claude-code");
+    expect(run(["connectors", "revisor", "--set"], { NIRVANA_BOT_CONNECTORS: "[]" }).code).toBe(0);
+    expect(run(["edit", "revisor", "--runtime", "gemini"]).code).toBe(4);
+    expect(run(["edit", "revisor", "--name", " "]).err).toContain("a name of 1 to 60 characters");
+    expect(run(["edit", "revisor", "--model", "two words"]).err).toContain("A model is one id");
+    expect(run(["edit", "revisor"]).code).toBe(4);
+    expect(run(["edit", "nobody-here", "--name", "X"]).err).toContain('you have no bot "nobody-here"');
+    expect(JSON.parse(run(["show", "revisor", "--json"]).out).bot).toMatchObject({ name: "Revisora de Copy", runtime: "claude-code", model: null, connectors: [] });
+    // Back to codex for the test that removes it.
+    expect(run(["edit", "revisor", "--runtime", "codex"]).code).toBe(0);
+  }, spawnBudgetMs(16));
+
   test("remove takes the bot away", () => {
-    expect(run(["remove", "revisor"]).out).toContain("Removed Revisor (revisor).");
+    expect(run(["remove", "revisor"]).out).toContain("Removed Revisora de Copy (revisor).");
     expect(fs.existsSync(path.join(home, "bots", "revisor"))).toBe(false);
     expect(run(["remove", "revisor"]).code).toBe(1);
     expect(run(["ask", "revisor", "anything", "--host", "nirvana"]).err).toContain('you have no bot "revisor"');

@@ -8,8 +8,9 @@
 //   <BOTS_DIR>/<id>/.state.json  the runtime session it continues, written by the engine
 //
 // Everything is a file the person can read and change. The engine writes a
-// bot only when asked (`nrv bot create`), removes one only when asked, and
-// never touches a bot's SOUL.md after creating it.
+// bot only when asked (`nrv bot create`, `nrv bot edit`) and removes one only
+// when asked. A SOUL.md it wrote follows a new name or description; one the
+// person wrote changes only when they give new instructions.
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -71,6 +72,20 @@ export function readBot(id: string): NirvanaBot | null {
   };
 }
 
+function writeAtomic(file: string, text: string): void {
+  const temporary = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(temporary, text, "utf8");
+  fs.renameSync(temporary, file);
+}
+
+/** A bot's bot.yaml as written, other keys kept, changed by `change`. */
+function rewriteBotYaml(bot: NirvanaBot, change: (raw: Record<string, unknown>) => void): void {
+  const file = path.join(bot.dir, "bot.yaml");
+  const raw = (parse(fs.readFileSync(file, "utf8")) ?? {}) as Record<string, unknown>;
+  change(raw);
+  writeAtomic(file, stringify(raw));
+}
+
 /** Gives the bot these connectors, in place of the ones it had; an empty list takes them all away. */
 export function setBotConnectors(id: string, connectors: unknown): NirvanaBot {
   const bot = readBot(id);
@@ -79,13 +94,69 @@ export function setBotConnectors(id: string, connectors: unknown): NirvanaBot {
   const list = readConnectors(connectors);
   if (list.length !== connectors.length) throw new Error("Each connector needs a name, an access of ask or allowed, and an https URL when it has one.");
   if (list.length && !connectorsWorkOn(bot.runtime)) throw new Error(`${bot.name} runs on ${bot.runtime}, and connectors work on claude-code bots for now.`);
-  const file = path.join(bot.dir, "bot.yaml");
-  const raw = (parse(fs.readFileSync(file, "utf8")) ?? {}) as Record<string, unknown>;
-  if (list.length) raw.connectors = list;
-  else delete raw.connectors;
-  const temporary = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(temporary, stringify(raw), "utf8");
-  fs.renameSync(temporary, file);
+  rewriteBotYaml(bot, raw => {
+    if (list.length) raw.connectors = list;
+    else delete raw.connectors;
+  });
+  return readBot(id)!;
+}
+
+export interface BotChanges {
+  name?: unknown;
+  description?: unknown;
+  runtime?: unknown;
+  /** A model's id, or null (or "") for the runtime's default. */
+  model?: unknown;
+  /** New instructions; null (or blank) writes them again from the name and description. */
+  soul?: unknown;
+}
+
+const MAX_SOUL = 40_000;
+
+/** Whether a bot's SOUL.md is still the one the engine wrote for its name and description. */
+export function soulIsWritten(bot: NirvanaBot, soul: string = botSoul(bot)): boolean {
+  return soul === soulFor(bot.name, bot.description);
+}
+
+/**
+ * Changes a bot: its name (its id and folder stay), what it does, its runtime,
+ * its model and its instructions. Throws with a sentence the person can act on.
+ */
+export function updateBot(id: string, changes: BotChanges): NirvanaBot {
+  const bot = readBot(id);
+  if (!bot) throw new Error(`There is no bot "${id}".`);
+  const text = (value: unknown, what: string) => {
+    if (typeof value !== "string") throw new Error(`${what} is text.`);
+    return value.trim();
+  };
+  const name = changes.name === undefined ? bot.name : text(changes.name, "A name");
+  if (!name || name.length > 60) throw new Error("A bot needs a name of 1 to 60 characters.");
+  const description = changes.description === undefined ? bot.description : text(changes.description, "A description");
+  if (description.length > 2000) throw new Error("The description is longer than 2000 characters.");
+  const runtime = changes.runtime === undefined ? bot.runtime : changes.runtime;
+  if (!isRuntime(runtime)) throw new Error(`A bot runs on ${BOT_RUNTIMES.join(" or ")} (got "${String(runtime)}").`);
+  const model = changes.model === undefined ? bot.model : changes.model === null ? null : text(changes.model, "A model") || null;
+  if (model && (model.length > 120 || /\s/.test(model))) throw new Error("A model is one id, such as opus or gpt-6.1-sol.");
+  if (bot.connectors.length && !connectorsWorkOn(runtime)) {
+    throw new Error(`${bot.name} has connectors of yours, which work on claude-code bots for now: take them away first, or keep it on claude-code.`);
+  }
+  let soul: string | undefined;
+  if (changes.soul !== undefined) {
+    const given = changes.soul === null ? "" : text(changes.soul, "The instructions");
+    if (given.length > MAX_SOUL) throw new Error(`The instructions are longer than ${MAX_SOUL} characters.`);
+    soul = given ? `${given}\n` : soulFor(name, description);
+  } else if ((name !== bot.name || description !== bot.description) && soulIsWritten(bot)) {
+    soul = soulFor(name, description);
+  }
+  rewriteBotYaml(bot, raw => {
+    raw.name = name;
+    raw.description = description;
+    raw.runtime = runtime;
+    if (model) raw.model = model;
+    else delete raw.model;
+    raw.updated_at = new Date().toISOString();
+  });
+  if (soul !== undefined) writeAtomic(path.join(bot.dir, "SOUL.md"), soul);
   return readBot(id)!;
 }
 
