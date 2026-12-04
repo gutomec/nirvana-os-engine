@@ -1346,6 +1346,27 @@ export interface RunHeadlessOpts {
    *  environment (squad-env.ts squadRunEnv) puts its PATH, NODE_PATH and
    *  NODE_OPTIONS here. Applied after the declared-mode filter, so it survives it. */
   env?: Record<string, string>;
+  /** MCP servers for THIS run, started over stdio by the runtime. claude-code
+   *  loads only these (`--mcp-config` with `--strict-mcp-config`); codex adds
+   *  them to its own (`-c mcp_servers.<name>.*`). Other runtimes ignore it.
+   *  A bot's turn passes the engine's own server here (nirvana-bots.ts). */
+  mcpServers?: Record<string, McpServerLaunch>;
+  /** claude-code: the person's own MCP servers this run may use besides
+   *  `mcpServers` (a bot's connectors, bot-connectors.ts). The run then loads
+   *  the person's MCP configuration without `--strict-mcp-config`, and the
+   *  run's settings keep only these servers and its own (`allowedMcpServers`),
+   *  with an `ask` rule on the tools in `ask`. Not with `claudeSettings`. */
+  connectors?: { allowedMcpServers: Array<Record<string, string>>; ask: string[] };
+  /** claude-code: the MCP tool that answers the run's permission prompts
+   *  (`--permission-prompt-tool`): a tool the run may not use on its own goes
+   *  there instead of being refused. */
+  permissionPromptTool?: string;
+}
+
+export interface McpServerLaunch {
+  command: string;
+  args: string[];
+  env?: Record<string, string>;
 }
 
 export interface LedgerHeartbeatOpts {
@@ -1876,6 +1897,29 @@ function runClaudeCode(opts: RunHeadlessOpts): RunHeadlessResult {
   if (typeof opts.maxBudgetUsd === "number") args.push("--max-budget-usd", String(opts.maxBudgetUsd));
   if (opts.claudeSettings) args.push("--settings", opts.claudeSettings);
   for (const d of opts.addDirs ?? []) args.push("--add-dir", d);
+  // The run's own MCP servers, from a file: a JSON value in argv does not survive a Windows shell.
+  // `claude --help` (2.1.335): `--mcp-config <configs...>` "Load MCP servers from JSON files or
+  // strings", and `--strict-mcp-config` "Only use MCP servers from --mcp-config".
+  const servers = Object.entries(opts.mcpServers ?? {});
+  if (servers.length) {
+    const file = path.join(os.tmpdir(), `nrv-mcp-${randomUUID()}.json`);
+    const mcpServers = Object.fromEntries(servers.map(([name, s]) => [name, { type: "stdio", command: s.command, args: s.args, env: s.env ?? {} }]));
+    fs.writeFileSync(file, JSON.stringify({ mcpServers }), { encoding: "utf8", mode: 0o600 });
+    settingsTmp.push(file);
+    args.push("--mcp-config", file);
+    if (!opts.noTools && !opts.connectors) args.push("--strict-mcp-config");
+  }
+  // The person's connectors the run may use, and nothing else of their MCP
+  // configuration: `allowedMcpServers` also has to name the run's own servers,
+  // by their exact command, or they would not load either.
+  if (opts.connectors && !opts.noTools) {
+    const file = path.join(os.tmpdir(), `nrv-settings-${randomUUID()}.json`);
+    const allowedMcpServers = [...servers.map(([, s]) => ({ serverCommand: [s.command, ...s.args] })), ...opts.connectors.allowedMcpServers];
+    fs.writeFileSync(file, JSON.stringify({ allowedMcpServers, permissions: { ask: opts.connectors.ask } }), { encoding: "utf8", mode: 0o600 });
+    settingsTmp.push(file);
+    args.push("--settings", file);
+  }
+  if (opts.permissionPromptTool) args.push("--permission-prompt-tool", opts.permissionPromptTool);
 
   // The directive goes LAST, and under a shell it does not go through argv at all
   // (claudeDirectiveArgs). Defence in depth: the file delivery is the cure, and last
@@ -2024,6 +2068,14 @@ function runCodex(opts: RunHeadlessOpts): RunHeadlessResult {
   if (opts.outputSchema) args.push("--output-schema", opts.outputSchema);
   for (const img of opts.images ?? []) args.push("-i", img);
   if (opts.webSearch) args.push("-c", `web_search=${JSON.stringify(opts.webSearch)}`);
+  // The run's own MCP servers, as config keys over the person's (TOML values: a JSON string or
+  // array is a valid TOML one).
+  for (const [name, server] of Object.entries(opts.mcpServers ?? {})) {
+    const key = `mcp_servers.${name}`;
+    args.push("-c", `${key}.command=${JSON.stringify(server.command)}`, "-c", `${key}.args=${JSON.stringify(server.args)}`);
+    const env = Object.entries(server.env ?? {});
+    if (env.length) args.push("-c", `${key}.env={${env.map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(",")}}`);
+  }
   if (opts.yolo !== false && !opts.noTools) args.push("--dangerously-bypass-approvals-and-sandbox");
 
   const spawnOpts = {

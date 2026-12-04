@@ -41,6 +41,8 @@ export interface Job {
   detached: boolean;
   /** Where a detached run's output goes. */
   log_file: string | null;
+  /** The run's own folder (its `_EVENTS.jsonl`, its `_QUESTIONS/`), once the dispatch has one. */
+  run_dir: string | null;
 }
 
 /** The exit code of `nrv job wait` while the run goes on: the one `timeout(1)` uses. */
@@ -85,6 +87,10 @@ export function openJobStore(file: string = jobStoreFile()): Database {
   db.exec("PRAGMA busy_timeout = 5000");
   try { db.exec("PRAGMA journal_mode = WAL"); } catch { /* a filesystem without WAL keeps the default */ }
   db.exec(SCHEMA);
+  // Columns added after the first release: a store from before gets them here.
+  for (const column of ["run_dir TEXT"]) {
+    try { db.exec(`ALTER TABLE jobs ADD COLUMN ${column}`); } catch { /* already there */ }
+  }
   return db;
 }
 
@@ -103,7 +109,7 @@ function rowToJob(r: any): Job {
     id: r.id, project: r.project ?? null, command, cwd: r.cwd, pid: r.pid ?? null, status: r.status as JobStatus,
     state: r.state ?? null, started_at: r.started_at, ended_at: r.ended_at ?? null, exit_code: r.exit_code ?? null,
     outputs_dir: r.outputs_dir ?? null, cost_usd: typeof r.cost_usd === "number" ? r.cost_usd : null,
-    detached: Boolean(r.detached), log_file: r.log_file ?? null,
+    detached: Boolean(r.detached), log_file: r.log_file ?? null, run_dir: r.run_dir ?? null,
   };
 }
 
@@ -149,11 +155,11 @@ export function listJobs(db: Database, opts: { limit?: number; status?: JobStatu
   return rows.map(rowToJob);
 }
 
-/** What a running job learned about itself: its project id and its outputs folder. */
-export function noteJob(db: Database, id: string, info: { project?: string | null; outputs_dir?: string | null; pid?: number | null }): void {
+/** What a running job learned about itself: its project id, its outputs folder and its run folder. */
+export function noteJob(db: Database, id: string, info: { project?: string | null; outputs_dir?: string | null; pid?: number | null; run_dir?: string | null }): void {
   const sets: string[] = [];
   const vals: Array<string | number> = [];
-  for (const k of ["project", "outputs_dir", "pid"] as const) {
+  for (const k of ["project", "outputs_dir", "pid", "run_dir"] as const) {
     const v = info[k];
     if (v === undefined || v === null || v === "") continue;
     sets.push(`${k} = ?`);

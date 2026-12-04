@@ -181,7 +181,7 @@ function findRetryAfterSec(text: string, now: number = Date.now()): number | und
  * the word "overloaded" is accepted on its own because no provider uses it for
  * anything else.
  */
-function serverSideFailure(text: string): QuotaClass | undefined {
+function serverSideFailure(text: string, now: number = Date.now()): QuotaClass | undefined {
   const overloaded = /\boverloaded\b/i.test(text);
   const status5xx = /\b(?:status|http|code|error)\b[^0-9]{0,12}\b5(?:00|02|03|04|29)\b/i.test(text)
     || /\b5(?:00|02|03|04|29)\b\s*(?:overloaded|internal server error|bad gateway|service unavailable|gateway timeout)/i.test(text);
@@ -191,7 +191,7 @@ function serverSideFailure(text: string): QuotaClass | undefined {
     // Honour an explicit retry-after; otherwise let the caller pick its default.
     // An overloaded server rarely says how long, and guessing long here would
     // stall a run that a few seconds would have fixed.
-    retryAfterSec: findRetryAfterSec(text),
+    retryAfterSec: findRetryAfterSec(text, now),
     hint: overloaded ? "provider overloaded (5xx) — transient" : "provider server error (5xx) — transient",
   };
 }
@@ -227,7 +227,7 @@ const USAGE_LIMIT_PATTERN =
 const AUTH_PATTERN =
   /no\s+(api[ _-]?key|credentials)|missing\s+(api[ _-]?key|credentials)|invalid\s+(api[ _-]?key|credentials|token|grant|refresh[ _-]?token)|api[ _-]?key|OPENAI_API_KEY|unauthor|forbidden|\b401\b|authenticat|please\s+(sign|log)\s*in|sign[ _-]?in|login\s+required|(session|token|credential)s?\s+(ha[sv]e?\s+)?expired|expired\s+(session|token|credential)|could\s+not\s+be\s+refreshed|failed\s+to\s+refresh|refresh\s+token\s+(is\s+)?(invalid|expired|not\s+set)|re-?authenticate|run\s+`?[\w-]+\s+login`?/i;
 
-function classifyClaudeCode(text: string): QuotaClass {
+function classifyClaudeCode(text: string, now: number = Date.now()): QuotaClass {
   const t = text.toLowerCase();
   // Subscription windows surface as text — not status codes. The live message
   // is "You've hit your weekly limit · resets May 26, 8pm" — note the
@@ -239,7 +239,7 @@ function classifyClaudeCode(text: string): QuotaClass {
   }
   if (/5[- ]?hour\s+(limit|cap)\s+(reached|exceeded)/i.test(text)
    || /usage\s+limit.*reset(s)?\s+(at|in)/i.test(text)) {
-    const retry = findRetryAfterSec(text);
+    const retry = findRetryAfterSec(text, now);
     return { kind: "quota_exhausted", ttlSec: retry ?? DEFAULT_TTL["5h"], hint: "Claude Code 5-hour window reached", window: "5h" };
   }
   if (USAGE_LIMIT_PATTERN.test(text)) {
@@ -247,7 +247,7 @@ function classifyClaudeCode(text: string): QuotaClass {
   }
   if (/(api\s+error[:\s]+)?rate\s+limit\s+(reached|exceeded)/i.test(text)
    || /\b429\b/.test(text)) {
-    const retry = findRetryAfterSec(text);
+    const retry = findRetryAfterSec(text, now);
     // Short retry → transient. Long or absent → treat as quota_exhausted with short TTL.
     if (retry !== undefined && retry < 120) return { kind: "transient", retryAfterSec: retry, hint: "Claude rate limit (transient)" };
     return { kind: "quota_exhausted", ttlSec: retry ?? DEFAULT_TTL["5h"], hint: "Claude rate limit (treating as quota)", window: "5h" };
@@ -261,7 +261,7 @@ function classifyClaudeCode(text: string): QuotaClass {
   return { kind: "error", hint: text.slice(0, 200) };
 }
 
-function classifyCodex(text: string): QuotaClass {
+function classifyCodex(text: string, now: number = Date.now()): QuotaClass {
   if (/quota\s+(exceeded|reached)|insufficient_quota|over[\s_-]?cap/i.test(text)) {
     return { kind: "quota_exhausted", ttlSec: DEFAULT_TTL.monthly, hint: "Codex quota exhausted", window: "monthly" };
   }
@@ -277,7 +277,7 @@ function classifyCodex(text: string): QuotaClass {
     return { kind: "quota_exhausted", ttlSec: DEFAULT_TTL["5h"], hint: "Codex (ChatGPT plan) usage limit reached", window: "5h" };
   }
   if (/rate[ _-]?limit|too\s+many\s+requests|\b429\b/i.test(text)) {
-    const retry = findRetryAfterSec(text);
+    const retry = findRetryAfterSec(text, now);
     if (retry !== undefined && retry < 120) return { kind: "transient", retryAfterSec: retry, hint: "Codex rate limit (transient)" };
     return { kind: "quota_exhausted", ttlSec: retry ?? DEFAULT_TTL["5h"], hint: "Codex rate limit (treating as quota)", window: "5h" };
   }
@@ -290,7 +290,7 @@ function classifyCodex(text: string): QuotaClass {
 // Antigravity CLI runs on the Google backend (Gemini models): the Google
 // quota vocabulary plus the Antigravity-specific "compute budget" language for
 // the 5h-window of consumer tiers.
-function classifyAntigravity(text: string): QuotaClass {
+function classifyAntigravity(text: string, now: number = Date.now()): QuotaClass {
   // Antigravity-specific window phrasings (Pro/Ultra/Free 5h rolling cap).
   if (/compute[\s_-]?budget|compute[\s_-]?used|5[\s_-]?hour\s+(limit|cap|window)/i.test(text)) {
     return { kind: "quota_exhausted", ttlSec: DEFAULT_TTL["5h"], hint: "Antigravity 5h compute window reached", window: "5h" };
@@ -309,7 +309,7 @@ function classifyAntigravity(text: string): QuotaClass {
     return { kind: "quota_exhausted", ttlSec: DEFAULT_TTL["5h"], hint: "Antigravity (plan) usage limit reached", window: "5h" };
   }
   if (/rate[ _-]?limit|too\s+many\s+requests|\b429\b/i.test(text)) {
-    const retry = findRetryAfterSec(text);
+    const retry = findRetryAfterSec(text, now);
     if (retry !== undefined && retry < 120) return { kind: "transient", retryAfterSec: retry, hint: "Antigravity rate limit (transient)" };
     return { kind: "quota_exhausted", ttlSec: retry ?? DEFAULT_TTL["5h"], hint: "Antigravity rate limit (treating as quota)", window: "5h" };
   }
@@ -327,7 +327,7 @@ function classifyAntigravity(text: string): QuotaClass {
 // in the session), so the patterns are the common denominator of the surfaces:
 // OpenAI-style insufficient_quota, Google RESOURCE_EXHAUSTED, subscription
 // phrasing (Claude Pro/Max, ChatGPT via pi's OAuth), generic 429.
-function classifyPi(text: string): QuotaClass {
+function classifyPi(text: string, now: number = Date.now()): QuotaClass {
   // Real phrasing confirmed (xai via pi 0.82.1): 403 "has either used all
   // available credits or reached its monthly spending limit".
   if (/insufficient_quota|quota\s+(exceeded|reached)|out\s+of\s+credits|credit\s+balance\s+is\s+too\s+low|used\s+all\s+available\s+credits|purchase\s+more\s+credits|monthly\s+spending\s+limit|spending\s+limit\s+(reached|exceeded)/i.test(text)) {
@@ -343,7 +343,7 @@ function classifyPi(text: string): QuotaClass {
     return { kind: "quota_exhausted", ttlSec: DEFAULT_TTL["5h"], hint: "Pi (subscription) usage limit reached", window: "5h" };
   }
   if (/rate[ _-]?limit|too\s+many\s+requests|\b429\b/i.test(text)) {
-    const retry = findRetryAfterSec(text);
+    const retry = findRetryAfterSec(text, now);
     if (retry !== undefined && retry < 120) return { kind: "transient", retryAfterSec: retry, hint: "Pi rate limit (transient)" };
     return { kind: "quota_exhausted", ttlSec: retry ?? DEFAULT_TTL["5h"], hint: "Pi rate limit (treating as quota)", window: "5h" };
   }
@@ -361,10 +361,10 @@ export function classify(runtime: Runtime, r: RunResultLike, now: number = Date.
   const text = normalizeQuotes([r.stderr, r.error, r.result].filter(Boolean).join("\n"));
   if (!text) return { kind: "error", hint: `runtime ${runtime} exit ${r.exitCode} with no output` };
   let v: QuotaClass;
-  if (runtime === "claude-code") v = refineServerFailure(classifyClaudeCode(text), text);
-  else if (runtime === "codex") v = refineServerFailure(classifyCodex(text), text);
-  else if (runtime === "antigravity-cli") v = refineServerFailure(classifyAntigravity(text), text);
-  else if (runtime === "pi") v = refineServerFailure(classifyPi(text), text);
+  if (runtime === "claude-code") v = refineServerFailure(classifyClaudeCode(text, now), text, now);
+  else if (runtime === "codex") v = refineServerFailure(classifyCodex(text, now), text, now);
+  else if (runtime === "antigravity-cli") v = refineServerFailure(classifyAntigravity(text, now), text, now);
+  else if (runtime === "pi") v = refineServerFailure(classifyPi(text, now), text, now);
   else return { kind: "error", hint: `unknown runtime ${runtime}` };
   return withNamedReset(v, text, now);
 }
@@ -419,7 +419,7 @@ export function quotaStop(text: string | null | undefined, runtime?: Runtime | n
  * handoff, not a retry against the same wall. Only a verdict of `error` — the
  * bucket that means "we do not recognise this" — is re-examined for a 5xx.
  */
-function refineServerFailure(v: QuotaClass, text: string): QuotaClass {
+function refineServerFailure(v: QuotaClass, text: string, now: number = Date.now()): QuotaClass {
   if (v.kind !== "error") return v;
-  return serverSideFailure(text) ?? v;
+  return serverSideFailure(text, now) ?? v;
 }

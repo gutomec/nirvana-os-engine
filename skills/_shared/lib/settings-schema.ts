@@ -405,6 +405,9 @@ export const SETTINGS = {
   "orchestrator.decisions": enumSetting("orchestrator.decisions",
     "Who settles an open point of a request: ask (default) = the orchestrator may ask the user what a professional default does not settle; auto = it asks nothing, decides every open point itself and reports each decision with its reason. Meant to be set per project.",
     ["ask", "auto"], { default: "ask", env: "NIRVANA_ORCHESTRATOR_DECISIONS" }),
+  "orchestrator.question_timeout_min": numberSetting("orchestrator.question_timeout_min",
+    "Minutes a worker waits for the person's answer to a question it asks mid-run (`nrv ask`, only in a run started with --ask-person while orchestrator.decisions is ask). Past it, the professional default the worker named stands and the run goes on.",
+    { default: 15, type: z.number().min(1).max(60), env: "NIRVANA_QUESTION_TIMEOUT_MIN", expects: "number from 1 to 60 (minutes)" }),
 
   "budget.default_max_cost_usd": numberSetting("budget.default_max_cost_usd",
     "Cost ceiling per run in USD; 0 = unlimited.", { default: 0, type: nonNegative, expects: "number >= 0 (USD)" }),

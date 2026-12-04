@@ -690,6 +690,8 @@ export interface DeliveryArgs {
   ledger?: DeliveryLedger | null;
   /** Audit emitter (dispatch.ts passes its replay-aware facade). */
   audit: (event: string, payload: Record<string, any>) => void;
+  /** Says a phase begins (verify, gate, a correction round), for the run's events. Its end is in the audit. */
+  phaseStarted?: (phase: "verify" | "gate" | "revision", data?: Record<string, unknown>) => void;
   /** Post-gate hook, called ONLY when delivery will proceed. dispatch.ts hangs
    * the PDF/HTML/zip steps here. A throw is reported, never fatal: the
    * publication is not the deliverable. */
@@ -1033,6 +1035,7 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
   if (stopped()) return finishStopped("verification");
 
   // ── Step: verify ───────────────────────────────────────────────────────
+  args.phaseStarted?.("verify");
   mark("verifying");
   workerEnded();
   renew(GATE_LEASE_SEC);
@@ -1092,6 +1095,7 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
   // the heuristics, and secret-leak and the validity rubrics run either way.
   const scope = judgeScope(args.config.quality_gate.judge_enabled);
   const judgeMode = scope !== "off" && runtimeAvailable(args.runtime);
+  args.phaseStarted?.("gate", { judge: judgeMode });
   // The judge grades against the brief (JudgeInput.brief). It lives in the
   // run's workspace, beside HANDOFF.json, never among the deliverables.
   let briefFile: string | undefined;
@@ -1205,6 +1209,7 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
     }
     if (stopped()) return finishStopped(`correction round ${revUsed + 1}`);
     revUsed++;
+    args.phaseStarted?.("revision", { round: revUsed, limit, serious: ev.serious.length });
     const limitSource = ev.serious.length && seriousExtra
       ? `max_revisions ${maxRevisions} + ${seriousExtra} for serious findings`
       : `max_revisions ${maxRevisions}`;

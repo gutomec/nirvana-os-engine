@@ -52,8 +52,17 @@ describe("what must NOT become transient", () => {
   test("quota keeps its verdict — it needs a cooldown, not a retry", () => {
     // Retrying the same runtime against a spent plan buys the same wall at full
     // price. The runtime tables get first say for exactly this reason.
-    const v = classify("claude-code", fail("Rate limit reached. Your limit will reset at 3pm."));
+    // A fixed clock: run within two minutes of 3pm, the reset is that close and a
+    // short retry is the right answer, which the next test pins.
+    const morning = new Date(2026, 0, 15, 9, 0, 0).getTime();
+    const v = classify("claude-code", fail("Rate limit reached. Your limit will reset at 3pm."), morning);
     expect(v.kind).toBe("quota_exhausted");
+  });
+
+  test("a named reset a minute away is a short wait, not a spent quota", () => {
+    const almost = new Date(2026, 0, 15, 14, 59, 30).getTime();
+    const v = classify("claude-code", fail("Rate limit reached. Your limit will reset at 3pm."), almost);
+    expect(v.kind).toBe("transient");
   });
 
   test("auth failure keeps its verdict", () => {

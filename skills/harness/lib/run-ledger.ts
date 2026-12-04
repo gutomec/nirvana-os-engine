@@ -663,8 +663,10 @@ export interface DirScan {
 // walk still descends into every one of them, because pruning the traversal
 // would change `latestMs` and with it the liveness signal the supervisor
 // reads. Noise counts as "the run is alive"; it never counts as progress.
-const NOISE_DIR_SEGMENTS: readonly string[] = [".git", "node_modules", "__pycache__", ".idea", ".vscode", ".harness-logs", ".bun", "dist", "build"];
-const NOISE_FILE_PATTERNS: readonly RegExp[] = [/\.swp$/, /~$/, /^\.#/, /\.tmp$/, /\.pyc$/, /^\.DS_Store$/];
+// The run's events and its open questions (run-events.ts, run-questions.ts)
+// change all the time while it runs: alive, never progress.
+const NOISE_DIR_SEGMENTS: readonly string[] = [".git", "node_modules", "__pycache__", ".idea", ".vscode", ".harness-logs", ".bun", "dist", "build", "_QUESTIONS"];
+const NOISE_FILE_PATTERNS: readonly RegExp[] = [/\.swp$/, /~$/, /^\.#/, /\.tmp$/, /\.pyc$/, /^\.DS_Store$/, /^_EVENTS\.jsonl$/];
 
 function isNoise(root: string, full: string): boolean {
   const base = path.basename(full);

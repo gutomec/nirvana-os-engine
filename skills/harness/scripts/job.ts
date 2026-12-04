@@ -4,7 +4,10 @@
 //   nrv job status <id> [--json]                      where the job is, its project and outputs
 //   nrv job wait <id> [--timeout <s>] [--json]        block until it ends, or the timeout passes
 //   nrv job cancel <id>                               end it and everything it started
-//   nrv job list [--limit <n>] [--status <s>] [--json] the newest jobs first
+//   nrv job list [--limit <n>] [--status <s>] [--project <dir>] [--json] the newest jobs first
+//   nrv job events <id> [--follow] [--timeout <s>] [--json]   what the run did, in order (its _EVENTS.jsonl)
+//   nrv job questions <id> [--json]                   what the run asks the person, answered or not
+//   nrv job answer <id> <question-id> <answer...>     answer one; the worker goes on with it (or the answer in NIRVANA_ANSWER)
 //
 // `nrv dispatch … --exec --detach` starts a job and prints its id. `wait` is
 // bounded (default 540 s, at most 570 s) so it fits a host's command limit,
@@ -12,10 +15,13 @@
 // 2 withheld, ...), 124 while it still runs, 130 when cancelled. The store and
 // every rule about it are in _shared/lib/job-store.ts; this file only reads
 // argv and prints.
+import * as fs from "node:fs";
 import * as path from "node:path";
 import { EXIT, parseArgs } from "../../_shared/lib/bun-helpers.ts";
+import { readRunEvents, type RunEvent } from "../../_shared/lib/run-events.ts";
+import { answerQuestion, listQuestions, pendingQuestions } from "../../_shared/lib/run-questions.ts";
 import {
-  getJob, JOB_WAIT_DEFAULT_S, JOB_WAIT_MAX_S, jobOutcome, listJobs, openJobStore, refreshJob, waitJob, type Job, type JobStatus,
+  getJob, JOB_STILL_RUNNING_EXIT, JOB_WAIT_DEFAULT_S, JOB_WAIT_MAX_S, jobOutcome, listJobs, openJobStore, refreshJob, waitJob, type Job, type JobStatus,
 } from "../../_shared/lib/job-store.ts";
 import { pidAlive } from "../lib/run-ledger.ts";
 import { endJob } from "../lib/job-launch.ts";
@@ -25,8 +31,12 @@ const USAGE = [
   "  status <id> [--json]                         where the job is: state, project id, outputs folder, cost",
   `  wait <id> [--timeout <s>] [--json]           block until it ends, at most --timeout seconds (default ${JOB_WAIT_DEFAULT_S}, max ${JOB_WAIT_MAX_S})`,
   "  cancel <id>                                  end the job and the processes it started",
-  "  list [--limit <n>] [--status <s>] [--json]   the newest jobs first",
+  "  list [--limit <n>] [--status <s>] [--project <dir>] [--json]   the newest jobs first; --project: only jobs started in that folder",
+  "  events <id> [--follow] [--timeout <s>] [--json]   what the run did, in order; --follow waits for more until it ends",
+  "  questions <id> [--json]                      what the run asks the person, answered or not",
+  "  answer <id> <question-id> <answer...>        answer one of them; the worker goes on with it",
   "",
+  "A running job with a question nobody answered yet is in state waiting_on_person.",
   "Exit codes of wait: the dispatch's own when it ended (0 delivered, 1 failed, 2 withheld, 3 indeterminate,",
   "75 waiting on quota, 76 stalled), 124 still running (call wait again), 130 cancelled, 4 unknown job.",
 ].join("\n");
@@ -45,7 +55,7 @@ function needJob(db: ReturnType<typeof openJobStore>): Job {
   if (!id) fail(USAGE, EXIT.INVALID_ARGS);
   const job = getJob(db, id!);
   if (!job) fail(`job: no job "${id}" on this computer. See them: nrv job list`, EXIT.INVALID_ARGS);
-  return refreshJob(db, job!, pidAlive);
+  return withLiveState(refreshJob(db, job!, pidAlive));
 }
 
 const usd = (n: number | null) => (typeof n === "number" ? `US$ ${n.toFixed(4)}` : "not known yet");
@@ -54,9 +64,15 @@ const elapsed = (job: Job) => {
   return s >= 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s} s`;
 };
 
+/** A running job that asked the person something is waiting on them. */
+function withLiveState(job: Job): Job {
+  if (job.status !== "running" || !job.run_dir) return job;
+  return pendingQuestions(job.run_dir).length ? { ...job, state: "waiting_on_person" } : job;
+}
+
 function describe(job: Job): void {
   const { line } = jobOutcome(job);
-  say(`Job ${job.id}: ${line}`);
+  say(`Job ${job.id}: ${job.state === "waiting_on_person" ? "waiting on you: a question is open (nrv job questions " + job.id + ")" : line}`);
   say(`  command: nrv ${job.command.join(" ")}`);
   say(`  started: ${job.started_at} (${elapsed(job)}${job.ended_at ? "" : " so far"})${job.pid ? ` · pid ${job.pid}` : ""}`);
   say(`  project id: ${job.project ?? "not assigned yet"}`);
@@ -64,6 +80,7 @@ function describe(job: Job): void {
   if (job.outputs_dir) say(`  status file: ${path.join(job.outputs_dir, "_STATUS.json")}`);
   if (job.status !== "running") say(`  cost: ${usd(job.cost_usd)}`);
   if (job.log_file) say(`  output: ${job.log_file}`);
+  if (job.run_dir) say(`  run folder: ${job.run_dir} (events: nrv job events ${job.id})`);
   if (job.status === "finished" && job.project) say(`  ask for changes: nrv revise ${job.project} "<change>"`);
 }
 
@@ -89,7 +106,7 @@ if (cmd === "wait") {
     timeout = Math.min(JOB_WAIT_MAX_S, t);
   }
   const { job, timedOut } = job0.status === "running" ? await waitJob(db, job0.id, timeout * 1000, { alive: pidAlive }) : { job: job0, timedOut: false };
-  const final = job ?? job0;
+  const final = withLiveState(job ?? job0);
   const { code } = jobOutcome(final);
   if (json) emit(final, { timed_out: timedOut });
   else {
@@ -116,14 +133,96 @@ if (cmd === "list") {
   const db = store();
   const status = typeof flags.status === "string" ? flags.status as JobStatus : undefined;
   if (status && !["running", "finished", "cancelled", "lost"].includes(status)) fail("job list: --status is running, finished, cancelled or lost", EXIT.INVALID_ARGS);
-  const jobs = listJobs(db, { limit: Number(flags.limit) || 20, status }).map((j) => refreshJob(db, j, pidAlive));
+  const inside = typeof flags.project === "string" ? realpath(path.resolve(flags.project)) : null;
+  const jobs = listJobs(db, { limit: inside ? 1000 : Number(flags.limit) || 20, status })
+    .filter((j) => !inside || isWithin(realpath(j.cwd), inside))
+    .slice(0, Number(flags.limit) || 20)
+    .map((j) => withLiveState(refreshJob(db, j, pidAlive)));
   if (json) { console.log(JSON.stringify({ ok: true, jobs })); process.exit(EXIT.OK); }
-  if (!jobs.length) { say(status ? `No ${status} job.` : "No job on this computer yet. `nrv dispatch … --exec --detach` starts one."); process.exit(EXIT.OK); }
+  if (!jobs.length) { say(inside ? `No job started in ${inside}.` : status ? `No ${status} job.` : "No job on this computer yet. `nrv dispatch … --exec --detach` starts one."); process.exit(EXIT.OK); }
   for (const j of jobs) {
-    say(`${j.id}  ${j.status === "finished" ? (j.state ?? "finished") : j.status}  ${j.project ?? "-"}  ${j.started_at}${j.detached ? "  detached" : ""}`);
+    say(`${j.id}  ${j.status === "finished" || j.state === "waiting_on_person" ? (j.state ?? "finished") : j.status}  ${j.project ?? "-"}  ${j.started_at}${j.detached ? "  detached" : ""}`);
   }
   process.exit(EXIT.OK);
 }
 
+if (cmd === "events") {
+  const db = store();
+  let job = needJob(db);
+  if (!job.run_dir) {
+    if (json) console.log(JSON.stringify({ ok: true, job_id: job.id, events: [], note: "the run has no folder yet" }));
+    else say(`Job ${job.id} has no run folder yet${job.status === "running" ? "; try again in a moment" : ""}.`);
+    process.exit(EXIT.OK);
+  }
+  const print = (events: RunEvent[]) => {
+    for (const event of events) {
+      if (json) console.log(JSON.stringify(event));
+      else say(`${event.ts}  ${event.type}${event.actor ? `  ${event.actor.kind}:${event.actor.id}` : ""}${event.data ? `  ${JSON.stringify(event.data)}` : ""}`);
+    }
+  };
+  let { events, offset } = readRunEvents(job.run_dir);
+  print(events);
+  if (!flags.follow) process.exit(EXIT.OK);
+  // Followed in steps that fit any command limit, like `wait`: exit 124 while it still runs.
+  let timeout = JOB_WAIT_DEFAULT_S;
+  if (flags.timeout !== undefined) {
+    const t = Number(flags.timeout);
+    if (!Number.isFinite(t) || t < 0) fail(`job events: --timeout is seconds, 0 to ${JOB_WAIT_MAX_S}`, EXIT.INVALID_ARGS);
+    timeout = Math.min(JOB_WAIT_MAX_S, t);
+  }
+  const until = Date.now() + timeout * 1000;
+  while (job.status === "running" && Date.now() < until) {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    ({ events, offset } = readRunEvents(job.run_dir, offset));
+    print(events);
+    job = refreshJob(db, getJob(db, job.id) ?? job, pidAlive);
+  }
+  ({ events } = readRunEvents(job.run_dir, offset));
+  print(events);
+  process.exit(job.status === "running" ? JOB_STILL_RUNNING_EXIT : EXIT.OK);
+}
+
+if (cmd === "questions") {
+  const db = store();
+  const job = needJob(db);
+  const questions = job.run_dir ? listQuestions(job.run_dir) : [];
+  if (json) { console.log(JSON.stringify({ ok: true, job_id: job.id, state: job.state, questions })); process.exit(EXIT.OK); }
+  if (!questions.length) { say(`Job ${job.id} has asked nothing.`); process.exit(EXIT.OK); }
+  for (const q of questions) {
+    say(`${q.id}  ${q.status === "pending" ? `waiting until ${q.deadline}` : `answered by ${q.answer!.by === "person" ? "the person" : "its default"}: ${q.answer!.answer}`}`);
+    say(`  ${q.question}`);
+    if (q.options.length) say(`  options: ${q.options.join(" | ")}`);
+    say(`  default: ${q.default}${q.why ? ` · why it matters: ${q.why}` : ""}`);
+    if (q.status === "pending") say(`  answer: nrv job answer ${job.id} ${q.id} "<answer>"`);
+  }
+  process.exit(EXIT.OK);
+}
+
+if (cmd === "answer") {
+  const db = store();
+  const job = needJob(db);
+  const questionId = positional[2];
+  // NIRVANA_ANSWER: for an app that must not put the person's free text on a
+  // command line a shell reads (a .cmd shim on Windows).
+  const answer = (positional.length > 3 ? positional.slice(3).join(" ") : process.env.NIRVANA_ANSWER ?? "").trim();
+  if (!questionId || !answer) fail(`usage: nrv job answer <id> <question-id> <answer...>  (or the answer in NIRVANA_ANSWER)`, EXIT.INVALID_ARGS);
+  if (job.status !== "running" || !job.run_dir) fail(`job answer: job ${job.id} is not running; its questions took their defaults`, EXIT.INVALID_ARGS);
+  const asked = listQuestions(job.run_dir!).find((q) => q.id === questionId);
+  if (!asked) fail(`job answer: job ${job.id} has no question "${questionId}". See them: nrv job questions ${job.id}`, EXIT.INVALID_ARGS);
+  const via = typeof flags.via === "string" && /^[a-z][a-z0-9-]{0,30}$/.test(flags.via) ? flags.via : "cli";
+  const { answer: standing, won } = answerQuestion(job.run_dir!, questionId!, { answer, by: "person", via, job: job.id });
+  if (json) console.log(JSON.stringify({ ok: won, job_id: job.id, answer: standing }));
+  else say(won ? `Answered. The run goes on with: ${standing.answer}` : `Already answered (${standing.by === "person" ? "by the person" : "by its default"}): ${standing.answer}`);
+  process.exit(won ? EXIT.OK : EXIT.CONFIRMATION_REQUIRED);
+}
+
 console.error(USAGE);
 process.exit(cmd && cmd !== "help" ? EXIT.INVALID_ARGS : EXIT.OK);
+
+function realpath(dir: string): string {
+  try { return fs.realpathSync(dir); } catch { return dir; }
+}
+function isWithin(child: string, parent: string): boolean {
+  const rel = path.relative(parent, child);
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+}

@@ -52,6 +52,8 @@ import * as os from "node:os";
 import { harnessLogsDir } from "../lib/log-paths.ts";
 import { ensureDir } from "../lib/ensure-dir.ts";
 import { findProjectRoot } from "../lib/project-root.js";
+import { appendRunEvent } from "../lib/run-events.ts";
+import { RUN_WORKSPACE_ENV } from "../lib/run-workspace.ts";
 
 const NIRVANA_PROJECT_ROOT = process.env.NIRVANA_PROJECT_ROOT || "";
 
@@ -210,6 +212,24 @@ async function main() {
 
   const filePath: string | undefined = input.file_path || input.filePath || response.filePath || response.file_path;
   const command: string | undefined = input.command;
+
+  // Inside a dispatched run, the tool call is also the run's live activity:
+  // one line in its _EVENTS.jsonl, so whoever follows the run sees what the
+  // worker is doing now. Only the start of a call; never blocks the tool.
+  const runFolder = process.env[RUN_WORKSPACE_ENV];
+  if (runFolder && stage === "pre" && tool) {
+    const detail = filePath ? path.relative(runFolder, filePath) || path.basename(filePath)
+      : command ? command
+      : typeof input.url === "string" ? input.url
+      : typeof input.query === "string" ? input.query
+      : typeof input.pattern === "string" ? input.pattern
+      : undefined;
+    appendRunEvent(runFolder, {
+      type: "activity",
+      actor: { kind: "worker", id: process.env.NIRVANA_HOST_RUNTIME || hostLabel.replace(/-hook$/, "") },
+      data: { tool, ...(detail ? { detail: detail.slice(0, 200) } : {}) },
+    });
+  }
 
   // Decide if we should record
   const cwd = process.cwd();

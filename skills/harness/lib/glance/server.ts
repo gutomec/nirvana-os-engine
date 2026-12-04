@@ -25,6 +25,7 @@ import {
   listAvailableLogDates,
   listMindClones,
   getMindClone,
+  getMindCloneFile,
   getDecisions,
   getDecision,
   appendDecision,
@@ -104,7 +105,7 @@ export interface ServerOptions {
   port: number | "auto";
   open: boolean;
   idleMin: number;
-  allowActions: boolean;  // future use; default false
+  allowActions: boolean;  // write endpoints; `nrv glance` turns them on only with --allow-actions
   theme: "apple" | "apple-dark" | "awwwards";
   agentXCanaryAdapter?: GlanceAgentXCanaryAdapter;
   // Child-process execution of adopted-project Messages; wins over the in-process adapter.
@@ -290,6 +291,26 @@ function findFreePort(start = 3737, attempts = 50): number {
 }
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
+
+/** Why a loopback request is refused before routing, or null when it may go on. */
+export function browserBoundary(req: Request, port: number): Response | null {
+  const refuse = (status: number, title: string, detail: string) =>
+    new Response(JSON.stringify({ type: "about:blank", title, status, detail }), { status, headers: { "content-type": "application/problem+json" } });
+  const names = [`localhost:${port}`, `127.0.0.1:${port}`, `[::1]:${port}`];
+  const hostHeader = (req.headers.get("host") ?? "").toLowerCase();
+  if (!names.includes(hostHeader)) return refuse(421, "Misdirected Request", `Glance answers only to ${names[0]}; this request named ${hostHeader || "no host"}`);
+  if (req.method === "GET" || req.method === "HEAD") return null;
+  const origin = req.headers.get("origin");
+  if (origin !== null && !names.some((name) => origin.toLowerCase() === `http://${name}`)) {
+    return refuse(403, "Forbidden", "A write must come from this Glance page or from a program, never from another site");
+  }
+  if (req.headers.get("sec-fetch-site") === "cross-site") return refuse(403, "Forbidden", "A cross-site request cannot write to Glance");
+  const length = Number(req.headers.get("content-length") ?? "0");
+  const hasBody = length > 0 || req.headers.has("transfer-encoding");
+  const type = (req.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+  if (hasBody && type !== "application/json") return refuse(415, "Unsupported Media Type", "A write carries a JSON body (Content-Type: application/json)");
+  return null;
+}
 
 export async function startServer(opts: ServerOptions) {
   const port = opts.port === "auto" || opts.port === 0 ? findFreePort() : opts.port;
@@ -528,6 +549,16 @@ export async function startServer(opts: ServerOptions) {
       // operator's own cockpit, not a multi-caller API, so a single access bit plus the
       // existing process-level flag is enough; per-key read/write scoping is cut 7's problem,
       // where many distinct external callers actually need different grants.
+      // Browser boundary: on loopback the only credential is being on this machine, and every
+      // page open in the person's browser is on this machine too. A request that names another
+      // host is DNS rebinding (a foreign domain resolving to 127.0.0.1), refused before any
+      // route, reads included. A write must come from this cockpit's own origin, or from no
+      // browser at all (no Origin header), and a body must be JSON: a cross-site form or a
+      // no-cors fetch cannot send that without a CORS preflight, which Glance never grants.
+      if (isLoopback) {
+        const refused = browserBoundary(req, port);
+        if (refused) return refused;
+      }
       if (!isLoopback) {
         const key = authenticateApiKey(req);
         if (!key || !key.glance) {
@@ -2145,10 +2176,16 @@ export async function startServer(opts: ServerOptions) {
       }
 
       if (p === "/api/mind-clones") return json({ mind_clones: listMindClones() });
+      // GET /api/mind-clones/<category>/<slug>[?files=list]   the clone; files=list leaves each file's content out
+      // GET /api/mind-clones/<category>/<slug>/files/<path>    one document of it
       if (p.startsWith("/api/mind-clones/")) {
-        const rest = decodeURIComponent(p.slice("/api/mind-clones/".length)).split("/");
-        if (rest.length !== 2) return notFound("expected /api/mind-clones/<category>/<slug>");
-        const mc = getMindClone(rest[0], rest[1]);
+        const rest = p.slice("/api/mind-clones/".length).split("/").map(decodeURIComponent);
+        if (rest.length >= 4 && rest[2] === "files") {
+          const doc = getMindCloneFile(rest[0], rest[1], rest.slice(3).join("/"));
+          return doc ? json(doc) : notFound(`no document ${rest.slice(3).join("/")} in mind-clone ${rest[0]}/${rest[1]}`);
+        }
+        if (rest.length !== 2) return notFound("expected /api/mind-clones/<category>/<slug>[/files/<path>]");
+        const mc = getMindClone(rest[0], rest[1], undefined, { contents: u.searchParams.get("files") !== "list" });
         return mc ? json(mc) : notFound(`mind-clone ${rest[0]}/${rest[1]} not found`);
       }
 

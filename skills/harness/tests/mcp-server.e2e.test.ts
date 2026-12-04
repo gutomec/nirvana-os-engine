@@ -14,6 +14,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { memberDispatchRefusal } from "../../_shared/lib/team.ts";
+import { answerQuestion, listQuestions } from "../../_shared/lib/run-questions.ts";
 import { writeFakeCli } from "./helpers/fake-cli.ts";
 import { makeTempRoot, removeDir } from "./helpers/temp-dirs.ts";
 
@@ -154,7 +155,7 @@ describe("nrv mcp: the protocol", () => {
     expect((await client.request("ping")).result).toEqual({});
     const list = await client.request("tools/list", {}, "\r\n");
     expect(list.result.resultType).toBeUndefined();
-    expect(list.result.tools.map((t: any) => t.name)).toEqual(["find", "dispatch", "job_status", "job_wait", "job_cancel", "job_list", "revise", "team_cost"]);
+    expect(list.result.tools.map((t: any) => t.name)).toEqual(["find", "dispatch", "job_status", "job_wait", "job_cancel", "job_list", "revise", "team_cost", "approval_wait"]);
     for (const t of list.result.tools) {
       expect(t.inputSchema.type).toBe("object");
       expect(t.description.length).toBeGreaterThan(40);
@@ -169,7 +170,7 @@ describe("nrv mcp: the protocol", () => {
     expect(discover.result._meta["io.modelcontextprotocol/serverInfo"].name).toBe("nirvana");
     const list = await client.request("tools/list", { _meta: MODERN });
     expect(list.result.resultType).toBe("complete");
-    expect(list.result.tools).toHaveLength(8);
+    expect(list.result.tools).toHaveLength(9);
     expect(typeof list.result.ttlMs).toBe("number");
     const bad = await client.request("tools/list", { _meta: { "io.modelcontextprotocol/protocolVersion": "1900-01-01" } });
     expect(bad.error.code).toBe(-32022);
@@ -281,4 +282,111 @@ describe("nrv mcp: the member rules", () => {
     const r = await owner.call("dispatch", { target: "business", slug: "acme", request: "a whole launch" });
     expect(text(r)).not.toContain("member of the team");
   }, 90_000);
+});
+
+describe("nrv mcp for a bot: the person approves the work first", () => {
+  test("a bot's dispatch waits for the person: refused, then approved and started once", async () => {
+    const fx = fixture();
+    const run = path.join(fx.root, "bot-call");
+    fs.mkdirSync(run, { recursive: true });
+    const outputs = path.join(fx.project, "finance");
+    const client = start(fx, { NIRVANA_BOT_ID: "pixel", NIRVANA_BOT_NAME: "Pixel", NIRVANA_BOT_RUN: run, NIRVANA_BOT_CWD: fx.project, FAKE_CLAUDE_OUTPUTS_ROOT: outputs }, run);
+    const asked = async (count: number) => {
+      for (let i = 0; i < 100 && listQuestions(run).length < count; i++) await new Promise((r) => setTimeout(r, 100));
+      return listQuestions(run)[count - 1]!;
+    };
+
+    // Refused: nothing starts, and the bot hears what the person said.
+    const first = client.call("dispatch", { target: "squad", slug: "ledger:finance.close.execute", request: "feche o mês de dezembro" });
+    const q1 = await asked(1);
+    expect(q1.question).toBe('Pixel wants to start squad ledger:finance.close.execute: "feche o mês de dezembro"');
+    expect(q1.options).toEqual(["Approve", "Refuse"]);
+    expect(q1.default).toBe("Refuse");
+    expect(q1.asked_by).toEqual({ kind: "bot", id: "pixel", name: "Pixel" });
+    answerQuestion(run, q1.id, { answer: "não, use outro squad", by: "person", via: "test" });
+    const refused = await first;
+    expect(refused.isError).toBe(true);
+    expect(text(refused)).toContain('The person did not approve it. They said: "não, use outro squad".');
+    expect((await client.call("job_list", {})).structuredContent.jobs).toHaveLength(0);
+
+    // Approved: the job the person saw starts, once, in the folder the call came from.
+    const second = client.call("dispatch", { target: "squad", slug: "ledger:finance.close.execute", request: "feche o mês", outputs_root: outputs });
+    const q2 = await asked(2);
+    answerQuestion(run, q2.id, { answer: "Approve", by: "person", via: "test" });
+    const started = await second;
+    expect(started.isError, text(started)).toBeFalsy();
+    const job = started.structuredContent.job_id as string;
+    expect(started.structuredContent.command).toContain("--squad=ledger:finance.close.execute");
+    const again = await client.call("approval_wait", { id: q2.id });
+    expect(text(again)).toContain("it already started");
+    expect(again.structuredContent.job_id).toBe(job);
+    expect((await client.call("job_list", {})).structuredContent.jobs).toHaveLength(1);
+    const done = await waitDone(client, job);
+    expect(done.structuredContent.state).toBe("delivered");
+    const events = fs.readFileSync(path.join(run, "_EVENTS.jsonl"), "utf8");
+    expect(events).toContain(`"started":"${job}"`);
+
+    // Someone who is not a bot has no approval to wait for.
+    const plain = start(fx);
+    expect(text(await plain.call("approval_wait", { id: q2.id }))).toContain("approval_wait is for bots");
+  }, 120_000);
+});
+
+describe("nrv mcp for a bot: its connectors", () => {
+  test("the permission tool lets an allowed connector through, asks the person for an ask one, and refuses the rest", async () => {
+    const fx = fixture();
+    const run = path.join(fx.root, "bot-call");
+    fs.mkdirSync(run, { recursive: true });
+    const botDir = path.join(fx.home, "bots", "pixel");
+    fs.mkdirSync(botDir, { recursive: true });
+    fs.writeFileSync(path.join(botDir, "bot.yaml"), [
+      "name: Pixel", "runtime: claude-code", "connectors:",
+      "  - name: claude.ai Gmail", "    url: https://gmailmcp.googleapis.com/mcp/v1", "    access: ask",
+      "  - name: local-notes", "    access: allowed", "",
+    ].join("\n"), "utf8");
+    const client = start(fx, { NIRVANA_BOT_ID: "pixel", NIRVANA_BOT_NAME: "Pixel", NIRVANA_BOT_RUN: run, NIRVANA_BOT_CWD: fx.project }, run);
+    const decision = (result: any) => JSON.parse(text(result));
+    const asked = async (count: number) => {
+      for (let i = 0; i < 100 && listQuestions(run).length < count; i++) await new Promise((r) => setTimeout(r, 100));
+      return listQuestions(run)[count - 1]!;
+    };
+
+    // Listed for a bot's runtime only.
+    expect((await client.request("tools/list", { _meta: MODERN })).result.tools.map((t: any) => t.name)).toContain("permission_prompt");
+    const plain = start(fx);
+    expect((await plain.request("tools/list", { _meta: MODERN })).result.tools.map((t: any) => t.name)).not.toContain("permission_prompt");
+    expect((await plain.request("tools/call", { name: "permission_prompt", arguments: { tool_name: "mcp__local-notes__read", input: {} }, _meta: MODERN })).error.code).toBe(-32602);
+
+    // An allowed connector at once; a tool that is no connector of the bot's, never.
+    expect(decision(await client.call("permission_prompt", { tool_name: "mcp__local-notes__read", input: { page: 1 } }))).toEqual({ behavior: "allow", updatedInput: { page: 1 } });
+    expect(decision(await client.call("permission_prompt", { tool_name: "Bash", input: { command: "ls" } }))).toEqual({ behavior: "deny", message: "Bash is not one this bot may use." });
+    expect(decision(await client.call("permission_prompt", { tool_name: "mcp__claude_ai_Google_Drive__search", input: {} })).behavior).toBe("deny");
+    expect(listQuestions(run)).toHaveLength(0);
+
+    // Gmail asks: refused, then approved for the rest of the call.
+    const send = { to: "ana@example.com", subject: "Oi" };
+    const first = client.call("permission_prompt", { tool_name: "mcp__claude_ai_Gmail__send_message", input: send, tool_use_id: "toolu_1" });
+    const q1 = await asked(1);
+    expect(q1.question).toBe('Pixel wants to use Gmail (send_message): {"to":"ana@example.com","subject":"Oi"}');
+    expect(q1.options).toEqual(["Approve", "Approve Gmail for this call", "Refuse"]);
+    expect(q1.default).toBe("Refuse");
+    answerQuestion(run, q1.id, { answer: "Refuse", by: "person", via: "test" });
+    expect(decision(await first)).toEqual({ behavior: "deny", message: "The person did not approve this use of Gmail. Do not try it another way: say what you would have done with it." });
+
+    const second = client.call("permission_prompt", { tool_name: "mcp__claude_ai_Gmail__send_message", input: send });
+    answerQuestion(run, (await asked(2)).id, { answer: "Approve Gmail for this call", by: "person", via: "test" });
+    expect(decision(await second)).toEqual({ behavior: "allow", updatedInput: send });
+    expect(decision(await client.call("permission_prompt", { tool_name: "mcp__claude_ai_Gmail__list_messages", input: {} })).behavior).toBe("allow");
+    expect(listQuestions(run)).toHaveLength(2);
+
+    const notes = fs.readFileSync(path.join(run, "_EVENTS.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((e) => e.type === "note").map((e) => [e.data.tool, e.data.allowed, e.data.how]);
+    expect(notes).toEqual([
+      ["mcp__local-notes__read", true, "allowed"],
+      ["Bash", false, "not-a-connector"],
+      ["mcp__claude_ai_Google_Drive__search", false, "not-a-connector"],
+      ["mcp__claude_ai_Gmail__send_message", false, "refused"],
+      ["mcp__claude_ai_Gmail__send_message", true, "approved-for-call"],
+      ["mcp__claude_ai_Gmail__list_messages", true, "approved-for-call"],
+    ]);
+  }, 60_000);
 });

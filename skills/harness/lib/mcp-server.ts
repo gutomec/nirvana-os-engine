@@ -28,6 +28,10 @@ import { isSafeId } from "../../_shared/lib/run-id.ts";
 import { loadTeam, scopeLibrary, teamFileOf, teamHomeDir, TEAM_SLUG_RE } from "../../_shared/lib/team.ts";
 import { teamProjectFolder, writeTeamCost } from "../../_shared/lib/team-cost.ts";
 import { endJob, jobLogFile, jobLogTail, startDetachedJob } from "./job-launch.ts";
+import { APPROVAL_TIMEOUT_MIN, approvalState, askApproval, askToolUse, botCaller, claimStart, grantedForCall, grantForCall, toolUseState, withoutBotEnv, type BotCaller } from "./bot-approval.ts";
+import { appendRunEvent } from "../../_shared/lib/run-events.ts";
+import { connectorLabel, connectorOfTool, connectorToolPrefix } from "../../_shared/lib/bot-connectors.ts";
+import { readBot } from "../../_shared/lib/nirvana-bots.ts";
 import { pidAlive } from "./run-ledger.ts";
 
 export const PROTOCOL_MODERN = "2026-07-28";
@@ -164,7 +168,35 @@ export const TOOLS: ToolDef[] = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
+  {
+    name: "approval_wait",
+    title: "Wait for the person's approval",
+    description: "For a bot only: when a bot calls dispatch or revise, the person approves the work first, and the answer is an approval id. This waits for the person, starts the work once they approve, and returns its job_id; it returns within 45 s, and while it says waiting, call it again with the same id. Only the person approves: asking again does not.",
+    inputSchema: { type: "object", properties: { id: { type: "string", description: "The approval id dispatch or revise gave." } }, required: ["id"], additionalProperties: false },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  },
 ];
+
+/** The tool a bot's Claude Code asks when the bot wants a tool it may not use on its own
+ *  (bot-turn.ts passes it as `--permission-prompt-tool`). Listed only for a bot. */
+export const PERMISSION_TOOL: ToolDef = {
+  name: "permission_prompt",
+  title: "Ask the person to approve a tool",
+  description: "Called by a bot's runtime, never by the bot: it asks the person before the bot uses one of their connectors.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      tool_name: { type: "string", description: "The tool the bot wants to use." },
+      input: { type: "object", description: "What the bot would give it." },
+      tool_use_id: { type: "string" },
+    },
+    required: ["tool_name", "input"],
+  },
+  annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+};
+
+/** The tools this server offers: a bot's runtime also gets the permission tool. */
+export const listedTools = (): ToolDef[] => (botCaller() ? [...TOOLS, PERMISSION_TOOL] : TOOLS);
 
 interface ToolResult { content: Array<{ type: "text"; text: string }>; structuredContent?: Record<string, unknown>; isError?: boolean }
 
@@ -260,10 +292,93 @@ async function earlyEnd(id: string, signal: AbortSignal): Promise<Job | null> {
   return null;
 }
 
-async function startJob(kind: "dispatch" | "revise", script: string, args: string[], ctx: CallContext, label: string, id?: string): Promise<ToolResult> {
+/** Starts the job; for a bot, asks the person first (bot-approval.ts). */
+async function startJob(kind: "dispatch" | "revise", script: string, args: string[], ctx: CallContext, label: string, request: string, id?: string): Promise<ToolResult> {
+  const caller = botCaller();
+  if (!caller) return launchJob(kind, script, args, ctx, label, id);
+  const question = askApproval(caller, { kind, script, args, label, id: id ?? newJobId(), cwd: caller.cwd ?? ctx.cwd, request });
+  if (!question) return toolError("This call already asked the person as often as one call may. Do not start the work another way: say what you would start, and the person can start it.");
+  return awaitApproval(caller, question, ctx);
+}
+
+const APPROVAL_ID_RE = /^q-[0-9a-z]{6,12}-[0-9a-f]{4}$/;
+
+/** Waits up to TOOL_MAX_WAIT_S for the person, and starts the approved job once. */
+async function awaitApproval(caller: BotCaller, question: string, ctx: CallContext): Promise<ToolResult> {
+  const deadline = Date.now() + TOOL_MAX_WAIT_S * 1000;
+  for (;;) {
+    const now = approvalState(caller, question);
+    if (now.state === "unknown") return toolError(`There is no approval "${question}" in this call. dispatch or revise gives one.`);
+    if (now.state === "refused") {
+      if (now.by === "default") return toolError(`Nobody answered in ${APPROVAL_TIMEOUT_MIN} minutes, so the work was not started. Do not start it another way: say what you would have started.`, { approval: question, state: "refused" });
+      const said = now.answer && !/^refuse$/i.test(now.answer.trim()) ? ` They said: "${now.answer}".` : "";
+      return toolError(`The person did not approve it.${said} Do not start it another way.`, { approval: question, state: "refused", answer: now.answer });
+    }
+    if (now.state === "approved") {
+      const id = now.start.id ?? newJobId();
+      const earlier = now.started ?? claimStart(caller, question, id);
+      if (earlier) {
+        const job = getJob(store(), earlier);
+        return job ? ok(`The person approved it, and it already started.\n${describeJob(refreshJob(store(), job, pidAlive))}`, jobSummary(job)) : toolError(`The approved work was claimed as job ${earlier}, which is not in the job store.`);
+      }
+      return launchJob(now.start.kind, now.start.script, now.start.args, ctx, `${now.start.label}, approved by the person`, id, now.start.cwd, withoutBotEnv());
+    }
+    if (Date.now() >= deadline) {
+      return ok(`Waiting for the person to approve it (until ${now.deadline}). Call approval_wait with id "${question}" to keep waiting; do not ask again.`, { approval: question, state: "waiting", deadline: now.deadline });
+    }
+    await sleep(1000, ctx.signal);
+  }
+}
+
+async function toolApprovalWait(args: Record<string, unknown>, ctx: CallContext): Promise<ToolResult> {
+  const caller = botCaller();
+  if (!caller) return toolError("approval_wait is for bots: anyone else's dispatch starts at once.");
+  const id = typeof args.id === "string" ? args.id.trim() : "";
+  if (!APPROVAL_ID_RE.test(id)) return toolError(`id must be the approval id dispatch or revise gave, like q-mx1abc-1f2e (got "${id}").`);
+  return awaitApproval(caller, id, ctx);
+}
+
+/**
+ * Claude Code's question about a tool the bot may not use on its own. Only a
+ * connector of the bot's is ever allowed: an "allowed" one at once, an "ask"
+ * one when the person approves it. This is the one tool that waits for the
+ * person longer than TOOL_MAX_WAIT_S, up to APPROVAL_TIMEOUT_MIN: only Claude
+ * Code calls it, and it waits for the answer (measured on 2.1.336: 5 min 10 s).
+ */
+async function toolPermissionPrompt(args: Record<string, unknown>, ctx: CallContext): Promise<ToolResult> {
+  const decide = (decision: Record<string, unknown>) => ok(JSON.stringify(decision));
+  const caller = botCaller();
+  if (!caller) return decide({ behavior: "deny", message: "Only a bot's runtime asks this." });
+  const tool = typeof args.tool_name === "string" ? args.tool_name : "";
+  const input = args.input && typeof args.input === "object" && !Array.isArray(args.input) ? args.input : {};
+  const connector = connectorOfTool(tool, readBot(caller.id)?.connectors ?? []);
+  const note = (allowed: boolean, how: string) =>
+    appendRunEvent(caller.run, { type: "note", job: caller.job, actor: { kind: "bot", id: caller.id, name: caller.name }, data: { tool, connector: connector?.name ?? null, allowed, how } });
+  const deny = (how: string, message: string) => { note(false, how); return decide({ behavior: "deny", message }); };
+  const allow = (how: string) => { note(true, how); return decide({ behavior: "allow", updatedInput: input }); };
+  if (!connector) return deny("not-a-connector", `${tool || "That tool"} is not one this bot may use.`);
+  const label = connectorLabel(connector.name);
+  if (connector.access === "allowed") return allow("allowed");
+  if (grantedForCall(caller, connector.name)) return allow("approved-for-call");
+  const question = askToolUse(caller, { tool, connector: connector.name, prefix: connectorToolPrefix(connector.name), label, input });
+  if (!question) return deny("too-many-questions", `This call already asked the person as often as one call may, so ${label} was not used. Do not try it another way: say what you would have done with it.`);
+  for (;;) {
+    const state = toolUseState(caller, question, label);
+    if (state === "approved") return allow("approved");
+    if (state === "approved-for-call") {
+      grantForCall(caller, connector.name);
+      return allow("approved-for-call");
+    }
+    if (state === "unanswered") return deny(state, `Nobody answered in ${APPROVAL_TIMEOUT_MIN} minutes, so ${label} was not used. Do not try it another way: say what you would have done with it.`);
+    if (state !== "waiting") return deny(state, `The person did not approve this use of ${label}. Do not try it another way: say what you would have done with it.`);
+    await sleep(1000, ctx.signal);
+  }
+}
+
+async function launchJob(kind: "dispatch" | "revise", script: string, args: string[], ctx: CallContext, label: string, id?: string, cwd: string = ctx.cwd, env?: NodeJS.ProcessEnv): Promise<ToolResult> {
   let db;
   try { db = store(); } catch (e) { return toolError(`The job store cannot be opened: ${(e as Error).message}. Run \`nrv doctor\` in a terminal.`); }
-  const started = startDetachedJob(db, { id, script, args, command: [kind, ...args], cwd: ctx.cwd });
+  const started = startDetachedJob(db, { id, script, args, command: [kind, ...args], cwd, ...(env ? { env } : {}) });
   if (!started.ok) return toolError(`The ${kind} could not be started in the background: ${started.error}`, jobSummary(started.job));
   const ended = await earlyEnd(started.job.id, ctx.signal);
   if (ended && !(ended.status === "finished" && ended.state === "delivered")) {
@@ -305,7 +420,7 @@ async function toolDispatch(args: Record<string, unknown>, ctx: CallContext): Pr
   }
   const outputs = typeof args.outputs_root === "string" && args.outputs_root.trim() ? [`--outputs-root=${path.resolve(ctx.cwd, args.outputs_root.trim())}`] : [];
   const label = target === "auto" ? "the automatic route" : `${target} ${slug}`;
-  return startJob("dispatch", path.join(SCRIPTS, "dispatch.ts"), [...head, ...brief, "--exec", ...outputs], ctx, label, id);
+  return startJob("dispatch", path.join(SCRIPTS, "dispatch.ts"), [...head, ...brief, "--exec", ...outputs], ctx, label, request, id);
 }
 
 async function toolRevise(args: Record<string, unknown>, ctx: CallContext): Promise<ToolResult> {
@@ -314,7 +429,7 @@ async function toolRevise(args: Record<string, unknown>, ctx: CallContext): Prom
   if (!isSafeId(project)) return toolError(`project must be a project id (letters, digits, '.', '_', '-'), as job_status shows it (got "${project}").`);
   if (!change.trim()) return toolError("change is empty: say what to change, in the person's words.");
   if (change.startsWith("--")) return toolError("change must not start with \"--\" (it would be read as a flag): start it with a word.");
-  return startJob("revise", path.join(SCRIPTS, "revise.ts"), [project, change], ctx, `revision of ${project}`);
+  return startJob("revise", path.join(SCRIPTS, "revise.ts"), [project, change], ctx, `revision of ${project}`, change);
 }
 
 async function toolJobWait(args: Record<string, unknown>, ctx: CallContext): Promise<ToolResult> {
@@ -422,6 +537,8 @@ export async function callTool(name: string, args: Record<string, unknown>, ctx:
     case "job_list": return toolJobList(args);
     case "revise": return toolRevise(args, ctx);
     case "team_cost": return toolTeamCost(args, ctx);
+    case "approval_wait": return toolApprovalWait(args, ctx);
+    case "permission_prompt": return toolPermissionPrompt(args, ctx);
   }
   throw new Error(`unknown tool ${name}`);
 }
@@ -525,12 +642,12 @@ export class McpServer {
         this.reply(id, complete({}));
         return;
       case "tools/list":
-        this.reply(id, complete({ tools: TOOLS, ...(modern ? { ttlMs: 3_600_000, cacheScope: "private" } : {}) }));
+        this.reply(id, complete({ tools: listedTools(), ...(modern ? { ttlMs: 3_600_000, cacheScope: "private" } : {}) }));
         return;
       case "tools/call": {
         const name = typeof params?.name === "string" ? params.name : "";
-        if (!TOOLS.some((t) => t.name === name)) {
-          this.fail(id, { code: -32602, message: `Unknown tool "${name}". tools/list names them: ${TOOLS.map((t) => t.name).join(", ")}` });
+        if (!listedTools().some((t) => t.name === name)) {
+          this.fail(id, { code: -32602, message: `Unknown tool "${name}". tools/list names them: ${listedTools().map((t) => t.name).join(", ")}` });
           return;
         }
         const args = params?.arguments && typeof params.arguments === "object" && !Array.isArray(params.arguments) ? params.arguments : {};

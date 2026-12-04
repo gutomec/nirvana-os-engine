@@ -459,7 +459,10 @@ describe("driver — a quiet worker that spends CPU keeps its lease", () => {
     `, () => runHeadless({
       runtime: "claude-code", prompt: "think", cwd: TMP, yolo: true,
       ledger: { runId: row.run_id, dbPath: DB, intervalMs: 250, leaseSec: 120 },
-      stallBudgetMs: 1200,
+      // windows-latest took 1.3 s to its first CPU sample (CI, 2026-12-04): the
+      // budget there leaves room for a slow first sample, and a worker that never
+      // renews still crosses it.
+      stallBudgetMs: process.platform === "win32" ? 4000 : 1200,
     })));
     expect(res.ok).toBe(true);
     expect(renewals(row.run_id, "cpu").length).toBeGreaterThanOrEqual(1);

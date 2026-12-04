@@ -297,6 +297,12 @@ case "$cmd" in
     exec "$BUN_BIN" "$SKILLS/harness/scripts/export.ts" "$@" ;;
   ask)
     exec "$BUN_BIN" "$SKILLS/harness/scripts/ask.ts" "$@" ;;
+  ask-person)
+    exec "$BUN_BIN" "$SKILLS/harness/scripts/ask-person.ts" "$@" ;;
+  scaffold)
+    exec "$BUN_BIN" "$SKILLS/_shared/scripts/scaffold.ts" "$@" ;;
+  schema)
+    exec "$BUN_BIN" "$SKILLS/_shared/scripts/schema.ts" "$@" ;;
   exec)
     exec "$BUN_BIN" "$SKILLS/harness/scripts/exec.ts" "$@" ;;
   build-catalog)

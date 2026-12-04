@@ -23,9 +23,8 @@ tags: [{{TAG_1}}, {{TAG_2}}]              # busca livre
 # ─────────────────────────────────────────────────────────────────────
 capabilities:
   - id: {{CAPABILITY_ID}}                 # dotted, >=3 segments. Ex: marketing.funnel.create
-    description: >
-      {{CAPABILITY_DESCRIPTION}}          # 20-1500 chars, canonical ENGLISH, concrete and
-                                          # front-loaded (contract §1). Never truncate.
+    # 20-1500 chars, canonical ENGLISH, concrete and front-loaded (contract §1). Never truncate.
+    description: "{{CAPABILITY_DESCRIPTION}}"
     domains: [{{CAPABILITY_DOMAINS}}]     # 1-5 domains from CAPABILITY_CATALOG_V1.yaml
     invoke:
       type: workflow                      # workflow | task | agent
