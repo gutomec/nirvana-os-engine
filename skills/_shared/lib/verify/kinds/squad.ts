@@ -90,6 +90,13 @@ export const criteria: Criterion[] = [
   // ── S10–S12 ───────────────────────────────────────────────────────────────
   { id: "surface_missing", severity: "error", autofix: "mechanical", baselineable: false, title: ".nirvana-surface.json present", fixer: "surface_regen" },
   { id: "outputs_pollution", severity: "error", autofix: "none", baselineable: false, title: "no run-output directory inside the squad" },
+  // The activator runs every `install.<platform>` line as a shell command and
+  // checks again; `post_install` entries run as shell lines. A sentence, a
+  // download page, a no-op or a key the activator does not read fails (or opens
+  // a browser) on every machine. Error, so a new one cannot enter; baselineable,
+  // so the ones already published stay as recorded debt. Measured 2026-12-04:
+  // 12 published squads carried one of these.
+  { id: "dependencies_install_unrunnable", severity: "error", autofix: "none", baselineable: true, title: "every dependencies.yaml install and post_install line is a command the activator can run" },
   // The audit contract, on the half of it that lives in content. Error, so a
   // new violation cannot enter; baselineable, so what already violates it keeps
   // its verdict as recorded debt instead of turning the library red on day one.
@@ -335,6 +342,8 @@ export async function check(ctx: CheckContext): Promise<Finding[]> {
   out.push(...surfaceFindings(dir, "squad", mk));
   for (const e of outputsLint.lintDir(dir).errors) out.push(mk("outputs_pollution", e, dir));
 
+  for (const f of dependencyLineFindings(dir)) out.push(mk("dependencies_install_unrunnable", f.message, f.evidence, "dependencies.yaml"));
+
   // ── S11.5: the audit contract, as the files express it ────────────────────
   for (const f of eventFindings(dir, "squad")) out.push(mk(f.id, f.message, f.evidence, f.where));
 
@@ -480,6 +489,55 @@ function componentQualityFindings(dir: string, squad: SquadRead): Finding[] {
     out.push(mk("dependencies_missing", "no dependency manifest — an installer cannot tell what this squad needs", "dependencies.yaml"));
   }
   if (!fs.existsSync(path.join(dir, "README.md"))) out.push(mk("readme_missing", "no README.md", "README.md"));
+  return out;
+}
+
+// ── dependencies.yaml lines the activator cannot run ───────────────────────
+
+const PLATFORM_KEYS = new Set(["darwin", "linux", "win32"]);
+// A first word that is an instruction to a person, not a program on PATH.
+// `install` (coreutils) and `open`/`start` with a file are real commands, so
+// only their capitalised or URL forms are matched.
+const PROSE_FIRST_WORD = /^(Install|Build|Download|See|Visit|Follow|Get|Use|Put|Run|Compile|Place|Copy|Extract|Open|build|download|see|visit|follow|compile|place|extract)\b/;
+const OPENS_PAGE = /^(open|xdg-open|start)\s+["']?https?:\/\//;
+
+/** Why one install line cannot work, or null when it is a runnable command. */
+export function unrunnableInstall(line: string): string | null {
+  const s = line.trim();
+  if (!s) return "is empty";
+  if (OPENS_PAGE.test(s)) return "only opens a web page: the check fails right after, on every activation (omit the key and document the manual route in a comment)";
+  if (/^(true|:)$/.test(s)) return "is a no-op: the check fails right after (omit the platform key instead; a missing key is reported as unsupported, not failed)";
+  if (/^echo\b/.test(s) && !/\bexit\s+[1-9]/.test(s)) return "only prints: the check fails right after (omit the key, or print the instruction and `exit 1`)";
+  if (PROSE_FIRST_WORD.test(s)) return "is a sentence, not a command: the activator runs it in a shell";
+  return null;
+}
+
+function dependencyLineFindings(dir: string): Array<{ message: string; evidence: string }> {
+  let doc: any;
+  try { doc = parseYaml(fs.readFileSync(path.join(dir, "dependencies.yaml"), "utf8")); } catch { return []; }
+  if (!doc || typeof doc !== "object") return [];
+  const out: Array<{ message: string; evidence: string }> = [];
+  const clip = (s: string) => (s.length > 90 ? `${s.slice(0, 87)}...` : s);
+  for (const dep of Array.isArray(doc.system) ? doc.system : []) {
+    if (!dep || typeof dep !== "object" || !dep.install || typeof dep.install !== "object") continue;
+    for (const [key, value] of Object.entries(dep.install as Record<string, unknown>)) {
+      if (!PLATFORM_KEYS.has(key)) {
+        out.push({ message: `system \`${dep.name}\`: install key \`${key}\` is never read (the activator reads darwin, linux and win32)`, evidence: `${dep.name}.install.${key}` });
+        continue;
+      }
+      const why = typeof value === "string" ? unrunnableInstall(value) : "is not a string";
+      if (why) out.push({ message: `system \`${dep.name}\`: install.${key} ${why}`, evidence: clip(String(value)) });
+    }
+  }
+  const hooks = doc.post_install;
+  if (hooks !== undefined && hooks !== null) {
+    for (const [i, hook] of (Array.isArray(hooks) ? hooks : [hooks]).entries()) {
+      if (typeof hook !== "string") out.push({ message: `post_install[${i}] is not a string: the activator runs each entry as a shell line`, evidence: clip(JSON.stringify(hook)) });
+      // A hook has no check after it, so printing is harmless there: only a
+      // sentence or a download page is a defect.
+      else if (PROSE_FIRST_WORD.test(hook.trim()) || OPENS_PAGE.test(hook.trim())) out.push({ message: `post_install[${i}] ${unrunnableInstall(hook)}`, evidence: clip(hook) });
+    }
+  }
   return out;
 }
 

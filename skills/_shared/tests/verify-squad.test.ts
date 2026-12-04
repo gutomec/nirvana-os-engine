@@ -195,6 +195,48 @@ describe("exit codes", () => {
     expect(severityOf(findings(r, "ghost-component"), "components_missing")).toBe("error");
   }, spawnBudgetMs(2));
 
+  test("a dependencies.yaml line the activator cannot run is an error, a runnable one is not", () => {
+    const r = root();
+    const bad = squadFixture(r, "unrunnable-deps");
+    fs.writeFileSync(path.join(bad, "dependencies.yaml"), [
+      "system:",
+      "  - name: whisper-cli",
+      '    check: "whisper-cli --help"',
+      "    install:",
+      '      darwin: "brew install whisper-cpp"',
+      '      linux: "build whisper.cpp with cmake and put whisper-cli on PATH"',
+      "  - name: unity",
+      '    check: "command -v Unity"',
+      "    install:",
+      '      darwin: "open https://unity.com/download"',
+      '      windows: "winget install Unity.UnityHub"',
+      "post_install:",
+      "  - name: verify",
+      '    command: "tool --version"',
+      "",
+    ].join("\n"), "utf8");
+    const found = findings(r, "unrunnable-deps").filter((f) => f.id === "dependencies_install_unrunnable");
+    expect(found.length).toBe(4);
+    expect(found.every((f) => f.severity === "error")).toBe(true);
+
+    const good = squadFixture(r, "runnable-deps");
+    fs.writeFileSync(path.join(good, "dependencies.yaml"), [
+      "system:",
+      "  - name: xcode",
+      '    check: "xcodebuild -version"',
+      "    install:",
+      "      darwin: \"echo 'Install Xcode from the App Store' >&2; exit 1\"",
+      "  - name: tool",
+      '    check: "tool --version"',
+      "    install:",
+      '      linux: "install -m 755 ./tool ~/.local/bin/tool"',
+      "post_install:",
+      "  - \"echo 'ready'\"",
+      "",
+    ].join("\n"), "utf8");
+    expect(idsOf(findings(r, "runnable-deps"))).not.toContain("dependencies_install_unrunnable");
+  }, spawnBudgetMs(4));
+
   test("a run-output directory inside the squad is an error", () => {
     const r = root();
     const dir = squadFixture(r, "polluted");
