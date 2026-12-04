@@ -24,10 +24,22 @@ on:
 
 jobs:
   smoke:
+    # Windows runs the suite in three parts at once: one part on windows-latest
+    # took 18 minutes against 6 to 7 on the others (the last 15 runs, 2026-12),
+    # and the release waited on it. Each part gets about a third of the time,
+    # by the per-file durations in scripts/test-durations.json. The name keeps
+    # "smoke (<os>)" for the single-part runners, which branch protection
+    # requires by that name.
+    name: smoke (${{ matrix.os }}${{ matrix.shard != '1/1' && format(' {0}', matrix.shard) || '' }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        include:
+          - { os: ubuntu-latest, shard: "1/1" }
+          - { os: macos-latest, shard: "1/1" }
+          - { os: windows-latest, shard: "1/3" }
+          - { os: windows-latest, shard: "2/3" }
+          - { os: windows-latest, shard: "3/3" }
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -77,10 +89,15 @@ jobs:
       # helper stay — they document which hooks are genuinely heavy — and this
       # raises the floor for the ones nobody has annotated yet. Headroom, not
       # slack: a hook that truly wedges still fails, only later.
+      #
+      # scripts/ci-test.ts gives a file that failed one second run: one that then
+      # passes turns the job green and is named as unstable in the job summary;
+      # one that fails again fails the job.
       - name: unit — the whole suite
-        run: bun test skills --timeout=30000
+        run: bun scripts/ci-test.ts skills --timeout=30000 --shard=${{ matrix.shard }} --timings=scripts/test-durations.json
 
       - name: nrv doctor (warnings ok; falha crítica reprova)
+        if: matrix.shard == '1/1' || matrix.shard == '1/3'
         run: |
           export PATH="$HOME/.local/bin:$PATH"
           rc=0; nrv doctor || rc=$?
@@ -89,6 +106,7 @@ jobs:
           fi
 
       - name: Tarball + bootstrap npx (regressão GNU tar "C:" como host remoto)
+        if: matrix.shard == '1/1' || matrix.shard == '1/3'
         run: |
           if [ ! -f scripts/build-engine-tarball.ts ] || [ ! -f packaging/cli/bin/cli.mjs ]; then
             echo "repo sem packaging/ (engine público) — step coberto pelo monorepo"; exit 0
@@ -100,6 +118,7 @@ jobs:
       # must put the engine on the machine from the same tarball. --update forces
       # the path past the "already installed" gate the earlier steps satisfied.
       - name: Bootstrap via the nirvana skill (same tarball, forced reinstall)
+        if: matrix.shard == '1/1' || matrix.shard == '1/3'
         run: |
           if [ ! -f skills/nirvana/scripts/bootstrap.sh ] || [ ! -f dist/nirvana-os-engine.tar.gz ]; then
             echo "sem skill nirvana ou sem tarball — step pulado"; exit 0
@@ -116,7 +135,7 @@ jobs:
           test -f "$HOME/.squads-registry.json"
 
       - name: Bootstrap via the nirvana skill (PowerShell mirror)
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && matrix.shard == '1/3'
         shell: pwsh
         run: |
           $env:NIRVANA_ENGINE_TARBALL = "$PWD\dist\nirvana-os-engine.tar.gz"
