@@ -6,6 +6,10 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## Não lançado
+
+- **O portão de admissão pega linhas do `dependencies.yaml` que o ativador não consegue rodar.** Critério novo `dependencies_install_unrunnable` (erro, aceita baseline): uma linha `install.<plataforma>` que é uma frase ("build whisper.cpp … and put it on PATH"), que só abre uma página de download (`open https://…`), que não faz nada (`true`, um `echo` sozinho) ou que está numa chave que o ativador nunca lê (`windows:`, `macos:`, `fallback:`), e uma entrada de `post_install` que não é string. Cada uma falha, ou abre o navegador, em toda máquina que ativa o squad. Medido na biblioteca instalada (2026-12-04): 26 linhas assim em 13 squads; as que já foram publicadas ficam como dívida registrada.
+
 ## 0.19.10 — 2026-12-03
 
 Um run agora conta o que está fazendo enquanto roda, um run acompanhado por alguém pode perguntar a essa pessoa em vez de adivinhar, uma entrada da biblioteca ficou mais fácil de começar e de ler, e a pessoa pode ter bots próprios, que usam o Nirvana e esperam a aprovação dela antes de começar um trabalho.
