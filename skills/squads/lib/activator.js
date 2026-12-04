@@ -413,6 +413,57 @@ function fetchAndExecute(cmd) {
   return { url: url[0], shell: run[1] || run[2], form: 'two_stage' };
 }
 
+// ─────────────────────────────────────────────────────────────────────
+// What a `system[].install` entry may hold, and what it really is.
+//
+// Squad authors write the platform as they say it (`windows`, `macos`) and,
+// when a tool has no installer, write what a person would do (`open <url>`,
+// `true`, an `echo`, a sentence). Executed, every one of those "succeeds",
+// the check fails again and the activation reports a failure for a tool that
+// was never installable from a shell (field report, 2026-12-04: nine squads).
+// Those lines are instructions: they are shown, never run.
+// ─────────────────────────────────────────────────────────────────────
+
+const { forPlatform: forPlatformOn, manualInstruction } = require(path.join(__dirname, '..', '..', '_shared', 'lib', 'install-line.js'));
+const forPlatform = (map, platform = PLATFORM) => forPlatformOn(map, platform);
+
+// Shell builtins and keywords (sh and cmd.exe): never looked up on PATH.
+const SHELL_WORDS = new Set([
+  'cd', 'export', 'set', 'unset', 'test', '[', '[[', 'eval', 'exec', 'source', '.', 'command', 'builtin', 'type', 'hash',
+  'if', 'for', 'while', 'until', 'case', 'env', '{', '(', '!', 'echo', 'printf', 'read', 'exit', 'return', 'true', 'false', ':',
+  'trap', 'ulimit', 'umask', 'shift', 'wait', 'local', 'alias', 'pushd', 'popd', 'mkdir', 'call', 'copy', 'del', 'move', 'ren', 'rd', 'md', 'mklink', 'setlocal', 'endlocal',
+]);
+
+/** True when a program is on PATH (with PATHEXT on Windows), without spawning a shell. */
+function onPath(bin) {
+  if (!bin) return false;
+  if (bin.includes('/') || bin.includes('\\')) return fs.existsSync(expandPath(bin));
+  const exts = PLATFORM === 'win32' ? ['', ...(process.env.PATHEXT || '.EXE;.CMD;.BAT;.COM').split(';').map(e => e.toLowerCase())] : [''];
+  const dirs = (process.env.PATH || process.env.Path || '').split(path.delimiter).filter(Boolean);
+  return dirs.some(d => exts.some(e => { try { return fs.statSync(path.join(d, bin + e)).isFile(); } catch { return false; } }));
+}
+
+/** The program an install line starts with, past `VAR=value` assignments; null for shell syntax. */
+function leadingProgram(cmd) {
+  const tokens = String(cmd).trim().split(/\s+/);
+  while (tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[0])) tokens.shift();
+  const first = (tokens[0] || '').replace(/^["']|["']$/g, '');
+  if (!first || SHELL_WORDS.has(first) || /^[{(!]/.test(first)) return null;
+  return first;
+}
+
+/** What to show when a tool is missing and nothing here can install it. */
+function missingTool(dep, instruction) {
+  const manual = forPlatform(dep.manual);
+  const how = [instruction, manual].filter(Boolean).join(' — ');
+  return {
+    name: dep.name, status: 'missing_system_tool', kind: 'system', platform: PLATFORM,
+    note: how
+      ? `'${dep.name}' is not installed and has no installer here. Install it yourself: ${how}. Then re-activate.`
+      : `'${dep.name}' is not installed and has no installer for ${PLATFORM}. Install it yourself and re-activate.`,
+  };
+}
+
 function installSystem(dep, dryRun, confirmHeavy) {
   // Bare prereq string (e.g. "ffmpeg >= 6.0", "node >= 20"): we can only verify
   // presence — auto-installing a system tool needs a package-manager mapping we
@@ -430,10 +481,24 @@ function installSystem(dep, dryRun, confirmHeavy) {
   if (checkResult.ok) {
     return { name: dep.name, status: 'already_present', kind: 'system' };
   }
-  const installCmd = (dep.install || {})[PLATFORM];
+  // Optional: reported, never installed. An optional tool is one the squad
+  // runs without, and a run of `nrv activate` must not pull a game engine or
+  // open a download page for it.
+  if (dep.optional === true) {
+    const hint = forPlatform(dep.install) || forPlatform(dep.manual);
+    return { name: dep.name, status: 'optional_missing', kind: 'system', platform: PLATFORM, hint: hint || null };
+  }
+  const installCmd = forPlatform(dep.install);
   if (!installCmd) {
+    // A tool this platform does not need is how an author says "not here";
+    // one with a `manual` instruction for this platform is needed, and named.
+    if (forPlatform(dep.manual)) return missingTool(dep, null);
     return { name: dep.name, status: 'install_unsupported_platform', kind: 'system', platform: PLATFORM };
   }
+  // `true` / `exit 0` say "nothing to do here"; an echo or a page is an instruction.
+  const instruction = manualInstruction(installCmd);
+  if (instruction === '') return { name: dep.name, status: 'install_unsupported_platform', kind: 'system', platform: PLATFORM };
+  if (instruction !== null) return missingTool(dep, instruction);
   if (dryRun) {
     return { name: dep.name, status: 'would_install', kind: 'system', cmd: installCmd };
   }
@@ -480,6 +545,11 @@ function installSystem(dep, dryRun, confirmHeavy) {
         + `  Re-run with --confirm-heavy to accept it, or install it yourself and re-activate.`,
     };
   }
+  // A sentence, or a package manager this machine does not have: there is no
+  // program to run, so the line is the instruction. Checked after the consent
+  // gate, which judges the line as written whatever is installed.
+  const program = leadingProgram(effectiveCmd);
+  if (program && !onPath(program)) return missingTool(dep, installCmd);
   const installResult = runCmd(effectiveCmd);
   if (!installResult.ok) {
     // The command travels with the failure: it is the fix a caller can retry.
@@ -903,14 +973,27 @@ function reportMcps(mcps) {
   return { status: "done", kind: "mcps", items };
 }
 
-function runPostInstall(commands, dryRun) {
+// A hook runs where the squad is and with the squad's own environment: `.` is
+// the squad folder, and `python3` or a declared CLI resolve to the squad's
+// venv and node_modules before the machine's. Until 0.19.11 a hook ran in the
+// caller's folder with the caller's PATH (field report, 2026-12-04).
+// An item is a shell line, or a map with `command` (`cmd`, `run`) and an
+// optional `optional: true`, whose failure is reported and not warned.
+function runPostInstall(commands, dryRun, { cwd, env } = {}) {
   if (!Array.isArray(commands) || commands.length === 0) return { status: 'no_post_install' };
   const results = [];
-  for (const cmd of commands) {
+  for (const item of commands) {
+    const cmd = typeof item === 'string' ? item
+      : (item && typeof item === 'object' ? (item.command || item.cmd || item.run || null) : null);
+    const optional = !!(item && typeof item === 'object' && item.optional === true);
+    if (typeof cmd !== 'string' || !cmd.trim()) {
+      results.push({ cmd: JSON.stringify(item), status: 'failed', error: 'a post_install item is a shell line, or a map with a `command`' });
+      continue;
+    }
     if (dryRun) { results.push({ cmd, status: 'would_run' }); continue; }
     // POSIX-authored by every pack that has one: through Git Bash on Windows.
-    const r = runCmd(cmd, { timeoutMs: 120000, posix: true });
-    results.push({ cmd, status: r.ok ? 'ok' : 'failed', error: r.ok ? null : r.error });
+    const r = runCmd(cmd, { timeoutMs: 120000, posix: true, cwd, env });
+    results.push({ cmd, status: r.ok ? 'ok' : (optional ? 'optional_unavailable' : 'failed'), error: r.ok ? null : r.error });
   }
   return { status: 'done', kind: 'post_install', items: results };
 }
@@ -1123,7 +1206,11 @@ function activate(slug, opts = {}) {
 
   // Post-install hooks
   if (deps.post_install) {
-    log.steps.post_install = runPostInstall(deps.post_install, dryRun);
+    let hookEnv;
+    try { hookEnv = squadEnv().squadRunEnv([slug]); } catch { hookEnv = {}; }
+    // Hooks run in the squad folder; nothing is installed there.
+    const hookDir = squadDir;
+    log.steps.post_install = runPostInstall(deps.post_install, dryRun, { cwd: hookDir, env: hookEnv });
   }
 
   // Roll-up
@@ -1193,7 +1280,7 @@ function deactivate(slug) {
 // decision, and the spawn it guards cannot be exercised from a POSIX runner.
 // declaredDeps, normalizeDepSpec, depToToken, subAppManifests and
 // installPythonEnv are what squad-env.ts builds a squad's environment from.
-module.exports = { activate, status, deactivate, declaredDeps, normalizeDepSpec, depToToken, subAppManifests, installPythonEnv, _windowsShellPlan: windowsShellPlan, _fetchAndExecute: fetchAndExecute, _posixShell: posixShell, _pythonCandidates: pythonCandidates };
+module.exports = { _forPlatform: forPlatform, _manualInstruction: manualInstruction, _leadingProgram: leadingProgram, activate, status, deactivate, declaredDeps, normalizeDepSpec, depToToken, subAppManifests, installPythonEnv, _windowsShellPlan: windowsShellPlan, _fetchAndExecute: fetchAndExecute, _posixShell: posixShell, _pythonCandidates: pythonCandidates };
 
 // CLI — exit codes follow the contract documented in scripts/activate-squad.sh:
 //   0 = ok / activated
