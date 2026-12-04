@@ -6,6 +6,10 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## Unreleased
+
+- **A squad's `post_install` runs in the squad's own directory.** The hooks inherited the directory `nrv activate` was started from, so `nrv deps link .` linked that unrelated directory to the shared store, and a relative path such as `./scripts/check.sh` or `test -f ./squad.yaml` was resolved against it and failed. Measured on the published packs (2026-12-04): `vivid-pancake-keyframe-i2v` left a `node_modules` link in the caller's folder on every activation.
+
 ## 0.19.10 — 2026-12-03
 
 A run now tells what it is doing while it runs, a run someone follows can ask them a question instead of guessing, a library entry is easier to start and to read, and the person can keep bots of their own that use Nirvana and wait for the person's approval before starting work.

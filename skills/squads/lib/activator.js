@@ -903,13 +903,16 @@ function reportMcps(mcps) {
   return { status: "done", kind: "mcps", items };
 }
 
-function runPostInstall(commands, dryRun) {
+function runPostInstall(commands, dryRun, squadDir) {
   if (!Array.isArray(commands) || commands.length === 0) return { status: 'no_post_install' };
   const results = [];
   for (const cmd of commands) {
     if (dryRun) { results.push({ cmd, status: 'would_run' }); continue; }
     // POSIX-authored by every pack that has one: through Git Bash on Windows.
-    const r = runCmd(cmd, { timeoutMs: 120000, posix: true });
+    // In the squad's own directory: the hooks are written relative to it
+    // (`nrv deps link .`, `./scripts/check.sh`), and run from the caller's cwd
+    // they linked or tested whatever directory `nrv activate` was started in.
+    const r = runCmd(cmd, { timeoutMs: 120000, posix: true, cwd: squadDir });
     results.push({ cmd, status: r.ok ? 'ok' : 'failed', error: r.ok ? null : r.error });
   }
   return { status: 'done', kind: 'post_install', items: results };
@@ -1123,7 +1126,7 @@ function activate(slug, opts = {}) {
 
   // Post-install hooks
   if (deps.post_install) {
-    log.steps.post_install = runPostInstall(deps.post_install, dryRun);
+    log.steps.post_install = runPostInstall(deps.post_install, dryRun, squadDir);
   }
 
   // Roll-up
