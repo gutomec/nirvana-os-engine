@@ -6,6 +6,17 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.11 — 2026-12-04
+
+`nrv activate` no longer reports a failure for a tool no shell can install, and a squad's hooks run where the squad is.
+
+- **An install line that installs nothing is shown, not run.** A `system` install that only opens a page (`open`, `start`, `xdg-open`), does nothing (`true`), only echoes, or is a sentence ran, "succeeded", failed its check again and ended the activation in failure; the page opened on every run. It is now a `missing_system_tool` warning that carries the instruction, and `true` means the platform does not need the tool. A line whose program is not on this machine (a package manager it lacks) is shown the same way.
+- **`manual:` names what a person does.** A `system` entry can carry `manual: { darwin|linux|win32: "<instruction>" }` for platforms where no command installs it; a missing tool with one is a warning with that text.
+- **`optional: true` is read for system tools.** A missing optional tool is reported as `optional_missing` and its install never runs.
+- **`windows`, `macos` and `mac` read as `win32` and `darwin`** in `install` and `manual`.
+- **`post_install` runs in the squad folder with the squad's environment.** A hook with `.` no longer lands in the caller's folder, and `python3` or a CLI the squad declares resolve to the squad's venv and node_modules first. A hook written as a map runs its `command` (`cmd`, `run`), and one marked `optional: true` that fails is reported without a warning.
+- **`nrv validate squad` flags what older engines cannot run** (`dependencies_unrunnable`, a warning): an install line that installs nothing, a platform key no engine before 0.19.11 reads, an optional tool with an install line, a hook that is not a shell line or uses a relative path.
+
 ## 0.19.10 — 2026-12-03
 
 A run now tells what it is doing while it runs, a run someone follows can ask them a question instead of guessing, a library entry is easier to start and to read, and the person can keep bots of their own that use Nirvana and wait for the person's approval before starting work.

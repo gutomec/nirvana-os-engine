@@ -6,6 +6,17 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.11 — 2026-12-04
+
+O `nrv activate` não acusa mais falha por uma ferramenta que nenhum shell consegue instalar, e os ganchos de um squad rodam onde o squad está.
+
+- **Uma linha de instalação que não instala nada é mostrada, não executada.** Um install de `system` que só abria uma página (`open`, `start`, `xdg-open`), não fazia nada (`true`), só imprimia um texto ou era uma frase rodava, "dava certo", falhava de novo no check e terminava a ativação em falha; a página abria a cada ativação. Agora é um aviso `missing_system_tool` com a instrução, e `true` quer dizer que aquele sistema não precisa da ferramenta. Uma linha cujo programa não existe na máquina (um gerenciador de pacotes que ela não tem) aparece do mesmo jeito.
+- **`manual:` diz o que a pessoa faz.** Uma entrada de `system` pode ter `manual: { darwin|linux|win32: "<instrução>" }` para os sistemas onde nenhum comando instala; uma ferramenta ausente com essa chave vira aviso com esse texto.
+- **`optional: true` passa a valer em ferramentas de sistema.** Uma ferramenta opcional ausente sai como `optional_missing`, e o install dela nunca roda.
+- **`windows`, `macos` e `mac` valem como `win32` e `darwin`** em `install` e `manual`.
+- **O `post_install` roda na pasta do squad, com o ambiente do squad.** Um gancho com `.` não cai mais na pasta de quem chamou, e `python3` ou uma CLI declarada pelo squad resolvem primeiro no venv e no node_modules dele. Um gancho escrito como mapa roda o seu `command` (`cmd`, `run`), e um marcado `optional: true` que falha é registrado sem aviso.
+- **O `nrv validate squad` aponta o que motores anteriores não conseguem rodar** (`dependencies_unrunnable`, aviso): linha de instalação que não instala nada, chave de sistema que nenhum motor antes do 0.19.11 lê, ferramenta opcional com install, gancho que não é uma linha de shell ou que usa caminho relativo.
+
 ## 0.19.10 — 2026-12-03
 
 Um run agora conta o que está fazendo enquanto roda, um run acompanhado por alguém pode perguntar a essa pessoa em vez de adivinhar, uma entrada da biblioteca ficou mais fácil de começar e de ler, e a pessoa pode ter bots próprios, que usam o Nirvana e esperam a aprovação dela antes de começar um trabalho.
