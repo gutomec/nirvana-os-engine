@@ -15,8 +15,9 @@ describe("reading a run", () => {
       <testsuite name="skills\\a.test.ts" file="skills\\a.test.ts" tests="2" failures="1">
       <testsuite name="skills/b.test.ts" file="skills/b.test.ts" tests="3" failures="0">
       <testsuite name="skills/c.test.ts" file="skills/c.test.ts" tests="1" failures="2">
+      <testsuite name="skills/c.test.ts" file="skills/c.test.ts" tests="1" failures="1">
     </testsuites>`;
-    expect(failedFiles(xml)).toEqual({ files: ["skills/a.test.ts", "skills/c.test.ts"], failures: 3 });
+    expect(failedFiles(xml)).toEqual({ files: ["skills/a.test.ts", "skills/c.test.ts"], failures: 4 });
   });
 
   test("the summary's fail count is the last one printed", () => {

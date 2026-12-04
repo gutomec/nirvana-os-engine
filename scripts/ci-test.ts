@@ -49,7 +49,7 @@ export function failedFiles(junitXml: string): { files: string[]; failures: numb
     const file = /\bfile="([^"]+)"/.exec(tag)?.[1] ?? /\bname="([^"]+)"/.exec(tag)?.[1];
     if (count > 0 && file) { files.push(file.replaceAll("\\", "/")); failures += count; }
   }
-  return { files, failures };
+  return { files: [...new Set(files)], failures };
 }
 
 /** The fail count of the run's own summary (" 3 fail"), the last one printed. */
