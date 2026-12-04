@@ -113,6 +113,12 @@ describe("reading the failures", () => {
     expect(key.permission_reason).toContain("OPENAI_API_KEY");
     expect(issues.every((i) => i.retry === "nrv activate video-squad")).toBe(true);
   });
+  test("an optional system tool that is missing is reported, never handed to the agent", () => {
+    const outcome: SquadOutcome = { slug: "s", dir: null, exitCode: 0, result: { slug: "s", ok: true, failures: [], confirmations_required: [],
+      warnings: [{ step: "system", name: "unity", status: "optional_missing", cause: "install_unsupported_platform", kind: "system" }] } };
+    const [issue] = issuesFromOutcome(outcome, fixEnv);
+    expect(issue).toMatchObject({ kind: "system", name: "unity", status: "optional_missing", agent_fixable: false, needs_permission: false });
+  });
   test("a gate refusal and a missing squad are issues an agent cannot fix", () => {
     const gate = issuesFromOutcome({ slug: "s", dir: null, exitCode: 1, result: null, gateLines: ["verify: 2 errors"] }, fixEnv);
     expect(gate[0]).toMatchObject({ kind: "admission", fix: "nrv validate squad s", agent_fixable: false });

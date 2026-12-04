@@ -6,6 +6,10 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## Não lançado
+
+- **O `optional: true` numa ferramenta de sistema passa a valer.** Uma ferramenta opcional ausente agora é aviso (`optional_missing`, com o status original em `cause`) e o squad ativa; o bloco de recuperação lista o item sem entregá-lo ao agente. Antes ninguém lia a flag: um engine opcional cuja linha de instalação abre uma página de download reprovava o squad em toda máquina sem ele. Medido nos packs publicados (2026-12-04): o `game-ai-npc` falhava no macOS e no Linux pela falta do Unity e do Unreal opcionais.
+
 ## 0.19.10 — 2026-12-03
 
 Um run agora conta o que está fazendo enquanto roda, um run acompanhado por alguém pode perguntar a essa pessoa em vez de adivinhar, uma entrada da biblioteca ficou mais fácil de começar e de ler, e a pessoa pode ter bots próprios, que usam o Nirvana e esperam a aprovação dela antes de começar um trabalho.

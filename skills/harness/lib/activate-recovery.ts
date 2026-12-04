@@ -207,6 +207,9 @@ export function issueFromItem(squad: string, severity: Severity, item: Record<st
   switch (kind) {
     case "system": {
       if (status === "missing_system_tool") return make(systemInstallCommand(name, env));
+      // Optional: the squad runs without it. The install line stays as the fix
+      // for whoever wants the tool, but nothing pushes the agent to install it.
+      if (status === "optional_missing") return make(item.cmd ? String(item.cmd) : null, { agent: false, reason: null });
       return make(item.cmd ? String(item.cmd) : null);
     }
     case "python": {
