@@ -81,6 +81,7 @@ function describe(job: Job): void {
   if (job.status !== "running") say(`  cost: ${usd(job.cost_usd)}`);
   if (job.log_file) say(`  output: ${job.log_file}`);
   if (job.run_dir) say(`  run folder: ${job.run_dir} (events: nrv job events ${job.id})`);
+  if (job.schedule_id) say(`  started by schedule: ${job.schedule_id} (nrv schedule show ${job.schedule_id})`);
   if (job.status === "finished" && job.project) say(`  ask for changes: nrv revise ${job.project} "<change>"`);
 }
 

@@ -233,8 +233,19 @@ server with each of those hosts installed on this machine, backs up what it
 edits and leaves the rest alone. OpenBot and Orca get the tools through the
 Claude Code or Codex they run. Reference: `_shared/adapters/mcp.md`.
 
-A squad the user wants to **watch step by step, approve before it goes out or
-put on a schedule** becomes a workflow of the host: `nrv team flow <squad>`
+Work the user wants started **later, or again and again** ("amanhã às 8h",
+"toda segunda às 9h", "a cada 6 horas") is scheduled, not dispatched:
+`nrv schedule add` with when (`--at "2026-12-24 09:00"`, `--in 2h`,
+`--every 6h`, `--cron "0 9 * * 1"`, in the computer's local time) and what, as
+a dispatch takes it (`--squad <slug>`, `--business <slug>`, `--auto` or
+`--agent-x` with `--brief`) or a bot (`--bot <id> --task "<text>"`). Nobody
+is there when it runs, so the brief says everything the work needs. The
+computer's own timer starts each occurrence with no app open, as an ordinary
+job (`nrv job`); `nrv schedule list`, `show`, `pause`, `resume`, `remove` and
+`run <id>` (now, out of turn) manage them.
+
+A squad the user wants to **watch step by step or approve before it goes out**
+becomes a workflow of the host: `nrv team flow <squad>`
 prints the plan and the call that builds it, and `--created <workflowId>`
 records it. OpenBot only; a squad the user just wants done is one dispatch.
 
