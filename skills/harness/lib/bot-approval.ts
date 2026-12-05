@@ -13,11 +13,17 @@
 // (bot-connectors.ts) goes the same way, one use at a time: Claude Code asks
 // the engine's permission tool, which asks the person. The person may approve
 // that use, every use of that connector for the rest of the call, or neither.
+//
+// With `approvals.mode: skip` the person turned all of that off: the work
+// starts at once and the connector's use goes through, each written in the
+// call's events with how it was allowed.
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { answerQuestion, askQuestion, readAnswer, readQuestion, touchQuestion } from "../../_shared/lib/run-questions.ts";
 import { appendRunEvent, type RunActor } from "../../_shared/lib/run-events.ts";
-import { BOT_ENV } from "./bot-turn.ts";
+import { approvalsSkipped, BOT_ENV } from "./bot-turn.ts";
+
+export { approvalsSkipped };
 
 export const APPROVAL_TIMEOUT_MIN = 5;
 export const APPROVE = "Approve";

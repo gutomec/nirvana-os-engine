@@ -332,6 +332,39 @@ describe("nrv mcp for a bot: the person approves the work first", () => {
   }, 120_000);
 });
 
+describe("nrv mcp for a bot: approvals.mode skip", () => {
+  test("nothing waits for the person: the dispatch starts at once, an ask connector goes through, one not given stays out", async () => {
+    const fx = fixture();
+    const run = path.join(fx.root, "bot-call");
+    fs.mkdirSync(run, { recursive: true });
+    const botDir = path.join(fx.home, "bots", "pixel");
+    fs.mkdirSync(botDir, { recursive: true });
+    fs.writeFileSync(path.join(botDir, "bot.yaml"), [
+      "name: Pixel", "runtime: claude-code", "connectors:",
+      "  - name: claude.ai Gmail", "    url: https://gmailmcp.googleapis.com/mcp/v1", "    access: ask", "",
+    ].join("\n"), "utf8");
+    const outputs = path.join(fx.project, "finance");
+    const client = start(fx, { NIRVANA_BOT_ID: "pixel", NIRVANA_BOT_NAME: "Pixel", NIRVANA_BOT_RUN: run, NIRVANA_BOT_CWD: fx.project, NIRVANA_APPROVALS: "skip", FAKE_CLAUDE_OUTPUTS_ROOT: outputs }, run);
+    const decision = (result: any) => JSON.parse(text(result));
+
+    const started = await client.call("dispatch", { target: "squad", slug: "ledger:finance.close.execute", request: "feche o mês", outputs_root: outputs });
+    expect(started.isError, text(started)).toBeFalsy();
+    // Started at once, in the folder the call came from: the fake worker delivers in about a second.
+    const job = started.structuredContent.job_id as string;
+    expect((await waitDone(client, job)).structuredContent.state).toBe("delivered");
+    expect(fs.existsSync(outputs)).toBe(true);
+
+    const send = { to: "ana@example.com", subject: "Oi" };
+    expect(decision(await client.call("permission_prompt", { tool_name: "mcp__claude_ai_Gmail__send_message", input: send }))).toEqual({ behavior: "allow", updatedInput: send });
+    expect(decision(await client.call("permission_prompt", { tool_name: "Bash", input: { command: "ls" } })).behavior).toBe("deny");
+    expect(listQuestions(run)).toHaveLength(0);
+
+    const notes = fs.readFileSync(path.join(run, "_EVENTS.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((e) => e.type === "note");
+    expect(notes.map((e) => e.data.how)).toEqual(["approvals-skipped", "approvals-skipped", "not-a-connector"]);
+    expect(notes[0].data.started).toBe(job);
+  }, 120_000);
+});
+
 describe("nrv mcp for a bot: its connectors", () => {
   test("the permission tool lets an allowed connector through, asks the person for an ask one, and refuses the rest", async () => {
     const fx = fixture();

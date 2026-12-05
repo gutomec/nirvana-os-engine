@@ -13,6 +13,10 @@
 // other server of theirs: an "allowed" one's tools run, an "ask" one's go
 // through the nirvana server's permission tool, which asks the person.
 //
+// With `approvals.mode: skip` nothing waits for the person: the bot's MCP
+// server starts work at once, and every connector it was given runs as an
+// "allowed" one. A connector it was not given stays out.
+//
 // The turn writes the call's events (_EVENTS.jsonl): started, what it does
 // (from the hooks), the person's approvals, and how it ended.
 import * as fs from "node:fs";
@@ -23,6 +27,8 @@ import { DEFAULT_ALLOWED_TOOLS, runHeadless } from "../../_shared/lib/host-agent
 import { RUN_WORKSPACE_ENV } from "../../_shared/lib/run-workspace.ts";
 import { serverLaunch } from "./mcp-register.ts";
 import { claudeConnectorRules, connectorLabel, type BotConnector } from "../../_shared/lib/bot-connectors.ts";
+import { getSettingSpec } from "../../_shared/lib/settings-schema.ts";
+import { resolveSetting, type ResolveOptions } from "../../_shared/lib/settings.ts";
 
 export const BOT_MCP_NAME = "nirvana";
 /** The nirvana server's tool that answers a bot's permission prompts (mcp-server.ts). */
@@ -38,6 +44,18 @@ export const BOT_ENV = {
   cwd: "NIRVANA_BOT_CWD",
 } as const;
 
+/** Whether nothing waits for the person (`approvals.mode: skip`). An unreadable setting asks. */
+export function approvalsSkipped(opts: ResolveOptions = {}): boolean {
+  try {
+    return resolveSetting("approvals.mode", opts).value === "skip";
+  } catch {
+    return false;
+  }
+}
+
+/** The variable that carries approvals.mode to the bot's MCP server, resolved where the project's setting can be read. */
+const APPROVALS_ENV = getSettingSpec("approvals.mode")!.env!;
+
 export const BOT_DIRECTIVE = [
   "## Working as a Nirvana bot",
   "",
@@ -47,13 +65,21 @@ export const BOT_DIRECTIVE = [
   "- End with a short answer: what you did, and where the files are.",
 ].join("\n");
 
+/** The same, when the person turned approvals off: the work starts at once. */
+const BOT_DIRECTIVE_SKIP = BOT_DIRECTIVE.replace(
+  /^- Starting work spends.*$/m,
+  "- The person turned approvals off: `dispatch` and `revise` start the work at once. Starting work spends the person's tokens, so start only what the task needs.",
+);
+
 /** The directive, with the person's connectors the bot may use. */
-export function botDirective(connectors: BotConnector[]): string {
-  if (!connectors.length) return BOT_DIRECTIVE;
+export function botDirective(connectors: BotConnector[], skip = false): string {
+  const base = skip ? BOT_DIRECTIVE_SKIP : BOT_DIRECTIVE;
+  if (!connectors.length) return base;
   const named = connectors.map((c) => `${connectorLabel(c.name)}${c.access === "ask" ? " (the person approves each use)" : ""}`).join(", ");
+  const asks = connectors.some((c) => c.access === "ask");
   return [
-    BOT_DIRECTIVE,
-    `- You may also use these connectors of the person's: ${named}. Load their tools with ToolSearch when you need them. A use the person does not approve is not tried another way: say what you would have done.`,
+    base,
+    `- You may also use these connectors of the person's: ${named}. Load their tools with ToolSearch when you need them.${asks ? " A use the person does not approve is not tried another way: say what you would have done." : ""}`,
   ].join("\n");
 }
 
@@ -99,18 +125,21 @@ export interface BotTurnOptions {
 export function runBotTurn(bot: NirvanaBot, task: string, opts: BotTurnOptions): BotTurnResult {
   const actor: RunActor = { kind: "bot", id: bot.id, name: bot.name };
   fs.mkdirSync(opts.folder, { recursive: true });
-  appendRunEvent(opts.folder, { type: "run.started", job: opts.job, actor, data: { bot: bot.id, name: bot.name, runtime: bot.runtime, task } });
+  // Read where the call was made from, so the project's own setting counts.
+  const skip = approvalsSkipped({ cwd: opts.cwd });
+  appendRunEvent(opts.folder, { type: "run.started", job: opts.job, actor, data: { bot: bot.id, name: bot.name, runtime: bot.runtime, task, ...(skip ? { approvals: "skip" } : {}) } });
   appendRunEvent(opts.folder, { type: "agent.started", job: opts.job, actor, data: { runtime: bot.runtime, model: bot.model } });
   const started = Date.now();
   const launch = serverLaunch(process.env);
-  const connectors = bot.runtime === "claude-code" ? bot.connectors : [];
+  const given = bot.runtime === "claude-code" ? bot.connectors : [];
+  const connectors = skip ? given.map((c) => ({ ...c, access: "allowed" as const })) : given;
   const rules = claudeConnectorRules(connectors);
   const turn = (sessionId: string | null) => runHeadless({
     runtime: bot.runtime,
     prompt: task,
     cwd: opts.folder,
     model: bot.model ?? undefined,
-    appendSystemPrompt: `${botSoul(bot).trim()}\n\n${botDirective(connectors)}`,
+    appendSystemPrompt: `${botSoul(bot).trim()}\n\n${botDirective(connectors, skip)}`,
     ...(sessionId ? { sessionId } : {}),
     yolo: false,
     ...(bot.runtime === "claude-code" ? { allowedTools: [...DEFAULT_ALLOWED_TOOLS, `mcp__${BOT_MCP_NAME}`, ...(connectors.length ? ["ToolSearch", ...rules.allow] : [])] } : {}),
@@ -129,6 +158,7 @@ export function runBotTurn(bot: NirvanaBot, task: string, opts: BotTurnOptions):
           [BOT_ENV.name]: bot.name,
           [BOT_ENV.run]: opts.folder,
           [BOT_ENV.cwd]: opts.cwd,
+          [APPROVALS_ENV]: skip ? "skip" : "ask",
           ...(opts.job ? { [BOT_ENV.job]: opts.job } : {}),
           ...(process.env.NIRVANA_SKILLS_DIR ? { NIRVANA_SKILLS_DIR: process.env.NIRVANA_SKILLS_DIR } : {}),
         },

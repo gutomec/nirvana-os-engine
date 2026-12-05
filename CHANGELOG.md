@@ -6,6 +6,13 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.15 — 2026-12-05
+
+One switch turns off every approval: `approvals.mode`.
+
+- **`approvals.mode: skip` lets the work through at once.** A new setting (`NIRVANA_APPROVALS`, global or project) says whether work waits for the person. With `ask`, the default, nothing changes: the work a bot starts with `dispatch` or `revise`, and each use of a connector it may use only when asked, wait for the person's answer. With `skip` they start at once. The bot's turn reads the setting where the call was made, so a project's own value counts. The call's events still record each start and each connector use, with `how: approvals-skipped`, and a connector the bot was not given stays refused.
+- **Apps read the same key.** Nirvana Desktop's dangerous mode is this setting: while it is `skip`, the app's conversations and computer tools stop asking too. The Glance settings panel shows it in a new Approvals group.
+
 ## 0.19.14 — 2026-12-05
 
 Installing, activating and checking the engine no longer read as failures when nothing is wrong.
