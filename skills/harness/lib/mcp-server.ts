@@ -28,7 +28,7 @@ import { isSafeId } from "../../_shared/lib/run-id.ts";
 import { loadTeam, scopeLibrary, teamFileOf, teamHomeDir, TEAM_SLUG_RE } from "../../_shared/lib/team.ts";
 import { teamProjectFolder, writeTeamCost } from "../../_shared/lib/team-cost.ts";
 import { endJob, jobLogFile, jobLogTail, startDetachedJob } from "./job-launch.ts";
-import { APPROVAL_TIMEOUT_MIN, approvalState, askApproval, askToolUse, botCaller, claimStart, grantedForCall, grantForCall, toolUseState, withoutBotEnv, type BotCaller } from "./bot-approval.ts";
+import { APPROVAL_TIMEOUT_MIN, approvalsSkipped, approvalState, askApproval, askToolUse, botCaller, claimStart, grantedForCall, grantForCall, toolUseState, withoutBotEnv, type BotCaller } from "./bot-approval.ts";
 import { appendRunEvent } from "../../_shared/lib/run-events.ts";
 import { connectorLabel, connectorOfTool, connectorToolPrefix } from "../../_shared/lib/bot-connectors.ts";
 import { readBot } from "../../_shared/lib/nirvana-bots.ts";
@@ -292,10 +292,15 @@ async function earlyEnd(id: string, signal: AbortSignal): Promise<Job | null> {
   return null;
 }
 
-/** Starts the job; for a bot, asks the person first (bot-approval.ts). */
+/** Starts the job; for a bot, asks the person first (bot-approval.ts), unless the person turned approvals off. */
 async function startJob(kind: "dispatch" | "revise", script: string, args: string[], ctx: CallContext, label: string, request: string, id?: string): Promise<ToolResult> {
   const caller = botCaller();
   if (!caller) return launchJob(kind, script, args, ctx, label, id);
+  if (approvalsSkipped()) {
+    const job = id ?? newJobId();
+    appendRunEvent(caller.run, { type: "note", job: caller.job, actor: { kind: "bot", id: caller.id, name: caller.name }, data: { started: job, label, how: "approvals-skipped" } });
+    return launchJob(kind, script, args, ctx, `${label}, started without asking (approvals.mode skip)`, job, caller.cwd ?? ctx.cwd, withoutBotEnv());
+  }
   const question = askApproval(caller, { kind, script, args, label, id: id ?? newJobId(), cwd: caller.cwd ?? ctx.cwd, request });
   if (!question) return toolError("This call already asked the person as often as one call may. Do not start the work another way: say what you would start, and the person can start it.");
   return awaitApproval(caller, question, ctx);
@@ -359,6 +364,7 @@ async function toolPermissionPrompt(args: Record<string, unknown>, ctx: CallCont
   if (!connector) return deny("not-a-connector", `${tool || "That tool"} is not one this bot may use.`);
   const label = connectorLabel(connector.name);
   if (connector.access === "allowed") return allow("allowed");
+  if (approvalsSkipped()) return allow("approvals-skipped");
   if (grantedForCall(caller, connector.name)) return allow("approved-for-call");
   const question = askToolUse(caller, { tool, connector: connector.name, prefix: connectorToolPrefix(connector.name), label, input });
   if (!question) return deny("too-many-questions", `This call already asked the person as often as one call may, so ${label} was not used. Do not try it another way: say what you would have done with it.`);

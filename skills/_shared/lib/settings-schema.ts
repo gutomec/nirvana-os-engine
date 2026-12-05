@@ -304,6 +304,13 @@ export const SETTINGS = {
     "Headless children run with full access: every runtime skips its own CLI approvals (claude --dangerously-skip-permissions); false = restricted path.",
     { default: true, env: "NIRVANA_HEADLESS_SKIP_PERMISSIONS", fromEnv: offWordDisables }),
 
+  // What waits for the person: the work a bot starts and each use of a
+  // connector it may use only when asked (bot-approval.ts). Apps that put
+  // their own tools' questions to the person read it too: skip is one switch
+  // for everything on the machine that would stop to ask.
+  "approvals.mode": enumSetting("approvals.mode",
+    "Whether work waits for the person's approval: ask (default) = a bot's dispatch and revise, and each use of a connector it may use only when asked, wait for the person's answer; skip = they start at once, recorded in the call's events, and apps reading this setting stop asking too. A connector the bot was not given stays refused.",
+    ["ask", "skip"], { default: "ask", env: "NIRVANA_APPROVALS" }),
   "briefing.template": stringSetting("briefing.template",
     "The brief template the orchestrator writes with (nrv brief templates lists them); empty = slim, or the template briefing.altitude maps to when that is set. Names: slim, standard, detailed, karpathy, or one of your own in <project>/.nirvana/brief-templates/ or ~/.nirvana/brief-templates/. Wins over briefing.altitude.",
     { default: "", env: "NIRVANA_BRIEF_TEMPLATE", type: z.string().regex(/^(|[A-Za-z0-9][A-Za-z0-9._-]*)$/), expects: "template name (slim, standard, detailed, karpathy, or your own)" }),

@@ -59,6 +59,7 @@ Gerada a partir do schema. `nrv config explain <chave>` mostra a descrição de 
 | `briefing.template` | `NIRVANA_BRIEF_TEMPLATE` | `""` (= `slim`) | global, projeto | nome de um template de brief: slim / standard / detailed / karpathy, ou um seu (ver "Templates de brief" abaixo) |
 | `briefing.altitude` | `NIRVANA_BRIEF_ALTITUDE` | `outcome` | global, projeto | obsoleto, use `briefing.template`; lido só com `briefing.template` vazio: outcome = standard, guided = standard com estrutura sugerida, prescriptive = detailed |
 | `execution.headless_skip_permissions` | `NIRVANA_HEADLESS_SKIP_PERMISSIONS` | `true` | global, projeto | true / false |
+| `approvals.mode` | `NIRVANA_APPROVALS` | `ask` | global, projeto | ask / skip. `ask`: o trabalho que um bot inicia (`dispatch`, `revise`) e cada uso de um conector que ele só usa quando pede esperam a resposta da pessoa. `skip`: começam na hora, registrados nos eventos da chamada, e os apps que leem a chave também param de perguntar. Um conector que o bot não recebeu continua recusado |
 | `execution.child_env` | `NIRVANA_CHILD_ENV` | `inherit` | global, projeto | inherit / declared (o `nrv serve` usa `declared` salvo `NIRVANA_SERVE_CHILD_ENV=inherit`) |
 | `execution.max_dispatch_depth` | `NIRVANA_MAX_DISPATCH_DEPTH` | `4` | global, projeto | inteiro >= 0; 0 = ilimitado. Cadeia de agentes despachando agentes. No terminal: empresa (1), assento (2), squad usado pelo assento (3). No Glance o maestro é ele mesmo um filho e tudo desce um nível, então 4 |
 | `execution.business_mode` | `NIRVANA_BUSINESS_MODE` | `chain` | global, projeto | chain / session. Como uma empresa roda quando o pedido não traz `--team` nem `--single`: `chain` é o diretor e uma sessão por cargo, em série; `session` é uma sessão só, com os cargos como subagentes do runtime |
@@ -130,6 +131,7 @@ Cada interruptor do schema tem exatamente um caminho de leitura, `resolveSetting
 | `execution.model` | `_shared/lib/system-model.ts` |
 | `execution.dna_injection` | `harness/lib/dispatch.ts`, `harness/lib/squad-exec.ts`, `businesses/lib/employee-prompt.ts` |
 | `execution.headless_skip_permissions` | `_shared/lib/host-agent-driver.ts` |
+| `approvals.mode` | `harness/lib/bot-turn.ts` (`approvalsSkipped`), que passa o valor resolvido ao servidor MCP do bot; `harness/lib/mcp-server.ts` lê o mesmo leitor |
 | `execution.business_mode` | `harness/scripts/dispatch.ts` |
 | `glance.execution` | `harness/scripts/glance.ts` |
 | `runtime.provider_catalog_dir`, `allow_stale_catalog` | `harness/lib/runtime-snapshot.ts` |
