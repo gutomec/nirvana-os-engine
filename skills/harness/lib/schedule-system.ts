@@ -276,14 +276,19 @@ export function installSystem(tick: TickCommand, kind: SystemKind = systemKind()
   return systemStatus(kind, exec);
 }
 
-/** Take the timer away. Nothing that is not there is an error. */
-export function removeSystem(kind: SystemKind = systemKind(), exec: Run = run): SystemStatus {
+/**
+ * Take the timer away. Nothing that is not there is an error. `agentFile` is where the LaunchAgent is written
+ * (a test names one of its own).
+ */
+export function removeSystem(kind: SystemKind = systemKind(), exec: Run = run, agentFile: string = launchdFile()): SystemStatus {
   switch (kind) {
     case "off":
       break;
     case "launchd":
+      // The file goes first. The tick that finds no schedule left runs inside the agent, and the bootout ends it:
+      // a file left behind would be loaded again at the next login.
+      fs.rmSync(agentFile, { force: true });
       exec("launchctl", ["bootout", `gui/${uid()}/${LAUNCHD_LABEL}`]);
-      fs.rmSync(launchdFile(), { force: true });
       break;
     case "systemd":
       exec("systemctl", ["--user", "disable", "--now", `${SYSTEMD_UNIT}.timer`]);

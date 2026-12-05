@@ -5,6 +5,9 @@
 // names one, so nothing here, or anywhere in the suite, loads anything into the
 // person's launchd, systemd, crontab or Task Scheduler.
 import { describe, expect, test } from "bun:test";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
 import {
   CRON_MARK, cronLine, installSystem, LAUNCHD_LABEL, launchdPlist, removeSystem, systemdUnits, systemKind, systemStatus, taskXml, tickEnvironment,
   type TickCommand,
@@ -97,6 +100,23 @@ describe("installing", () => {
     expect(table.split("\n").filter(Boolean)).toEqual(["0 3 * * * /usr/local/bin/backup", cronLine(tick)]);
     expect(removeSystem("cron", exec).installed).toBe(false);
     expect(table).toBe("0 3 * * * /usr/local/bin/backup\n");
+  });
+
+  test("launchd: the file goes before the bootout, which ends a tick that removes its own agent", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-schedule-agent-"));
+    const file = path.join(dir, `${LAUNCHD_LABEL}.plist`);
+    fs.writeFileSync(file, launchdPlist(TICK));
+    const exec = (cmd: string, args: string[]) => {
+      // The tick runs inside the agent: launchd ends it here, and nothing after this line runs.
+      if (cmd === "launchctl" && args[0] === "bootout") throw new Error("ended by launchd");
+      return { status: 1, stdout: "", stderr: "" };
+    };
+    try {
+      expect(() => removeSystem("launchd", exec, file)).toThrow("ended by launchd");
+      expect(fs.existsSync(file)).toBe(false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test("a refusal comes back in the system's own words", () => {
