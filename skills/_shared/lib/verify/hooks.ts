@@ -143,10 +143,22 @@ export async function verifyHook(opts: HookOptions): Promise<HookOutcome> {
   return { ran: true, blocked, enforcing, report, errors, warnings, lines };
 }
 
+/**
+ * Installing and activating are what a buyer does. What the gate finds there is about how a component was
+ * written, for its author to fix (`nrv validate`, the pack build), and the buyer can do nothing with it: a
+ * library of hundreds of entities printed a page of warnings per install, and read as the engine failing. So
+ * in `report` mode those two gates keep what they find to themselves unless it refuses. Creation shows it, since
+ * the person is the author there, and so do `warn` and `block`, which a person turns on to see it.
+ */
+export function tellsAt(gate: HookGate, s: HookSettings, blocked: boolean): boolean {
+  return blocked || s.mode !== "report" || (gate !== "install" && gate !== "activate");
+}
+
 function renderHookLines(
   opts: HookOptions, settings: HookSettings, report: VerifyReport,
   errors: Finding[], warnings: Finding[], blocked: boolean,
 ): string[] {
+  if (!tellsAt(opts.gate, settings, blocked)) return [];
   const label = `${opts.kind} ${report.slug}`;
   if (errors.length === 0 && warnings.length === 0) {
     return settings.mode === "report" ? [] : [`verify: ${label} ADMITTED`];

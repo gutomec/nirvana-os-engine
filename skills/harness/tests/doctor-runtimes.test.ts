@@ -70,9 +70,11 @@ describe("the doctor consumes the roster instead of copying it", () => {
   });
 
   test("no runtime is individually fatal, and zero runtimes is", () => {
-    // Each missing runtime is a WARN (dispatch falls through to the next);
-    // the FAIL belongs to the summary line alone, when none is on PATH.
-    expect(src).toMatch(/add\(`runtime: \$\{rt\.name\}`, "WARN"/);
+    // A runtime the person did not install is no warning: the missing ones
+    // share one informational line. The FAIL belongs to the summary line
+    // alone, when none is on PATH.
+    expect(src).not.toMatch(/add\(`runtime: \$\{rt\.name\}`, "WARN"/);
+    expect(src).toContain('add("runtime: not installed", "PASS"');
     // FAIL on a user machine; WARN on a headless CI runner, where zero
     // runtimes is the expected state (the smoke job installs the engine on a
     // bare image to prove the install itself).

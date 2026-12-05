@@ -501,7 +501,8 @@ export async function install(opts: InstallOptions): Promise<InstallResult> {
         errors.push(`verify: ${kind} ${meta.name} was refused by the admission gate (verify.enforce_on_install); re-run with --skip-validate to install it anyway`);
         return failed();
       }
-      warnings.push(...gate.warnings.map((f) => `verify: ${f.id}${f.where ? `:${f.where}` : ""} — ${f.message}`));
+      // What the gate keeps to itself (report mode, nothing refused) is the author's to fix, not the buyer's to read.
+      if (gate.lines.length) warnings.push(...gate.warnings.map((f) => `verify: ${f.id}${f.where ? `:${f.where}` : ""} — ${f.message}`));
     }
 
     const checksum = checksumDir(resolved.workdir);

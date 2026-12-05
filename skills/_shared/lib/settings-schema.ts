@@ -492,7 +492,7 @@ export const SETTINGS = {
   // gets the honest one. Defaults ship the gate in report-only so an existing
   // machine keeps installing what it already has.
   "verify.mode": enumSetting("verify.mode",
-    "How the admission gate hooks treat a finding: report = only reports; warn = warns prominently; block = refuses a non-baselined error.",
+    "How the admission gate hooks treat a finding: report = creation reports it, install and activation keep it quiet unless they refuse; warn = every gate shows it; block = refuses a non-baselined error.",
     ["report", "warn", "block"], { default: "report", env: "NIRVANA_VERIFY_MODE" }),
   "verify.enforce_on_install": booleanSetting("verify.enforce_on_install",
     "Install refuses an entity with a non-baselined error (escape: --skip-validate).",

@@ -124,19 +124,22 @@ for (const b of bins) {
 
 // SECTION 1a: AGENT RUNTIMES — one line per adapter the dispatch engine
 // supports, from the driver's roster (never a local copy). Each is individually
-// optional: dispatch falls through to the next one on PATH. What is NOT
-// optional is having at least one — with zero runtimes no dispatch can run,
-// which is a FAIL on the summary line, not nine quiet WARNs.
+// optional, and one the person never installed is a choice, not a problem: the
+// ones not on PATH share a single line, and a dispatch that names one says so
+// then. What is NOT optional is having at least one — with zero runtimes no
+// dispatch can run, which is a FAIL on the summary line.
 let runtimesOnPath = 0;
+const runtimesMissing: string[] = [];
 for (const rt of listRuntimes()) {
   const p = which(rt.cli);
   if (p) {
     runtimesOnPath++;
     add(`runtime: ${rt.name}`, "PASS", p);
   } else {
-    add(`runtime: ${rt.name}`, "WARN", `'${rt.cli}' not found in PATH`);
+    runtimesMissing.push(`${rt.name} ('${rt.cli}')`);
   }
 }
+if (runtimesMissing.length) add("runtime: not installed", "PASS", `${runtimesMissing.join(", ")}; install one to dispatch to it`);
 // Zero runtimes on a USER machine is critical — nothing can dispatch. On a
 // headless CI runner it is the expected state of the world: the smoke job
 // installs the engine on a bare image precisely to prove the install works
@@ -502,8 +505,11 @@ try {
     } else {
       const worst = missing.sort((a, b) => b.squads.length - a.squads.length).slice(0, 3);
       const detail = worst.map((m) => `${m.bin} (${m.squads.length} squad${m.squads.length > 1 ? "s" : ""})`).join(", ");
-      add("squad deps", "WARN",
-        `${missing.length} declared tool(s) missing — ${detail}${missing.length > 3 ? ", …" : ""}; install with: nrv activate --all`);
+      // A tool only some squads use matters when one of them runs: dispatching that squad warns before the
+      // run (squad-preflight.ts), and activating it installs what can be installed. Here it is information,
+      // not a fault of this machine.
+      add("squad deps", "PASS",
+        `${missing.length} tool(s) that only some squads use are not on this machine — ${detail}${missing.length > 3 ? ", …" : ""}; \`nrv activate <squad>\` installs what a squad needs before you use it`);
     }
   }
 } catch { /* no library, or an unreadable one — not a doctor failure */ }
@@ -525,13 +531,14 @@ if (process.platform === "win32") {
   }
 }
 
-// SECTION 1a-quinquies-bis: STRAY LAUNCHD AGENTS (macOS) — this engine
-// registers nothing with launchd/systemd/schtasks on any platform: `nrv
-// supervisor install` was removed (see the top-of-file note in
-// supervisor.ts — "the session IS the supervisor"). A label still loaded
-// under launchctl, or a plist still sitting in ~/Library/LaunchAgents, is
-// residue from a previous engine version — possibly from a component that
-// no longer exists anywhere in this codebase. This only REPORTS: deleting
+// SECTION 1a-quinquies-bis: STRAY LAUNCHD AGENTS (macOS) — the engine's only
+// LaunchAgent is the schedule timer (sh.squads.nirvana-os.schedule, present
+// while a schedule is active; `nrv schedule system status`), which this pattern
+// does not match. `nrv supervisor install` was removed (see the top-of-file
+// note in supervisor.ts — "the session IS the supervisor"). A sh.nirvana.* or
+// com.nirvana.* label still loaded under launchctl, or its plist still sitting
+// in ~/Library/LaunchAgents, is residue from a previous engine version, or a
+// job someone made by hand under that prefix. This only REPORTS: deleting
 // someone else's registration is worse than leaving it, so there is no
 // fixer here, automated or otherwise — verify each label by hand before
 // touching it.
@@ -553,14 +560,14 @@ if (process.platform === "darwin") {
 
   if (loaded.length === 0 && files.length === 0) {
     add("launchd: stray agents", "PASS",
-      "no sh.nirvana.*/com.nirvana.* LaunchAgent loaded or on disk — this engine registers nothing with launchd");
+      "no sh.nirvana.*/com.nirvana.* LaunchAgent loaded or on disk — the engine's own is only the schedule timer, sh.squads.nirvana-os.schedule");
   } else {
     const loadedNote = loaded.length ? `${loaded.length} loaded (${loaded.join(", ")})` : "none loaded";
     const filesNote = files.length
       ? `${files.length} file(s) in ~/Library/LaunchAgents (${files.slice(0, 6).join(", ")}${files.length > 6 ? ", …" : ""})`
       : "none on disk";
     add("launchd: stray agents", "WARN",
-      `${loadedNote}; ${filesNote} — residue from before this engine stopped registering with launchd. `
+      `${loadedNote}; ${filesNote} — not the engine's (its only agent is the schedule timer, sh.squads.nirvana-os.schedule): residue from an older engine, or a job made by hand. `
       + "Verify each label first (it may not even be ours); remove by hand with: "
       + "launchctl bootout gui/$(id -u)/<label>, then rm the plist.");
   }
@@ -929,14 +936,18 @@ for (const [reg, label] of [[squadsReg, "squads"], [bizReg, "businesses"], [clon
 // SECTION 3b: WHAT INSTALLED SQUADS DECLARE OF THE HOST — credentials and MCP
 // servers live in dependencies.yaml and belong to the runtime and the operator,
 // not to the engine. The check used to run only inside `nrv activate`; here it
-// runs over every installed squad, as warnings with the names to set or the
-// server to configure. Never a failure: a squad without its key runs degraded.
+// runs over every installed squad and names what to set or configure. Never a
+// failure, and not a warning either: a library holds hundreds of squads, a
+// person uses a few, and a key one of the others needs is no fault of this
+// machine. A dispatch of that squad warns before it runs (squad-exec.ts). The
+// warning stays for a server a squad marks required.
 try {
   const { squadPreflight } = await import("../../_shared/lib/squad-preflight.ts");
   const reg = fs.existsSync(squadsReg) ? JSON.parse(fs.readFileSync(squadsReg, "utf8")) : null;
   const entries: Array<[string, any]> = reg?.squads ? Object.entries(reg.squads) : [];
   let declared = 0, credWarn = 0, mcpWarn = 0, mcpDeclared = 0;
   const lines: Array<[string, string]> = [];
+  const keys: string[] = [], optionalServers: string[] = [];
   for (const [slug, e] of entries) {
     const dir = typeof e?.manifest_path === "string" ? path.dirname(e.manifest_path) : (typeof e?.dir === "string" ? e.dir : null);
     if (!dir) continue;
@@ -944,14 +955,20 @@ try {
     if (!pre.declared) continue;
     declared++;
     mcpDeclared += pre.mcps.length;
-    if (pre.missingRequired.length) { credWarn++; lines.push([`credentials: ${slug}`, `required and not set: ${pre.missingRequired.map((v) => v.name).join(", ")}`]); }
-    for (const m of pre.mcpsNotConfigured) { mcpWarn++; lines.push([`mcp: ${slug}`, `declares '${m.name}'${m.purpose ? ` (${m.purpose})` : ""}; no host config names it — configure it in the runtime that runs the squad (~/.claude.json, ~/.codex/config.toml or .mcp.json)`]); }
+    if (pre.missingRequired.length) { credWarn++; keys.push(`${slug} (${pre.missingRequired.map((v) => v.name).join(", ")})`); }
+    for (const m of pre.mcpsNotConfigured) {
+      if (!m.required) { optionalServers.push(`${slug} (${m.name})`); continue; }
+      mcpWarn++;
+      lines.push([`mcp: ${slug}`, `requires '${m.name}'${m.purpose ? ` (${m.purpose})` : ""}; no host config names it — configure it in the runtime that runs the squad (~/.claude.json, ~/.codex/config.toml or .mcp.json)`]);
+    }
   }
+  if (keys.length) add("credentials: squad keys", "PASS", `${keys.length} squad(s) need a key not set here, only when you use them: ${keys.slice(0, 6).join(", ")}${keys.length > 6 ? ", …" : ""}`);
+  if (optionalServers.length) add("mcp: optional servers", "PASS", `${optionalServers.length} squad(s) can use an MCP server not configured here and run without it: ${optionalServers.slice(0, 6).join(", ")}${optionalServers.length > 6 ? ", …" : ""}`);
   const CAP = 20;
   for (const [name, note] of lines.slice(0, CAP)) add(name, "WARN", note);
-  if (lines.length > CAP) add("squads: host declarations", "WARN", `${lines.length - CAP} more squad(s) with missing credentials or MCP servers — run \`nrv activate <slug> --dry-run\` per squad`);
+  if (lines.length > CAP) add("squads: host declarations", "WARN", `${lines.length - CAP} more squad(s) missing a required MCP server — run \`nrv activate <slug> --dry-run\` per squad`);
   if (credWarn === 0) add("credentials: required env vars", "PASS", `${declared} squad(s) declare host dependencies; every required variable is set`);
-  if (mcpDeclared > 0 && mcpWarn === 0) add("mcp: declared servers", "PASS", `${mcpDeclared} declared MCP server(s), all named in a host configuration`);
+  if (mcpDeclared > 0 && mcpWarn === 0 && !optionalServers.length) add("mcp: declared servers", "PASS", `${mcpDeclared} declared MCP server(s), all named in a host configuration`);
 } catch (e: any) {
   add("squads: host declarations", "WARN", `could not read dependencies: ${e.message}`);
 }
@@ -1307,7 +1324,7 @@ try {
   else if (mix.minorityPct < 10) {
     add("corpus: language", "PASS", `${mix.enPct}% English / ${mix.ptPct}% Portuguese — the keyword shortlists match in either language`);
   } else {
-    add("corpus: language", "WARN",
+    add("corpus: language", "PASS",
       `${mix.enPct}% English / ${mix.ptPct}% Portuguese · ${mix.queue.length} entities still to translate. `
       + `The routers read, so the language does not decide who executes; the keyword shortlists (nrv find, `
       + `the clone search) match by token, so a request in one language can miss entities declared in the other.`);

@@ -563,7 +563,7 @@ export function runSquadHeadless(args: SquadExecArgs): SquadExecResult {
     const warnings = preflightWarnings(pre, args.squadSlug);
     for (const w of warnings) console.error(`[squad-exec] WARN: ${w}`);
     if (warnings.length) {
-      appendAudit({ event: "x_preflight_warning", project_id: args.projectId, squad_slug: args.squadSlug, missing_required: pre.missingRequired.map((v) => v.name), mcps_not_configured: pre.mcpsNotConfigured.map((m) => m.name) }, args.projectRoot);
+      appendAudit({ event: "x_preflight_warning", project_id: args.projectId, squad_slug: args.squadSlug, missing_required: pre.missingRequired.map((v) => v.name), mcps_not_configured: pre.mcpsNotConfigured.map((m) => m.name), missing_tools: pre.missingTools }, args.projectRoot);
     }
   }
 

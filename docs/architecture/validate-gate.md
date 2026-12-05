@@ -226,7 +226,7 @@ Uma entidade entra no sistema em quatro momentos, e agora os quatro passam pela 
 
 Três regras impedem que um gancho quebre a máquina de um comprador:
 
-1. **Desligado por padrão.** `verify.mode` sai em `report` e `verify.enforce_on_install` / `verify.enforce_on_activate` saem em `false`. Com os padrões, todo gancho imprime e segue. `verify.mode: block` liga os três de uma vez.
+1. **Desligado por padrão.** `verify.mode` sai em `report` e `verify.enforce_on_install` / `verify.enforce_on_activate` saem em `false`. Com os padrões, todo gancho segue; a criação mostra o que achou ao autor, e a instalação e a ativação só falam quando recusam, porque o comprador não tem o que fazer com um achado de autoria (desde a 0.19.14). `verify.mode: block` liga os três de uma vez.
 2. **Grandfathering.** Em `mode: "hook"`, uma máquina sem baseline **grava** a dívida que encontra (`x_verify_baseline_recorded`, `reason: hook_grandfathering`) em vez de reprovar o que já estava instalado. Só critérios `baselineable` viram dívida; um erro não marcado como baselineável nunca.
 3. **Escape documentado.** `--skip-validate` na instalação, `--skip-verify` na ativação e na criação. Um gancho também nunca lança: falha interna vira `ran: false` com o motivo, e o chamador segue.
 

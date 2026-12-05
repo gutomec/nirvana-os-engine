@@ -122,11 +122,12 @@ describe("nrv activate <slug>", () => {
   }, spawnBudgetMs(1));
 });
 
-describe("nrv doctor warns before the expensive run", () => {
+describe("a missing tool is named before the expensive run", () => {
   // Activation is advisory: a missing tool does not block a dispatch, it
-  // kills it MID-RUN. The doctor line is the cheap warning that costs
-  // nothing — and it must actually fire, or it is decoration.
-  test("a declared tool that is not on PATH becomes a WARN naming the fix", () => {
+  // kills it MID-RUN. The dispatch of that squad warns first (squad-preflight,
+  // tested there); the doctor names the tool and the fix as information, since
+  // a library holds hundreds of squads and a person runs a few.
+  test("a declared tool that is not on PATH is named in the doctor, with the fix", () => {
     const root = library([{ slug: "needs-tool-squad", check: "command -v nirvana-absent-binary-xyz" }]);
     const doctor = join(REPO, "skills", "harness", "scripts", "doctor-system.ts");
     const r = spawnSync(process.execPath, [doctor], {
@@ -137,6 +138,6 @@ describe("nrv doctor warns before the expensive run", () => {
     const out = `${r.stdout}${r.stderr}`;
     expect(out).toContain("SQUAD DEPS");
     expect(out).toContain("nirvana-absent-binary-xyz");
-    expect(out).toContain("nrv activate --all");
+    expect(out).toContain("nrv activate");
   }, spawnBudgetMs(2));
 });

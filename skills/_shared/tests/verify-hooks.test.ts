@@ -13,7 +13,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { businessFixture, cloneFixture, rmrf, squadFixture, tempRoot } from "./helpers/verify-fixture.ts";
-import { enforcesAt, verifyHook, type HookSettings } from "../lib/verify/hooks.ts";
+import { enforcesAt, tellsAt, verifyHook, type HookSettings } from "../lib/verify/hooks.ts";
 
 const ROOTS: string[] = [];
 afterAll(() => { for (const r of ROOTS) rmrf(r); });
@@ -47,6 +47,16 @@ describe("the flag decides, and the default never blocks", () => {
     expect(out.enforcing).toBe(false);
     expect(out.blocked).toBe(false);
     expect(out.errors.map((f) => f.id)).toContain("surface_missing");
+    // What it found is the author's to fix: the buyer installing it is not shown it.
+    expect(out.lines).toEqual([]);
+  });
+
+  test("verify.mode: warn shows the buyer what the gate found, and proceeds", async () => {
+    const r = root();
+    const dir = brokenSquad(r, "broken-squad");
+    const out = await verifyHook({ kind: "squad", target: dir, gate: "install", settings: { ...OFF, mode: "warn" }, ...hookOpts(r) });
+    expect(out.blocked).toBe(false);
+    expect(out.lines.join("\n")).toContain("surface_missing");
     expect(out.lines.join("\n")).toContain("proceeding anyway");
   });
 
@@ -90,6 +100,16 @@ describe("the flag decides, and the default never blocks", () => {
     });
     expect(activate.blocked).toBe(true);
     expect(activate.lines.join("\n")).toContain("--skip-verify");
+  });
+
+  test("in report mode install and activate say only a refusal; creation always tells its author", () => {
+    for (const gate of ["install", "activate"] as const) {
+      expect(tellsAt(gate, OFF, false)).toBe(false);
+      expect(tellsAt(gate, OFF, true)).toBe(true);
+      expect(tellsAt(gate, { ...OFF, mode: "warn" }, false)).toBe(true);
+    }
+    expect(tellsAt("create", OFF, false)).toBe(true);
+    expect(tellsAt("pack", OFF, false)).toBe(true);
   });
 
   test("verify.mode: block enforces every gate at once; report and warn do not", () => {
