@@ -6,6 +6,16 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.12 — 2026-12-04
+
+Agora dá para agendar trabalho: uma vez, numa hora marcada; a cada tantos minutos, horas, dias ou semanas; ou num calendário. Ele começa na hora, sem nenhum app aberto, como um job comum.
+
+- **O `nrv schedule add` guarda trabalho para começar depois.** Quando: `--at "2026-12-24 09:00"`, `--at 09:00` (a próxima vez que o relógio marcar essa hora), `--in 2h`, `--every 30m|2h|1d|1w` com um `--from` opcional, ou `--cron "0 9 * * 1-5"` (cinco campos, nomes e macros como `@daily`). O quê: um dispatch como o `nrv dispatch` recebe (`--squad`, `--business`, `--auto` ou `--agent-x` com `--brief` ou `--brief-file`, e `--runtime`, `--max-budget`, `--safe`, `--intake`), ou a chamada de um bot (`--bot <id> --task "<texto>"`). Os horários são a hora local do computador, inclusive nas mudanças de relógio: uma hora que a mudança pula roda logo depois do salto, e uma hora repetida roda uma vez. O trabalho vence no máximo a cada 5 minutos. Um dispatch que não diz o runtime roda no runtime da sessão que o agendou. O `--dry-run` confere um agendamento e mostra as próximas cinco vezes sem guardá-lo, e o `NIRVANA_SCHEDULE_SPEC` (JSON) leva um agendamento de um app, para o texto livre não passar pela linha de comando.
+- **Cada ocorrência é um job comum.** O `nrv schedule tick` começa o que venceu do jeito que uma pessoa começa, com `nrv dispatch … --detach` ou `nrv bot ask … --detach`, na pasta do projeto do agendamento. Todas as checagens desses comandos continuam valendo, o `nrv job` acompanha o trabalho, e a linha do job diz qual agendamento o começou (`schedule_id`, no `nrv job status` e no JSON). Uma ocorrência perdida com o computador desligado roda uma vez quando ele volta; uma que chega enquanto a anterior ainda roda é pulada e registrada.
+- **O computador começa o trabalho.** Enquanto houver um agendamento ativo, uma entrada no agendador do próprio sistema roda o tick a cada minuto: um LaunchAgent no macOS, um timer de usuário do systemd no Linux (uma linha no crontab onde o systemd não tem gerenciador de usuário) e uma tarefa do Agendador de Tarefas no Windows, sem janela e só com a pessoa conectada. A entrada leva o PATH e as pastas do Nirvana, e sai quando não sobra nenhum agendamento. O `nrv schedule system [status|install|remove]` mostra e gerencia essa entrada; o `NIRVANA_SCHEDULE_SYSTEM` escolhe uma ou a desliga, e sob `bun test` ela fica desligada.
+- **`nrv schedule list`, `show`, `edit`, `pause`, `resume`, `remove` e `run`** gerenciam os agendamentos. O `show` mostra as próximas vezes e o que cada ocorrência começou, com o fim de cada job; retomar conta a partir de agora; o `run` começa uma fora de hora e mantém a próxima vez. Os agendamentos ficam no job store, junto dos jobs que eles começam.
+- **A skill `nirvana` agenda** o trabalho que o usuário quer começado depois, ou de tempos em tempos, em vez de despachá-lo agora.
+
 ## 0.19.11 — 2026-12-04
 
 O `nrv activate` não acusa mais falha por uma ferramenta que nenhum shell consegue instalar, e os ganchos de um squad rodam onde o squad está.

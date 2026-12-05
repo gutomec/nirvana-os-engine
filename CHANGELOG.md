@@ -6,6 +6,16 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.12 — 2026-12-04
+
+Work can now be scheduled: once at a set time, every so many minutes, hours, days or weeks, or on a calendar. It starts on time with no app open, as an ordinary job.
+
+- **`nrv schedule add` keeps work to start later.** When: `--at "2026-12-24 09:00"`, `--at 09:00` (the next time the clock reads it), `--in 2h`, `--every 30m|2h|1d|1w` with an optional `--from`, or `--cron "0 9 * * 1-5"` (five fields, names and macros such as `@daily`). What: a dispatch as `nrv dispatch` takes it (`--squad`, `--business`, `--auto` or `--agent-x` with `--brief` or `--brief-file`, and `--runtime`, `--max-budget`, `--safe`, `--intake`), or a bot's call (`--bot <id> --task "<text>"`). Times are the computer's local time across clock changes: a time a change skips runs right after the jump, and a repeated hour runs once. Work comes due at most every 5 minutes. A dispatch that names no runtime runs on the runtime of the session that scheduled it. `--dry-run` checks a schedule and gives its next five times without keeping it, and `NIRVANA_SCHEDULE_SPEC` (JSON) carries one for an app, so free text stays off the command line.
+- **Each occurrence is an ordinary job.** `nrv schedule tick` starts what is due the way a person does, with `nrv dispatch … --detach` or `nrv bot ask … --detach` in the schedule's project folder. Every check those commands make still applies, `nrv job` follows the work, and the job's row names its schedule (`schedule_id`, in `nrv job status` and in the JSON). An occurrence missed while the computer was off runs once when it is back; one that comes while the last is still running is skipped and recorded.
+- **The computer starts it.** While a schedule is active, one entry in the operating system's own scheduler runs the tick every minute: a LaunchAgent on macOS, a systemd user timer on Linux (a crontab line where systemd has no user manager), and a Task Scheduler task on Windows, headless and only while the person is signed in. The entry passes on the PATH and Nirvana's folders, and it goes away when no schedule is left. `nrv schedule system [status|install|remove]` shows and manages it; `NIRVANA_SCHEDULE_SYSTEM` picks one or turns it off, and under `bun test` it is off.
+- **`nrv schedule list`, `show`, `edit`, `pause`, `resume`, `remove` and `run`** manage schedules. `show` gives the next times and what each occurrence started, with how its job ended; resuming counts from now; `run` starts one out of turn and keeps its next time. Schedules live in the job store, next to the jobs they start.
+- **The `nirvana` skill schedules** work the user wants started later or again and again, instead of dispatching it now.
+
 ## 0.19.11 — 2026-12-04
 
 `nrv activate` no longer reports a failure for a tool no shell can install, and a squad's hooks run where the squad is.
