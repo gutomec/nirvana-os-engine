@@ -523,6 +523,14 @@ export function dependencyProblems(file: string): string[] {
     if (typeof item !== "string") { out.push(`post_install: ${JSON.stringify(item).slice(0, 60)} is not a shell line`); continue; }
     if (/(^|\s)\.\.?(\/|\s|$)/.test(item) && !/^\s*cd\s/.test(item)) out.push(`post_install: "${item}" uses a relative path; engines before 0.19.11 run it in the caller's folder`);
   }
+  for (const m of Array.isArray(deps.models) ? deps.models : []) {
+    if (!m || typeof m !== "object") continue;
+    const name = m.name ?? "?";
+    // The activator reads `filename`; any other spelling is ignored without a word.
+    if (!m.filename && typeof m.file === "string") out.push(`models ${name}: \`file\` is not read; write \`filename\``);
+    else if (m.source === "url" && !m.filename) out.push(`models ${name}: a url download needs \`filename\`, the name it is saved under`);
+    else if (m.source === "huggingface" && !m.filename && !m.size_gb) out.push(`models ${name}: no \`filename\`, so the whole repository ${m.repo ?? ""} is downloaded; name the file, or declare size_gb so the buyer is asked first`);
+  }
   return out;
 }
 

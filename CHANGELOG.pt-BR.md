@@ -6,6 +6,16 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.13 — 2026-12-05
+
+O `nrv activate` arruma um Python novo o bastante para os pacotes atuais, encontra o que um instalador acabou de pôr no PATH e não toma mais uma página de erro por um modelo.
+
+- **O venv de um squad é criado com Python 3.10 ou mais novo quando há um.** No macOS e no Linux o activator agora tenta de `python3.14` até `python3.10` antes de `python3`, então um 3.12 do Homebrew ou do python.org ao lado do 3.9 do sistema é usado. Com o uv, o venv pede `>=3.10`, que o uv pega da máquina ou baixa para `~/.nirvana/cache/uv-python`. Um venv criado antes com 3.8 ou 3.9 é refeito na próxima vez que os pacotes dele forem instalados, quando houver algo mais novo. Se a máquina só tem um 3.9, ele continua sendo usado, e uma instalação que falha nele diz qual Python rodou e o que instalar.
+- **A conferência depois de uma instalação enxerga o que o instalador pôs no PATH.** Um instalador que coloca o programa em `~/.local/bin`, ou que no Windows acrescenta uma pasta ao PATH do usuário ou do sistema, deixava esse programa fora do PATH do próprio activator, e a conferência logo depois falhava com a instalação feita. O activator relê esses lugares antes da conferência, para si e para todos os passos seguintes, e lista o que acrescentou (`path_added`).
+- **Um download de modelo que falha não deixa nada para trás.** Os downloads `source: url` usam `curl -fL --retry 2`: um erro HTTP faz o passo falhar, em vez de salvar a página de erro como se fosse o modelo, e um arquivo pela metade é apagado.
+- **Os downloads do Hugging Face usam o `hf`** quando ele está instalado, o `huggingface-cli` quando não está, e dizem o que fazer (`pip install -U huggingface_hub`) quando nenhum dos dois existe.
+- **O `nrv validate squad` aponta entradas de modelo que o activator leria errado** (`dependencies_unrunnable`): `file:` onde ele lê `filename:`, um download `url` sem `filename` e uma entrada do Hugging Face sem `filename` e sem `size_gb`, que baixa o repositório inteiro sem perguntar.
+
 ## 0.19.12 — 2026-12-04
 
 Agora dá para agendar trabalho: uma vez, numa hora marcada; a cada tantos minutos, horas, dias ou semanas; ou num calendário. Ele começa na hora, sem nenhum app aberto, como um job comum.

@@ -180,3 +180,41 @@ describe("install-line classifier", () => {
     expect(lib._leadingProgram("cd x && make")).toBeNull();
   });
 });
+
+// An installer that drops its program in ~/.local/bin (grok, uv, the dotnet
+// symlink) left it off the activator's own PATH, so the check right after the
+// install failed although the install worked (field test, 2026-12-05).
+describe("a program installed into ~/.local/bin is found by the check after the install", () => {
+  test.skipIf(process.platform === "win32")("the recheck passes and the folder is reported", () => {
+    const s = squad("localbin-squad", [
+      "system:",
+      "  - name: localbin-tool-xyz",
+      '    check: "localbin-tool-xyz --version"',
+      "    install:",
+      `      darwin: "mkdir -p \\"$HOME/.local/bin\\" && printf '#!/bin/sh\\\\nexit 0\\\\n' > \\"$HOME/.local/bin/localbin-tool-xyz\\" && chmod 755 \\"$HOME/.local/bin/localbin-tool-xyz\\""`,
+      `      linux: "mkdir -p \\"$HOME/.local/bin\\" && printf '#!/bin/sh\\\\nexit 0\\\\n' > \\"$HOME/.local/bin/localbin-tool-xyz\\" && chmod 755 \\"$HOME/.local/bin/localbin-tool-xyz\\""`,
+    ]);
+    const home = join(s.root, "home");
+    mkdirSync(home, { recursive: true });
+    try {
+      const r = spawnSync(process.execPath, [ACTIVATOR, "activate", "localbin-squad"], {
+        encoding: "utf8",
+        cwd: s.root,
+        env: {
+          ...process.env,
+          HOME: home,
+          NIRVANA_SKILLS_DIR: join(REPO, "skills"),
+          PATH: (process.env.PATH ?? "").split(":").filter((d) => !d.endsWith("/.local/bin")).join(":"),
+          NIRVANA_RESOLVED_SQUAD_PATH: s.dir,
+          NIRVANA_HOME: s.root,
+          NIRVANA_STATE_DIR: join(s.root, "state"),
+        },
+      });
+      const item = JSON.parse(r.stdout).steps.system[0];
+      expect(item.status).toBe("installed");
+      expect(item.path_added).toEqual([join(home, ".local", "bin")]);
+    } finally {
+      rmSync(s.root, { recursive: true, force: true });
+    }
+  }, spawnBudgetMs(2));
+});

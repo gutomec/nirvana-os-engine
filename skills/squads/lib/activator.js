@@ -464,6 +464,34 @@ function missingTool(dep, instruction) {
   };
 }
 
+// An installer that puts its program in ~/.local/bin, or on Windows adds a
+// folder to the user PATH in the registry, leaves it off the PATH of the
+// process that ran it: the check right after fails although the install
+// worked (field test, 2026-12-05: grok, codex and dotnet). Before that check
+// the activator reads those places again, for itself and every later step.
+function refreshPath() {
+  const key = process.env.PATH === undefined && process.env.Path !== undefined ? 'Path' : 'PATH';
+  const current = (process.env[key] || '').split(path.delimiter).filter(Boolean);
+  const norm = (d) => (PLATFORM === 'win32' ? d.toLowerCase().replace(/\\+$/, '') : d.replace(/\/+$/, ''));
+  const seen = new Set(current.map(norm));
+  const added = [];
+  const add = (d) => {
+    if (!d || seen.has(norm(d)) || !fs.existsSync(d)) return;
+    seen.add(norm(d)); added.push(d);
+  };
+  add(path.join(os.homedir(), '.local', 'bin'));
+  if (PLATFORM === 'win32') {
+    for (const hive of ['HKCU\\Environment', 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment']) {
+      const r = spawnSync('reg', ['query', hive, '/v', 'Path'], { encoding: 'utf8', windowsHide: true, timeout: 10000 });
+      const m = /^\s*Path\s+REG_(?:EXPAND_)?SZ\s+(.*)$/mi.exec(r.stdout || '');
+      if (!m) continue;
+      for (const d of m[1].trim().split(';')) add(d.replace(/%([^%]+)%/g, (all, v) => process.env[v] ?? all));
+    }
+  }
+  if (added.length) process.env[key] = [...current, ...added].join(path.delimiter);
+  return added;
+}
+
 function installSystem(dep, dryRun, confirmHeavy) {
   // Bare prereq string (e.g. "ffmpeg >= 6.0", "node >= 20"): we can only verify
   // presence — auto-installing a system tool needs a package-manager mapping we
@@ -555,11 +583,13 @@ function installSystem(dep, dryRun, confirmHeavy) {
     // The command travels with the failure: it is the fix a caller can retry.
     return { name: dep.name, status: 'install_failed', kind: 'system', cmd: installCmd, error: installResult.error };
   }
+  const pathAdded = refreshPath();
   const recheck = checkCmd(dep.check);
   return {
     name: dep.name,
     status: recheck.ok ? 'installed' : 'install_completed_but_check_failed',
     kind: 'system',
+    path_added: pathAdded.length ? pathAdded : undefined,
   };
 }
 
@@ -605,19 +635,44 @@ const PY_MIN_MAJOR = 3;
 const PY_MIN_MINOR = 8;   // importlib.metadata; below this no proof is possible
 const PY_PROBE = 'import sys; print("%d.%d %s" % (sys.version_info[0], sys.version_info[1], sys.executable))';
 const HINT_NO_PYTHON = 'Install Python 3.8+ from python.org or your package manager, or install uv (brew install uv · winget install astral-sh.uv · pipx install uv), then run nrv activate again.';
+const HINT_NEWER_PYTHON = 'Install Python 3.12 (python.org, brew install python@3.12, winget install Python.Python.3.12) or uv (brew install uv · winget install astral-sh.uv · pipx install uv), then run nrv activate again: the venv is remade with it.';
 const HINT_VENV = 'The venv could not be created. On Debian/Ubuntu the venv module is a separate package: sudo apt install python3-venv. Installing uv also works — it creates the venv without that package.';
 
-/** Candidate argv prefixes, most trustworthy first. Exported for test. */
+// A NEW venv wants 3.10 or newer. 3.9 reached end of life in October 2025 and
+// current releases of numpy, pandas, scikit-learn and google-genai no longer
+// install on it, while stock macOS still answers `python3` with 3.9 (field
+// test, 2026-12-05: four squads of the genesis-circle and starter packs). A
+// 3.8 or 3.9 is still used when nothing newer can be had, and the failure, if
+// any, names the fix.
+const PY_WANT_MINOR = 10;
+const pyAtLeast = (version, minor) => {
+  const [maj, min] = String(version).split('.').map(Number);
+  return maj > PY_MIN_MAJOR || (maj === PY_MIN_MAJOR && min >= minor);
+};
+
+/**
+ * Candidate argv prefixes. On POSIX the versioned names come first, newest
+ * first: Homebrew, python.org and deadsnakes install `python3.12` next to a
+ * system `python3` that is older. On Windows the `py` launcher already picks
+ * the newest installed. Exported for test.
+ */
 function pythonCandidates(platform = PLATFORM) {
   return platform === 'win32'
     ? [['py', '-3'], ['python'], ['python3']]
-    : [['python3'], ['python']];
+    : [['python3.14'], ['python3.13'], ['python3.12'], ['python3.11'], ['python3.10'], ['python3'], ['python']];
 }
 
-let pythonMemo;   // undefined = not probed yet · null = nothing usable · {exe, version, via}
-function discoverPython() {
-  if (pythonMemo !== undefined) return pythonMemo;
-  pythonMemo = null;
+let pythonsMemo;   // undefined = not probed yet · [] = nothing usable · [{exe, version, via}], newest first
+/**
+ * Every interpreter that answers at 3.8 or newer, newest first. All are kept:
+ * an interpreter can answer the probe and still be refused by uv or fail
+ * `-m venv` (measured on the maintainer's Mac: a Homebrew 3.14 whose
+ * `platform.mac_ver()` came back empty), and then the next one is tried.
+ */
+function discoverPythons() {
+  if (pythonsMemo !== undefined) return pythonsMemo;
+  const found = [];
+  const seen = new Set();
   for (const cand of pythonCandidates()) {
     const r = runArgv([...cand, '-c', PY_PROBE], { timeoutMs: 15000 });
     if (!r.ok) continue;
@@ -625,10 +680,23 @@ function discoverPython() {
     if (!m) continue;
     const major = Number(m[1]), minor = Number(m[2]);
     if (major < PY_MIN_MAJOR || (major === PY_MIN_MAJOR && minor < PY_MIN_MINOR)) continue;
-    pythonMemo = { exe: m[3].trim(), version: `${major}.${minor}`, via: cand.join(' ') };
-    break;
+    const exe = m[3].trim();
+    if (seen.has(exe)) continue;
+    seen.add(exe);
+    found.push({ exe, version: `${major}.${minor}`, minor, via: cand.join(' ') });
   }
-  return pythonMemo;
+  // Stable sort: among equal versions the candidate order stands.
+  pythonsMemo = found.sort((x, y) => y.minor - x.minor);
+  return pythonsMemo;
+}
+
+/** The `major.minor` a venv was made with, from its pyvenv.cfg; null when unreadable. */
+function venvVersion(venvDir) {
+  try {
+    const cfg = fs.readFileSync(path.join(venvDir, 'pyvenv.cfg'), 'utf8');
+    const m = /^\s*version(?:_info)?\s*=\s*(\d+)\.(\d+)/m.exec(cfg);
+    return m ? `${m[1]}.${m[2]}` : null;
+  } catch { return null; }
 }
 
 let uvMemo;
@@ -650,20 +718,40 @@ function venvReady(venvDir) {
  */
 function ensureVenv(venvDir, dryRun) {
   const python = DEPS.venvPython(venvDir);
-  if (venvReady(venvDir)) return { ok: true, venv: venvDir, python, created: false };
-  let argv, via;
-  if (uvAvailable()) {
-    argv = ['uv', 'venv', '--seed', '--no-project', venvDir]; via = 'uv';
-  } else {
-    const py = discoverPython();
-    if (!py) return { ok: false, unavailable: true, error: 'no usable Python 3.8+ answered on PATH, and uv is not installed', hint: HINT_NO_PYTHON };
-    argv = [py.exe, '-m', 'venv', venvDir]; via = py.via;
+  const pythons = discoverPythons();
+  const recent = pythons.filter((p) => pyAtLeast(p.version, PY_WANT_MINOR));
+  if (venvReady(venvDir)) {
+    // A venv made with 3.8 or 3.9 is remade when something newer is at hand:
+    // its packages are reinstalled right after, by the only caller that gets here.
+    const have = venvVersion(venvDir);
+    const better = recent.length > 0 || uvAvailable();
+    if (!have || pyAtLeast(have, PY_WANT_MINOR) || !better || dryRun) return { ok: true, venv: venvDir, python, created: false, version: have };
+    try { fs.rmSync(venvDir, { recursive: true, force: true }); } catch { return { ok: true, venv: venvDir, python, created: false, version: have }; }
   }
-  if (dryRun) return { ok: true, venv: venvDir, python, created: false, would_create: displayCmd(argv), argv };
+  // In order, until one works: uv with each 3.10+ found here; uv asked for
+  // `>=3.10`, which it satisfies from the machine or by downloading a managed
+  // Python into its own cache; uv with whatever it finds (offline, or managed
+  // downloads turned off). Without uv, `-m venv` of each interpreter, newest first.
+  const plans = [];
+  if (uvAvailable()) {
+    const uvVenv = (extra) => ({ argv: ['uv', 'venv', '--seed', '--no-project', ...extra, venvDir], via: 'uv' });
+    for (const p of recent) plans.push(uvVenv(['--python', p.exe]));
+    plans.push(uvVenv(['--python', `>=3.${PY_WANT_MINOR}`]));
+    plans.push(uvVenv([]));
+  } else {
+    for (const p of pythons) plans.push({ argv: [p.exe, '-m', 'venv', venvDir], via: p.via });
+  }
+  if (!plans.length) return { ok: false, unavailable: true, error: 'no usable Python 3.8+ answered on PATH, and uv is not installed', hint: HINT_NO_PYTHON };
+  if (dryRun) return { ok: true, venv: venvDir, python, created: false, would_create: displayCmd(plans[0].argv), argv: plans[0].argv };
   ensureDir(path.dirname(venvDir));
-  const r = runArgv(argv);
-  if (!r.ok) return { ok: false, error: r.error, hint: HINT_VENV };
-  return { ok: true, venv: venvDir, python, created: true, via };
+  let r;
+  for (const plan of plans) {
+    r = runArgv(plan.argv);
+    if (r.ok && venvReady(venvDir)) return { ok: true, venv: venvDir, python, created: true, via: plan.via, version: venvVersion(venvDir) };
+    // What a failed attempt left must not read as a venv to the next one.
+    try { fs.rmSync(venvDir, { recursive: true, force: true }); } catch { /* nothing written */ }
+  }
+  return { ok: false, error: r.error, hint: HINT_VENV };
 }
 
 /**
@@ -683,7 +771,11 @@ function installPythonEnv(venvDir, tokens) {
     : [env.python, '-m', 'pip', 'install', ...tokens];
   const r = runArgv(argv);
   const detail = r.ok ? null : `${r.error}${r.stderr ? `: ${String(r.stderr).trim().split(/\r?\n/).slice(-1)[0].slice(0, 300)}` : ''}`;
-  return { ok: r.ok, python: env.python, manager, error: detail };
+  // Packages that need a newer Python fail on 3.8/3.9 with a resolver error
+  // that does not say so; the version, and the way out, travel with it.
+  const old = !r.ok && env.version && !pyAtLeast(env.version, PY_WANT_MINOR);
+  return { ok: r.ok, python: env.python, manager, error: detail,
+           hint: old ? `This squad's venv runs Python ${env.version}; current packages need 3.10 or newer. ${HINT_NEWER_PYTHON}` : null };
 }
 
 // The squad's Python packages go to its OWN venv, <env>/.venv
@@ -915,9 +1007,19 @@ function installModels(models, dryRun, opts = {}) {
     // to split into two arguments.
     let argv;
     if (m.source === 'huggingface') {
-      argv = ['huggingface-cli', 'download', String(m.repo), ...(m.filename ? [String(m.filename)] : []), '--local-dir', dst];
+      // huggingface_hub 0.34+ ships `hf` and deprecates `huggingface-cli`; same arguments.
+      const cli = onPath('hf') ? 'hf' : 'huggingface-cli';
+      if (!dryRun && !onPath(cli)) {
+        results.push({ name: m.name, status: 'download_failed', kind: 'model', install_to: dst,
+          error: 'downloading from Hugging Face needs the `hf` command, and it is not installed',
+          hint: 'pip install -U huggingface_hub (or uv tool install huggingface_hub), then run nrv activate again' });
+        continue;
+      }
+      argv = [cli, 'download', String(m.repo), ...(m.filename ? [String(m.filename)] : []), '--local-dir', dst];
     } else if (m.source === 'url') {
-      argv = ['curl', '-L', '-o', fileTarget, String(m.url)];
+      // -f: an HTTP error fails the download instead of saving the error page
+      // as the model, which the presence check would then take as installed.
+      argv = ['curl', '-fL', '--retry', '2', '-o', fileTarget, String(m.url)];
     } else {
       results.push({ name: m.name, status: 'unknown_source', kind: 'model', source: m.source });
       continue;
@@ -928,6 +1030,7 @@ function installModels(models, dryRun, opts = {}) {
     }
     ensureDir(dst);
     const r = runArgv(argv, { timeoutMs: 7200000 });
+    if (!r.ok && m.source === 'url' && m.filename) { try { fs.rmSync(fileTarget, { force: true }); } catch { /* nothing written */ } }
     results.push({ name: m.name, status: r.ok ? 'downloaded' : 'download_failed', kind: 'model', install_to: dst, outside_nirvana: outsideNirvana(dst) || undefined, error: r.ok ? null : r.error });
   }
   return { status: 'done', kind: 'models', items: results };
@@ -1280,7 +1383,7 @@ function deactivate(slug) {
 // decision, and the spawn it guards cannot be exercised from a POSIX runner.
 // declaredDeps, normalizeDepSpec, depToToken, subAppManifests and
 // installPythonEnv are what squad-env.ts builds a squad's environment from.
-module.exports = { _forPlatform: forPlatform, _manualInstruction: manualInstruction, _leadingProgram: leadingProgram, activate, status, deactivate, declaredDeps, normalizeDepSpec, depToToken, subAppManifests, installPythonEnv, _windowsShellPlan: windowsShellPlan, _fetchAndExecute: fetchAndExecute, _posixShell: posixShell, _pythonCandidates: pythonCandidates };
+module.exports = { _forPlatform: forPlatform, _manualInstruction: manualInstruction, _leadingProgram: leadingProgram, activate, status, deactivate, declaredDeps, normalizeDepSpec, depToToken, subAppManifests, installPythonEnv, _windowsShellPlan: windowsShellPlan, _fetchAndExecute: fetchAndExecute, _posixShell: posixShell, _pythonCandidates: pythonCandidates, _venvVersion: venvVersion, _refreshPath: refreshPath };
 
 // CLI — exit codes follow the contract documented in scripts/activate-squad.sh:
 //   0 = ok / activated
