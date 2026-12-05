@@ -105,12 +105,12 @@ function brokenSquad(dir: string, slug: string): string {
 const ENFORCE = { NIRVANA_VERIFY_ENFORCE_ON_INSTALL: "1" };
 
 describe("nrv install", () => {
-  test("the flag off: the gate reports and the squad installs", () => {
+  test("the flag off: the squad installs, and the buyer is not shown its authoring findings", () => {
     const root = home();
     const src = brokenSquad(join(root, "source", "handmade"), "handmade");
     const r = run(INSTALL, [src, "--type=squad", "--skip-reindex"], root);
-    expect(r.out).toContain("surface_missing");
-    expect(r.out).toContain("proceeding anyway");
+    expect(r.out).not.toContain("surface_missing");
+    expect(r.out).not.toContain("proceeding anyway");
     expect(r.code).toBe(0);
     expect(existsSync(join(root, "squads", "handmade", "squad.yaml"))).toBe(true);
   }, 30_000);
@@ -152,11 +152,11 @@ describe("install-content (the paid overlay)", () => {
     return existsSync(join(root, "squads", slug, "squad.yaml"));
   }
 
-  test("the flag off: it warns per entity and mirrors the pack", () => {
+  test("the flag off: it mirrors the pack without a line about how each entity was written", () => {
     const root = home();
     const r = run(INSTALL_CONTENT, [pack(root, "packed-a"), "--slug", "pack-a"], root);
-    expect(r.out).toContain("surface_missing");
-    expect(r.out).toContain("proceeding anyway");
+    expect(r.out).not.toContain("surface_missing");
+    expect(r.out).not.toContain("verify:");
     expect(r.code).toBe(0);
     expect(landedIn(root, "packed-a")).toBe(true);
     // The overlay resolves its roots from os.homedir(), so this asserts the
@@ -205,7 +205,7 @@ describe("nrv activate", () => {
     // No dependencies.yaml: the activator has nothing to install, so the exit
     // code carries the gate's answer and nothing else.
     const off = run(ACTIVATE, ["handmade", "--dry-run"], root);
-    expect(off.out).toContain("surface_missing");
+    expect(off.out).not.toContain("surface_missing");
     expect(off.out).not.toContain("refused");
 
     const on = run(ACTIVATE, ["handmade", "--dry-run"], root, { NIRVANA_VERIFY_ENFORCE_ON_ACTIVATE: "1" });

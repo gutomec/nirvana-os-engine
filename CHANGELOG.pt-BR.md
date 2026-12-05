@@ -6,6 +6,14 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.14 — 2026-12-05
+
+Instalar, ativar e conferir o engine não parecem mais falhas quando nada está errado.
+
+- **O pack instala em silêncio.** A instalação de um pack, o `nrv install` e o `nrv activate` passam cada componente pelo portão de admissão, e com o `verify.mode: report` de fábrica imprimiam o que ele achava sobre a escrita de cada um: um pack com centenas de mind-clones enchia a tela de avisos (one-liner longo demais, campo aposentado, poucas citações) que o comprador não tinha como resolver, enquanto todo componente instalava e funcionava. Esses achados são de quem escreve o componente, no `nrv validate` e no build do pack. Instalar e ativar agora não falam deles, a não ser que o portão recuse (`verify.enforce_on_install`, `verify.enforce_on_activate`) ou que a pessoa ligue `verify.mode: warn` para vê-los. Criar um squad ou uma business continua mostrando ao autor o que o portão achou.
+- **O `nrv doctor` só avisa sobre esta máquina.** Um runtime de agente não instalado, uma ferramenta que só alguns squads usam, uma chave ou um servidor MCP opcional de que um squad só precisa quando roda, e o quanto a biblioteca está longe de uma língua só viraram linhas de informação, não avisos. Um squad despachado avisa antes de rodar da chave ou do servidor que falta e, agora, de uma ferramenta que ele confere e que não está no PATH, porque sem ela o run para no meio; um servidor MCP que o squad marca como obrigatório continua sendo aviso no doctor. Numa máquina com a biblioteca completa os avisos caíram de 12 para os que pedem uma pessoa.
+- **O doctor conhece o timer dos agendamentos.** A conferência das LaunchAgents diz que a única do engine é o timer dos agendamentos, `sh.squads.nirvana-os.schedule`, e que uma `sh.nirvana.*` ou `com.nirvana.*` é resto ou um job feito à mão.
+
 ## 0.19.13 — 2026-12-05
 
 O `nrv activate` arruma um Python novo o bastante para os pacotes atuais, encontra o que um instalador acabou de pôr no PATH e não toma mais uma página de erro por um modelo.

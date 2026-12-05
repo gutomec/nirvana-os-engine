@@ -6,6 +6,14 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.14 — 2026-12-05
+
+Installing, activating and checking the engine no longer read as failures when nothing is wrong.
+
+- **A pack installs quietly.** Installing a pack, `nrv install` and `nrv activate` pass each component through the admission gate, and with the shipped `verify.mode: report` they printed what it found about how each one was written: a pack of hundreds of mind-clones filled the screen with warnings (an over-long one-liner, a retired field, few citations) that the buyer could not act on, while every component installed and worked. Those findings are for whoever writes the component, in `nrv validate` and the pack build. Installing and activating now say nothing about them unless the gate refuses (`verify.enforce_on_install`, `verify.enforce_on_activate`) or the person turns on `verify.mode: warn` to see them. Creating a squad or a business still shows its author what the gate found.
+- **`nrv doctor` warns only about this machine.** An agent runtime that is not installed, a tool only some squads use, a key or an optional MCP server a squad needs only when it runs, and how far the library is from one language are now information lines, not warnings. A squad that is dispatched warns before it runs about its missing key or server and, new, about a tool it checks for that is not on PATH, since without one the run stops partway; an MCP server a squad marks required is still a doctor warning. On a machine with a full library the warnings went from 12 to the ones that need a person.
+- **The doctor knows the schedule timer.** Its LaunchAgent check says the engine's only agent is the schedule timer, `sh.squads.nirvana-os.schedule`, and that a `sh.nirvana.*` or `com.nirvana.*` agent is residue or a job made by hand.
+
 ## 0.19.13 — 2026-12-05
 
 `nrv activate` gets a Python new enough for current packages, finds what an installer just put on the PATH, and no longer takes an error page for a model.

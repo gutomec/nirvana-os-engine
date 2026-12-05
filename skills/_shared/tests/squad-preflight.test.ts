@@ -71,6 +71,29 @@ describe("squadPreflight", () => {
     } finally { rmSync(dir, { recursive: true, force: true }); rmSync(proj, { recursive: true, force: true }); }
   });
 
+  test("a system tool the squad checks for and the machine lacks is named before the run; an optional one is not", () => {
+    const dir = squad([
+      "system:",
+      "  - name: absent-tool-zz",
+      '    check: "absent-binary-zz --version"',
+      "  - name: optional-tool-zz",
+      '    check: "optional-binary-zz --version"',
+      "    optional: true",
+      "  - name: shell",
+      '    check: "command -v sh"',
+      "",
+    ].join("\n"));
+    try {
+      const p = squadPreflight(dir, { env: {} });
+      expect(p.declared).toBe(true);
+      expect(p.missingTools).toEqual(["absent-tool-zz"]);
+      const lines = preflightWarnings(p, "media-squad");
+      expect(lines.length).toBe(1);
+      expect(lines[0]).toContain("absent-tool-zz");
+      expect(lines[0]).toContain("nrv activate media-squad");
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
   test("no dependencies.yaml, or one without host declarations, is silent", () => {
     const dir = squad("system:\n  - name: git\n");
     try {
