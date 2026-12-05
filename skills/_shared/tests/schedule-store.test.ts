@@ -5,6 +5,7 @@
 // the bookkeeping: what is due, who gets it, what is skipped and what is kept.
 // The CLI test (harness/tests/schedule-cli.e2e.test.ts) starts real dispatches.
 import { afterAll, describe, expect, test } from "bun:test";
+import type { Database } from "bun:sqlite";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -16,9 +17,18 @@ import {
 import { fireSchedule, tick, type Launch } from "../../harness/lib/schedule-fire.ts";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-schedules-"));
-afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+const opened: Database[] = [];
+// Every store is closed first: Windows does not delete a database file still open.
+afterAll(() => {
+  for (const db of opened) db.close();
+  fs.rmSync(root, { recursive: true, force: true });
+});
 let n = 0;
-const freshDb = () => prepareSchedules(openJobStore(path.join(root, `jobs-${++n}.sqlite`)));
+const freshDb = () => {
+  const db = openJobStore(path.join(root, `jobs-${++n}.sqlite`));
+  opened.push(db);
+  return prepareSchedules(db);
+};
 
 const DISPATCH = { kind: "dispatch" as const, target: { kind: "squad" as const, slug: "ledger" }, brief: "Close the month and state its total.", runtime: "claude-code" };
 const NOW = new Date("2026-12-04T13:00:00.000Z");

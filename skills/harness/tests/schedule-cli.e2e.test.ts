@@ -97,6 +97,12 @@ const json = (r: { code: number; out: string; err: string }) => {
 };
 const waitFor = (fx: Fx, job: string) => json(run(fx, JOB, ["wait", job, "--timeout", "150", "--json"])).job;
 
+/** A schedule's next moment, read with the store closed again: Windows does not delete a database a test left open. */
+function nextAt(fx: Fx, id: string): string | null {
+  const db = prepareSchedules(openJobStore(fx.jobs));
+  try { return getSchedule(db, id)!.next_at; } finally { db.close(); }
+}
+
 /** The time passes: the schedule's next moment is now behind us. */
 function comeDue(fx: Fx, id: string): string {
   const db = prepareSchedules(openJobStore(fx.jobs));
@@ -127,7 +133,7 @@ describe("nrv schedule", () => {
     expect(job).toMatchObject({ status: "finished", state: "delivered", schedule_id: id, cwd: fx.project });
     expect(job.command).toContain("--squad=ledger");
     expect(job.command).toContain("--runtime=claude-code");
-    const next = getSchedule(prepareSchedules(openJobStore(fx.jobs)), id)!.next_at!;
+    const next = nextAt(fx, id)!;
     expect(new Date(next).getTime()).toBeGreaterThan(Date.now());
     expect(hourIn(next)).toBe(9);
     expect(json(schedule(fx, ["tick", "--json"])).fired).toEqual([]);
@@ -141,7 +147,7 @@ describe("nrv schedule", () => {
     const again = schedule(fx, ["run", id]);
     expect(again.code).toBe(1);
     expect(again.err).toContain(`the last one, job ${now1.fire.job_id}, was still running`);
-    expect(getSchedule(prepareSchedules(openJobStore(fx.jobs)), id)!.next_at).toBe(next);
+    expect(nextAt(fx, id)).toBe(next);
     expect(waitFor(fx, now1.fire.job_id)).toMatchObject({ state: "delivered", schedule_id: id });
 
     expect(json(schedule(fx, ["pause", id, "--json"])).schedule.status).toBe("paused");
