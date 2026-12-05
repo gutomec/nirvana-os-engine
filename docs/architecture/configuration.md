@@ -158,6 +158,19 @@ Um filho que só lê variáveis não veria o arquivo de projeto nem o global. Po
 | `harness/lib/gauntlet/evaluator-adapter.ts` | o `dispatch.ts` do avaliador de um Gauntlet |
 | `harness/scripts/dispatch.ts` (`prepScriptEnv`) | `brief-business.ts`, `brief-squad.ts` e `employee-prompt.ts` |
 
+## Gateway de modelos
+
+Um host que roda um gateway de modelos neste computador (o Nirvana Desktop roda o OmniRoute) avisa o engine num arquivo, `<NIRVANA_HOME|~>/.nirvana/gateway.json`, enquanto o gateway roda, e o apaga quando ele para:
+
+```json
+{ "url": "http://127.0.0.1:20128", "key": "sk-…", "pid": 4242,
+  "models": { "claude-code": "auto/best-free", "codex": "auto/best-free" } }
+```
+
+`NIRVANA_GATEWAY_URL`, `NIRVANA_GATEWAY_KEY` e `NIRVANA_GATEWAY_MODELS` (JSON) dizem o mesmo para um processo e vencem o arquivo. Não é uma chave do schema: o arquivo nasce e morre com o processo do gateway, e um `pid` que já terminou faz o engine ignorá-lo, para nenhuma execução esperar num endereço que ninguém atende.
+
+`_shared/lib/gateway.ts` aplica o gateway em `driverSpawnSync` e nas duas chamadas de `callHostAgent`, então vale para todo runner. Só uma chamada de modelo é roteada (`claude -p`, `codex exec`), e só para os runtimes que `models` cita. O claude recebe `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN` e o modelo em `--model` e nas variáveis de modelo, sem `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` nem os interruptores de nuvem. O codex recebe o gateway como provedor `nirvana_gateway`, em `-c` antes do subcomando, com a chave em `NIRVANA_GATEWAY_KEY`. O modelo do gateway substitui qualquer outro, inclusive o `execution.model`: é o modelo que a pessoa escolheu para aquele runtime.
+
 ## O `nrv doctor`
 
 A seção `config` do doctor tem uma linha `config: files` com os três arquivos (projeto, global, engine) e se existem, e uma linha por chave, `config: <chave>`, com o valor efetivo e a origem (`env NIRVANA_X=...`, `project <arquivo>`, `global <arquivo>`, `engine <arquivo>`, `default`). Não há segredo no schema, então não há valor mascarado. A linha `brief: template` mostra o template ativo, o arquivo e a origem (projeto, global ou engine), e avisa quando ele vem de uma `briefing.altitude` obsoleta ou quando o nome não existe. Um arquivo que a resolução recusa é `config: files` em FAIL com a mesma mensagem que todo leitor daria; `nrv config list` mostra o mesmo erro.

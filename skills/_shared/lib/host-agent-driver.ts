@@ -59,6 +59,7 @@ import { EFFORT_LEVELS, isEffortLevel, resolvePinnedEffort, resolveSystemModel }
 import { resolveSetting } from "./settings.ts";
 import { childEnv } from "./orca.ts";
 import { childEnvFor, type ChildEnvMode } from "./child-env.ts";
+import { gatewayArgs, gatewayEnv, gatewayRoute } from "./gateway.ts";
 import { childDepth, currentDepth, currentRole, DEFAULT_MAX_DEPTH, DEPTH_ENV, mayDispatch, refusalMessage, roleMayDispatch, roleRefusalMessage, ROLE_ENV, type DispatchRole } from "./dispatch-depth.ts";
 import { runOrcaWorker } from "./orca-worker.ts";
 import { confineToWorkspace, FENCE_FILE_PREFIX, RUN_WORKSPACE_ENV } from "./run-workspace.ts";
@@ -883,12 +884,15 @@ export function callHostAgent(persona: string, userMessage: string, opts: CallOp
   let r!: SpawnSyncReturns<string>;
   try {
     const exec = resolveExecutable(host.cli);
-    r = spawnSync(exec.command, exec.args(call.args), {
+    // A host's gateway (gateway.ts): the call goes through it with the model chosen for the runtime.
+    const route = gatewayRoute(host.cli, call.args);
+    const env = host.cli === "claude" ? headlessClaudeEnv(childEnv()) : childEnv();
+    r = spawnSync(exec.command, exec.args(route ? gatewayArgs(route, call.args) : call.args), {
       windowsHide: true,
       encoding: "utf8",
       timeout: opts.timeoutMs ?? DEFAULT_INACTIVITY_BUDGET_MS,
       maxBuffer: 8 * 1024 * 1024,
-      env: host.cli === "claude" ? headlessClaudeEnv(childEnv()) : childEnv(),
+      env: route ? gatewayEnv(route, env) : env,
       ...(exec.shell ? { shell: true } : {}),
       ...(call.input !== undefined ? { input: call.input } : {}),
     });
@@ -1063,9 +1067,12 @@ export function callHostAgentAsync(persona: string, userMessage: string, opts: C
 
     const call = adapterCall(host, persona || "", userMessage, opts);
     const exec = resolveExecutable(host.cli);
-    const child = spawn(exec.command, exec.args(call.args), {
+    // A host's gateway (gateway.ts): the call goes through it with the model chosen for the runtime.
+    const route = gatewayRoute(host.cli, call.args);
+    const env = host.cli === "claude" ? headlessClaudeEnv(childEnv()) : childEnv();
+    const child = spawn(exec.command, exec.args(route ? gatewayArgs(route, call.args) : call.args), {
       windowsHide: true,
-      env: host.cli === "claude" ? headlessClaudeEnv(childEnv()) : childEnv(),
+      env: route ? gatewayEnv(route, env) : env,
       ...(exec.shell ? { shell: true } : {}),
       stdio: [call.input !== undefined ? "pipe" : "ignore", "pipe", "pipe"],
     });
@@ -1607,6 +1614,10 @@ let spawnDenySubagents = false;
  * hermetic tests inject a fake runtime binary via PATH). */
 function driverSpawnSync(cmd: string, args: string[], options: SpawnSyncOptions & { encoding: "utf8" }): SpawnSyncReturns<string> {
   const isClaude = cmd === "claude";
+  // A host's gateway (gateway.ts): a claude or codex call goes through it with
+  // the model chosen for that runtime. Here, so it holds for every runner.
+  const route = gatewayRoute(cmd, args);
+  if (route) args = gatewayArgs(route, args);
   // Every runtime adapter reaches the OS through here, so Windows `.cmd`
   // resolution belongs here too — sixteen call sites, one rule. No-op on POSIX.
   const exec = resolveExecutable(cmd);
@@ -1631,6 +1642,7 @@ function driverSpawnSync(cmd: string, args: string[], options: SpawnSyncOptions 
   if (spawnInWorkspace) baseEnv[RUN_WORKSPACE_ENV] = spawnInWorkspace;
   if (spawnExtraEnv) Object.assign(baseEnv, spawnExtraEnv);
   if (isClaude) headlessClaudeEnv(baseEnv, { denySubagents: spawnDenySubagents });
+  if (route) gatewayEnv(route, baseEnv);
   options = {
     // Windows: a process without its own console makes Windows allocate a VISIBLE
     // one for every child it spawns, and `stdio: "ignore"` does not prevent it.

@@ -6,6 +6,13 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.16 — 2026-12-05
+
+As chamadas do Claude Code e do Codex passam por um gateway de modelos enquanto um host roda um.
+
+- **Um host diz qual é o seu gateway, e toda chamada do claude e do codex vai para ele.** Um host que roda um gateway de modelos neste computador, como o Nirvana Desktop roda o OmniRoute, grava `~/.nirvana/gateway.json` (dentro de `NIRVANA_HOME`, quando definido) enquanto ele roda: o endereço do gateway, uma chave, o id do processo e o modelo de cada runtime roteado. `NIRVANA_GATEWAY_URL`, `NIRVANA_GATEWAY_KEY` e `NIRVANA_GATEWAY_MODELS` dizem o mesmo para um processo e vencem o arquivo. Cada `claude -p` e `codex exec` que o engine inicia, seja de um dispatch, de uma revisão, de um juiz ou de uma pergunta avulsa, passa a levar o endereço e a chave do gateway só para o próprio processo, e o modelo do gateway substitui qualquer outro, inclusive o `execution.model`. O claude recebe isso em variáveis de ambiente, sem a chave da Anthropic nem o token de login da pessoa; o codex recebe o gateway como provedor, em configurações `-c` antes do subcomando.
+- **Um gateway que sumiu nunca é esperado.** Um arquivo cujo processo terminou é ignorado, um runtime que o arquivo não cita vai direto, e uma checagem de versão ou qualquer outro subcomando fica como estava. Os logins e os arquivos de configuração dos próprios runtimes não são tocados.
+
 ## 0.19.15 — 2026-12-05
 
 Uma chave desliga todas as aprovações: `approvals.mode`.
