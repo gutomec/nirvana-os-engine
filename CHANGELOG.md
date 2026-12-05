@@ -6,6 +6,16 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.13 — 2026-12-05
+
+`nrv activate` gets a Python new enough for current packages, finds what an installer just put on the PATH, and no longer takes an error page for a model.
+
+- **A squad's venv is made with Python 3.10 or newer when one can be had.** On macOS and Linux the activator now tries `python3.14` down to `python3.10` before `python3`, so a Homebrew or python.org 3.12 beside the system 3.9 is used. With uv, the venv asks for `>=3.10`, which uv takes from the machine or downloads into `~/.nirvana/cache/uv-python`. A venv made earlier with 3.8 or 3.9 is remade the next time its packages install, once something newer is there. With only a 3.9 on the machine it is still used, and an install that fails on it says which Python ran and what to install.
+- **The check after an install sees what the installer added to the PATH.** An installer that puts its program in `~/.local/bin`, or on Windows adds a folder to the user or system PATH, left it off the activator's own PATH, so the check right after failed although the install worked. The activator reads those places again before the check, for itself and every later step, and lists what it added (`path_added`).
+- **A model download that fails leaves nothing behind.** `source: url` downloads use `curl -fL --retry 2`: an HTTP error fails the step instead of saving the error page as the model, and a partial file is removed.
+- **Hugging Face downloads use `hf`** when it is installed, `huggingface-cli` otherwise, and name the fix (`pip install -U huggingface_hub`) when neither is.
+- **`nrv validate squad` flags model entries the activator would misread** (`dependencies_unrunnable`): `file:` where it reads `filename:`, a `url` download with no `filename`, and a Hugging Face entry with neither `filename` nor `size_gb`, which downloads the whole repository without asking.
+
 ## 0.19.12 — 2026-12-04
 
 Work can now be scheduled: once at a set time, every so many minutes, hours, days or weeks, or on a calendar. It starts on time with no app open, as an ordinary job.

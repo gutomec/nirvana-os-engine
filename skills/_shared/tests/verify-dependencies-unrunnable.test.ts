@@ -55,3 +55,22 @@ test("the canonical form passes", () => {
     "",
   ].join("\n"))).toEqual([]);
 });
+
+// The activator reads `filename` only; `file` was ignored without a word, and a
+// Hugging Face entry without a file pulled the whole repository (field test, 2026-12-05).
+test("model entries the activator would misread are named", () => {
+  const p = problems([
+    "models:",
+    "  - { name: a, source: url, url: 'https://x.invalid/a.bin', file: a.bin }",
+    "  - { name: b, source: url, url: 'https://x.invalid/b.bin' }",
+    "  - { name: c, source: huggingface, repo: org/c }",
+    "  - { name: d, source: huggingface, repo: org/d, size_gb: 12 }",
+    "  - { name: e, source: huggingface, repo: org/e, filename: e.bin }",
+    "",
+  ].join("\n"));
+  expect(p.some((l) => l.startsWith("models a:") && l.includes("`file` is not read"))).toBe(true);
+  expect(p.some((l) => l.startsWith("models b:") && l.includes("needs `filename`"))).toBe(true);
+  expect(p.some((l) => l.startsWith("models c:") && l.includes("whole repository"))).toBe(true);
+  expect(p.some((l) => l.startsWith("models d:"))).toBe(false);
+  expect(p.some((l) => l.startsWith("models e:"))).toBe(false);
+});

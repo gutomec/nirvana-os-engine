@@ -150,6 +150,8 @@ export function depsEnv(base: NodeJS.ProcessEnv = process.env): Record<string, s
   env.HF_HOME = depsCache("huggingface");
   env.TRANSFORMERS_CACHE = depsCache("huggingface");   // pre-4.x variable, still honoured
   env.PIP_CACHE_DIR = depsCache("pip");
+  // The Python uv downloads when a squad needs a newer one than the machine has.
+  env.UV_PYTHON_INSTALL_DIR = depsCache("uv-python");
 
   // Python packages: `pip install --user` resolves under PYTHONUSERBASE, and
   // the interpreter adds that same user-site to sys.path at startup, so one

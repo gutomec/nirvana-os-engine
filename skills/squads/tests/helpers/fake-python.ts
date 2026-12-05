@@ -92,7 +92,7 @@ export function fakeUv(binDir: string, log: string, pythonSrc: string): string {
  * found, created a real venv and installed for real — the "no usable Python"
  * case reported `installed`.
  */
-export const PROBED_NAMES = ["python", "python3", "py", "uv", "pip", "pip3"];
+export const PROBED_NAMES = ["python", "python3", "python3.10", "python3.11", "python3.12", "python3.13", "python3.14", "py", "uv", "pip", "pip3", "hf", "huggingface-cli"];
 export function deadShims(binDir: string, names: string[] = PROBED_NAMES): void {
   mkdirSync(binDir, { recursive: true });
   for (const name of names) {

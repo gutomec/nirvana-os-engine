@@ -14,7 +14,7 @@
 // Every case here runs the real activator as a subprocess against fake
 // interpreters on PATH and asserts on the argv they were actually given.
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -79,9 +79,10 @@ describe("where python3 is tried", () => {
   test("Windows tries the py launcher and python first, and python3 last — the Store alias lives there", () => {
     expect(_pythonCandidates("win32")).toEqual([["py", "-3"], ["python"], ["python3"]]);
   });
-  test("POSIX tries python3 first, python second", () => {
-    expect(_pythonCandidates("darwin")).toEqual([["python3"], ["python"]]);
-    expect(_pythonCandidates("linux")).toEqual([["python3"], ["python"]]);
+  test("POSIX tries the versioned names newest first, then python3, then python", () => {
+    const posix = [["python3.14"], ["python3.13"], ["python3.12"], ["python3.11"], ["python3.10"], ["python3"], ["python"]];
+    expect(_pythonCandidates("darwin")).toEqual(posix);
+    expect(_pythonCandidates("linux")).toEqual(posix);
   });
 });
 
@@ -181,7 +182,8 @@ describe("uv, when it is on the machine", () => {
       const first = activate(f);
       expect(first.status).toBe(0);
       const uv = callsOf(uvLog);
-      expect(uv).toContainEqual(["venv", "--seed", "--no-project", f.venvDir]);
+      // No 3.10+ answered on PATH: uv is asked for one, from the machine or its own download.
+      expect(uv).toContainEqual(["venv", "--seed", "--no-project", "--python", ">=3.10", f.venvDir]);
       expect(uv).toContainEqual(["pip", "install", "--python", join(f.venvDir, "bin", "python"), "pyyaml>=6.0"]);
       expect(first.result.steps.python).toMatchObject({ status: "installed" });
       // Second activation: the declared specs hash the same, so neither uv nor pip runs.
@@ -208,6 +210,90 @@ describe("--dry-run", () => {
       expect(step.status).toBe("would_install");
       expect(step.would_create_venv).toContain("-m venv");
       expect(step.argv.at(-1)).toBe("pyyaml>=6.0");
+    } finally { rmSync(f.root, { recursive: true, force: true }); }
+  }, 30_000);
+});
+
+// Stock macOS answers `python3` with 3.9, which current numpy, pandas,
+// scikit-learn and google-genai no longer install on (field test, 2026-12-05).
+describe("a Python new enough for current packages", () => {
+  test.skipIf(!POSIX)("python3 at 3.9 and python3.12 beside it: the venv is made with 3.12", () => {
+    const f = fixture(DEPS_ONE);
+    const oldLog = join(f.root, "old.log");
+    const newLog = join(f.root, "new.log");
+    fakePython(f.binDir, "python3", oldLog, { version: "3.9", satisfiedFlag: f.satisfied });
+    fakePython(f.binDir, "python3.12", newLog, { version: "3.12", satisfiedFlag: f.satisfied });
+    try {
+      const r = activate(f);
+      expect(r.status).toBe(0);
+      expect(callsOf(newLog).some((c) => c[0] === "-m" && c[1] === "venv")).toBe(true);
+      expect(callsOf(oldLog).some((c) => c[0] === "-m" && c[1] === "venv")).toBe(false);
+    } finally { rmSync(f.root, { recursive: true, force: true }); }
+  }, 30_000);
+
+  test.skipIf(!POSIX)("only a 3.9 on the machine: it is used, and a failed install says why and what to install", () => {
+    const f = fixture(DEPS_ONE);
+    const log = join(f.root, "py.log");
+    const py = fakePython(f.binDir, "python3", log, { version: "3.9", satisfiedFlag: f.satisfied });
+    seedFakeVenv(f.venvDir, py);
+    writeFileSync(join(f.venvDir, "pyvenv.cfg"), "home = fake\nversion = 3.9.6\n");
+    // The venv's pip refuses, the way a package that needs 3.10 does.
+    writeFileSync(join(f.venvDir, "bin", "python"), "#!/bin/sh\necho 'ERROR: No matching distribution found for numpy>=2.1' >&2\nexit 1\n", { mode: 0o755 });
+    try {
+      const r = activate(f);
+      const step = r.result.steps.python;
+      expect(step.status).toBe("install_failed");
+      expect(String(step.error)).toContain("Python 3.9");
+      expect(String(step.error)).toContain("3.10");
+    } finally { rmSync(f.root, { recursive: true, force: true }); }
+  }, 30_000);
+
+  test.skipIf(!POSIX)("a venv made with 3.9 is remade with 3.12 once 3.12 is on the machine", () => {
+    const f = fixture(DEPS_ONE);
+    const oldLog = join(f.root, "old.log");
+    const newLog = join(f.root, "new.log");
+    const old = fakePython(join(f.root, "src"), "python3", oldLog, { version: "3.9", satisfiedFlag: f.satisfied });
+    seedFakeVenv(f.venvDir, old);
+    writeFileSync(join(f.venvDir, "pyvenv.cfg"), "home = /usr/bin\nversion = 3.9.6\n");
+    fakePython(f.binDir, "python3.12", newLog, { version: "3.12", satisfiedFlag: f.satisfied });
+    try {
+      const r = activate(f);
+      expect(r.status).toBe(0);
+      expect(callsOf(newLog).some((c) => c[0] === "-m" && c[1] === "venv" && c[2] === f.venvDir)).toBe(true);
+      expect(r.result.steps.python).toMatchObject({ status: "installed" });
+      expect(installs(callsOf(newLog))).toEqual([["-m", "pip", "install", "pyyaml>=6.0"]]);
+    } finally { rmSync(f.root, { recursive: true, force: true }); }
+  }, 30_000);
+
+  test.skipIf(!POSIX)("with uv and a 3.12 on PATH, uv is pointed at that interpreter", () => {
+    const f = fixture(DEPS_ONE);
+    const uvLog = join(f.root, "uv.log");
+    const py = fakePython(f.binDir, "python3.12", join(f.root, "py.log"), { version: "3.12", satisfiedFlag: f.satisfied });
+    fakeUv(f.binDir, uvLog, py);
+    try {
+      expect(activate(f).status).toBe(0);
+      expect(callsOf(uvLog)).toContainEqual(["venv", "--seed", "--no-project", "--python", py, f.venvDir]);
+    } finally { rmSync(f.root, { recursive: true, force: true }); }
+  }, 30_000);
+
+  test.skipIf(!POSIX)("an interpreter uv refuses is passed over for the next one", () => {
+    // The maintainer's Mac: a Homebrew 3.14 answered the probe, and uv refused it
+    // ("Broken Python installation, platform.mac_ver() returned an empty value").
+    const f = fixture(DEPS_ONE);
+    const uvLog = join(f.root, "uv.log");
+    const broken = fakePython(f.binDir, "python3.14", join(f.root, "b.log"), { version: "3.14", satisfiedFlag: f.satisfied });
+    const good = fakePython(f.binDir, "python3.12", join(f.root, "g.log"), { version: "3.12", satisfiedFlag: f.satisfied });
+    fakeUv(f.binDir, uvLog, good);
+    // uv exits 2 for the 3.14, the way it does for a broken installation.
+    const uvBin = join(f.binDir, "uv");
+    const body = readFileSync(uvBin, "utf8").replace('if [ "$1" = "venv" ]; then', `if [ "$1" = "venv" ] && [ "$5" = ${JSON.stringify(broken)} ]; then echo "error: Broken Python installation" >&2; exit 2; fi\nif [ "$1" = "venv" ]; then`);
+    writeFileSync(uvBin, body, { mode: 0o755 });
+    try {
+      const r = activate(f);
+      expect(r.status).toBe(0);
+      const venvCalls = callsOf(uvLog).filter((c) => c[0] === "venv");
+      expect(venvCalls.map((c) => c[4])).toEqual([broken, good]);
+      expect(r.result.steps.python).toMatchObject({ status: "installed" });
     } finally { rmSync(f.root, { recursive: true, force: true }); }
   }, 30_000);
 });

@@ -251,7 +251,60 @@ describe("a model url cannot become a second command either", () => {
       const r = activate(f);
       expect(r.status).toBe(0);
       expect(existsSync(sentinel)).toBe(false);
-      expect(calls(log)).toEqual([["-L", "-o", join(installTo, "m.bin"), url]]);
+      expect(calls(log)).toEqual([["-fL", "--retry", "2", "-o", join(installTo, "m.bin"), url]]);
+    } finally {
+      rmSync(f.root, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  // Without -f, curl saved a 404 page as the model and exited 0; the presence
+  // check then took that page for the model on every later activation.
+  test.skipIf(!POSIX)("a download that fails leaves no file behind and is reported as failed", () => {
+    const f = fixture("");
+    const installTo = join(f.root, "models");
+    writeFileSync(join(f.squadDir, "dependencies.yaml"), [
+      "models:",
+      "  - name: missing-model",
+      "    source: url",
+      '    url: "https://example.invalid/gone.bin"',
+      `    install_to: ${JSON.stringify(installTo)}`,
+      "    filename: gone.bin",
+      "",
+    ].join("\n"));
+    // A curl that writes the error page to -o and then fails, as `curl -f` does after a partial write.
+    writeFileSync(join(f.binDir, "curl"), '#!/bin/sh\nwhile [ "$1" != "-o" ]; do shift; done\necho "404 Not Found" > "$2"\nexit 22\n', { mode: 0o755 });
+    try {
+      const r = activate(f);
+      const j = JSON.parse(r.stdout);
+      expect(j.steps.models.items[0].status).toBe("download_failed");
+      expect(existsSync(join(installTo, "gone.bin"))).toBe(false);
+    } finally {
+      rmSync(f.root, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  test.skipIf(!POSIX)("Hugging Face downloads use `hf` when it is there, and name the fix when neither CLI is", () => {
+    const f = fixture("");
+    const log = join(f.root, "hf-calls.log");
+    const installTo = join(f.root, "models");
+    writeFileSync(join(f.squadDir, "dependencies.yaml"), [
+      "models:",
+      "  - name: hub-model",
+      "    source: huggingface",
+      "    repo: org/model",
+      "    filename: m.safetensors",
+      `    install_to: ${JSON.stringify(installTo)}`,
+      "",
+    ].join("\n"));
+    // The fixture's dead shims would count as installed: this machine has neither CLI.
+    for (const name of ["hf", "huggingface-cli"]) rmSync(join(f.binDir, name), { force: true });
+    try {
+      const none = JSON.parse(activate(f).stdout).steps.models.items[0];
+      expect(none.status).toBe("download_failed");
+      expect(none.hint).toContain("huggingface_hub");
+      fakeManager(f, "hf", log);
+      activate(f);
+      expect(calls(log)).toEqual([["download", "org/model", "m.safetensors", "--local-dir", installTo]]);
     } finally {
       rmSync(f.root, { recursive: true, force: true });
     }
