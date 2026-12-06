@@ -56,6 +56,44 @@ test("the canonical form passes", () => {
   ].join("\n"))).toEqual([]);
 });
 
+// A sentence in an install or post_install line runs as a command, and a value
+// that is not text is skipped without a word. Raised in #396 by @AndreAlmeidaDC.
+test("an instruction written as a sentence, and a value that is not text, are named", () => {
+  const p = problems([
+    "system:",
+    "  - name: whisper",
+    "    check: 'whisper-cli --help'",
+    "    install:",
+    "      darwin: 'build whisper.cpp with cmake and put whisper-cli on PATH'",
+    "      linux: 42",
+    "      win32: 'Install Python 3.10+ using the host package manager'",
+    "post_install:",
+    "  - 'Run the setup wizard and paste your API key into the config file'",
+    "",
+  ].join("\n"));
+  expect(p.some((l) => l.includes("install.darwin reads as an instruction"))).toBe(true);
+  expect(p.some((l) => l.includes("install.win32 reads as an instruction"))).toBe(true);
+  expect(p.some((l) => l.includes("install.linux is not a command line"))).toBe(true);
+  expect(p.some((l) => l.startsWith("post_install:") && l.includes("reads as an instruction"))).toBe(true);
+});
+
+test("real commands are not taken for sentences", () => {
+  expect(problems([
+    "system:",
+    "  - name: a",
+    "    check: 'a --version'",
+    "    install:",
+    "      darwin: 'brew install the_silver_searcher'",
+    "      linux: 'curl -fsSL https://x.invalid/install.sh | sh'",
+    "      win32: 'winget install --id A.A -e'",
+    "post_install:",
+    "  - 'cd ~/.nirvana/envs/s && npm run build'",
+    "  - 'python -m pip install -U the-tool and-more'",
+    "  - 'go install github.com/a/b@latest'",
+    "",
+  ].join("\n"))).toEqual([]);
+});
+
 // The activator reads `filename` only; `file` was ignored without a word, and a
 // Hugging Face entry without a file pulled the whole repository (field test, 2026-12-05).
 test("model entries the activator would misread are named", () => {

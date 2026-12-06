@@ -42,6 +42,25 @@ function manualInstruction(cmd) {
   return null;
 }
 
+// Words a command line almost never holds and an English instruction almost always does.
+const PROSE_WORDS = /^(?:the|and|with|your|using|then|into|from|for|to|a|an|it|on|in|of|or|you|this|that)$/i;
+const SHELL_SYNTAX = /(?:^|\s)-{1,2}[A-Za-z]|[|;&$`<>=]/;
+
+/**
+ * True when a line reads as an instruction to a person rather than a command:
+ * five or more words, two or more of them common English words, and no flag,
+ * pipe, redirect, variable or assignment. A shell runs such a line, and when its
+ * first word happens to be a program (`make sure…`, `install…`) it runs that.
+ */
+function readsAsSentence(cmd) {
+  if (typeof cmd !== 'string') return false;
+  const line = cmd.trim();
+  if (SHELL_SYNTAX.test(line)) return false;
+  const words = line.split(/\s+/);
+  if (words.length < 5) return false;
+  const prose = new Set(words.map(w => w.replace(/[.,:;!?…]+$/, '').toLowerCase()).filter(w => PROSE_WORDS.test(w)));
+  return prose.size >= 2;
+}
 
 /** Every platform key a per-platform map uses that no alias names. */
 function unknownPlatformKeys(map) {
@@ -56,4 +75,4 @@ function aliasPlatformKeys(map) {
   return Object.keys(map).filter(k => ['macos', 'mac', 'osx', 'windows', 'win'].includes(k));
 }
 
-module.exports = { PLATFORM_ALIASES, forPlatform, manualInstruction, unknownPlatformKeys, aliasPlatformKeys };
+module.exports = { PLATFORM_ALIASES, forPlatform, manualInstruction, readsAsSentence, unknownPlatformKeys, aliasPlatformKeys };

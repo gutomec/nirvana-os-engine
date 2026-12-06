@@ -6,6 +6,14 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.18 — 2026-12-06
+
+O `nrv validate squad` aponta mais duas linhas do `dependencies.yaml` que nenhum engine consegue rodar como estão escritas. O caso veio de @AndreAlmeidaDC no #396, que o mediu nos packs publicados; o agradecimento a ele vale também pelo #394 e pelo #395, cujas constatações (`post_install` rodando na pasta de quem chamou, `optional: true` nunca lido) entraram na 0.19.11 pelo #397.
+
+- **Uma instrução escrita como linha de comando é apontada.** Uma linha `install.<plataforma>` ou `post_install` que se lê como uma frase para uma pessoa, como "build whisper.cpp with cmake and put whisper-cli on PATH", roda como comando em qualquer engine, e quando a primeira palavra é um programa da máquina, esse programa roda. O `dependencies_unrunnable` agora a nomeia, com `manual.<plataforma>` como correção para uma linha de install. Uma linha conta como frase quando tem cinco palavras ou mais, duas ou mais delas palavras comuns do inglês, e nenhuma flag, pipe, redirecionamento, variável ou atribuição; nos 209 squads da biblioteca ela achou duas linhas assim e nenhum comando de verdade.
+- **Um valor de install que não é texto é apontado.** `linux: 42` ou uma lista dentro de `install` é pulado pelo ativador como se a plataforma não tivesse install, sem aviso. Agora o validador avisa.
+- A regra mantém a severidade de aviso de compatibilidade.
+
 ## 0.19.17 — 2026-12-06
 
 O Muse Code, o agente de programação da Meta, é um runtime, e qualquer runtime pode passar uma parte do seu trabalho a outro do jeito que ele é, sem briefing do Nirvana, e continuar com o que voltou. Quando a pessoa pede o app do Muse, que faz vídeos, o pedido abre para ela no muse.ai e o arquivo que ele grava volta para o agente.
