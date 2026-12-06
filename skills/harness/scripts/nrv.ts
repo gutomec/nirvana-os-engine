@@ -141,6 +141,7 @@ switch (cmd) {
   case "scaffold": runScript(join(S, "scaffold.ts"), rest);
   case "schema": runScript(join(S, "schema.ts"), rest);
   case "exec": runScript(join(H, "exec.ts"), rest);
+  case "muse-app": runScript(join(H, "muse-app.ts"), rest);
   case "build-catalog": runScript(join(H, "build-catalog.ts"), rest);
   case "eval-recall": runScript(join(H, "eval-recall.ts"), rest);
   case "mine-briefs": runScript(join(H, "mine-real-briefs.ts"), rest);

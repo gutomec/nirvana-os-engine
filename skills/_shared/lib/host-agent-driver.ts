@@ -15,8 +15,8 @@
  * there again — the pre-unification split is exactly the divergence this
  * module closes.
  *
- * Adapters (8): claude-code, codex, antigravity-cli, kimi-cli, grok-cli, pi,
- * qwen-code, opencode. Gemini CLI (`gemini-cli`) was removed: a config that
+ * Adapters (9): claude-code, codex, antigravity-cli, kimi-cli, grok-cli, pi,
+ * qwen-code, opencode, muse-code. Gemini CLI (`gemini-cli`) was removed: a config that
  * still names it reads as an unavailable runtime (retiredRuntimeMessage).
  *
  * PROMPT DELIVERY (ARG_MAX safety): Linux caps a single argv element at
@@ -24,7 +24,8 @@
  * so a large prompt must NEVER travel as one argv string. Each adapter uses
  * its verified best channel:
  *   - STDIN when the CLI documents it (claude, codex, qwen).
- *   - A native prompt-file flag when the CLI has one (grok --prompt-file).
+ *   - A native prompt-file flag when the CLI has one (grok and muse
+ *     --prompt-file).
  *   - Otherwise argv for small prompts, degrading to a temp prompt file plus
  *     a short bootstrap argv ("read the file and execute it") above
  *     MAX_ARGV_PROMPT_BYTES (agy, kimi, opencode) or pi's native @file
@@ -36,7 +37,7 @@
  * Every one passes its approval bypass, Claude Code included (per-CLI --help
  * audits, 2026-08-26: claude --dangerously-skip-permissions, codex
  * --dangerously-bypass-approvals-and-sandbox, agy --dangerously-skip-permissions,
- * grok --always-approve). Claude Code ran in
+ * grok --always-approve; muse --yolo, audited 2026-12-06). Claude Code ran in
  * auto mode for a while (0.14.9), where a classifier decides each action: a
  * worker must reach any folder and run any command its brief needs, as the
  * owner decided, and auto mode also falls back to refusing everything on a
@@ -824,6 +825,22 @@ const RUNTIMES: RuntimeAdapter[] = [
     parseStdout(stdout) { return stdout.trim(); },
     envHints: [],
   },
+  {
+    // Muse Code (`muse`, Meta). The flags runMuse passes, minus the session:
+    // a one-shot call has nothing to resume. Contributor mode is off on every
+    // call, so the work of the person's clients is never shared with Meta.
+    name: "muse-code",
+    cli: "muse",
+    buildCall(persona, userMsg) {
+      const merged = persona ? `${persona}\n\n---\n\n${userMsg}` : userMsg;
+      const f = writePromptFile(merged);
+      const args = ["exec", "--json", "--prompt-file", f, ...MUSE_ALWAYS];
+      if (headlessSkipPermissions()) args.push("--yolo");
+      return { args, tmpFiles: [f] };
+    },
+    parseStdout(stdout) { return museStreamResult(stdout).text || stdout.trim(); },
+    envHints: ["MUSE_SESSION_ID", "MUSE_THREAD_ID"],
+  },
 ];
 
 export interface HostCall {
@@ -1229,7 +1246,7 @@ export function callHostAgentAsync(persona: string, userMessage: string, opts: C
 
 export type Runtime =
   | "claude-code" | "codex" | "antigravity-cli"
-  | "kimi-cli" | "grok-cli" | "pi" | "qwen-code" | "opencode";
+  | "kimi-cli" | "grok-cli" | "pi" | "qwen-code" | "opencode" | "muse-code";
 
 /**
  * Runtimes the engine no longer drives. A setting, a USE_* rule or an
@@ -1522,6 +1539,9 @@ export const RUNTIME_DIR_GRANT_FLAG: Record<Runtime, string | null> = {
   "grok-cli": null,
   pi: null,
   opencode: null,
+  // muse has `--workspace <PATH>`, which MOVES the root of its tools rather
+  // than adding one, so there is nothing to pass for an extra directory.
+  "muse-code": null,
 };
 
 function noDirGrantWarning(runtime: Runtime, dirs: string[] | undefined): { warnings: string[] } | {} {
@@ -1546,12 +1566,13 @@ export const DEFAULT_ALLOWED_TOOLS = ["Write", "Edit", "Read", "Glob", "Grep", "
 
 /** The effort to pass to THIS runtime, or null.
  *
- * Two CLIs have the concept: `claude --effort <level>` and codex's
- * `model_reasoning_effort` config key. For every other runtime an effort the
+ * Three CLIs have the concept: `claude --effort <level>`, codex's
+ * `model_reasoning_effort` config key and `muse --reasoning-effort <level>`
+ * (which takes every engine level, low to max). For every other runtime an effort the
  * caller asked for cannot be honoured, and that is said once rather than
  * silently dropped — the alternative would be a brief that says "use xhigh"
  * appearing to have been obeyed. */
-const EFFORT_CAPABLE = new Set<string>(["claude-code", "codex"]);
+const EFFORT_CAPABLE = new Set<string>(["claude-code", "codex", "muse-code"]);
 const effortWarned = new Set<string>();
 
 /** The requested effort a runtime cannot take, announced once. */
@@ -1802,6 +1823,8 @@ function runWithLedgerHeartbeat(opts: RunHeadlessOpts, runner: (o: RunHeadlessOp
 //   pi: JSONL stream; assistant `message_end` with `stopReason: "error"` /
 //     `errorMessage` (a later successful turn clears it).
 //   opencode: no machine envelope verified — exit code is the only signal.
+//   muse-code: JSONL event stream; a `run.terminal.*` event whose `terminal`
+//     is not "completed", or no terminal event at all.
 
 /** Message extracted from an envelope `error` field (string or object). */
 function envelopeErrorMessage(err: unknown): string | null {
@@ -2964,6 +2987,161 @@ function runOpencode(opts: RunHeadlessOpts): RunHeadlessResult {
   };
 }
 
+// Muse Code (`muse`, Meta Superintelligence Labs). Headless, verified against
+// muse 1.4.25 on 2026-12-06: `muse exec --json --prompt-file <f>` prints a
+// JSONL event stream. Every event carries `stream: {kind: "session", id}`, the
+// session id; `run.output.delta` events carry the model's text; `run.usage`
+// the tokens; and one `run.terminal.<state>` event closes the run with
+// `terminal` ("completed" on success) and `reason`.
+//
+// Sessions: `--session-id <uuid>` starts a session under the id the engine
+// chose, and the same flag on a later run continues it (measured: the second
+// run remembered the file the first one wrote). `nrv revise` resumes with it.
+// An id muse no longer has starts a NEW session under it, silently; the
+// stream tells the two apart, since `run.model.configured` says where the
+// model came from: "startup" for a new session, "replay" for a continued one.
+// A resume that reads "startup" is reported as lost (resumeLost).
+//
+// Autonomy: `--yolo` = "Disable approval and sandbox, trust this workspace
+// (this run)", the bypass every other adapter passes. `--safe` keeps Muse's
+// own defaults: the sandbox, and an AI judge that reviews each action that
+// needs approval (`--approval-judge on`). An answer-only call gets no shell,
+// no file writes and no web tools.
+//
+// Privacy: `--contributor-mode off` on every run. Contributor mode, on by
+// default for subscriptions, lets Meta use the session to improve its models;
+// a dispatched run carries the person's clients' work.
+//
+// Cost: Muse Code is paid by a subscription allowance, not per call, so there
+// is no USD figure (costUnavailable); the tokens are reported in `usage`.
+const MUSE_ALWAYS = ["--contributor-mode", "off", "--disable-request-user-input"];
+
+/** What one `muse exec --json` stream says: the final text, the session, how
+ *  the run ended and the tokens. The text is the LAST message the model wrote:
+ *  muse's own terminal text joins every message of the run, and after an
+ *  answer a reminder agent may send the model back to work (measured: the
+ *  same answer twice in one terminal text). Each message is the output of one
+ *  model task (`task_kind` "model.<provider>.response"), so a new one starts
+ *  when such a task starts. */
+export function museStreamResult(stdout: string): {
+  text: string;
+  sessionId: string | null;
+  terminal: string | null;
+  reason: string | null;
+  sawJson: boolean;
+  model: string | null;
+  /** Where muse took the model from: "startup" (a new session), "replay" (a continued one). */
+  modelSource: string | null;
+  usage: { inputTokens: number; cachedInputTokens: number; outputTokens: number; reasoningOutputTokens: number } | null;
+} {
+  let sessionId: string | null = null;
+  let terminal: string | null = null;
+  let reason: string | null = null;
+  let terminalText = "";
+  let sawJson = false;
+  let model: string | null = null;
+  let modelSource: string | null = null;
+  let usage: { inputTokens: number; cachedInputTokens: number; outputTokens: number; reasoningOutputTokens: number } | null = null;
+  const modelTasks = new Set<string>();
+  const messages: string[] = [];
+  for (const line of stdout.split("\n")) {
+    const t = line.trim();
+    if (!t.startsWith("{")) continue;
+    let e: any;
+    try { e = JSON.parse(t); } catch { continue; }
+    sawJson = true;
+    if (e?.stream?.kind === "session" && typeof e.stream.id === "string") sessionId = e.stream.id;
+    const type = String(e?.payload_type ?? "");
+    const p = e?.payload ?? {};
+    if (type === "task.lifecycle.proposed" && /^model\./.test(String(p?.event?.task_kind ?? ""))) {
+      modelTasks.add(String(p.task_id ?? p.event.task_id));
+    } else if (type === "task.lifecycle.started" && modelTasks.has(String(p.task_id ?? p?.event?.task_id))) {
+      messages.push("");
+    } else if (type === "run.output.delta" && typeof p.text === "string") {
+      if (!messages.length) messages.push("");
+      messages[messages.length - 1] += p.text;
+    } else if (type === "run.model.configured") {
+      if (typeof p.model_id === "string") model = p.model_id;
+      if (typeof p.source === "string") modelSource = p.source;
+    } else if (type === "run.usage" && Array.isArray(p.models)) {
+      usage = { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, reasoningOutputTokens: 0 };
+      for (const m of p.models) {
+        usage.inputTokens += Number(m?.input_tokens) || 0;
+        usage.cachedInputTokens += Number(m?.cached_tokens) || 0;
+        usage.outputTokens += Number(m?.output_tokens) || 0;
+        usage.reasoningOutputTokens += Number(m?.reasoning_tokens) || 0;
+      }
+    } else if (type.startsWith("run.terminal.")) {
+      terminal = typeof p.terminal === "string" ? p.terminal : type.slice("run.terminal.".length);
+      reason = p.reason == null ? null : typeof p.reason === "string" ? p.reason : JSON.stringify(p.reason);
+      if (typeof p.text === "string") terminalText = p.text;
+    }
+  }
+  const last = [...messages].reverse().find((m) => m.trim());
+  return { text: (last ?? terminalText).trim(), sessionId, terminal, reason, sawJson, model, modelSource, usage };
+}
+
+function runMuse(opts: RunHeadlessOpts): RunHeadlessResult {
+  const started = Date.now();
+  const sid = opts.sessionId || randomUUID();
+  const promptFile = writePromptFile(withPreamble(opts));
+  const args = ["exec", "--json", "--prompt-file", promptFile, "--session-id", sid, ...MUSE_ALWAYS];
+  if (opts.noTools) args.push("--disable-shell", "--disable-write", "--disable-web-tools");
+  else if (opts.yolo !== false) args.push("--yolo");
+  const museModel = opts.model ?? resolveSystemModel("muse-code");
+  if (museModel) args.push("--model", museModel);
+  const museEffort = effortFor(opts, "muse-code");
+  if (museEffort) args.push("--reasoning-effort", museEffort);
+  if (opts.ephemeral && !opts.sessionId) args.push("--no-session-log");
+  if (opts.outputSchema) args.push("--output-schema", opts.outputSchema);
+  for (const img of opts.images ?? []) args.push("--image", img);
+  if (opts.webSearch === "disabled" && !opts.noTools) args.push("--disable-web-tools");
+
+  let r!: SpawnSyncReturns<string>;
+  try {
+    r = driverSpawnSync("muse", args, {
+      cwd: opts.cwd,
+      encoding: "utf8",
+      ...(typeof opts.timeoutMs === "number" ? { timeout: opts.timeoutMs } : {}),
+      maxBuffer: 64 * 1024 * 1024,
+    });
+  } finally {
+    removeTmpFiles([promptFile]);
+  }
+
+  const durationMs = Date.now() - started;
+  const exitCode = r.status ?? (r.signal ? 124 : 1);
+  const stderr = (r.stderr || "").trim();
+  const rawStdout = (r.stdout || "").trim();
+  const stream = museStreamResult(rawStdout);
+
+  // Exit 0 is not the verdict ("not a correctness guarantee", `muse exec
+  // --help`): the terminal event is. A stream that never reached one ended
+  // early (killed, or the CLI crashed) and delivered nothing reliable.
+  let streamError: string | null = null;
+  if (stream.sawJson && stream.terminal === null) streamError = "muse ended without finishing the run";
+  else if (stream.terminal !== null && stream.terminal !== "completed") {
+    streamError = `muse run ${stream.terminal}${stream.reason ? `: ${stream.reason}` : ""}`;
+  }
+  const ok = exitCode === 0 && streamError === null;
+  const lost = !!opts.sessionId && stream.modelSource === "startup";
+  const warnings = [
+    ...(((noDirGrantWarning("muse-code", opts.addDirs) as { warnings?: string[] }).warnings) ?? []),
+    ...(lost ? [`muse: resume failed: --session-id ${opts.sessionId} named no session muse still has; this run started a new session WITHOUT the previous context`] : []),
+  ];
+  return {
+    ok, runtime: "muse-code", sessionId: stream.sessionId ?? sid,
+    result: stream.sawJson ? stream.text : rawStdout,
+    ...(warnings.length ? { warnings } : {}),
+    ...(lost ? { resumeLost: true } : {}),
+    costUsd: null, costUnavailable: true,
+    ...(stream.model || museModel ? { model: (stream.model || museModel)! } : {}),
+    ...(stream.usage ? { usage: { ...stream.usage, cacheWriteInputTokens: 0 } } : {}),
+    exitCode, stderr, durationMs,
+    error: ok ? undefined : (streamError || salientError(stderr, "muse failed")),
+  };
+}
+
 /**
  * Runtimes whose CLI accepts a hard spend cap. Only claude-code takes
  * `--max-budget-usd`; the rest have no equivalent flag, so a cap handed to
@@ -3160,9 +3338,11 @@ function runConfined(opts: RunHeadlessOpts): RunHeadlessResult {
       return runQwen(opts);
     case "opencode":
       return runOpencode(opts);
+    case "muse-code":
+      return runMuse(opts);
     default: {
       const retired = retiredRuntimeMessage(opts.runtime);
-      const known = "claude-code | codex | antigravity-cli | kimi-cli | grok-cli | pi | qwen-code | opencode";
+      const known = "claude-code | codex | antigravity-cli | kimi-cli | grok-cli | pi | qwen-code | opencode | muse-code";
       return {
         ok: false, runtime: opts.runtime, sessionId: null, result: "", costUsd: null, costUnavailable: true,
         exitCode: 2, stderr: "", durationMs: 0,
@@ -3194,6 +3374,7 @@ const RUNTIME_BINS: Record<Runtime, string> = {
   "pi": "pi",
   "qwen-code": "qwen",
   "opencode": "opencode",
+  "muse-code": "muse",
 };
 
 /** True if the runtime's CLI binary is on PATH. Cross-platform: uses `where`

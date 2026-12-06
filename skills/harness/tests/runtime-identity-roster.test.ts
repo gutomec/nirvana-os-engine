@@ -34,7 +34,7 @@ import { forwardedEnv } from "../../_shared/lib/orca-worker.ts";
  *  point: the reminder lands here, where all three answers are stated. */
 const ROSTER: Runtime[] = [
   "claude-code", "codex", "antigravity-cli", "pi",
-  "kimi-cli", "grok-cli", "qwen-code", "opencode",
+  "kimi-cli", "grok-cli", "qwen-code", "opencode", "muse-code",
 ];
 
 test("the roster this file speaks for is the driver's roster", () => {
@@ -56,6 +56,8 @@ describe("which runtime am I running inside", () => {
     ["grok-cli", "GROK_SESSION_ID"],
     ["qwen-code", "QWEN_SESSION_ID"],
     ["opencode", "OPENCODE_SESSION_ID"],
+    ["muse-code", "MUSE_SESSION_ID"],
+    ["muse-code", "MUSE_THREAD_ID"],
   ] as Array<[Runtime, string]>)("%s is identified by %s", (expected, marker) => {
     expect(detectCurrentHost({ [marker]: "1" })).toBe(expected);
   });
@@ -70,6 +72,12 @@ describe("which runtime am I running inside", () => {
     // both can carry the parent's variables, so both are tested first.
     expect(detectCurrentHost({ GEMINI_CLI: "1", QWEN_SESSION_ID: "q" })).toBe("qwen-code");
     expect(detectCurrentHost({ GEMINI_SESSION_ID: "g", ANTIGRAVITY_SESSION_ID: "a" })).toBe("antigravity-cli");
+  });
+
+  test("a Muse Code started inside Claude Code answers with Muse", () => {
+    // Measured on muse 1.4.25: its commands keep every variable of the agent
+    // that started it, CLAUDE_CODE_SESSION_ID included.
+    expect(detectCurrentHost({ CLAUDE_CODE_SESSION_ID: "c", CLAUDECODE: "1", MUSE_SESSION_ID: "m" })).toBe("muse-code");
   });
 
   test("a Gemini CLI session (no longer a runtime) identifies nobody", () => {
@@ -125,6 +133,7 @@ describe("what the user called it", () => {
     ["grok-cli", "grok"],
     ["qwen-code", "qwen"], ["qwen-code", "qwen-code"],
     ["opencode", "opencode"], ["opencode", "open-code"],
+    ["muse-code", "muse"], ["muse-code", "muse-code"],
   ] as Array<[Runtime, string]>)("%s answers to '%s'", (expected, typed) => {
     expect(canonicalRuntimeName(typed)).toBe(expected);
   });
@@ -157,6 +166,8 @@ describe("did the brief name one", () => {
     ["grok-cli", "despache via grok"],
     ["qwen-code", "use o qwen para isso"],
     ["opencode", "use o opencode para isso"],
+    ["muse-code", "use o muse para isso"],
+    ["muse-code", "run it on muse code"],
     ["hermes", "avise pelo hermes"],
   ] as Array<[string, string]>)("%s, from: %s", (expected, brief) => {
     expect(detectRuntimeMention(brief)?.runtime).toBe(expected as Runtime);

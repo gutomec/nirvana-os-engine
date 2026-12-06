@@ -71,7 +71,7 @@ export interface RuntimeDecision {
  *  refuses a roster the driver grew past — the same drift that left four tables
  *  in this file stuck at seven names while the driver carried nine.
  *
- *  `markers` are env vars a CLI exports to its own children. For the five that
+ *  `markers` are env vars a CLI exports to its own children. For the six that
  *  are installed here they were measured; for `kimi-cli`, `qwen-code` and
  *  `opencode` they follow each vendor's own convention and are UNVERIFIED (no
  *  binary on this machine to read). Our own dispatches never depend on the
@@ -85,7 +85,9 @@ interface RuntimeIdentity {
   /** Alternation fragment for a brief mention — no anchors, no capture. */
   mention: string;
   /** Derivative of another runtime, so it inherits the parent's env vars and
-   *  must be tested BEFORE the parent or it answers with the parent's name. */
+   *  must be tested BEFORE the parent or it answers with the parent's name.
+   *  Also set for a CLI measured to keep the vars of the agent that started
+   *  it, for the same reason. */
   fork?: true;
 }
 
@@ -131,6 +133,16 @@ const RUNTIME_IDENTITY: Record<Runtime, RuntimeIdentity> = {
     aliases: ["OPEN_CODE", "OPENCODE_CLI"],
     markers: ["OPENCODE_SESSION_ID", "OPENCODE_CLI", "OPENCODE"],
     mention: "opencode",
+  },
+  "muse-code": {
+    aliases: ["MUSE", "MUSE_CODE"],
+    // Measured on muse 1.4.25 (2026-12-06): its shell commands see
+    // MUSE_SESSION_ID and MUSE_THREAD_ID, and also every variable of the agent
+    // it was started from (CLAUDE_CODE_SESSION_ID when started inside Claude
+    // Code), so it is tested first.
+    markers: ["MUSE_SESSION_ID", "MUSE_THREAD_ID"],
+    mention: "muse(?:[- ]code)?",
+    fork: true,
   },
 };
 

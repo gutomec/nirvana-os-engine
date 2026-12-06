@@ -148,9 +148,58 @@ project goes back to the same worker, never a new dispatch: `nrv revise
 newest run). It continues the worker's own session.
 
 Dispatch needs one agent CLI on PATH (`claude`, `codex`, `agy`, `pi`,
-`kimi`, `grok`, `qwen`, `opencode`). With none, Nirvana still answers discovery
+`kimi`, `grok`, `qwen`, `opencode`, `muse`). With none, Nirvana still answers discovery
 but cannot dispatch production: say so rather than producing inline. Every
 dispatch writes its audit chain to `~/.harness-logs/<date>/audit.jsonl`.
+
+### A part for another runtime, as itself
+
+A request that asks another agent runtime for a part of the work, and names
+neither Nirvana nor one of the user's businesses, squads or mind-clones, is not
+production: "peça ao muse uma imagem do polvo",
+"use o codex para revisar este arquivo". You keep the work and hand that part
+over as it is, with no brief, persona or gate.
+
+```bash
+nrv exec --runtime=<name> --work "<the part, in plain words, naming the files it needs>"
+```
+
+It runs in the current folder: `--work` lets it write files and run commands
+there, and without it the runtime only answers. Its answer comes back on
+stdout and its session id on stderr; `nrv exec --runtime=<name> --work
+--session=<id> "<change>"`, from the same folder, continues that session. When
+the part may outlast your command time limit, add `--detach`: it prints a job
+id, and `nrv job wait <id>` returns within 540 s with the answer once it ends
+(exit 124: still running, call it again). Then carry on with what it made.
+
+When the request wants that part to go through Nirvana or the user's
+businesses or squads, it is production: hand it to the harness as above, with
+the runtime named, and the dispatch runs on it (`--runtime <name>`).
+
+### A part for the Muse app
+
+The Muse app for macOS and muse.ai in the browser are Meta's agent in its own
+cloud, free, and they make what Muse Code cannot, a video above all. No program
+can send them a request, so the user sends it. Use it only when the request
+clearly asks for the Muse app or muse.ai ("faça o vídeo no app do Muse",
+"use o muse-app"), never on your own, and tell the user first:
+
+1. the request opens in their browser, on muse.ai, with the text in the box;
+2. they press Send there;
+3. they approve Muse saving the file on this computer, and anything else it
+   asks; the Muse app must be open, since it carries the file from Meta's cloud.
+
+```bash
+nrv muse-app "<the part, in plain words>" --out <folder>
+```
+
+It waits for the new file in that folder (15 minutes unless `--timeout`
+says otherwise) and prints its path; carry on with it. With `--detach` it
+prints a job id at once, and `nrv job wait <id>` returns the files once they
+arrive (exit 124: still waiting, call it again). It never presses Send or
+approves anything, and a dispatched worker cannot run it. When `nrv exec
+--runtime=muse-code` says it cannot do a part, say that the Muse app can and
+ask whether to use it.
 
 ## 4. Lifecycle: create, validate, inspect, migrate
 

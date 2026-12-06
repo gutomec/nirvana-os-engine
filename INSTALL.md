@@ -2,13 +2,13 @@
 
 The engine is free and installs on macOS, Windows (PowerShell), Windows with WSL (Ubuntu) and Linux. Once it is installed you do not drive it by hand: you talk to your AI agent (Claude Code, Codex, Antigravity, Pi…) and the agent runs Nirvana-OS. The commands on this page are for the install itself, and for anyone who wants them.
 
-This file describes **0.19.16**, the current stable release, which the plain one-liner installs. The illustrated guide, in Portuguese, with a tab per system, is at [gutomec.github.io/nirvana-os-engine/install.html](https://gutomec.github.io/nirvana-os-engine/install.html), and betas have [their own page](https://gutomec.github.io/nirvana-os-engine/beta.html).
+This file describes **0.19.17**, the current stable release, which the plain one-liner installs. The illustrated guide, in Portuguese, with a tab per system, is at [gutomec.github.io/nirvana-os-engine/install.html](https://gutomec.github.io/nirvana-os-engine/install.html), and betas have [their own page](https://gutomec.github.io/nirvana-os-engine/beta.html).
 
 There are two release channels:
 
 | Channel | Version | Who it is for |
 |---|---|---|
-| Stable | `v0.19.16` | everyone; the plain one-liner installs it |
+| Stable | `v0.19.17` | everyone; the plain one-liner installs it |
 | Beta | none right now | testers; see [Install a beta](#install-a-beta) |
 
 ## Before you start
@@ -22,11 +22,11 @@ There are two release channels:
 
 On Ubuntu and WSL, `unzip` is needed by the Bun installer and to open pack zips. On every system the installer installs [Bun](https://bun.sh) in your user folder when it is missing (`~/.bun`, no sudo, no admin). Node is not needed.
 
-You also need at least one agent CLI: [Claude Code](https://claude.com/claude-code), [Codex](https://github.com/openai/codex), [Antigravity CLI](https://antigravity.google/docs/cli-features) (`agy`), Pi, Kimi, Grok, Qwen Code or OpenCode. Python 3.10+ only matters for squads that declare Python packages, and for the zip that `nrv export` builds.
+You also need at least one agent CLI: [Claude Code](https://claude.com/claude-code), [Codex](https://github.com/openai/codex), [Antigravity CLI](https://antigravity.google/docs/cli-features) (`agy`), Pi, Kimi, Grok, Qwen Code, OpenCode or Muse Code. Python 3.10+ only matters for squads that declare Python packages, and for the zip that `nrv export` builds.
 
 ## Install
 
-The plain one-liner installs the latest stable release (0.19.16).
+The plain one-liner installs the latest stable release (0.19.17).
 
 macOS, Linux and WSL:
 
@@ -42,7 +42,7 @@ irm https://gutomec.github.io/nirvana-os-engine/install.ps1 | iex
 
 The script finds Bun or installs it, downloads the engine tarball, and runs the engine's installer with that Bun. Running it again is safe; over an earlier engine it keeps your content, packs and settings.
 
-**Close the terminal and open a new one** when it finishes, so `~/.local/bin` is on your PATH. Then check the version, which prints `0.19.16`:
+**Close the terminal and open a new one** when it finishes, so `~/.local/bin` is on your PATH. Then check the version, which prints `0.19.17`:
 
 ```bash
 nrv --version

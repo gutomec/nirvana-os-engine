@@ -21,6 +21,11 @@ export function jobLogFile(id: string): string {
   return path.join(path.dirname(jobStoreFile()), "jobs", `${id}.log`);
 }
 
+/** Where a detached `nrv exec` or `nrv muse-app` leaves its report, for `nrv job wait` to hand back. */
+export function jobResultFile(id: string): string {
+  return path.join(path.dirname(jobStoreFile()), "jobs", `${id}.result.json`);
+}
+
 export interface DetachedJobInit {
   /** The id to use; a new one when omitted. */
   id?: string;

@@ -157,4 +157,5 @@ Every adapter follows this contract. See each adapter for its specific implement
 | Antigravity | [_shared/adapters/antigravity-cli.md](../../_shared/adapters/antigravity-cli.md) |
 | Kimi | [_shared/adapters/kimi-cli.md](../../_shared/adapters/kimi-cli.md) |
 | Grok | [_shared/adapters/grok-cli.md](../../_shared/adapters/grok-cli.md) |
+| Muse Code | [_shared/adapters/muse-code.md](../../_shared/adapters/muse-code.md) |
 | Pi | [_shared/adapters/pi.md](../../_shared/adapters/pi.md) |

@@ -602,6 +602,7 @@
                   "grok-cli",
                   "qwen-code",
                   "opencode",
+                  "muse-code",
                   "cursor",
                   "openclaw"
                 ]

@@ -24,6 +24,7 @@ const AGENTS_DIR = path.resolve(import.meta.dir, "..", "..", "_shared", "agents"
 const RUNTIMES: Array<{ runtime: Runtime; flavor: string }> = [
   { runtime: "claude-code", flavor: "claude-code" }, { runtime: "codex", flavor: "codex" },
   { runtime: "antigravity-cli", flavor: "antigravity" }, { runtime: "grok-cli", flavor: "grok" }, { runtime: "kimi-cli", flavor: "kimi" }, { runtime: "pi", flavor: "pi" },
+  { runtime: "muse-code", flavor: "muse-code" },
 ];
 
 // The brief of the first real smoke (Café Solar, 2026-08-26), so the measurement below is on the prompt that failed.

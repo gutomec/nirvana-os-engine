@@ -9,7 +9,9 @@
 //   nrv job questions <id> [--json]                   what the run asks the person, answered or not
 //   nrv job answer <id> <question-id> <answer...>     answer one; the worker goes on with it (or the answer in NIRVANA_ANSWER)
 //
-// `nrv dispatch … --exec --detach` starts a job and prints its id. `wait` is
+// `nrv dispatch … --exec --detach` starts a job and prints its id, and so does
+// `nrv exec --detach` (its answer) and `nrv muse-app --detach` (the files that
+// arrived), whose report `wait` and `status` print once it ends. `wait` is
 // bounded (default 540 s, at most 570 s) so it fits a host's command limit,
 // and says how it ended with its exit code: the dispatch's own (0 delivered,
 // 2 withheld, ...), 124 while it still runs, 130 when cancelled. The store and
@@ -24,7 +26,7 @@ import {
   getJob, JOB_STILL_RUNNING_EXIT, JOB_WAIT_DEFAULT_S, JOB_WAIT_MAX_S, jobOutcome, listJobs, openJobStore, refreshJob, waitJob, type Job, type JobStatus,
 } from "../../_shared/lib/job-store.ts";
 import { pidAlive } from "../lib/run-ledger.ts";
-import { endJob } from "../lib/job-launch.ts";
+import { endJob, jobResultFile } from "../lib/job-launch.ts";
 
 const USAGE = [
   "usage: nrv job <command>",
@@ -70,8 +72,32 @@ function withLiveState(job: Job): Job {
   return pendingQuestions(job.run_dir).length ? { ...job, state: "waiting_on_person" } : job;
 }
 
+/** The commands whose detached job leaves a report (`nrv exec`, `nrv muse-app`) instead of a project. */
+const REPORTING = new Set(["exec", "muse-app"]);
+
+/** The report a detached `nrv exec` or `nrv muse-app` left, once it ended; null for a dispatch or a run still going. */
+function execReport(job: Job): Record<string, unknown> | null {
+  if (!REPORTING.has(job.command[0] ?? "") || job.status === "running") return null;
+  try { return JSON.parse(fs.readFileSync(jobResultFile(job.id), "utf8")); } catch { return null; }
+}
+
 function describe(job: Job): void {
   const { line } = jobOutcome(job);
+  if (REPORTING.has(job.command[0] ?? "")) {
+    // A runtime asked as itself, or a request waiting for the Muse app's file: no project, no outputs folder, no gate.
+    say(`Job ${job.id}: ${line}`);
+    say(`  command: nrv ${job.command.join(" ")}`);
+    say(`  started: ${job.started_at} (${elapsed(job)}${job.ended_at ? "" : " so far"})${job.pid ? ` · pid ${job.pid}` : ""}`);
+    if (job.log_file) say(`  output: ${job.log_file}`);
+    const report = execReport(job);
+    if (report) {
+      if (report.session_id) say(`  session: ${report.session_id}`);
+      if (report.error) say(`  error: ${report.error}`);
+      say("");
+      say(String(report.result ?? "").replace(/\s+$/, ""));
+    }
+    return;
+  }
   say(`Job ${job.id}: ${job.state === "waiting_on_person" ? "waiting on you: a question is open (nrv job questions " + job.id + ")" : line}`);
   say(`  command: nrv ${job.command.join(" ")}`);
   say(`  started: ${job.started_at} (${elapsed(job)}${job.ended_at ? "" : " so far"})${job.pid ? ` · pid ${job.pid}` : ""}`);
@@ -87,7 +113,8 @@ function describe(job: Job): void {
 
 function emit(job: Job, extra: Record<string, unknown> = {}): void {
   const { code, line } = jobOutcome(job);
-  console.log(JSON.stringify({ ok: true, job, exit_code: code, outcome: line, ...extra }));
+  const report = execReport(job);
+  console.log(JSON.stringify({ ok: true, job, exit_code: code, outcome: line, ...(report ? { result: report } : {}), ...extra }));
 }
 
 if (cmd === "status") {

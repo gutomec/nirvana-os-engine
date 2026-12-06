@@ -42,7 +42,7 @@ describe("a CLAUDE.md written by 0.14.11's init, re-initialised by this line", (
         fs.copyFileSync(path.join(FIXTURES, `${source}.CLAUDE.md`), path.join(dir, "CLAUDE.md"));
         const text = init(dir, mode);
         const nirvana = markers(text).filter((m) => !m.includes("writing-contract"));
-        expect(nirvana).toEqual([mode === "always" ? "<!-- nirvana-os:invocation-contract:v4 -->" : "<!-- nirvana-os:on-demand-contract:v3 -->"]);
+        expect(nirvana).toEqual([mode === "always" ? "<!-- nirvana-os:invocation-contract:v4 -->" : "<!-- nirvana-os:on-demand-contract:v4 -->"]);
         expect(count(text, "<!-- nirvana-os:writing-contract:v2 -->")).toBeLessThanOrEqual(1);
         expect(text.startsWith("# My project\n\nMY RULE ABOVE: keep this line.\n")).toBe(true);
         expect(count(text, "MY RULE BELOW: keep this line too.")).toBe(1);

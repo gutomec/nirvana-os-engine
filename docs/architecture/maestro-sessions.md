@@ -29,7 +29,7 @@ O engine escolhe o id no primeiro turno quando o runtime deixa, para que a conve
 | Claude Code | `claude -p --session-id <uuid>`, uuid gerado pelo engine | `claude -p --resume <uuid>` | sim: `--output-format stream-json --verbose --include-partial-messages` (tokens, ferramentas, `result` com custo) |
 | Codex | `codex exec --json` pelo driver; o id é do runtime (`thread_id` no fluxo `--json`, lido pelo adapter) | `codex exec resume <id>` pelo driver | limite: entrega ao fim |
 | Pi | pelo driver | pelo driver | limite: entrega ao fim; limite: o `--session-id` idempotente do Pi ainda não é usado pelo driver |
-| Kimi, agy, grok, qwen, opencode | pelo driver | pelo driver, quando o adapter captura o id | limite: entrega ao fim |
+| Kimi, agy, grok, qwen, opencode, Muse Code | pelo driver | pelo driver, quando o adapter captura o id | limite: entrega ao fim |
 
 Só o claude-code é iniciado diretamente pelo módulo. Os demais passam por `runHeadless` (`skills/_shared/lib/host-agent-driver.ts`) num processo filho do módulo (`maestro-turn.ts --child`), porque o driver é síncrono e não pode travar o event loop do servidor. Uma conversa tem um runtime: se `execution.default_runtime` (ou o host) mudar, o turno seguinte abre sessão nova e a antiga vai para `session_history` com `reason: runtime_changed`.
 

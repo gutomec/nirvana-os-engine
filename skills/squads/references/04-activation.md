@@ -171,4 +171,5 @@ Adapter invocation and registration specifics live in each adapter's §11:
 | Antigravity | [_shared/adapters/antigravity-cli.md §11](../../_shared/adapters/antigravity-cli.md#11-invocation-examples) |
 | Kimi | [_shared/adapters/kimi-cli.md §11](../../_shared/adapters/kimi-cli.md#11-invocation-examples) |
 | Grok | [_shared/adapters/grok-cli.md §11](../../_shared/adapters/grok-cli.md#11-invocation-examples) |
+| Muse Code | [_shared/adapters/muse-code.md §11](../../_shared/adapters/muse-code.md#11-invocation-examples) |
 | Pi | [_shared/adapters/pi.md §11](../../_shared/adapters/pi.md#11-invocation-examples) |

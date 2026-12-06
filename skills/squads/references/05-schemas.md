@@ -131,4 +131,5 @@ Each adapter may add runtime-specific schema fields under its namespace:
 | Antigravity | [_shared/adapters/antigravity-cli.md §4](../../_shared/adapters/antigravity-cli.md#4-frontmatter-mapping) |
 | Kimi | [_shared/adapters/kimi-cli.md §4](../../_shared/adapters/kimi-cli.md#4-frontmatter-mapping) |
 | Grok | [_shared/adapters/grok-cli.md §4](../../_shared/adapters/grok-cli.md#4-frontmatter-mapping) |
+| Muse Code | [_shared/adapters/muse-code.md §4](../../_shared/adapters/muse-code.md#4-frontmatter-mapping) |
 | Pi | [_shared/adapters/pi.md §4](../../_shared/adapters/pi.md#4-frontmatter-mapping) |

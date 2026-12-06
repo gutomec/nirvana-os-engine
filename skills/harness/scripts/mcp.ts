@@ -2,7 +2,7 @@
 // mcp.ts — `nrv mcp`: the engine as an MCP server, for any agent host.
 //
 //   nrv mcp                                                  serve over stdio (the host starts this)
-//   nrv mcp register [--host claude|codex|hermes|all] [--dry-run] [--json]
+//   nrv mcp register [--host claude|codex|hermes|muse|all] [--dry-run] [--json]
 //                                                            write the server into the hosts installed here
 //
 // The protocol and the tools are in harness/lib/mcp-server.ts, the host
@@ -14,12 +14,13 @@ import { MCP_HOSTS, registerMcp, serverLaunch, type McpHost } from "../lib/mcp-r
 
 const USAGE = [
   "usage: nrv mcp                    serve the engine over MCP on stdin/stdout (what a host starts)",
-  "       nrv mcp register [--host claude|codex|hermes|all] [--dry-run] [--json]",
+  "       nrv mcp register [--host claude|codex|hermes|muse|all] [--dry-run] [--json]",
   "",
   "register writes the server where each installed host reads its MCP servers:",
   "  claude  claude mcp add --scope user nirvana -- <server>",
   "  codex   [mcp_servers.nirvana] in ~/.codex/config.toml, tool_timeout_sec = 120",
   "  hermes  mcp_servers.nirvana in the default profile and in each Nirvana team profile",
+  "  muse    muse mcp add nirvana --user -- <server>",
   "It is idempotent, backs up every file it edits and skips a host that is not installed.",
   "OpenBot and Orca run Claude Code or Codex, which read the configs above.",
 ].join("\n");
@@ -35,7 +36,7 @@ if (!cmd || cmd === "serve") {
 if (cmd === "register") {
   const want = typeof flags.host === "string" ? flags.host : "all";
   if (want !== "all" && !MCP_HOSTS.includes(want as McpHost)) {
-    console.error(`mcp register: --host is claude, codex, hermes or all (got "${want}")`);
+    console.error(`mcp register: --host is claude, codex, hermes, muse or all (got "${want}")`);
     process.exit(EXIT.INVALID_ARGS);
   }
   const hosts = want === "all" ? MCP_HOSTS : [want as McpHost];
@@ -53,7 +54,7 @@ if (cmd === "register") {
     if (results.some((r) => r.outcome === "registered")) {
       console.log("Next: start a new session of each host registered above (Hermes: /reload-mcp); its tools are find, dispatch, job_wait, job_status, job_cancel, job_list, revise, team_cost.");
     }
-    if (results.every((r) => r.outcome === "skipped")) console.log("No host was found on this computer. Install Claude Code, Codex or Hermes Agent, then run this again.");
+    if (results.every((r) => r.outcome === "skipped")) console.log("No host was found on this computer. Install Claude Code, Codex, Hermes Agent or Muse Code, then run this again.");
   }
   process.exit(failed ? EXIT.FAILURES : EXIT.OK);
 }

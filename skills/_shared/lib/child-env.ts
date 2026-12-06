@@ -45,6 +45,9 @@ export const RUNTIME_AUTH_ENV: Record<string, string[]> = {
   "qwen-code": ["DASHSCOPE_API_KEY", "QWEN_API_KEY", "OPENAI_API_KEY", "OPENAI_BASE_URL"],
   "opencode": ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "OPENCODE_CONFIG"],
   "pi": ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "PI_CONFIG_DIR"],
+  // A file login lives in $XDG_CONFIG_HOME/muse (or ~/.config/muse), and
+  // XDG_CONFIG_HOME is already in the base list above.
+  "muse-code": ["META_API_KEY"],
   "openclaw": ["OPENCLAW_HOME", "OPENCLAW_CONFIG", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"],
 };
 

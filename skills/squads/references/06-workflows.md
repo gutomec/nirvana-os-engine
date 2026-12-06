@@ -139,4 +139,5 @@ Subagent spawning mechanics and parallelism behavior vary by runtime:
 | Antigravity | [_shared/adapters/antigravity-cli.md §7](../../_shared/adapters/antigravity-cli.md#7-subagent-spawning) |
 | Kimi | [_shared/adapters/kimi-cli.md §7](../../_shared/adapters/kimi-cli.md#7-subagent-spawning) |
 | Grok | [_shared/adapters/grok-cli.md §7](../../_shared/adapters/grok-cli.md#7-subagent-spawning) |
+| Muse Code | [_shared/adapters/muse-code.md §7](../../_shared/adapters/muse-code.md#7-subagent-spawning) |
 | Pi | [_shared/adapters/pi.md §7](../../_shared/adapters/pi.md#7-subagent-spawning) |
