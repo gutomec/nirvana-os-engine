@@ -101,4 +101,5 @@ Absolute token budgets, compaction thresholds, and memory injection mechanics ar
 | Antigravity | [_shared/adapters/antigravity-cli.md §9](../../_shared/adapters/antigravity-cli.md#9-context-window--compaction) |
 | Kimi | [_shared/adapters/kimi-cli.md §9](../../_shared/adapters/kimi-cli.md#9-context-window--compaction) |
 | Grok | [_shared/adapters/grok-cli.md §9](../../_shared/adapters/grok-cli.md#9-context-window--compaction) |
+| Muse Code | [_shared/adapters/muse-code.md §9](../../_shared/adapters/muse-code.md#9-context-window-and-compaction) |
 | Pi | [_shared/adapters/pi.md §9](../../_shared/adapters/pi.md#9-context-window--compaction) |

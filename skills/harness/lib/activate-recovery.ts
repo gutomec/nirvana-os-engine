@@ -361,6 +361,7 @@ const RUNTIME_LABEL: Record<Runtime, string> = {
   pi: "Pi",
   "qwen-code": "Qwen Code",
   opencode: "OpenCode",
+  "muse-code": "Muse Code",
 };
 
 export function runtimeLabel(r: Runtime): string {

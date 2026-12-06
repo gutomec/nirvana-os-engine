@@ -1,6 +1,7 @@
 // mcp-register.test.ts — 0.19.0: `nrv mcp register` writes the server where
 // each installed host reads it, idempotently, with a backup of every file it
-// edits, and never touches a host that is not installed.
+// edits, and never touches a host that is not installed. Muse Code joined in
+// 0.19.17, through its own `muse mcp add` like Claude Code.
 //
 // Every host is a fixture under a temp home: a stand-in `claude` that keeps
 // its user-scope servers in <home>/.claude.json as the real one does, a Codex
@@ -44,6 +45,32 @@ if (a[0] === "mcp" && a[1] === "remove") {
 process.exit(1);
 `;
 
+// The stand-in muse: `mcp add <name> --user -- <command> <args...>` (refused
+// when the name exists, as muse 1.4.25 does) and `mcp remove <name> --user`,
+// kept in $XDG_CONFIG_HOME/muse/settings.json under mcpServers.
+const FAKE_MUSE = String.raw`
+import * as fs from "node:fs";
+import * as path from "node:path";
+const a = Bun.argv.slice(2);
+const file = path.join(process.env.XDG_CONFIG_HOME, "muse", "settings.json");
+const doc = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : { schema_version: 1 };
+fs.appendFileSync(path.join(process.env.HOME, "muse-calls.jsonl"), JSON.stringify(a) + "\n");
+fs.mkdirSync(path.dirname(file), { recursive: true });
+if (a[0] === "mcp" && a[1] === "add") {
+  const sep = a.indexOf("--");
+  if (doc.mcpServers?.[a[2]]) { console.error("already exists"); process.exit(1); }
+  doc.mcpServers = { ...(doc.mcpServers ?? {}), [a[2]]: { type: "stdio", command: a[sep + 1], args: a.slice(sep + 2) } };
+  fs.writeFileSync(file, JSON.stringify(doc, null, 2));
+  process.exit(0);
+}
+if (a[0] === "mcp" && a[1] === "remove") {
+  delete doc.mcpServers?.[a[2]];
+  fs.writeFileSync(file, JSON.stringify(doc, null, 2));
+  process.exit(0);
+}
+process.exit(1);
+`;
+
 const roots: string[] = [];
 afterEach(() => { while (roots.length) removeDir(roots.pop()!); });
 
@@ -59,6 +86,10 @@ function fixture() {
   fs.mkdirSync(path.join(hermes, "profiles"), { recursive: true });
   writeFakeCli(bin, "claude", FAKE_CLAUDE);
   writeFakeCli(bin, "hermes", "process.exit(0);\n");
+  writeFakeCli(bin, "muse", FAKE_MUSE);
+  const xdg = path.join(home, ".config");
+  fs.mkdirSync(path.join(xdg, "muse"), { recursive: true });
+  fs.writeFileSync(path.join(xdg, "muse", "settings.json"), JSON.stringify({ schema_version: 1, contributor_mode_enabled: false, mcpServers: { other: { type: "stdio", command: "y", args: [] } } }), "utf8");
   fs.writeFileSync(path.join(home, ".claude.json"), JSON.stringify({ theme: "dark", mcpServers: { other: { command: "x", args: [] } } }), "utf8");
   fs.writeFileSync(path.join(codex, "config.toml"), 'model = "gpt-5"\n\n# my servers\n[mcp_servers.docs]\ncommand = "docs-mcp"\nargs = ["--port", "1"]\n', "utf8");
   fs.writeFileSync(path.join(hermes, "config.yaml"), "# the owner's Hermes\nmodel:\n  default: some-model\nmcp_servers:\n  files:\n    command: files-mcp\n", "utf8");
@@ -71,14 +102,14 @@ function fixture() {
   fs.writeFileSync(path.join(plain, "config.yaml"), "agent:\n  max_turns: 10\n", "utf8");
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) {
-    if (v === undefined || /^(NIRVANA_|HERMES_|CODEX_|CLAUDE_CONFIG_DIR)/.test(k)) continue;
+    if (v === undefined || /^(NIRVANA_|HERMES_|CODEX_|CLAUDE_CONFIG_DIR|XDG_CONFIG_HOME|MUSE_)/.test(k)) continue;
     env[k] = v;
   }
   Object.assign(env, {
     HOME: home, USERPROFILE: home, CODEX_HOME: codex, NIRVANA_HERMES_HOME: hermes, NIRVANA_HERMES_BIN: exe(bin, "hermes"),
-    NIRVANA_CLAUDE_BIN: exe(bin, "claude"), NIRVANA_SKILLS_DIR: SKILLS, NIRVANA_HOME: path.join(home, ".nirvana"), NIRVANA_NO_UPDATE_CHECK: "1",
+    NIRVANA_CLAUDE_BIN: exe(bin, "claude"), NIRVANA_MUSE_BIN: exe(bin, "muse"), XDG_CONFIG_HOME: xdg, NIRVANA_SKILLS_DIR: SKILLS, NIRVANA_HOME: path.join(home, ".nirvana"), NIRVANA_NO_UPDATE_CHECK: "1",
   });
-  return { root, home, codex, hermes, member, plain, env };
+  return { root, home, codex, hermes, member, plain, xdg, env };
 }
 
 function register(fx: ReturnType<typeof fixture>, args: string[] = [], extra: Record<string, string> = {}) {
@@ -99,6 +130,7 @@ describe("nrv mcp register", () => {
     expect(by.claude.outcome).toBe("registered");
     expect(by.codex.outcome).toBe("registered");
     expect(by.hermes.outcome).toBe("registered");
+    expect(by.muse.outcome).toBe("registered");
     const { command, args } = r.doc.server;
     expect(path.isAbsolute(command)).toBe(true);
     expect(args).toEqual([MCP]);
@@ -132,7 +164,7 @@ describe("nrv mcp register", () => {
 
     const again = register(fx);
     expect(again.status, again.out).toBe(0);
-    expect(again.doc.hosts.map((h: any) => h.outcome)).toEqual(["unchanged", "unchanged", "unchanged"]);
+    expect(again.doc.hosts.map((h: any) => h.outcome)).toEqual(["unchanged", "unchanged", "unchanged", "unchanged"]);
     for (const f of [path.join(fx.home, ".claude.json"), tomlFile, hermesFile]) expect(backups(f).length).toBe(1);
     expect(fs.readFileSync(path.join(fx.home, "claude-calls.jsonl"), "utf8").trim().split("\n").length).toBe(1);
   }, 60_000);
@@ -142,7 +174,7 @@ describe("nrv mcp register", () => {
     const before = fs.readFileSync(path.join(fx.codex, "config.toml"), "utf8");
     const dry = register(fx, ["--dry-run"]);
     expect(dry.status, dry.out).toBe(0);
-    expect(dry.doc.hosts.map((h: any) => h.outcome)).toEqual(["would-register", "would-register", "would-register"]);
+    expect(dry.doc.hosts.map((h: any) => h.outcome)).toEqual(["would-register", "would-register", "would-register", "would-register"]);
     expect(fs.readFileSync(path.join(fx.codex, "config.toml"), "utf8")).toBe(before);
     expect(fs.existsSync(path.join(fx.home, "claude-calls.jsonl"))).toBe(false);
     expect(backups(path.join(fx.codex, "config.toml")).length).toBe(0);
@@ -157,9 +189,9 @@ describe("nrv mcp register", () => {
   test("a host that is not installed is skipped and nothing of it is created", () => {
     const fx = fixture();
     const gone = path.join(fx.root, "nowhere");
-    const r = register(fx, [], { NIRVANA_CLAUDE_BIN: path.join(gone, "claude"), NIRVANA_HERMES_BIN: path.join(gone, "hermes"), NIRVANA_CODEX_BIN: path.join(gone, "codex"), CODEX_HOME: path.join(gone, ".codex") });
+    const r = register(fx, [], { NIRVANA_CLAUDE_BIN: path.join(gone, "claude"), NIRVANA_HERMES_BIN: path.join(gone, "hermes"), NIRVANA_CODEX_BIN: path.join(gone, "codex"), CODEX_HOME: path.join(gone, ".codex"), NIRVANA_MUSE_BIN: path.join(gone, "muse") });
     expect(r.status, r.out).toBe(0);
-    expect(r.doc.hosts.map((h: any) => h.outcome)).toEqual(["skipped", "skipped", "skipped"]);
+    expect(r.doc.hosts.map((h: any) => h.outcome)).toEqual(["skipped", "skipped", "skipped", "skipped"]);
     expect(fs.existsSync(gone)).toBe(false);
     expect(parseYaml(fs.readFileSync(path.join(fx.hermes, "config.yaml"), "utf8")).mcp_servers.nirvana).toBeUndefined();
   }, 60_000);
@@ -181,6 +213,41 @@ describe("nrv mcp register", () => {
     expect(toml.mcp_servers.nirvana.tool_timeout_sec).toBe(120);
     expect(toml.profiles.fast.model).toBe("m");
     expect(raw).not.toMatch(/[^\r]\n/);
+  }, 60_000);
+
+  test("Muse Code: written through its own CLI with a backup, kept on a second run, an older entry removed first", () => {
+    const fx = fixture();
+    const settings = path.join(fx.xdg, "muse", "settings.json");
+    const r = register(fx, ["--host", "muse"]);
+    expect(r.status, r.out).toBe(0);
+    expect(r.doc.hosts[0]).toMatchObject({ host: "muse", outcome: "registered" });
+    const { command, args } = r.doc.server;
+    const doc = JSON.parse(fs.readFileSync(settings, "utf8"));
+    expect(doc.mcpServers.nirvana).toEqual({ type: "stdio", command, args });
+    expect(doc.mcpServers.other).toBeDefined();
+    expect(doc.contributor_mode_enabled).toBe(false);
+    expect(backups(settings).length).toBe(1);
+    const calls = () => fs.readFileSync(path.join(fx.home, "muse-calls.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    expect(calls()).toEqual([["mcp", "add", "nirvana", "--user", "--", command, ...args]]);
+
+    const again = register(fx, ["--host", "muse"]);
+    expect(again.doc.hosts[0].outcome).toBe("unchanged");
+    expect(calls().length).toBe(1);
+
+    doc.mcpServers.nirvana = { type: "stdio", command: "nrv", args: ["mcp"] };
+    fs.writeFileSync(settings, JSON.stringify(doc), "utf8");
+    const old = register(fx, ["--host", "muse"]);
+    expect(old.doc.hosts[0].outcome, old.out).toBe("registered");
+    expect(calls().slice(1).map((c: string[]) => c.slice(0, 4))).toEqual([["mcp", "remove", "nirvana", "--user"], ["mcp", "add", "nirvana", "--user"]]);
+    expect(JSON.parse(fs.readFileSync(settings, "utf8")).mcpServers.nirvana.command).toBe(command);
+  }, 60_000);
+
+  test("Muse Code --dry-run names the commands and runs none", () => {
+    const fx = fixture();
+    const r = register(fx, ["--host", "muse", "--dry-run"]);
+    expect(r.doc.hosts[0].outcome).toBe("would-register");
+    expect(r.doc.hosts[0].detail).toContain("muse mcp add nirvana --user --");
+    expect(fs.existsSync(path.join(fx.home, "muse-calls.jsonl"))).toBe(false);
   }, 60_000);
 
   test("the Codex edit keeps every other table and quotes Windows paths", () => {

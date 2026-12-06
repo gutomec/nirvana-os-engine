@@ -56,7 +56,7 @@ The call runs from a fixed empty folder (`routerCwd()`), because the cwd is
 part of the prompt and a new temp folder per call broke the cached prefix.
 Measured on 48 labeled requests (2026-10-13): $19.70 before, $6.65 after, with
 the runtime's default model. A runtime with no system-prompt flag (codex,
-qwen, agy, kimi, grok, opencode) gets both halves folded into one prompt by
+qwen, agy, kimi, grok, opencode, muse) gets both halves folded into one prompt by
 the driver (`withPreamble`), static half first.
 
 The answer may split the request into **parts**:

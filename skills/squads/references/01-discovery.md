@@ -82,4 +82,5 @@ Discovery itself is runtime-neutral. Filtering squads by runtime compatibility d
 | Antigravity | [_shared/adapters/antigravity-cli.md §2](../../_shared/adapters/antigravity-cli.md#2-feature-support-matrix) |
 | Kimi | [_shared/adapters/kimi-cli.md §2](../../_shared/adapters/kimi-cli.md#2-feature-support-matrix) |
 | Grok | [_shared/adapters/grok-cli.md §2](../../_shared/adapters/grok-cli.md#2-feature-support-matrix) |
+| Muse Code | [_shared/adapters/muse-code.md §2](../../_shared/adapters/muse-code.md#2-feature-support-matrix) |
 | Pi | [_shared/adapters/pi.md §2](../../_shared/adapters/pi.md#2-feature-support-matrix) |

@@ -63,7 +63,7 @@ export const JSON_SCHEMA_OPTIONS = { unrepresentable: "any", io: "input" } as co
 // so they keep validating, and a run never selects it.
 const Runtime = z.enum([
   'claude-code', 'codex', 'antigravity-cli', 'antigravity', 'gemini-cli', 'pi',
-  'kimi-cli', 'grok-cli', 'qwen-code', 'opencode', 'cursor', 'openclaw',
+  'kimi-cli', 'grok-cli', 'qwen-code', 'opencode', 'muse-code', 'cursor', 'openclaw',
 ])
 // `fable` was missing while the engine's own alias resolver
 // (_shared/lib/system-model.ts) already recognised it, so a capability could

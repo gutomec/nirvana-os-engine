@@ -123,6 +123,7 @@ class Runtime(str, Enum):
     grok_cli = "grok-cli"
     qwen_code = "qwen-code"
     opencode = "opencode"
+    muse_code = "muse-code"
     cursor = "cursor"
     openclaw = "openclaw"
 

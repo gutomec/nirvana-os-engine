@@ -11,6 +11,12 @@
 //            team's section), with `timeout` above 45 s. A team profile's
 //            entry carries HERMES_HOME, so the server knows the caller is a
 //            member and applies the member rules.
+//   muse     `muse mcp add nirvana --user -- <server>` (the CLI writes
+//            `mcpServers.nirvana` in $XDG_CONFIG_HOME/muse/settings.json, or
+//            ~/.config/muse; the engine reads that file only to know whether
+//            the entry is already there, and backs it up first). Muse gives a
+//            tool 300 s by default (measured on muse 1.4.25), above the 45 s a
+//            tool may block, so no timeout is written.
 //
 // Runs only when called. Idempotent: an entry that already matches is left
 // alone. Every file the engine edits is backed up first (config-backup.ts). A
@@ -32,8 +38,8 @@ import { teamOfText } from "../../_shared/lib/team-hosts.ts";
 export const MCP_SERVER_NAME = "nirvana";
 /** The tool timeout written for hosts that have one: above the 45 s a tool blocks. */
 export const HOST_TOOL_TIMEOUT_S = 120;
-export type McpHost = "claude" | "codex" | "hermes";
-export const MCP_HOSTS: McpHost[] = ["claude", "codex", "hermes"];
+export type McpHost = "claude" | "codex" | "hermes" | "muse";
+export const MCP_HOSTS: McpHost[] = ["claude", "codex", "hermes", "muse"];
 
 export interface ServerLaunch { command: string; args: string[] }
 
@@ -117,6 +123,47 @@ function registerClaude(launch: ServerLaunch, dryRun: boolean): HostResult {
   const r = runCli(bin, add);
   if (!r.ok) { res.outcome = "failed"; res.detail = `claude mcp add failed: ${r.out}`; return res; }
   res.outcome = "registered"; res.files.push(file); res.detail = `claude mcp add --scope user ${MCP_SERVER_NAME}`;
+  return res;
+}
+
+// ── Muse Code ────────────────────────────────────────────────────────
+
+function museBinary(): string | null {
+  const named = process.env.NIRVANA_MUSE_BIN;
+  if (named) return fs.existsSync(named) ? named : null;
+  return whichSync("muse");
+}
+
+/** Where Muse Code keeps its user settings, MCP servers included. */
+export function museUserSettings(): string {
+  const base = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config");
+  return path.join(base, "muse", "settings.json");
+}
+
+function registerMuse(launch: ServerLaunch, dryRun: boolean): HostResult {
+  const res: HostResult = { host: "muse", outcome: "skipped", detail: "", files: [], backups: [] };
+  const bin = museBinary();
+  if (!bin) { res.detail = "Muse Code is not installed (no `muse` command)"; return res; }
+  const file = museUserSettings();
+  let current: any = null;
+  try { current = JSON.parse(fs.readFileSync(file, "utf8"))?.mcpServers?.[MCP_SERVER_NAME] ?? null; } catch { /* no settings yet */ }
+  const same = current && current.command === launch.command && isDeepStrictEqual(current.args ?? [], launch.args);
+  const add = ["mcp", "add", MCP_SERVER_NAME, "--user", "--", launch.command, ...launch.args];
+  if (same) { res.outcome = "unchanged"; res.detail = `already registered in ${file}`; return res; }
+  if (dryRun) {
+    res.outcome = "would-register";
+    res.detail = [current && `muse mcp remove ${MCP_SERVER_NAME} --user`, `muse ${add.map((a) => (/\s/.test(a) ? JSON.stringify(a) : a)).join(" ")}`].filter(Boolean).join(" && ");
+    return res;
+  }
+  try { if (fs.existsSync(file)) res.backups.push(backupConfig(file, nonce())); } catch (e) { res.outcome = "failed"; res.detail = `could not back up ${file}: ${(e as Error).message}`; return res; }
+  // `muse mcp add` refuses a name that already exists, so an older entry goes first.
+  if (current) {
+    const rm = runCli(bin, ["mcp", "remove", MCP_SERVER_NAME, "--user"]);
+    if (!rm.ok) { res.outcome = "failed"; res.detail = `muse mcp remove failed: ${rm.out}`; return res; }
+  }
+  const r = runCli(bin, add);
+  if (!r.ok) { res.outcome = "failed"; res.detail = `muse mcp add failed: ${r.out}`; return res; }
+  res.outcome = "registered"; res.files.push(file); res.detail = `muse mcp add ${MCP_SERVER_NAME} --user`;
   return res;
 }
 
@@ -241,7 +288,10 @@ export function registerMcp(hosts: McpHost[], opts: { dryRun?: boolean; launch?:
   const dryRun = Boolean(opts.dryRun);
   return hosts.map((h) => {
     try {
-      return h === "claude" ? registerClaude(launch, dryRun) : h === "codex" ? registerCodex(launch, dryRun) : registerHermes(launch, dryRun);
+      return h === "claude" ? registerClaude(launch, dryRun)
+        : h === "codex" ? registerCodex(launch, dryRun)
+        : h === "muse" ? registerMuse(launch, dryRun)
+        : registerHermes(launch, dryRun);
     } catch (e) {
       return { host: h, outcome: "failed", detail: (e as Error).message, files: [], backups: [] } as HostResult;
     }

@@ -242,7 +242,7 @@ features_required: [audit_trail]        # from the closed Feature enum of the va
 features_optional: [hooks]              # free strings
 ```
 
-`runtime` is one of `claude-code`, `codex`, `antigravity-cli`, `antigravity`, `gemini-cli`, `pi`, `kimi-cli`, `grok-cli`, `qwen-code`, `opencode`, `cursor`, `openclaw`. `gemini-cli` is still accepted so manifests written while it was a runtime keep validating, but it is no longer a runtime and a run never selects it. A template that still lists `runtime_requirements` as the skeleton gets `runtime_requirements_default`.
+`runtime` is one of `claude-code`, `codex`, `antigravity-cli`, `antigravity`, `gemini-cli`, `pi`, `kimi-cli`, `grok-cli`, `qwen-code`, `opencode`, `muse-code`, `cursor`, `openclaw`. `gemini-cli` is still accepted so manifests written while it was a runtime keep validating, but it is no longer a runtime and a run never selects it. A template that still lists `runtime_requirements` as the skeleton gets `runtime_requirements_default`.
 
 ### 6.6 Environment
 

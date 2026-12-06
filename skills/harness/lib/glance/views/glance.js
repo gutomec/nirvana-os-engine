@@ -1678,7 +1678,7 @@ function glance() {
         ANTIGRAVITY: 'antigravity-cli', AGY: 'antigravity-cli',
         KIMI: 'kimi-cli', KIMI_CODE: 'kimi-cli', GROK: 'grok-cli',
         PI_CLI: 'pi', PI_DEV: 'pi', PI_CODING_AGENT: 'pi',
-        QWEN: 'qwen-code', OPEN_CODE: 'opencode',
+        QWEN: 'qwen-code', OPEN_CODE: 'opencode', MUSE: 'muse-code',
       };
       const toKey = (rt) => String(rt).toUpperCase().replace(/-/g, '_');
       const byKey = {};

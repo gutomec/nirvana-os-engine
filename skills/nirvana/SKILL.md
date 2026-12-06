@@ -148,7 +148,7 @@ project goes back to the same worker, never a new dispatch: `nrv revise
 newest run). It continues the worker's own session.
 
 Dispatch needs one agent CLI on PATH (`claude`, `codex`, `agy`, `pi`,
-`kimi`, `grok`, `qwen`, `opencode`). With none, Nirvana still answers discovery
+`kimi`, `grok`, `qwen`, `opencode`, `muse`). With none, Nirvana still answers discovery
 but cannot dispatch production: say so rather than producing inline. Every
 dispatch writes its audit chain to `~/.harness-logs/<date>/audit.jsonl`.
 

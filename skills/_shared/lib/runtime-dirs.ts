@@ -67,6 +67,13 @@ export const RUNTIME_TARGETS: RuntimeTarget[] = [
     skillsDir: join(homedir(), ".agents/skills"),
     note: "OpenClaw works in an agent's WORKSPACE, not in cwd: a project meets it when the project IS the workspace — `openclaw agents add <name> --workspace <project> --non-interactive` — and then AGENTS.md is the agent's operating instructions and every nrv call logs in the project. Dispatch is the scripted path (nrv dispatch --exec).",
   },
+  // Muse Code (Meta) reads its own user skills from $XDG_CONFIG_HOME/muse/skills
+  // (~/.config/muse/skills), measured on muse 1.4.25 (2026-12-06): a skill
+  // placed there is listed with source `user`. It also reads ~/.agents/skills,
+  // and ~/.claude/skills and ~/.codex/skills as "foreign" roots a preference
+  // can turn off, so its own directory is the one that always holds. A skill
+  // found twice is skipped as shadowed, quietly.
+  { name: "muse-code", bin: "muse", skillsDir: join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "muse/skills") },
 ];
 
 /** Back-compat view (uninstaller iterates plain dirs). */
@@ -89,7 +96,8 @@ export const LEGACY_RUNTIME_SKILL_DIRS: Array<{ runtime: string; skillsDir: stri
  * antigravity, codex, grok, kimi and pi; CLAUDE.md serves claude-code;
  * GEMINI.md is read by antigravity next to AGENTS.md (agy's rules doc: "the
  * system walks up from the current working directory ... and loads these
- * files", GEMINI.md / AGENTS.md). Checking for any ONE of them is how you ask
+ * files", GEMINI.md / AGENTS.md). Muse Code reads AGENTS.md and CLAUDE.md.
+ * Checking for any ONE of them is how you ask
  * "was this project initialised?" without assuming a runtime.
  */
 export const PROJECT_CONTRACT_FILES = ["AGENTS.md", "CLAUDE.md", "GEMINI.md"];

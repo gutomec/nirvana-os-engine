@@ -52,7 +52,7 @@ O engine vem sem conteúdo. Você cria empresas, squads e clones pedindo ao seu 
 
 ## Instalação
 
-Este README descreve a 0.19.16, a release **estável** atual, que o comando do topo desta página instala. Node não é necessário. Se faltar o [Bun](https://bun.sh), qualquer um dos dois instaladores o coloca na sua pasta de usuário (`~/.bun`), sem sudo e sem administrador, e continua.
+Este README descreve a 0.19.17, a release **estável** atual, que o comando do topo desta página instala. Node não é necessário. Se faltar o [Bun](https://bun.sh), qualquer um dos dois instaladores o coloca na sua pasta de usuário (`~/.bun`), sem sudo e sem administrador, e continua.
 
 Antes de rodar:
 
@@ -69,7 +69,7 @@ O que ele muda na sua máquina:
 - hooks de auditoria no Claude Code, no Antigravity e no Codex;
 - as pastas de conteúdo vazias `~/squads`, `~/businesses` e `~/businesses/_library/dna`.
 
-Rodar de novo é seguro. **Feche o terminal e abra um novo** para que o `nrv` entre no PATH, e confira com `nrv --version`; ele mostra `0.19.16`. Depois peça ao seu agente: *"Confira se o Nirvana-OS está instalado corretamente."* Ele roda `nrv doctor`. Saída 1 significa só avisos; saída 2 lista o que falhou.
+Rodar de novo é seguro. **Feche o terminal e abra um novo** para que o `nrv` entre no PATH, e confira com `nrv --version`; ele mostra `0.19.17`. Depois peça ao seu agente: *"Confira se o Nirvana-OS está instalado corretamente."* Ele roda `nrv doctor`. Saída 1 significa só avisos; saída 2 lista o que falhou.
 
 Pelo `curl | bash` o instalador não faz perguntas. Para escolher um perfil de desempenho já na instalação, passe-o adiante: troque o `bash` do fim por `bash -s -- --profile=balanced`. Você também pode defini-lo depois, pedindo ao seu agente (veja [Configurações](#configurações)).
 
@@ -171,7 +171,7 @@ Sempre tem novidade na loja: promoções relâmpago aparecem com frequência, e 
 
 Peça ao seu agente para atualizar o Nirvana-OS, ou rode `nrv update`. Ele faz backup de `~/.nirvana/skills` antes e mantém as suas configurações e o seu conteúdo. `nrv update --check` diz qual release instalaria, sem mudar nada.
 
-Uma atualização nunca leva o engine para uma release mais antiga. Um engine estável só vai para uma estável mais nova, então um engine 0.14 vai para a 0.19.16. Um beta vai para a release maior mais nova, beta ou estável, então um beta vira a estável que vem depois dele. Depois de atualizar o engine, o `nrv update` também confere cada pack instalado que tem licença e avisa quando há versão nova.
+Uma atualização nunca leva o engine para uma release mais antiga. Um engine estável só vai para uma estável mais nova, então um engine 0.14 vai para a 0.19.17. Um beta vai para a release maior mais nova, beta ou estável, então um beta vira a estável que vem depois dele. Depois de atualizar o engine, o `nrv update` também confere cada pack instalado que tem licença e avisa quando há versão nova.
 
 ## Betas
 
@@ -248,7 +248,7 @@ Para agentes e usuários avançados. `nrv help` lista tudo; `nrv <comando> --hel
 
 **Preciso saber programar?** Não. Você descreve resultados em linguagem natural; o seu agente usa o Nirvana, e as empresas e os squads escrevem, conferem e entregam.
 
-**Ele substitui o meu agente?** Não. Roda por cima dele. O trabalho despachado roda no runtime da sua sessão, a menos que você nomeie outro: Claude Code, Codex, Antigravity, Pi, Kimi, Grok, Qwen Code ou OpenCode.
+**Ele substitui o meu agente?** Não. Roda por cima dele. O trabalho despachado roda no runtime da sua sessão, a menos que você nomeie outro: Claude Code, Codex, Antigravity, Pi, Kimi, Grok, Qwen Code, OpenCode ou Muse Code.
 
 **Onde fica o meu trabalho?** Na sua máquina: o conteúdo em `~/businesses`, `~/squads` e `~/businesses/_library/dna`, os entregáveis no `outputs/` de cada projeto. Não há nuvem do Nirvana no caminho.
 
@@ -270,4 +270,4 @@ Autor: **Luiz Gustavo Vieira Rodrigues (gutomec / Prospecteezy)**. Sem coautores
 
 Licença: a Nirvana-OS Sustainable Use License (SUL) v1.0. O código-fonte é publicado e abertamente legível, e o engine é grátis para usar. É source-available, não uma licença open-source aprovada pela OSI, e certos usos comerciais exigem uma licença comercial separada. Leia [LICENSE](./LICENSE) antes de confiar em qualquer resumo, incluindo este.
 
-Status: beta (0.x, atualmente 0.19.16). O engine funciona hoje e instala em minutos. Espere a superfície continuar mudando até o 1.0.
+Status: beta (0.x, atualmente 0.19.17). O engine funciona hoje e instala em minutos. Espere a superfície continuar mudando até o 1.0.

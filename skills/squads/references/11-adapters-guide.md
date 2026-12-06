@@ -185,6 +185,7 @@ This discipline keeps adapters honest. When a line changes, the citation becomes
 | Antigravity | experimental | [antigravity.md](../../_shared/adapters/antigravity-cli.md) |
 | Kimi | experimental | [antigravity.md](../../_shared/adapters/kimi-cli.md) |
 | Grok | experimental | [antigravity.md](../../_shared/adapters/grok-cli.md) |
+| Muse Code | experimental | [muse-code.md](../../_shared/adapters/muse-code.md) |
 | Pi | experimental | [pi.md](../../_shared/adapters/pi.md) |
 | (new runtime) | — | [_template-adapter.md](../../_shared/adapters/_template-adapter.md) |
 

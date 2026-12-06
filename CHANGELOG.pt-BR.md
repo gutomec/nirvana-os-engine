@@ -6,6 +6,17 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.17 — 2026-12-06
+
+O Muse Code, o agente de programação da Meta, é um runtime: o engine entrega trabalho a ele, continua as sessões dele e lê o que ele entregou.
+
+- **`muse-code` roda trabalho despachado.** `nrv dispatch --runtime=muse-code`, uma regra `USE_MUSE_CODE`, um briefing que diz "use o muse" e uma entrada `muse-code:<modelo>` no `LLM_CASCADE` chegam todos ao `muse exec` do Muse Code. O prompt vai num arquivo (`--prompt-file`), então o tamanho dele nunca importa. Uma execução nova começa uma sessão com um id que o engine escolheu (`--session-id`), e o `nrv revise` continua essa sessão com o mesmo id. Quando o Muse não tem mais aquela sessão, ele começa uma nova sem erro; o engine percebe isso no fluxo de eventos e informa a retomada como perdida, para ninguém tomar o turno novo por continuação.
+- **O modo colaborador fica desligado em toda execução.** O modo colaborador do Muse, ligado por padrão nas assinaturas, deixa a Meta usar uma sessão para melhorar os modelos dela. Cada execução que o engine inicia passa `--contributor-mode off` só para aquela execução, então o trabalho dos clientes da pessoa não é compartilhado. A configuração da própria pessoa nunca muda.
+- **Autonomia como nos outros runtimes.** Por padrão uma execução passa `--yolo`, o atalho do Muse que dispensa as aprovações e o sandbox; `--safe` e `NIRVANA_HEADLESS_SKIP_PERMISSIONS=0` mantêm o sandbox do Muse e o juiz de aprovação por IA dele. Uma chamada só de resposta fica sem shell, sem escrita de arquivo e sem ferramentas da web, e nenhuma execução recebe a ferramenta que faz uma pergunta à pessoa, porque não há ninguém para responder.
+- **O resultado é a última mensagem do modelo, e o fluxo decide o sucesso.** O texto final do próprio Muse junta todas as mensagens de uma execução, e um agente de lembrete pode mandar o modelo voltar ao trabalho depois de ele responder, o que deu a mesma resposta duas vezes. O engine guarda só a última mensagem. Uma execução cujo evento final não é `completed`, ou que nunca chega a um, falha com o motivo do Muse mesmo quando o comando sai com 0. O Muse é pago por uma franquia de uso, então não há valor em dólar; os tokens e o modelo vão no resultado.
+- **Esforço e modelo.** O `--effort` chega ao Muse como `--reasoning-effort`, que aceita todos os níveis do engine, de low a max, e um modelo que a pessoa escolheu chega como `--model`. Sem nenhum dos dois, o Muse usa os próprios padrões.
+- **O Muse encontra o engine.** O instalador liga a entrada `nirvana` na pasta de skills do próprio Muse, `$XDG_CONFIG_HOME/muse/skills` (`~/.config/muse/skills`), e o `nrv mcp register` adiciona o servidor MCP do engine com `muse mcp add nirvana --user`, tirando antes uma entrada antiga, com backup das configurações do Muse. Um comando que roda dentro de uma sessão do Muse é reconhecido pelo `MUSE_SESSION_ID`, antes das variáveis que o Muse herda do agente que o iniciou. O agent-x e o judge-x têm uma persona para o Muse Code, e o guia do adaptador é `skills/_shared/adapters/muse-code.md`.
+
 ## 0.19.16 — 2026-12-05
 
 As chamadas do Claude Code e do Codex passam por um gateway de modelos enquanto um host roda um, e uma execução pode dizer o seu modelo.

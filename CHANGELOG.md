@@ -6,6 +6,17 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.17 — 2026-12-06
+
+Muse Code, Meta's coding agent, is a runtime: the engine hands it work, continues its sessions and reads what it delivered.
+
+- **`muse-code` runs dispatched work.** `nrv dispatch --runtime=muse-code`, a `USE_MUSE_CODE` rule, a brief that says "use o muse" and an `LLM_CASCADE` entry `muse-code:<model>` all reach Muse Code's `muse exec`. The prompt travels in a file (`--prompt-file`), so its size never matters. A fresh run starts a session under an id the engine chose (`--session-id`), and `nrv revise` continues it with the same id. When Muse no longer has that session, it starts a new one without an error; the engine reads that from the event stream and reports the resume as lost, so nobody takes the new turn for a continued one.
+- **Contributor mode is off on every run.** Muse's contributor mode, on by default for subscriptions, lets Meta use a session to improve its models. Each run the engine starts passes `--contributor-mode off` for that run only, so the work of the person's clients is not shared. The person's own setting is never changed.
+- **Autonomy as on the other runtimes.** By default a run passes `--yolo`, Muse's bypass of approvals and its sandbox; `--safe` and `NIRVANA_HEADLESS_SKIP_PERMISSIONS=0` keep Muse's sandbox and its AI approval judge. An answer-only call gets no shell, no file writes and no web tools, and no run is given the tool that asks the person a question, since nobody is there to answer.
+- **The result is the model's last message, and the stream decides success.** Muse's own final text joins every message of a run, and a reminder agent can send the model back to work after it answered, which gave the same answer twice. The engine keeps only the last message. A run whose terminal event is not `completed`, or that never reaches one, fails with Muse's reason even when the command exits 0. Muse is paid by an allowance, so there is no dollar figure; the tokens and the model go into the result.
+- **Effort and model.** `--effort` reaches Muse as `--reasoning-effort`, which takes every engine level from low to max, and a model the person chose reaches it as `--model`. With neither, Muse uses its own defaults.
+- **Muse finds the engine.** The installer links the `nirvana` entry into Muse's own skills folder, `$XDG_CONFIG_HOME/muse/skills` (`~/.config/muse/skills`), and `nrv mcp register` adds the engine's MCP server through `muse mcp add nirvana --user`, removing an older entry first, with a backup of Muse's settings. A command running inside a Muse session is recognized by `MUSE_SESSION_ID`, before the variables Muse keeps from the agent that started it. agent-x and judge-x have a Muse Code persona, and the adapter guide is `skills/_shared/adapters/muse-code.md`.
+
 ## 0.19.16 — 2026-12-05
 
 Claude Code and Codex calls go through a model gateway while a host runs one, and a run can name its model.

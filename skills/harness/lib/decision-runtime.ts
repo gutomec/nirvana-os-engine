@@ -21,6 +21,7 @@ export const RUNTIME_PROFILES: Partial<Record<Runtime, string>> = {
   pi: "Pi coding agent, model chosen by the user's own configuration.",
   "qwen-code": "Alibaba Qwen through Qwen Code: coding.",
   opencode: "OpenCode, model chosen by the user's own configuration.",
+  "muse-code": "Meta Muse through Muse Code: coding, research and long agentic tasks.",
 };
 
 export interface RuntimePick {

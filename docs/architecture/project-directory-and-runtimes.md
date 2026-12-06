@@ -54,7 +54,7 @@ project relies on the machine's `~/.nirvana/skills`.
 The scripted path (`nrv dispatch --exec`, `nrv team step`) passes the project
 dir, the outputs root and the business or squad dir to the child runtime through
 the flag in the third column (`RUNTIME_DIR_GRANT_FLAG` in the driver). Runtimes
-without a flag (grok, pi, kimi, opencode) get a warning on the result.
+without a flag (grok, pi, kimi, opencode, muse) get a warning on the result.
 
 A dispatched worker does not start in the project root. It starts in its own
 run folder (`outputs/<run id>/`), with the project granted beside it through the
