@@ -32,12 +32,13 @@ function readCalls(): string[][] {
 /** The environment of a child: the parent's, minus every Orca marker and
  *  engine override, plus what the case sets. */
 function childEnv(extra: Record<string, string>, withFake: boolean): Record<string, string> {
+  // fakeHomeEnv starts from the parent's environment, so the markers come out
+  // after it: run from an Orca terminal, they made every case "inside Orca".
   const env: Record<string, string> = {};
-  for (const [k, v] of Object.entries(process.env)) {
+  for (const [k, v] of Object.entries(fakeHomeEnv(home, { NIRVANA_HOME: home, NIRVANA_SKILLS_DIR: SKILLS, NIRVANA_SCOPE_QUIET: "1", NIRVANA_ORCA_BOTS_DIR: path.join(home, ".orca", "bots") }))) {
     if (v === undefined || ORCA_KEYS.includes(k)) continue;
     env[k] = v;
   }
-  Object.assign(env, fakeHomeEnv(home, { NIRVANA_HOME: home, NIRVANA_SKILLS_DIR: SKILLS, NIRVANA_SCOPE_QUIET: "1", NIRVANA_ORCA_BOTS_DIR: path.join(home, ".orca", "bots") }) as Record<string, string>);
   // Without the fake, PATH keeps only the runtime and the system: a real
   // Orca installed on this machine must not leak into the "absent" case.
   const system = process.platform === "win32" ? [process.env.SYSTEMROOT ? path.join(process.env.SYSTEMROOT, "System32") : "C:\\Windows\\System32"] : ["/usr/bin", "/bin"];

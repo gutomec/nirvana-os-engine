@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { cleanModelId, isEffortLevel, resolvePinnedEffort, resolveSystemModel, runModelsRecord, runtimeModelsFile, sanitizeModelId, toAlias } from "../../_shared/lib/system-model.ts";
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
+import { restoreEnv } from "./helpers/env.ts";
 
 describe("toAlias (sempre o alias para família Claude)", () => {
   test("ids completos → alias", () => {
@@ -54,7 +55,7 @@ describe("resolveSystemModel — nothing unless the user pinned it", () => {
     delete process.env.ANTHROPIC_MODEL;
     delete process.env.CLAUDE_CONFIG_DIR;
   });
-  afterEach(() => { process.env = { ...saved }; });
+  afterEach(() => { restoreEnv(saved); });
 
   test("no pin: every runtime gets nothing, so every CLI keeps its own default", () => {
     for (const rt of ["claude-code", "codex", "antigravity-cli", "kimi-cli", "grok-cli", "pi", "qwen-code", "opencode"]) {
@@ -103,7 +104,7 @@ describe("resolveSystemModel — nothing unless the user pinned it", () => {
 describe("resolvePinnedEffort — same contract as the model", () => {
   const saved = { ...process.env };
   beforeEach(() => { delete process.env.NIRVANA_EFFORT; });
-  afterEach(() => { process.env = { ...saved }; });
+  afterEach(() => { restoreEnv(saved); });
 
   test("unset is null, so a dispatch passes no effort at all", () => {
     // Measured on the owner's machine: ~/.codex/config.toml carries
@@ -140,7 +141,7 @@ describe("resolveSystemModel — the person's choice for a runtime: the run's, t
     rmSync(runtimeModelsFile(), { force: true });
   });
   afterEach(() => {
-    process.env = { ...saved };
+    restoreEnv(saved);
     rmSync(runtimeModelsFile(), { force: true });
   });
   const keep = (models: Record<string, unknown>) => {

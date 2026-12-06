@@ -17,6 +17,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { spawnSync } from "node:child_process";
+import { spawnBudgetMs } from "../../harness/tests/helpers/test-budgets.ts";
 import {
   ensureSquadEnv, nodeLine, prepareSquadEnvs, pythonLine, splitNodeToken, squadEnvDir, squadEnvLines,
   squadPythonBin, squadRunEnv, squadVenvDir, gitExcludeFile, npxShimFiles, squadShimDir, type SquadEnvResult,
@@ -327,7 +328,9 @@ describe("python", () => {
     expect(snapshot(one)).toEqual(before);
     // The run env puts the venv first on PATH, so a bare `python` in a squad script is the squad's.
     expect(squadRunEnv(["py-one"]).VIRTUAL_ENV).toBe(squadVenvDir("py-one"));
-  });
+    // Eight processes (two wheels, two venvs, two installs, two version reads): Bun's 5 s default
+    // was what one venv cost on a loaded machine, and the install was killed mid-way.
+  }, spawnBudgetMs(8));
 });
 
 describe("what the worker is told", () => {

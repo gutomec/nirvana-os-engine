@@ -75,6 +75,22 @@ if (process.env.NIRVANA_PROFILE === undefined) process.env.NIRVANA_PROFILE = "no
 // the walk injects its own process lookup.
 if (process.env.NRV_HOST_ANCESTRY === undefined) process.env.NRV_HOST_ANCESTRY = "0";
 
+// The environment changes by keys, never as a whole: `process.env = {...}`
+// leaves every later test file of the run with a plain object, on which setting
+// TZ no longer moves the time zone (helpers/env.ts has the measurement and
+// restoreEnv). A replacement now throws in the test that writes it.
+Object.defineProperty(process, "env", { value: process.env, writable: false, configurable: false, enumerable: true });
+
+// And the Orca terminal the suite may run in. Its markers (TERM_PROGRAM=Orca,
+// ORCA_WORKTREE_ID, ORCA_TERMINAL_HANDLE, the pane keys) make the engine an
+// Orca host, so a test that inherits them projected its fixture runs onto the
+// developer's real workspace card and failed where CI, outside Orca, passed.
+// A test that exercises Orca sets its own markers.
+if (process.env.TERM_PROGRAM === "Orca") delete process.env.TERM_PROGRAM;
+for (const key of Object.keys(process.env)) {
+  if (key.startsWith("ORCA_")) delete process.env[key];
+}
+
 if (!process.env.NIRVANA_AUDIT_KEY) {
   process.env.NIRVANA_AUDIT_KEY = path.join(process.env.HARNESS_LOGS_DIR!, "audit-key");
 }
