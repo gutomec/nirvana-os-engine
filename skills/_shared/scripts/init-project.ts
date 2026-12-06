@@ -473,9 +473,11 @@ async function main() {
       refreshManagedBlock(dst, "invocation contract", ["<!-- nirvana-os:invocation-contract:v1 -->", "<!-- nirvana-os:invocation-contract:v2 -->", "<!-- nirvana-os:invocation-contract:v3 -->"], INVOCATION_CONTRACT_MARKER, agentsTemplate);
     const refreshWritingContract = (dst: string) =>
       refreshManagedBlock(dst, "writing contract", ["<!-- nirvana-os:writing-contract:v1 -->"], WRITING_CONTRACT_MARKER, writingContractSnippet, "Gate flags = build fails. No auto-rewrite.");
-    const ON_DEMAND_MARKER = "<!-- nirvana-os:on-demand-contract:v3 -->";
+    // v4: a request that only names another runtime is handed to it as itself
+    // (`nrv exec --work`), and the agent carries on; v3 sent it to Nirvana.
+    const ON_DEMAND_MARKER = "<!-- nirvana-os:on-demand-contract:v4 -->";
     const INVOCATION_MARKERS = ["<!-- nirvana-os:invocation-contract:v1 -->", "<!-- nirvana-os:invocation-contract:v2 -->", "<!-- nirvana-os:invocation-contract:v3 -->", INVOCATION_CONTRACT_MARKER];
-    const ON_DEMAND_MARKERS = ["<!-- nirvana-os:on-demand-contract:v1 -->", "<!-- nirvana-os:on-demand-contract:v2 -->", ON_DEMAND_MARKER];
+    const ON_DEMAND_MARKERS = ["<!-- nirvana-os:on-demand-contract:v1 -->", "<!-- nirvana-os:on-demand-contract:v2 -->", "<!-- nirvana-os:on-demand-contract:v3 -->", ON_DEMAND_MARKER];
     // An on-demand note is the last block init appends, so it ends at its own
     // last line: lines the user wrote after it (0.14's note included) are not
     // part of it. The invocation contracts are followed by the writing contract.

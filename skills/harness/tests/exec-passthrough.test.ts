@@ -154,3 +154,119 @@ describe("the arguments", () => {
     expect(run([]).code).toBe(4);
   });
 });
+
+// ── another runtime, as itself: work in this folder, its session, a job ──────
+// A fake `muse` that speaks Muse Code's event stream: it records its argv, and
+// with --yolo (the work mode) it writes a file into its working folder the way
+// Muse's image tool saves under generated_images/. A resume reads as a
+// continued session unless FAKE_MUSE_LOST says the session was gone.
+const JOBS_DB = path.join(TMP, "state", "jobs.db");
+beforeAll(() => {
+  writeFakeCli(BIN, "muse", [
+    `import * as fs from "node:fs";`,
+    `import * as path from "node:path";`,
+    `const argv = Bun.argv.slice(2);`,
+    `const dir = process.env.FAKE_CAPTURE_DIR;`,
+    `if (dir) { try { fs.writeFileSync(path.join(dir, "muse-args.json"), JSON.stringify(argv)); } catch {} }`,
+    `const at = argv.indexOf("--session-id");`,
+    `const sid = at >= 0 ? argv[at + 1] : "no-session";`,
+    `const resumed = Boolean(process.env.FAKE_MUSE_RESUMED);`,
+    `if (argv.includes("--yolo")) { fs.mkdirSync("generated_images", { recursive: true }); fs.writeFileSync(path.join("generated_images", "octopus.png"), "png"); }`,
+    `const ev = (payload_type, payload) => console.log(JSON.stringify({ stream: { kind: "session", id: sid }, payload_type, payload }));`,
+    `ev("run.model.configured", { model_id: "muse-spark-1.3", source: resumed && !process.env.FAKE_MUSE_LOST ? "replay" : "startup" });`,
+    `ev("task.lifecycle.proposed", { task_id: "t1", event: { task_kind: "model.meta.response" } });`,
+    `ev("task.lifecycle.started", { task_id: "t1" });`,
+    `ev("run.output.delta", { text: "saved generated_images/octopus.png" });`,
+    `ev("run.terminal.completed", { terminal: "completed", text: "saved generated_images/octopus.png" });`,
+  ].join("\n"));
+});
+
+const museArgs = (): string[] => JSON.parse(fs.readFileSync(path.join(CAP, "muse-args.json"), "utf8"));
+
+describe("handing work to another runtime", () => {
+  test("without --work it answers and acts on nothing: no autonomy flag reaches the runtime", () => {
+    const dir = fs.mkdtempSync(path.join(TMP, "plain-"));
+    const r = spawnSync("bun", [SCRIPT, "--quiet", "--runtime=muse-code", "describe an octopus"], {
+      encoding: "utf8", cwd: dir,
+      env: { ...process.env, PATH: `${BIN}${path.delimiter}${process.env.PATH ?? ""}`, HARNESS_LOGS_DIR: LOGS, NO_COLOR: "1", FAKE_CAPTURE_DIR: CAP },
+    });
+    expect(r.status).toBe(0);
+    expect(museArgs()).not.toContain("--yolo");
+    expect(fs.existsSync(path.join(dir, "generated_images"))).toBe(false);
+  });
+
+  test("--work lets it act in the caller's folder, and the file is there for the caller to carry on with", () => {
+    const dir = fs.mkdtempSync(path.join(TMP, "work-"));
+    const r = spawnSync("bun", [SCRIPT, "--json", "--runtime=muse-code", "--work", "make an image of an octopus"], {
+      encoding: "utf8", cwd: dir,
+      env: { ...process.env, PATH: `${BIN}${path.delimiter}${process.env.PATH ?? ""}`, HARNESS_LOGS_DIR: LOGS, NO_COLOR: "1", FAKE_CAPTURE_DIR: CAP },
+    });
+    expect(r.status).toBe(0);
+    expect(museArgs()).toContain("--yolo");
+    expect(fs.existsSync(path.join(dir, "generated_images", "octopus.png"))).toBe(true);
+    const v = JSON.parse(r.stdout);
+    expect(v.result).toBe("saved generated_images/octopus.png");
+    expect(typeof v.session_id).toBe("string");
+    expect(v.gate).toBeNull();
+  });
+
+  test("the operator's headless_skip_permissions=0 still holds with --work", () => {
+    run(["--quiet", "--runtime=muse-code", "--work", "make an image"], { NIRVANA_HEADLESS_SKIP_PERMISSIONS: "0" });
+    expect(museArgs()).not.toContain("--yolo");
+  });
+
+  test("--session goes back to that session, and a session the runtime no longer has is said so", () => {
+    const back = JSON.parse(run(["--json", "--runtime=muse-code", "--session=0b4f-session", "now a blue background"], { FAKE_MUSE_RESUMED: "1" }).out);
+    expect(museArgs().join(" ")).toContain("--session-id 0b4f-session");
+    expect(back.session_id).toBe("0b4f-session");
+    expect(back.resume_lost).toBe(false);
+    const lost = JSON.parse(run(["--json", "--runtime=muse-code", "--session=0b4f-session", "now a blue background"], { FAKE_MUSE_RESUMED: "1", FAKE_MUSE_LOST: "1" }).out);
+    expect(lost.resume_lost).toBe(true);
+    expect(lost.warnings.join(" ")).toContain("resume failed");
+  });
+
+  test("every run says how to continue its session, and work is never called checked", () => {
+    const { err } = run(["--runtime=muse-code", "--work", "make an image"]);
+    expect(err).toMatch(/session \S+: continue it with nrv exec --runtime=muse-code --work --session=\S+/);
+    expect(err).toContain("nothing checked what it made in this folder");
+    expect(err).not.toContain("produced no artifact");
+  });
+
+  test("an empty --session is usage", () => {
+    expect(run(["--session=", "hello"]).code).toBe(4);
+  });
+});
+
+describe("--detach: work longer than the caller's command limit", () => {
+  const JOB = path.join(import.meta.dir, "..", "scripts", "job.ts");
+  const env = { NIRVANA_JOB_DB: JOBS_DB };
+
+  test("prints a job id at once; nrv job wait hands back the answer, and the prompt is kept nowhere", () => {
+    const started = run(["--runtime=muse-code", "--work", "--detach", "a confidential octopus for the acquisition deck"], env);
+    expect(started.code).toBe(0);
+    const id = started.out.trim();
+    expect(id).toMatch(/^job-\d{8}-\d{6}-[0-9a-f]{6}$/);
+    const w = spawnSync("bun", [JOB, "wait", id, "--timeout", "60", "--json"], { encoding: "utf8", env: { ...process.env, ...env }, cwd: TMP });
+    expect(w.status).toBe(0);
+    const v = JSON.parse(w.stdout);
+    expect(v.result.result).toBe("saved generated_images/octopus.png");
+    expect(v.job.state).toBe("answered");
+    expect(v.job.command.join(" ")).not.toContain("acquisition");
+    expect(v.job.command.join(" ")).toContain("--work");
+    const jobsDir = path.dirname(v.job.log_file);
+    expect(fs.readdirSync(jobsDir).filter((f) => f.endsWith(".prompt.md"))).toEqual([]);
+    expect(fs.readFileSync(JOBS_DB).toString("latin1")).not.toContain("acquisition");
+    const text = spawnSync("bun", [JOB, "status", id], { encoding: "utf8", env: { ...process.env, ...env }, cwd: TMP });
+    expect(text.stdout).toContain("saved generated_images/octopus.png");
+    expect(text.stdout).toContain("session:");
+  });
+
+  test("a dispatched role cannot start one either: refused before any job exists", () => {
+    const before = fs.existsSync(JOBS_DB) ? fs.readFileSync(JOBS_DB).length : 0;
+    const r = run(["--runtime=muse-code", "--detach", "hello"], { ...env, NIRVANA_DISPATCH_ROLE: "squad" });
+    expect(r.code).not.toBe(0);
+    expect(r.err).toContain("dispatch refused");
+    expect(r.out.trim()).toBe("");
+    expect(fs.existsSync(JOBS_DB) ? fs.readFileSync(JOBS_DB).length : 0).toBe(before);
+  });
+});

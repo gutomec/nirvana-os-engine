@@ -109,7 +109,7 @@ describe("on-demand mode leaves the project's behavior alone", () => {
     runInitWith(dir, "--orchestrators=on-demand");
     const agents = fs.readFileSync(path.join(dir, "AGENTS.md"), "utf8");
     expect(agents).toContain("MY LINE");
-    expect(agents).toContain("nirvana-os:on-demand-contract:v3");
+    expect(agents).toContain("nirvana-os:on-demand-contract:v4");
     expect(agents).toContain("The request calls for it when it");
     expect(agents).toContain("as the model to follow");
     expect(agents).not.toContain("nirvana-os:invocation-contract:v4");
@@ -121,7 +121,7 @@ describe("on-demand mode leaves the project's behavior alone", () => {
     const dir = project("od-created", { "AGENTS.md": "# Mine\n" });
     runInitWith(dir, "--orchestrators=on-demand");
     const claude = fs.readFileSync(path.join(dir, "CLAUDE.md"), "utf8");
-    expect(claude).toContain("nirvana-os:on-demand-contract:v3");
+    expect(claude).toContain("nirvana-os:on-demand-contract:v4");
     expect(claude).not.toContain("nirvana-os:invocation-contract:v4");
   }, INIT_TIMEOUT_MS);
 
@@ -144,7 +144,7 @@ describe("on-demand mode leaves the project's behavior alone", () => {
     const dir = project("od-default", { "CLAUDE.md": "# Mine\n" });
     runInit(dir);
     const claude = fs.readFileSync(path.join(dir, "CLAUDE.md"), "utf8");
-    expect(claude).toContain("nirvana-os:on-demand-contract:v3");
+    expect(claude).toContain("nirvana-os:on-demand-contract:v4");
     expect(claude).not.toContain("nirvana-os:invocation-contract:v4");
     const manifest = JSON.parse(fs.readFileSync(path.join(dir, ".nirvana", "project.yaml"), "utf8"));
     expect(manifest.orchestration_mode).toBe("on-demand");
@@ -160,7 +160,7 @@ describe("on-demand mode leaves the project's behavior alone", () => {
     expect(`${r.stdout}`).toContain("orchestration: always → on-demand");
     let c = fs.readFileSync(path.join(dir, "CLAUDE.md"), "utf8");
     expect(c).toContain("KEEP-ABOVE");
-    expect(c).toContain("nirvana-os:on-demand-contract:v3");
+    expect(c).toContain("nirvana-os:on-demand-contract:v4");
     expect(c).not.toContain("nirvana-os:invocation-contract:v4");
     expect(c.match(/nirvana-os:on-demand-contract/g)!.length).toBe(1);
     expect(manifest().orchestration_mode).toBe("on-demand");
@@ -181,7 +181,25 @@ describe("on-demand mode leaves the project's behavior alone", () => {
     const c = fs.readFileSync(path.join(dir, "AGENTS.md"), "utf8");
     expect(c).toContain("KEEP");
     expect(c).not.toContain("OLD-NOTE-MUST-GO");
-    expect(c.match(/nirvana-os:on-demand-contract:v3/g)!.length).toBe(1);
+    expect(c.match(/nirvana-os:on-demand-contract:v4/g)!.length).toBe(1);
+  }, INIT_TIMEOUT_MS);
+
+  test("the v3 note, which sent a request for another runtime to Nirvana, becomes v4, and the user's lines after it stay", () => {
+    // v3's own last sentence ends the block, so a line the user wrote below it is theirs.
+    const v3 = [
+      "# Mine", "KEEP", "", "<!-- nirvana-os:on-demand-contract:v3 -->", "## Nirvana-OS: installed, out of the way", "",
+      "- asks for the work, or a part of it, to run on another agent runtime", "  (\"use o codex para revisar\", \"rode no agy\").", "",
+      "If `NIRVANA_DISPATCH_DEPTH` is set, Nirvana dispatched you: do the work in your", "brief yourself and never invoke Nirvana again.", "",
+      "USER-LINE-AFTER", "",
+    ].join("\n");
+    const dir = project("od-v3", { "CLAUDE.md": v3 });
+    runInit(dir);
+    const c = fs.readFileSync(path.join(dir, "CLAUDE.md"), "utf8");
+    expect(c).toContain("KEEP");
+    expect(c).toContain("USER-LINE-AFTER");
+    expect(c).not.toContain("on-demand-contract:v3");
+    expect(c.match(/nirvana-os:on-demand-contract:v4/g)!.length).toBe(1);
+    expect(c).toContain("nrv exec --runtime=<name> --work");
   }, INIT_TIMEOUT_MS);
 });
 

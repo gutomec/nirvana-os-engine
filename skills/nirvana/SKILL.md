@@ -152,6 +152,30 @@ Dispatch needs one agent CLI on PATH (`claude`, `codex`, `agy`, `pi`,
 but cannot dispatch production: say so rather than producing inline. Every
 dispatch writes its audit chain to `~/.harness-logs/<date>/audit.jsonl`.
 
+### A part for another runtime, as itself
+
+A request that asks another agent runtime for a part of the work, and names
+neither Nirvana nor one of the user's businesses, squads or mind-clones, is not
+production: "peça ao muse uma imagem do polvo",
+"use o codex para revisar este arquivo". You keep the work and hand that part
+over as it is, with no brief, persona or gate.
+
+```bash
+nrv exec --runtime=<name> --work "<the part, in plain words, naming the files it needs>"
+```
+
+It runs in the current folder: `--work` lets it write files and run commands
+there, and without it the runtime only answers. Its answer comes back on
+stdout and its session id on stderr; `nrv exec --runtime=<name> --work
+--session=<id> "<change>"`, from the same folder, continues that session. When
+the part may outlast your command time limit, add `--detach`: it prints a job
+id, and `nrv job wait <id>` returns within 540 s with the answer once it ends
+(exit 124: still running, call it again). Then carry on with what it made.
+
+When the request wants that part to go through Nirvana or the user's
+businesses or squads, it is production: hand it to the harness as above, with
+the runtime named, and the dispatch runs on it (`--runtime <name>`).
+
 ## 4. Lifecycle: create, validate, inspect, migrate
 
 "crie uma empresa de X", "valide o squad Y", "inspecione a empresa Z", "migre o
