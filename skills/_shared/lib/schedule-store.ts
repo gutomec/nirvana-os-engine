@@ -18,6 +18,7 @@ import { randomBytes } from "node:crypto";
 import type { Database } from "bun:sqlite";
 import { getJob, refreshJob } from "./job-store.ts";
 import { checkWhen, nextOccurrence, type When } from "./schedule-time.ts";
+import { cleanModelId } from "./system-model.ts";
 
 export type ScheduleTarget = { kind: "auto" } | { kind: "agent-x" } | { kind: "business"; slug: string } | { kind: "squad"; slug: string };
 
@@ -28,6 +29,8 @@ export type ScheduleAction =
       brief: string;
       /** The runtime that runs it; none: the one `nrv dispatch` would choose then. */
       runtime?: string | null;
+      /** The model its runtime uses (`nrv dispatch --model`); none: the runtime's own when it runs. */
+      model?: string | null;
       max_budget_usd?: number | null;
       safe?: boolean;
       /** Answers to the target's intake questions, by name. */
@@ -126,6 +129,12 @@ export function checkAction(action: ScheduleAction): ScheduleAction {
     for (const name of Object.keys(action.intake ?? {})) if (!INTAKE_NAME.test(name)) throw new Error(`"${name}" is not an intake question's name`);
     const kept: ScheduleAction = { kind: "dispatch", target: target.kind === "business" || target.kind === "squad" ? { kind: target.kind, slug: target.slug } : { kind: target.kind }, brief };
     if (action.runtime) kept.runtime = String(action.runtime).trim();
+    if (action.model) {
+      const model = cleanModelId(action.model);
+      if (!model) throw new Error(`"${action.model}" is not a model id`);
+      if (!kept.runtime) throw new Error("a model belongs to one runtime: say which runtime runs it");
+      kept.model = model;
+    }
     if (action.max_budget_usd != null) kept.max_budget_usd = action.max_budget_usd;
     if (action.safe) kept.safe = true;
     const intake = Object.fromEntries(Object.entries(action.intake ?? {}).map(([k, v]) => [k, String(v).trim()]).filter(([, v]) => v));

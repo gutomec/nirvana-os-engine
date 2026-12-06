@@ -14,7 +14,7 @@ import {
   anyActive, checkAction, claimSchedule, createSchedule, dueSchedules, FIRES_KEPT, getSchedule, listFires, listSchedules, nameOf,
   prepareSchedules, recordFire, removeSchedule, setEnabled, updateSchedule, type Schedule,
 } from "../lib/schedule-store.ts";
-import { fireSchedule, tick, type Launch } from "../../harness/lib/schedule-fire.ts";
+import { dispatchArgs, fireSchedule, tick, type Launch } from "../../harness/lib/schedule-fire.ts";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-schedules-"));
 const opened: Database[] = [];
@@ -53,6 +53,17 @@ describe("keeping a schedule", () => {
     expect(() => checkAction({ kind: "nothing" } as never)).toThrow("a dispatch or a bot's call");
     expect(checkAction({ ...DISPATCH, safe: false, intake: { tone: " formal ", empty: " " } })).toEqual({ ...DISPATCH, intake: { tone: "formal" } });
     expect(nameOf({ kind: "bot", bot: "ana", task: "\n  Read the news of the day.\nThen more." })).toBe("Read the news of the day.");
+  });
+
+  test("keeps a model with the runtime it belongs to, and passes both when it fires", () => {
+    expect(() => checkAction({ ...DISPATCH, runtime: null, model: "opus" })).toThrow("say which runtime runs it");
+    expect(() => checkAction({ ...DISPATCH, runtime: "claude-code", model: "opus; rm -rf ~" })).toThrow("is not a model id");
+    const kept = checkAction({ ...DISPATCH, runtime: "codex", model: " auto/best-free " });
+    expect(kept).toEqual({ ...DISPATCH, runtime: "codex", model: "auto/best-free" });
+    const args = dispatchArgs(kept as Extract<typeof kept, { kind: "dispatch" }>, "/tmp/brief.md");
+    expect(args).toContain("--runtime=codex");
+    expect(args).toContain("--model=auto/best-free");
+    expect(dispatchArgs({ ...DISPATCH, runtime: "codex" } as never, "/tmp/brief.md").some(arg => arg.startsWith("--model"))).toBe(false);
   });
 
   test("starts with its first moment, and lists the active ones first, the soonest first", () => {

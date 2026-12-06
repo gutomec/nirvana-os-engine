@@ -155,6 +155,8 @@ describe("refused before anything exists (exit 4)", () => {
     ["an unknown --mode", ["--auto", "x", "--exec", "--mode", "wat"], {}, /--mode expects agentic or cards/],
     ["an unknown --runtime", ["--agent-x", "x", "--exec", "--runtime", "nope"], {}, /unknown runtime 'nope' \(--runtime\)\. Valid: claude-code/],
     ["an unknown --exec=<runtime>", ["--agent-x", "x", "--exec=nope"], {}, /unknown runtime 'nope' \(--exec=\)/],
+    ["--model without a runtime", ["--agent-x", "x", "--exec", "--model", "opus"], {}, /--model names a model of one runtime: name the runtime too/],
+    ["a --model that is not an id", ["--agent-x", "x", "--exec", "--runtime", "claude-code", "--model", "op us;x"], {}, /--model 'op us;x' is not a model id/],
     ["an unknown NIRVANA_HOST_RUNTIME", ["--agent-x", "x", "--exec"], { NIRVANA_HOST_RUNTIME: "bogus" }, /unknown runtime 'bogus' \(NIRVANA_HOST_RUNTIME\)/],
     ["an unknown execution.default_runtime", ["--agent-x", "x", "--exec"], { NIRVANA_DEFAULT_RUNTIME: "bogus" }, /unknown runtime 'bogus' \(execution\.default_runtime/],
     ["--runtime naming the Gemini CLI (no longer a runtime)", ["--agent-x", "x", "--exec", "--runtime", "gemini-cli"], {}, /runtime 'gemini-cli' \(--runtime\): Gemini CLI is no longer supported; pick another runtime/],
@@ -312,6 +314,7 @@ const FAKE_CLAUDE = String.raw`
 import * as fs from "node:fs";
 import * as path from "node:path";
 const prompt = await Bun.stdin.text();
+fs.writeFileSync(path.join(process.env.FAKE_CAPTURE_DIR, "argv.json"), JSON.stringify(process.argv.slice(2)));
 const named = prompt.match(/\x60([^\x60]+)\x60\. Read it first/)?.[1] ?? null;
 fs.writeFileSync(path.join(process.env.FAKE_CAPTURE_DIR, "brief.json"), JSON.stringify({ file: named, text: named && fs.existsSync(named) ? fs.readFileSync(named, "utf8") : null }));
 const out = process.env.FAKE_CLAUDE_OUTPUTS_ROOT;
@@ -345,6 +348,15 @@ describe("a business run reads the brief the dispatch built", () => {
     expect(seen.text).toContain("[inferred assumptions");
     expect(seen.text).toContain(`Source brief: ${briefFile}`);
     expect(fs.readFileSync(briefFile, "utf8")).toBe("Produza o relatório final em report.html\n");
+  }, spawnBudgetMs(3) + 60_000);
+
+  test("--model: the run's runtime works on that model, and its session keeps it for a revision", () => {
+    const { fx, r } = run(["--runtime", "claude-code", "--model", "claude-fable-5-2"]);
+    expect([0, 2, 3]).toContain(r.status ?? -1);
+    const argv = JSON.parse(fs.readFileSync(path.join(fx.root, "capture", "argv.json"), "utf8")) as string[];
+    expect(argv[argv.indexOf("--model") + 1]).toBe("claude-fable-5-2");
+    const session = JSON.parse(fs.readFileSync(path.join(fx.projectRoot, "outputs", "proj-brief", "businesses", "fixture-biz", "session.json"), "utf8"));
+    expect(session.run_models).toEqual({ "claude-code": "claude-fable-5-2" });
   }, spawnBudgetMs(3) + 60_000);
 
   test("unchanged: the worker reads the --brief-file itself, so a decision appended mid-run reaches it", () => {

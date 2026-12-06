@@ -169,7 +169,19 @@ Um host que roda um gateway de modelos neste computador (o Nirvana Desktop roda 
 
 `NIRVANA_GATEWAY_URL`, `NIRVANA_GATEWAY_KEY` e `NIRVANA_GATEWAY_MODELS` (JSON) dizem o mesmo para um processo e vencem o arquivo. Não é uma chave do schema: o arquivo nasce e morre com o processo do gateway, e um `pid` que já terminou faz o engine ignorá-lo, para nenhuma execução esperar num endereço que ninguém atende.
 
+O modelo de uma execução (`nrv dispatch --model`, em `NIRVANA_RUN_MODELS`) vai pelo gateway no lugar do modelo que o arquivo dá para aquele runtime.
+
 `_shared/lib/gateway.ts` aplica o gateway em `driverSpawnSync` e nas duas chamadas de `callHostAgent`, então vale para todo runner. Só uma chamada de modelo é roteada (`claude -p`, `codex exec`), e só para os runtimes que `models` cita. O claude recebe `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN` e o modelo em `--model` e nas variáveis de modelo, sem `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` nem os interruptores de nuvem. O codex recebe o gateway como provedor `nirvana_gateway`, em `-c` antes do subcomando, com a chave em `NIRVANA_GATEWAY_KEY`. O modelo do gateway substitui qualquer outro, inclusive o `execution.model`: é o modelo que a pessoa escolheu para aquele runtime.
+
+## O modelo de cada runtime
+
+O modelo que um spawn passa vem de `resolveSystemModel(runtime)`, em `_shared/lib/system-model.ts`, do mais específico para o menos:
+
+1. o da execução: `nrv dispatch --model=<id>`, que exige `--runtime=<nome>` e vale só para esse runtime. O dispatch o põe em `NIRVANA_RUN_MODELS` (`{ "<runtime>": "<modelo>" }`) para os processos da execução, o `session.json` o guarda em `run_models` para o `nrv revise`, e a ação de um agendamento o guarda em `model`;
+2. o que um host guarda para o runtime: `<NIRVANA_HOME|~>/.nirvana/runtime-models.json`, `{ "models": { "<runtime>": "<modelo>" } }`. O Nirvana Desktop grava esse arquivo para os runtimes que a pessoa marcou como o melhor do ranking;
+3. o pin `execution.model`, que vale para todos os runtimes.
+
+Sem nenhum, nada é passado e o runtime usa o padrão dele (a doutrina de `system-model.ts`). Um id de modelo aceita letras, dígitos e `. _ - : / @`, para caber `provider/model` e `auto/best-free`. `NIRVANA_HOST_DIR` muda a pasta de `gateway.json` e `runtime-models.json`; os testes a apontam para uma pasta própria, para nenhum host deste computador chegar neles.
 
 ## O `nrv doctor`
 
@@ -179,9 +191,9 @@ A seção `config` do doctor tem uma linha `config: files` com os três arquivos
 
 Variáveis que o schema não absorve, agrupadas pelo motivo:
 
-**Identidade e caminhos do processo.** Cada processo os recebe de quem o inicia; gravá-los num arquivo faria um projeto apontar para os diretórios de outro. `NIRVANA_HOME`, `NIRVANA_SKILLS_DIR`, `NIRVANA_DEPS_DIR`, `NIRVANA_PROJECT_ROOT`, `NIRVANA_PROJECT_SQUADS_DIR`, `NIRVANA_PROJECT_BUSINESSES_DIR`, `NIRVANA_PROJECT_MIND_CLONES_DIR`, `NIRVANA_PROJECT_SKILLS`, `NIRVANA_OUTPUTS_DIR`, `NIRVANA_STATE_DIR`, `NIRVANA_STATE_DB`, `NIRVANA_RUN_LEDGER_DB`, `NIRVANA_COOLDOWN_FILE`, `NIRVANA_SPEND_FILE`, `NIRVANA_PACKS_DIR`, `NIRVANA_SERVE_DIR`, `NIRVANA_SERVE_SESSIONS_ROOT`, `HARNESS_LOGS_DIR`, `MAESTRO_LOGS_DIR`, `SQUADS_DIR`, `BUSINESSES_DIR`, `BUSINESSES_LIBRARY`, `DNA_LIBRARY`, `MAESTRO_DIR`, `BUSINESSES_REGISTRY_PATH`, `SQUADS_REGISTRY_PATH`, `ROUTING_DIGEST_PATH`, `KEYWORD_ALIASES_PATH`.
+**Identidade e caminhos do processo.** Cada processo os recebe de quem o inicia; gravá-los num arquivo faria um projeto apontar para os diretórios de outro. `NIRVANA_HOME`, `NIRVANA_SKILLS_DIR`, `NIRVANA_DEPS_DIR`, `NIRVANA_PROJECT_ROOT`, `NIRVANA_PROJECT_SQUADS_DIR`, `NIRVANA_PROJECT_BUSINESSES_DIR`, `NIRVANA_PROJECT_MIND_CLONES_DIR`, `NIRVANA_PROJECT_SKILLS`, `NIRVANA_OUTPUTS_DIR`, `NIRVANA_STATE_DIR`, `NIRVANA_STATE_DB`, `NIRVANA_RUN_LEDGER_DB`, `NIRVANA_COOLDOWN_FILE`, `NIRVANA_SPEND_FILE`, `NIRVANA_PACKS_DIR`, `NIRVANA_SERVE_DIR`, `NIRVANA_SERVE_SESSIONS_ROOT`, `HARNESS_LOGS_DIR`, `MAESTRO_LOGS_DIR`, `SQUADS_DIR`, `BUSINESSES_DIR`, `BUSINESSES_LIBRARY`, `DNA_LIBRARY`, `MAESTRO_DIR`, `NIRVANA_HOST_DIR`, `BUSINESSES_REGISTRY_PATH`, `SQUADS_REGISTRY_PATH`, `ROUTING_DIGEST_PATH`, `KEYWORD_ALIASES_PATH`.
 
-**Identidade de um run.** Mudam a cada dispatch e são o pai que grava no filho. `NIRVANA_TRACE_ID`, `NIRVANA_PROJECT_ID`, `NIRVANA_BUSINESS_SLUG`, `NIRVANA_MULTI_TARGET_NODE_ID`, `NIRVANA_DISPATCH_TRACKS_RUN`, `NIRVANA_DISPATCH_SCRIPT`, `NIRVANA_RESOLVED_SQUAD_PATH`, `NIRVANA_BRIEF_VERIFIABLE`, `NIRVANA_BRIEF_RISK` (descrevem um brief, não uma preferência), `NIRVANA_RUNTIME`, `NIRVANA_AGENT_RUNTIME`, `NIRVANA_HOST_RUNTIME`, `NRV_IN_SWEEP`.
+**Identidade de um run.** Mudam a cada dispatch e são o pai que grava no filho. `NIRVANA_TRACE_ID`, `NIRVANA_PROJECT_ID`, `NIRVANA_BUSINESS_SLUG`, `NIRVANA_MULTI_TARGET_NODE_ID`, `NIRVANA_DISPATCH_TRACKS_RUN`, `NIRVANA_DISPATCH_SCRIPT`, `NIRVANA_RESOLVED_SQUAD_PATH`, `NIRVANA_BRIEF_VERIFIABLE`, `NIRVANA_BRIEF_RISK` (descrevem um brief, não uma preferência), `NIRVANA_RUN_MODELS`, `NIRVANA_RUNTIME`, `NIRVANA_AGENT_RUNTIME`, `NIRVANA_HOST_RUNTIME`, `NRV_IN_SWEEP`.
 
 **Escopo de biblioteca e locale.** Já têm contrato próprio em `.env`, `--scope` e `_shared/lib/scope.ts`; o `locale` do projeto vive no mesmo `.nirvana/config.yaml`, lido por `locale-resolver.ts`. `NIRVANA_SCOPE`, `NIRVANA_SCOPE_QUIET`, `NIRVANA_GLOBAL_INCLUDE_ONLY`, `NIRVANA_GLOBAL_EXCLUDE`, `NIRVANA_LOCALE`.
 

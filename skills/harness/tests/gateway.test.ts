@@ -21,7 +21,7 @@ const HOME = path.join(TMP, "home");
 for (const dir of [BIN, CAP, HOME]) fs.mkdirSync(dir, { recursive: true });
 
 const GATEWAY_VARS = ["NIRVANA_GATEWAY_URL", "NIRVANA_GATEWAY_KEY", "NIRVANA_GATEWAY_MODELS"];
-const MANAGED = [...GATEWAY_VARS, "NIRVANA_HOME", "NIRVANA_MODEL", "ANTHROPIC_MODEL", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "PATH", "FAKE_CAPTURE_DIR", "NIRVANA_AGENT_RUNTIME"];
+const MANAGED = [...GATEWAY_VARS, "NIRVANA_RUN_MODELS", "NIRVANA_HOME", "NIRVANA_MODEL", "ANTHROPIC_MODEL", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "PATH", "FAKE_CAPTURE_DIR", "NIRVANA_AGENT_RUNTIME"];
 const SAVED: Record<string, string | undefined> = {};
 const ENV_SEEN = ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "NIRVANA_GATEWAY_KEY"];
 const RECORD_ENV = `if (captureDir) fs.writeFileSync(path.join(captureDir, name + "-env.json"), JSON.stringify(Object.fromEntries(${JSON.stringify(ENV_SEEN)}.map(k => [k, process.env[k] ?? null]))));`;
@@ -158,6 +158,20 @@ describe("the driver", () => {
     expect(args).toContain('model="auto/cheap"');
     expect(args.indexOf("exec")).toBeGreaterThan(args.indexOf('model="auto/cheap"'));
     expect(seenEnv("codex").NIRVANA_GATEWAY_KEY).toBe("sk-gateway");
+  });
+
+  test("a run's own model goes through the gateway in place of the runtime's", () => {
+    name("claude-code", { "claude-code": "auto/best-free", codex: "auto/best-free" });
+    process.env.NIRVANA_RUN_MODELS = JSON.stringify({ "claude-code": "gemini/gemini-2.5-pro" });
+    try {
+      const args = run("claude-code");
+      expect(args[args.indexOf("--model") + 1]).toBe("gemini/gemini-2.5-pro");
+      expect(seenEnv("claude").ANTHROPIC_MODEL).toBe("gemini/gemini-2.5-pro");
+      // Another runtime keeps the gateway's model for it.
+      expect(run("codex")).toContain('model="auto/best-free"');
+    } finally {
+      delete process.env.NIRVANA_RUN_MODELS;
+    }
   });
 
   test("a runtime the gateway does not route goes directly", () => {

@@ -14,12 +14,15 @@
 //
 // Only Claude Code and Codex are routed, and only the ones `models` names: both
 // take another address for their own process alone, claude through environment
-// variables and codex through `-c` settings. The gateway's model replaces any
-// other, the person's pin included, because it is the model the person chose
-// for that runtime. The runtime's own sign-in and settings files are not touched.
+// variables and codex through `-c` settings. The model is the run's own when it
+// was started with one (`nrv dispatch --model`, a model the gateway offers),
+// otherwise the gateway's for that runtime, which replaces any other, the
+// person's pin included, because it is the model the person chose for that
+// runtime's runs. The runtime's own sign-in and settings files are not touched.
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { globalConfigPath } from "./settings.ts";
+import { hostFilesDir } from "./settings.ts";
+import { runModel } from "./system-model.ts";
 
 export const GATEWAY_RUNTIMES = ["claude-code", "codex"] as const;
 export type GatewayRuntime = (typeof GATEWAY_RUNTIMES)[number];
@@ -42,7 +45,7 @@ export const GATEWAY_KEY_ENV = "NIRVANA_GATEWAY_KEY";
 const PROVIDER = "nirvana_gateway";
 
 export function gatewayFile(env: NodeJS.ProcessEnv = process.env): string {
-  return path.join(path.dirname(globalConfigPath(env)), "gateway.json");
+  return path.join(hostFilesDir(env), "gateway.json");
 }
 
 function alive(pid: unknown): boolean {
@@ -95,8 +98,8 @@ export function gatewayRoute(cli: string, args: string[], env: NodeJS.ProcessEnv
   const call = runtime === "claude-code" ? args.includes("-p") || args.includes("--print") : args.includes("exec");
   if (!call) return null;
   const found = readGateway(env);
-  const model = found?.models[runtime];
-  return found && model ? { runtime, model, gateway: found } : null;
+  const routed = found?.models[runtime];
+  return found && routed ? { runtime, model: runModel(runtime, env) ?? routed, gateway: found } : null;
 }
 
 /** The arguments without the `flag value` and `flag=value` pairs of these flags whose value `drop` names. */

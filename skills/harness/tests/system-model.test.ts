@@ -3,7 +3,9 @@ import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { isEffortLevel, resolvePinnedEffort, resolveSystemModel, sanitizeModelId, toAlias } from "../../_shared/lib/system-model.ts";
+import { cleanModelId, isEffortLevel, resolvePinnedEffort, resolveSystemModel, runModelsRecord, runtimeModelsFile, sanitizeModelId, toAlias } from "../../_shared/lib/system-model.ts";
+import { mkdirSync, rmSync } from "node:fs";
+import { dirname } from "node:path";
 
 describe("toAlias (sempre o alias para família Claude)", () => {
   test("ids completos → alias", () => {
@@ -127,5 +129,61 @@ describe("resolvePinnedEffort — same contract as the model", () => {
     process.env.NIRVANA_EFFORT = "altissimo";
     expect(resolvePinnedEffort()).toBeNull();
     expect(isEffortLevel("altissimo")).toBe(false);
+  });
+});
+
+describe("resolveSystemModel — the person's choice for a runtime: the run's, the host's, then the pin", () => {
+  const saved = { ...process.env };
+  beforeEach(() => {
+    delete process.env.NIRVANA_MODEL;
+    delete process.env.NIRVANA_RUN_MODELS;
+    rmSync(runtimeModelsFile(), { force: true });
+  });
+  afterEach(() => {
+    process.env = { ...saved };
+    rmSync(runtimeModelsFile(), { force: true });
+  });
+  const keep = (models: Record<string, unknown>) => {
+    mkdirSync(dirname(runtimeModelsFile()), { recursive: true });
+    writeFileSync(runtimeModelsFile(), JSON.stringify({ models }));
+  };
+
+  test("the tests read a host folder of their own, never a host app on this machine", () => {
+    expect(runtimeModelsFile()).toBe(join(process.env.NIRVANA_HOST_DIR!, "runtime-models.json"));
+  });
+
+  test("a run's model is its runtime's only, kept whole, and beats the host's and the pin", () => {
+    process.env.NIRVANA_MODEL = "opus";
+    keep({ "claude-code": "sonnet" });
+    process.env.NIRVANA_RUN_MODELS = JSON.stringify({ "claude-code": "claude-fable-5-2", codex: "gpt-5.5" });
+    expect(resolveSystemModel("claude-code")).toBe("claude-fable-5-2");
+    expect(resolveSystemModel("codex")).toBe("gpt-5.5");
+    // The pin still applies where nothing more specific was chosen.
+    expect(resolveSystemModel("pi")).toBe("opus");
+    expect(runModelsRecord()).toEqual({ "claude-code": "claude-fable-5-2", codex: "gpt-5.5" });
+  });
+
+  test("a host's model for a runtime applies to that runtime's runs, and never to another's", () => {
+    keep({ "antigravity-cli": "gemini-3-pro", codex: "bad id;" });
+    expect(resolveSystemModel("antigravity-cli")).toBe("gemini-3-pro");
+    expect(resolveSystemModel("codex")).toBeNull();
+    expect(resolveSystemModel("claude-code")).toBeNull();
+    // Without a runtime, only the pin: what nrv doctor reports.
+    expect(resolveSystemModel()).toBeNull();
+  });
+
+  test("a broken file or variable is no choice at all", () => {
+    mkdirSync(dirname(runtimeModelsFile()), { recursive: true });
+    writeFileSync(runtimeModelsFile(), "{ not json");
+    process.env.NIRVANA_RUN_MODELS = "nope";
+    expect(resolveSystemModel("claude-code")).toBeNull();
+    expect(runModelsRecord()).toBeNull();
+  });
+
+  test("cleanModelId keeps provider/model and auto ids, and refuses anything a shell would read", () => {
+    expect(cleanModelId("gemini/gemini-2.5-pro")).toBe("gemini/gemini-2.5-pro");
+    expect(cleanModelId(" auto/best-free ")).toBe("auto/best-free");
+    expect(cleanModelId("qwen3-coder:free")).toBe("qwen3-coder:free");
+    for (const bad of ["", "-m", "a b", "x;y", "$(id)", "a`b`", 42]) expect(cleanModelId(bad)).toBe("");
   });
 });

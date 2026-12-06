@@ -32,6 +32,28 @@ describe("writeWorkerSession", () => {
     expect(Number.isFinite(Date.parse(onDisk.created_at))).toBe(true);
   });
 
+  test("keeps the model the run was started with, so a revision continues on it", () => {
+    const run = runFolder();
+    const saved = process.env.NIRVANA_RUN_MODELS;
+    try {
+      delete process.env.NIRVANA_RUN_MODELS;
+      const plain = writeWorkerSession({
+        projectId: "p0", kind: "agent-x", slug: "agent-x", runtime: "codex", sessionId: "s0",
+        projectDir: path.join(run, "plain"), projectRoot: "/project", outputsRoot: run, workspace: run,
+      });
+      expect(plain.data.run_models).toBeNull();
+      process.env.NIRVANA_RUN_MODELS = JSON.stringify({ codex: "gpt-5.5" });
+      const chosen = writeWorkerSession({
+        projectId: "p1", kind: "agent-x", slug: "agent-x", runtime: "codex", sessionId: "s1",
+        projectDir: path.join(run, "chosen"), projectRoot: "/project", outputsRoot: run, workspace: run,
+      });
+      expect(JSON.parse(fs.readFileSync(chosen.file, "utf8")).run_models).toEqual({ codex: "gpt-5.5" });
+    } finally {
+      if (saved === undefined) delete process.env.NIRVANA_RUN_MODELS;
+      else process.env.NIRVANA_RUN_MODELS = saved;
+    }
+  });
+
   test("a runtime that returned no session id is recorded as null, never invented", () => {
     const run = runFolder();
     const { data } = writeWorkerSession({
