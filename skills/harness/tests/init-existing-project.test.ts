@@ -200,6 +200,8 @@ describe("on-demand mode leaves the project's behavior alone", () => {
     expect(c).not.toContain("on-demand-contract:v3");
     expect(c.match(/nirvana-os:on-demand-contract:v4/g)!.length).toBe(1);
     expect(c).toContain("nrv exec --runtime=<name> --work");
+    expect(c).toContain("nrv muse-app \"<the part, in plain words>\" --out <folder>");
+    expect(c).toContain("used only when the request clearly asks");
   }, INIT_TIMEOUT_MS);
 });
 

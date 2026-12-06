@@ -307,6 +307,8 @@ case "$cmd" in
     exec "$BUN_BIN" "$SKILLS/_shared/scripts/schema.ts" "$@" ;;
   exec)
     exec "$BUN_BIN" "$SKILLS/harness/scripts/exec.ts" "$@" ;;
+  muse-app)
+    exec "$BUN_BIN" "$SKILLS/harness/scripts/muse-app.ts" "$@" ;;
   build-catalog)
     exec "$BUN_BIN" "$SKILLS/harness/scripts/build-catalog.ts" "$@" ;;
   eval-recall)

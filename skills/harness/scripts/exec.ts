@@ -44,7 +44,7 @@
 //   nrv exec --runtime=muse-code --work --session=<id> "now give it a blue background"
 import { EXIT } from "../../_shared/lib/bun-helpers.ts";
 import { createJob, finishJob, newJobId, openJobStore } from "../../_shared/lib/job-store.ts";
-import { execResultFile, JOB_ID_ENV, jobLogFile, startDetachedJob } from "../lib/job-launch.ts";
+import { jobResultFile, JOB_ID_ENV, jobLogFile, startDetachedJob } from "../lib/job-launch.ts";
 import { roleMayDispatch, roleRefusalMessage } from "../../_shared/lib/dispatch-depth.ts";
 import { runHeadless, runtimeAvailable, listRuntimes, retiredRuntimeMessage, type Runtime } from "../../_shared/lib/host-agent-driver.ts";
 import { canonicalRuntimeName, resolveRunRuntime, unavailableRuntimeMessage } from "../lib/runtime-rules.ts";
@@ -254,7 +254,7 @@ const report = {
 };
 if (job) {
   // What `nrv job wait` hands back for this job: the report, beside its log.
-  try { fs.writeFileSync(execResultFile(job.id), JSON.stringify(report, null, 2), { mode: 0o600 }); } catch { /* the log still has it */ }
+  try { fs.writeFileSync(jobResultFile(job.id), JSON.stringify(report, null, 2), { mode: 0o600 }); } catch { /* the log still has it */ }
   try { finishJob(job.db, job.id, { exit_code: r.ok ? EXIT.OK : EXIT.FAILURES, state: r.ok ? "answered" : "failed", cost_usd: r.costUsd ?? null }); } catch { /* the store refreshes a gone pid as lost */ }
 }
 
