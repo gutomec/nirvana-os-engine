@@ -6,7 +6,7 @@
 //           --every 30m|2h|1d|1w [--from "2026-12-07 09:00"]
 //           --cron "0 9 * * 1-5"
 //     what  --squad <slug> | --business <slug> | --auto | --agent-x, with --brief "<text>" | --brief-file <file>,
-//           [--runtime <name>] [--max-budget <usd>] [--safe] [--intake <name>=<value>]...
+//           [--runtime <name> [--model <id>]] [--max-budget <usd>] [--safe] [--intake <name>=<value>]...
 //           --bot <bot> --task "<text>" [--host nirvana|openbot|hermes]
 //   nrv schedule list [--project <dir>] [--json]
 //   nrv schedule show <id> [--json]
@@ -42,7 +42,7 @@ const USAGE = [
   "           --every 30m|2h|1d|1w [--from \"2026-12-07 09:00\"]   (the first time: --from, else the next minute)",
   "           --cron \"<minute> <hour> <day> <month> <weekday>\"   (\"0 9 * * 1-5\": weekdays at 09:00)",
   "    what:  --squad <slug> | --business <slug> | --auto | --agent-x  with  --brief \"<text>\" | --brief-file <file>",
-  "           [--runtime <name>] [--max-budget <usd>] [--safe] [--intake <name>=<value>]",
+  "           [--runtime <name> [--model <id>]] [--max-budget <usd>] [--safe] [--intake <name>=<value>]",
   "           --bot <bot> --task \"<text>\" [--host nirvana|openbot|hermes]",
   "  list [--project <dir>] [--json]           the schedules, the soonest first",
   "  show <id> [--json]                        one schedule, its next times and what it started",
@@ -135,7 +135,7 @@ function actionFromFlags(base?: ScheduleAction): ScheduleAction | undefined {
   if (flags["agent-x"]) targets.push({ kind: "agent-x" });
   if (targets.length + (text("bot") ? 1 : 0) > 1) fail("the work goes to one target: a squad, a business, auto, agent-x or a bot", EXIT.INVALID_ARGS);
   const intake = repeated("intake");
-  const touched = targets.length || text("bot") || ["brief", "brief-file", "task", "runtime", "max-budget", "host"].some(text) || flags.safe || flags["no-safe"] || intake.length;
+  const touched = targets.length || text("bot") || ["brief", "brief-file", "task", "runtime", "model", "max-budget", "host"].some(text) || flags.safe || flags["no-safe"] || intake.length;
   if (!touched) return undefined;
 
   if (text("bot") || (!targets.length && base?.kind === "bot")) {
@@ -166,6 +166,8 @@ function actionFromFlags(base?: ScheduleAction): ScheduleAction | undefined {
     target,
     brief,
     runtime: text("runtime") ?? previous?.runtime ?? null,
+    // Another runtime drops the old one's model: it was that vendor's.
+    model: text("model") ?? (text("runtime") && text("runtime") !== previous?.runtime ? null : previous?.model ?? null),
     max_budget_usd: budget !== undefined ? Number(budget) : (previous?.max_budget_usd ?? null),
     safe: flags["no-safe"] ? false : Boolean(flags.safe) || Boolean(previous?.safe),
     intake: answers,

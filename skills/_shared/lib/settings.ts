@@ -93,6 +93,15 @@ export function globalConfigPath(env: SettingsEnv = process.env): string {
   return path.join(homeOf(env), ".nirvana", "config.yaml");
 }
 
+/**
+ * Where a host app leaves files for the engine while it runs (gateway.json,
+ * runtime-models.json): next to the global config, or NIRVANA_HOST_DIR, which
+ * the tests point at a folder of their own so no live host reaches them.
+ */
+export function hostFilesDir(env: SettingsEnv = process.env): string {
+  return env.NIRVANA_HOST_DIR?.trim() || path.dirname(globalConfigPath(env));
+}
+
 export function projectConfigPath(projectRoot: string): string {
   return path.join(projectRoot, ".nirvana", "config.yaml");
 }

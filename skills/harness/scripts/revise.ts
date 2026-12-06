@@ -77,6 +77,7 @@ import { returnHandoffLines } from "../lib/return-handoff.ts";
 import { notifyFinish } from "../lib/finish-notice.ts";
 import { createJob, finishJob, JOB_ID_RE, noteJob, openJobStore, stateFromExit } from "../../_shared/lib/job-store.ts";
 import { JOB_ID_ENV } from "../lib/job-launch.ts";
+import { RUN_MODELS_ENV } from "../../_shared/lib/system-model.ts";
 
 const ANSI = { reset: "\x1b[0m", bold: "\x1b[1m", dim: "\x1b[2m", green: "\x1b[32m", red: "\x1b[31m", yellow: "\x1b[33m", cyan: "\x1b[36m", lime: "\x1b[38;5;154m" };
 const noColor = process.argv.includes("--no-color") || !process.stdout.isTTY;
@@ -253,6 +254,10 @@ const metaStr = (key: string): string | null => {
 // there. The ledger's runtime is the fallback for a session that never named one.
 const sessionRuntime = ((session.runtime as string) || ledger?.row?.runtime || "") as Runtime;
 const sessionId = session.session_id as string | null;
+// The model the run was started with goes on with its revisions, on its runtime only.
+if (session.run_models && typeof session.run_models === "object" && !process.env[RUN_MODELS_ENV]) {
+  process.env[RUN_MODELS_ENV] = JSON.stringify(session.run_models);
+}
 // The worker's slug: the business's, the squad's, or "agent-x".
 const slug = ((kind === "business" ? session.business_slug : session.target_slug) as string) || sessions[0].slug;
 const projDir = session.project_dir as string;

@@ -32,7 +32,9 @@
 // What is left is the explicit pin and only that: `execution.model`
 // (`NIRVANA_MODEL`, or the project/global config). Empty is the default, and
 // empty means the child decides.
-import { resolveSetting } from "./settings.ts";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { hostFilesDir, resolveSetting } from "./settings.ts";
 
 // Sanitizes a model id: strips real ANSI escapes AND ANSI fragments that leak
 // into a saved value (Claude Code's `/model` can record the label in bold and
@@ -62,20 +64,90 @@ export function toAlias(model: string): string {
   return fam ? fam[1] : model;
 }
 
+/** A model id as a run or a host names it, or "": an OmniRoute-style `provider/model` or `auto/best-free` is kept whole. */
+export function cleanModelId(raw: unknown): string {
+  const s = typeof raw === "string" ? raw.trim() : "";
+  return /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,199}$/.test(s) ? s : "";
+}
+
+/** Set by `nrv dispatch --model` for the run's own processes: `{ "<runtime>": "<model>" }`. */
+export const RUN_MODELS_ENV = "NIRVANA_RUN_MODELS";
+
+function modelsIn(raw: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const [runtime, model] of Object.entries(raw as Record<string, unknown>)) {
+    const id = cleanModelId(model);
+    if (id) out[runtime] = id;
+  }
+  return out;
+}
+
 /**
- * The model the USER PINNED for Nirvana's spawns, or null.
+ * The models this process's run was started with, as its session record keeps
+ * them (`run_models`), so `nrv revise` continues on the same model; null when
+ * the run named none.
+ */
+export function runModelsRecord(env: NodeJS.ProcessEnv = process.env): Record<string, string> | null {
+  if (!env[RUN_MODELS_ENV]) return null;
+  try {
+    const models = modelsIn(JSON.parse(env[RUN_MODELS_ENV]!));
+    return Object.keys(models).length ? models : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The model this run was started with for `runtime` (`nrv dispatch --model`), or null. */
+export function runModel(runtime: string | undefined, env: NodeJS.ProcessEnv = process.env): string | null {
+  if (!runtime || !env[RUN_MODELS_ENV]) return null;
+  try {
+    return modelsIn(JSON.parse(env[RUN_MODELS_ENV]!))[runtime] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Where a host keeps the model each runtime's runs use when a run names none:
+ * `<NIRVANA_HOME|~>/.nirvana/runtime-models.json`, `{ "models": { "<runtime>": "<model>" } }`.
+ * Nirvana Desktop writes it for the runtimes the person set to "best of the
+ * rankings", and keeps it current as the rankings change.
+ */
+export function runtimeModelsFile(env: NodeJS.ProcessEnv = process.env): string {
+  return path.join(hostFilesDir(env), "runtime-models.json");
+}
+
+/** The model a host keeps for `runtime`'s runs, or null. */
+export function hostModel(runtime: string | undefined, env: NodeJS.ProcessEnv = process.env): string | null {
+  if (!runtime) return null;
+  try {
+    return modelsIn((JSON.parse(fs.readFileSync(runtimeModelsFile(env), "utf8")) as { models?: unknown }).models)[runtime] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The model a spawn on `runtime` passes, or null.
  *
  * null is the normal answer and means "pass no model": the child CLI uses
- * whatever its own configuration says, which is the user's default. A pin is
- * `execution.model` / `NIRVANA_MODEL` — something the user set ON PURPOSE for
- * this engine, which is why it applies to every runtime they dispatch to.
+ * whatever its own configuration says, which is the user's default. Only a
+ * choice the person made names one, the most specific first:
  *
- * The `runtime` parameter is kept for callers and for symmetry with
- * `resolvePinnedEffort`; the pin is runtime-independent by design, because a
- * user who writes `NIRVANA_MODEL=gpt-5.3-codex` and then dispatches agy has
- * made a mistake the engine should surface, not silently rewrite.
+ * 1. the run's own model (`nrv dispatch --model`, for the run's runtime only);
+ * 2. the model a host keeps for this runtime (`runtime-models.json`), which
+ *    exists only when the person asked their host for it;
+ * 3. the pin, `execution.model` / `NIRVANA_MODEL`, which applies to every
+ *    runtime: a user who writes `NIRVANA_MODEL=gpt-5.3-codex` and then
+ *    dispatches agy has made a mistake the engine should surface, not
+ *    silently rewrite.
+ *
+ * Without a runtime, only the pin (what `nrv doctor` reports).
  */
-export function resolveSystemModel(_runtime?: string): string | null {
+export function resolveSystemModel(runtime?: string): string | null {
+  const chosen = runModel(runtime) ?? hostModel(runtime);
+  if (chosen) return chosen;
   const pinned = sanitizeModelId(resolveSetting("execution.model").value);
   return pinned ? toAlias(pinned) : null;
 }

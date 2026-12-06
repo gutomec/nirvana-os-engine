@@ -14,6 +14,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { ensureDir } from "../../_shared/lib/ensure-dir.ts";
 import { sessionHome } from "../../_shared/lib/host-agent-driver.ts";
+import { runModelsRecord } from "../../_shared/lib/system-model.ts";
 
 export type RunSessionKind = "business" | "squad" | "agent-x";
 
@@ -134,6 +135,8 @@ export function writeWorkerSession(s: WorkerSession): { file: string; data: Reco
     // session ran in that project's folder, and is resumed from there.
     outputs_root: s.outputsRoot, workspace: sessionHome(s.sessionId) ?? s.workspace, manifest: s.manifest ?? null,
     created_at: new Date().toISOString(),
+    // The model the run was started with, so a revision continues on it.
+    run_models: runModelsRecord(),
   };
   ensureDir(s.projectDir);
   const file = path.join(s.projectDir, "session.json");

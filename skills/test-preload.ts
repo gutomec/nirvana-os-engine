@@ -106,6 +106,12 @@ if (process.env.NIRVANA_NOTIFY_ON_FINISH === undefined) process.env.NIRVANA_NOTI
 if (process.env.NIRVANA_ORCA_BOTS_DIR === undefined) {
   process.env.NIRVANA_ORCA_BOTS_DIR = path.join(process.env.HARNESS_LOGS_DIR!, "orca-bots");
 }
+// A host's files for the engine (a model gateway, the models it keeps per
+// runtime): a test reads its own, never a host app running on this machine.
+if (process.env.NIRVANA_HOST_DIR === undefined) {
+  process.env.NIRVANA_HOST_DIR = path.join(process.env.HARNESS_LOGS_DIR!, "host");
+}
+
 // And Hermes Agent's profiles: `nrv team sync --host hermes` writes a profile's
 // SOUL.md and `profile.yaml`, and with --create runs `hermes profile create`.
 if (process.env.NIRVANA_HERMES_HOME === undefined) {

@@ -83,6 +83,7 @@ import { maybeSweep } from "./supervisor.ts";
 import * as runLedger from "../lib/run-ledger.ts";
 import { loadHarnessConfig } from "../lib/harness-config.ts";
 import { describeSettingSource, resolveSetting, settingsEnvForChild } from "../../_shared/lib/settings.ts";
+import { cleanModelId, RUN_MODELS_ENV, runModelsRecord } from "../../_shared/lib/system-model.ts";
 import { planRouteWithFallback, resolveDispatchPlan, runAgentX, type DispatchPlan } from "../lib/dispatch-cascade.ts";
 import { runSquadHeadless } from "../lib/squad-exec.ts";
 import { partsToPlan } from "../lib/auto-parts-plan.ts";
@@ -154,7 +155,7 @@ function arg(name: string, fallback?: string): string | undefined {
 // filter(!startsWith("--")) treats the "X" in "--project X" as a positional,
 // which made "--project caso-bruno" leak its value as the inline brief and
 // override --brief-file. Skip the token after each known value-flag.
-const VALUE_FLAGS = new Set(["--project", "--runtime", "--manifest", "--brief-file", "--outputs-root", "--max-budget", "--timeout", "--max-revisions", "--execution-mode", "--gauntlet-intensity", "--business", "--squad", "--run-id", "--mode", "--scope", "-s", "--continue-from", "--intake"]);
+const VALUE_FLAGS = new Set(["--project", "--runtime", "--model", "--manifest", "--brief-file", "--outputs-root", "--max-budget", "--timeout", "--max-revisions", "--execution-mode", "--gauntlet-intensity", "--business", "--squad", "--run-id", "--mode", "--scope", "-s", "--continue-from", "--intake"]);
 /** Flags that take no value. With VALUE_FLAGS, everything this command reads
  *  (`--scope`/`-s` is read by the scope resolver). */
 const BOOLEAN_FLAGS = new Set(["--auto", "--agent-x", "--judge-x", "--exec", "--run", "--claude-code", "--scaffold-only", "--zip", "--pdf", "--html",
@@ -582,6 +583,7 @@ function printUsage(write: (line: string) => void): void {
     "    --exec[=<runtime>]      run it: execute, verify, gate, deliver. Without --exec the command refuses",
     "    --scaffold-only         prepare the run folder and the prompt without running them (exit 3)",
     `    --runtime=<name>        ${runtimes}, or auto to let a decision model choose (default: ${sessionHost ? `${sessionHost}, ` : ""}the runtime of this session)`,
+    "    --model=<id>            the model this run's runtime uses, for every call the run makes on it; needs --runtime=<name> (default: the runtime's own, see execution.model)",
     "    --claude-code           shortcut for --exec=claude-code",
     "    --brief-file=<path>     the brief in a file (alternative to an inline brief)",
     "    --manifest=<path>       deliverables.json, the expected paths (business only)",
@@ -800,6 +802,19 @@ const explicitRuntime: Runtime | null = (() => {
   if (continued && continueFrom?.data.session_id && runtimeAvailable(continued)) return continued;
   return null;
 })();
+// `--model`: a model belongs to one runtime's vendor, so it is the named
+// runtime's for this run, never the router's or a decision model's pick. Every
+// process of the run reads it through resolveSystemModel and a gateway route; a
+// dispatch the run itself starts (a plan's nodes) inherits it.
+const modelFlag = arg("--model");
+if (modelFlag !== undefined) {
+  const model = cleanModelId(modelFlag);
+  if (!model) refuse(`--model '${modelFlag}' is not a model id (letters, digits, '.', '_', '-', ':', '/', '@')`);
+  if (!explicitRuntime) refuse("--model names a model of one runtime: name the runtime too (--runtime=<name>)");
+  let inherited: Record<string, unknown> = {};
+  try { inherited = JSON.parse(process.env[RUN_MODELS_ENV] || "{}"); } catch { inherited = {}; }
+  process.env[RUN_MODELS_ENV] = JSON.stringify({ ...inherited, [explicitRuntime]: model });
+}
 // An unidentified host is a STATE THE SYSTEM DECLARES, never a silent
 // synonym for one vendor: env markers first, then the process tree, since a
 // host that exports no marker is still this process's ancestor
@@ -2723,7 +2738,7 @@ if (wantExec) {
             const sessionData: Record<string, any> = { project_id: pid, business_slug: slug, runtime: rt,
               session_id: sessionId, project_dir: projDir, project_root: projectRoot, outputs_root: oroot,
               workspace: sessionHome(sessionId) ?? runWorkspace ?? null,
-              zip_path: null, created_at: new Date().toISOString(), manifest: manifest ?? null };
+              zip_path: null, created_at: new Date().toISOString(), manifest: manifest ?? null, run_models: runModelsRecord() };
             fs.writeFileSync(sessionFile, JSON.stringify(sessionData, null, 2));
             const afterGate = () => runBusinessPostGate({ projectId: pid, businessSlug: slug, runtime: rt,
               projectDir: projDir, projectRoot, outputsRoot: oroot, skillsRoot: SKILLS,
@@ -2856,6 +2871,8 @@ if (wantExec) {
     // one completeness proof the system has (promised paths vs disk truth) and
     // silently downgrades to the scan fallback on every revision.
     manifest: manifest ?? null,
+    // The model the run was started with, so a revision continues on it.
+    run_models: runModelsRecord(),
   };
   fs.writeFileSync(sessionFile, JSON.stringify(sessionData, null, 2));
   // Session id into the ledger so the supervisor can resume this conversation.

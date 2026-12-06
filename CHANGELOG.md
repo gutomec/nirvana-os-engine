@@ -6,6 +6,15 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.16 — 2026-12-05
+
+Claude Code and Codex calls go through a model gateway while a host runs one, and a run can name its model.
+
+- **A host names its gateway, and every claude and codex call goes there.** A host that runs a model gateway on this computer, as Nirvana Desktop runs OmniRoute, writes `~/.nirvana/gateway.json` (under `NIRVANA_HOME` when set) while it runs: the gateway's address, a key, its process id and the model for each routed runtime. `NIRVANA_GATEWAY_URL`, `NIRVANA_GATEWAY_KEY` and `NIRVANA_GATEWAY_MODELS` say the same for one process and win over the file. Each `claude -p` and `codex exec` the engine starts, whether from a dispatch, a revision, a judge or a single question, then carries the gateway's address and key for its own process, and the gateway's model replaces any other, `execution.model` included. Claude gets them as environment variables, without the person's own Anthropic key or sign-in token; codex gets the gateway as its provider through `-c` settings before the subcommand.
+- **A gateway that is gone is never waited on.** A file whose process has ended is ignored, a runtime the file does not name goes directly, and a version check or any other subcommand is left as it was. The runtimes' own sign-ins and settings files are not touched.
+- **`nrv dispatch --model=<id>` and a schedule's model.** A run can name the model its runtime uses, for every call it makes on that runtime: the worker, a judge or a gate on the same runtime, and an automatic revision. It needs `--runtime=<name>`, because a model belongs to one vendor. The run's session record keeps it, so a later `nrv revise` continues on the same model, and `nrv schedule add --runtime <name> --model <id>` keeps one for every time the schedule runs. Through a gateway, the run's model goes there in place of the gateway's model for that runtime.
+- **A host can keep a model for each runtime.** `~/.nirvana/runtime-models.json` (`{ "models": { "<runtime>": "<model>" } }`) names the model a runtime's runs use when the run names none; Nirvana Desktop writes it for the runtimes its person set to the best of the rankings. The model each spawn passes is now, most specific first: the run's own, the host's for that runtime, then the `execution.model` pin. With none of them, the runtime's own default, as before.
+
 ## 0.19.15 — 2026-12-05
 
 One switch turns off every approval: `approvals.mode`.

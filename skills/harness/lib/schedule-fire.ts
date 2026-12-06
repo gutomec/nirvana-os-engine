@@ -34,6 +34,7 @@ export function dispatchArgs(action: Extract<ScheduleAction, { kind: "dispatch" 
   const args = [target.kind === "auto" ? "--auto" : target.kind === "agent-x" ? "--agent-x" : `--${target.kind}=${target.slug}`];
   args.push(`--brief-file=${briefFile}`, "--exec", "--detach");
   if (action.runtime) args.push(`--runtime=${action.runtime}`);
+  if (action.runtime && action.model) args.push(`--model=${action.model}`);
   if (action.max_budget_usd != null) args.push(`--max-budget=${action.max_budget_usd}`);
   if (action.safe) args.push("--safe");
   for (const [name, value] of Object.entries(action.intake ?? {})) args.push("--intake", `${name}=${value}`);
