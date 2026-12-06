@@ -147,12 +147,14 @@ describe("the gate runs and reports", () => {
 });
 
 /**
- * The ceiling. These are the cases that make --strict worth wiring into
- * `check:all` — the gate spent its first day there WITHOUT the flag, printing
+ * The ceiling. These are the cases that make --strict worth wiring into a
+ * build — the gate spent its first day in `check:all` WITHOUT the flag, printing
  * 46% dead in red and exiting 0, which is the defect it was written to catch.
  *
- * A gate goes back into `check:all` only with a test that plants the defect and
- * demands exit 1. That is what the three cases below are.
+ * A strict gate runs only with a test that plants the defect and demands exit 1.
+ * That is what the three cases below are. It runs in the pack build, against the
+ * content that ships; the engine's `check:all` holds no library to judge (see
+ * the gate's header).
  */
 describe("the ceiling refuses growth, and refuses new content that arrives dead", () => {
   const DEAD = "a long entry nobody will ever match against a real brief here";
