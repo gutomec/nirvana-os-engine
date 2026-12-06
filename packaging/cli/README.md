@@ -48,4 +48,4 @@ Full documentation: [github.com/gutomec/nirvana-os-engine](https://github.com/gu
 
 ## License and author
 
-Author: Luiz Gustavo Vieira Rodrigues (Prospecteezy). Nirvana-OS Sustainable Use License (SUL).
+Author: Luiz Gustavo Vieira Rodrigues (Prospecteezy). MIT License.

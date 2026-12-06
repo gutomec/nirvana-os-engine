@@ -49,7 +49,7 @@ const outerPkg = {
     "Nirvana-OS installer — fetches the latest engine from GitHub and installs it across Claude Code, Codex, Antigravity and Hermes. Paid packs (squads, businesses, mind-clones) install on top via squads.sh.",
   type: "module",
   bin: { nirvana: "bin/cli.mjs" },
-  license: "SEE LICENSE IN LICENSE",
+  license: "MIT",
   author: repoPkg.author,
   homepage: repoPkg.homepage,
   publishConfig: { access: "public" },

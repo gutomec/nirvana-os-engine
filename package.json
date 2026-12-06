@@ -1,9 +1,9 @@
 {
   "name": "nirvana-os",
-  "version": "0.19.18",
+  "version": "0.19.19",
   "private": true,
   "description": "The Operating System for agentic work — runtime-agnostic, local-first agent control plane.",
-  "license": "SEE LICENSE IN LICENSE",
+  "license": "MIT",
   "author": "Luiz Gustavo Vieira Rodrigues (https://github.com/gutomec)",
   "homepage": "https://squads.sh",
   "repository": {

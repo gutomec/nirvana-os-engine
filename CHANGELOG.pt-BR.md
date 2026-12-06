@@ -6,6 +6,13 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.19 — 2026-12-06
+
+O engine é open source sob a licença MIT a partir desta release.
+
+- **A MIT substitui a Nirvana-OS Sustainable Use License (SUL) v1.0.** Qualquer pessoa pode usar, alterar, distribuir e vender o engine, mantendo o aviso de copyright. O `LICENSE` tem o texto da MIT, o `NOTICE` traz `SPDX-License-Identifier: MIT`, e o `package.json` e o launcher do npm declaram `MIT`. As releases até a 0.19.18 mantêm o texto da SUL no próprio `LICENSE`.
+- **O que continua.** Os packs vendidos na squads.sh mantêm a licença própria. O nome e as marcas Nirvana-OS seguem cobertos pelo `TRADEMARK.md`, que a MIT não concede. As contribuições continuam passando pelo CLA do `CLA.md`.
+
 ## 0.19.18 — 2026-12-06
 
 O `nrv validate squad` aponta mais duas linhas do `dependencies.yaml` que nenhum engine consegue rodar como estão escritas. O caso veio de @AndreAlmeidaDC no #396, que o mediu nos packs publicados; o agradecimento a ele vale também pelo #394 e pelo #395, cujas constatações (`post_install` rodando na pasta de quem chamou, `optional: true` nunca lido) entraram na 0.19.11 pelo #397.

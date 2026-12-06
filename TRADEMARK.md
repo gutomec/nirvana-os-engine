@@ -6,9 +6,8 @@ mascot are trademarks of Luiz Gustavo Vieira Rodrigues (the "Marks").
 The Marks are used with the "™" symbol. They are not yet registered, which does
 not waive any rights in them.
 
-The Nirvana-OS Sustainable Use License (SUL) v1.0 covers the **software and
-content**, not the Marks. Using the Software under the SUL grants you no right to
-use the Marks beyond what is described here.
+The MIT License covers the **software and content**, not the Marks. Using the
+Software under the MIT License grants you no right to use the Marks beyond what is described here.
 
 ## You may, without asking
 

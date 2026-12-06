@@ -1,7 +1,7 @@
 # Nirvana-OS Contributor License Agreement (CLA) v2.0
 
-This is the Contributor License Agreement referenced by §4 (Contributions) of the
-Nirvana-OS Sustainable Use License (see `LICENSE`). Signing happens once, on your
+This is the Contributor License Agreement referenced by `CONTRIBUTING.md`. The
+engine is licensed under the MIT License (see `LICENSE`). Signing happens once, on your
 first pull request, through the CLA bot. Under this agreement you retain
 ownership of your Contribution and license it to the Owner.
 
