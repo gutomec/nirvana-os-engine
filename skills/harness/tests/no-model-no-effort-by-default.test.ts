@@ -25,15 +25,22 @@ import { writeFakeCli, readCapturedArgs } from "./helpers/fake-cli.ts";
 import { spawnBudgetMs } from "./helpers/test-budgets.ts";
 import { runHeadless } from "../../_shared/lib/host-agent-driver.ts";
 import type { Runtime } from "../../_shared/lib/host-agent-driver.ts";
+import { restoreEnv } from "./helpers/env.ts";
 
 const roots: string[] = [];
 afterAll(() => { for (const r of roots.splice(0)) fs.rmSync(r, { recursive: true, force: true }); });
 
 const saved = { ...process.env };
+// "No pin" means none anywhere: the engine's home is empty, so a profile or an
+// effort the machine's own ~/.nirvana/config.yaml sets (balanced pins high)
+// never reaches the dispatch, wherever the suite runs from.
+const emptyHome = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-no-pin-home-"));
+roots.push(emptyHome);
 beforeEach(() => {
-  for (const k of ["NIRVANA_MODEL", "NIRVANA_EFFORT", "ANTHROPIC_MODEL", "CLAUDE_CONFIG_DIR"]) delete process.env[k];
+  for (const k of ["NIRVANA_MODEL", "NIRVANA_EFFORT", "NIRVANA_PROFILE", "ANTHROPIC_MODEL", "CLAUDE_CONFIG_DIR"]) delete process.env[k];
+  process.env.NIRVANA_HOME = emptyHome;
 });
-afterAll(() => { process.env = { ...saved }; });
+afterAll(() => { restoreEnv(saved); });
 
 /** The CLI name each runtime actually spawns. */
 const CLI: Partial<Record<Runtime, string>> = {

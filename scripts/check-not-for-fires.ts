@@ -52,6 +52,22 @@
  * §6.9), which is why the business rows are keyed `business:<slug>` here. Until
  * that field reached the registry, every business fence was outside this gate.
  *
+ * **Where --strict runs: where content ships, not in the engine's `check:all`.**
+ * The gate judges library content, and the engine repo holds none. Run from
+ * `check:all` it judged whatever library the machine had: nothing on CI, and on
+ * an author's machine every business and squad there, shipped or not. On
+ * 2026-12-06 a business that lives only in `~/businesses` and is in no pack
+ * failed the engine's gates on that machine while CI, on the same commit,
+ * passed. Same commit, two verdicts, decided by the machine's library rather
+ * than by the change.
+ *
+ * So the content is judged where it leaves the machine: the pack build runs
+ * `--pack <content dir> --strict` on every pack, against the bytes that ship,
+ * and new content still enters a pack at zero. The gate's own logic stays
+ * pinned in the engine's suite (not-for-fires.test.ts plants each defect on a
+ * fixture and demands exit 1). An author checks the live library with
+ * `bun run check:notfor --strict`.
+ *
  * Usage:
  *   bun scripts/check-not-for-fires.ts             # report
  *   bun scripts/check-not-for-fires.ts --strict    # exit 1 on growth, or on new content with any dead entry

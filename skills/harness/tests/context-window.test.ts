@@ -12,12 +12,13 @@ import { writeFakeCli, readCapturedArgs } from "./helpers/fake-cli.ts";
 import { spawnBudgetMs } from "./helpers/test-budgets.ts";
 import { runHeadless, type Runtime } from "../../_shared/lib/host-agent-driver.ts";
 import { _resetSettingsCache } from "../../_shared/lib/settings.ts";
+import { restoreEnv } from "./helpers/env.ts";
 
 const roots: string[] = [];
 const saved = { ...process.env };
 afterAll(() => {
   for (const r of roots.splice(0)) fs.rmSync(r, { recursive: true, force: true });
-  process.env = { ...saved };
+  restoreEnv(saved);
 });
 beforeEach(() => {
   for (const k of ["NIRVANA_CONTEXT_WINDOW", "CLAUDE_CODE_AUTO_COMPACT_WINDOW"]) delete process.env[k];

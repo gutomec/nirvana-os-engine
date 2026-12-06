@@ -7,6 +7,7 @@
 // Usage:
 //   nrv update                 # pull + reinstall (default)
 //   nrv update --check         # show local vs remote diff without changing anything
+//   nrv update --check --json  # the same for a host app, on one line of JSON (engine and packs)
 //   nrv update --force         # discard local changes in ~/nirvana-os
 //   nrv update --branch=main   # use a non-main branch
 //   nrv update --skip-pull     # just re-run installer without git pull
@@ -27,7 +28,7 @@ import * as path from "node:path";
 import * as os from "node:os";
 import { spawnSync } from "node:child_process";
 import { ensureDir } from "../../_shared/lib/ensure-dir.ts";
-import { mayReplace, planEngineUpdate } from "../../nirvana/scripts/engine-release.ts";
+import { mayReplace, planEngineUpdate, whatsNew } from "../../nirvana/scripts/engine-release.ts";
 import { installedPackLicenses, legacyProvenancePath } from "../../_shared/lib/license-store.ts";
 
 const ANSI = {
@@ -45,10 +46,11 @@ const args = process.argv.slice(2);
 // through to the default path and re-apply the engine (with a fresh backup
 // directory each time); an unknown flag did the same. Both stop here.
 const USAGE = [
-  "nrv update [<pack-slug>] [--check] [--force] [--branch=<name>] [--skip-pull]",
+  "nrv update [<pack-slug>] [--check [--json]] [--force] [--branch=<name>] [--skip-pull]",
   "  (no flag)        pull the engine repo and re-apply skills, with a backup of ~/.nirvana/skills",
   "  <pack-slug>      update an installed pack instead (nrv update genesis-circle)",
   "  --check          show local vs remote without changing anything",
+  "  --json           with --check: one line of JSON for a host app (engine release, what is new, packs)",
   "  --force          discard local changes in the engine repo before pulling",
   "  --branch=<name>  pull a branch other than main",
   "  --skip-pull      re-apply skills without pulling",
@@ -58,11 +60,13 @@ const USAGE = [
 ].join("\n");
 if (args.includes("--help") || args.includes("-h")) { console.log(USAGE); process.exit(0); }
 {
-  const known = new Set(["--check", "--force", "--skip-pull", "--no-color"]);
+  const known = new Set(["--check", "--json", "--force", "--skip-pull", "--no-color"]);
   const unknown = args.find((a) => a.startsWith("-") && !known.has(a) && !a.startsWith("--branch="));
   if (unknown) { console.error(`nrv update: unknown flag ${unknown}\n${USAGE}`); process.exit(2); }
 }
 const checkOnly = args.includes("--check");
+const asJson = args.includes("--json");
+if (asJson && !checkOnly) { console.error(`nrv update: --json goes with --check\n${USAGE}`); process.exit(2); }
 const force = args.includes("--force");
 const skipPull = args.includes("--skip-pull");
 const branchArg = args.find(a => a.startsWith("--branch="));
@@ -101,17 +105,21 @@ function installedEngineVersion(): string | null {
 // Each pack has its own license file (~/.nirvana-license/packs/<slug>/) since
 // setup.ts writes one per pack; an install made before that has only the single
 // legacy file, whose edition names the one pack it can check.
-function checkInstalledPacks(): void {
-  const script = path.join(SKILLS_ROOT, "_shared", "scripts", "update-pack.ts");
-  if (!fs.existsSync(script)) return;
+function installedPackSlugs(): string[] {
   const slugs = installedPackLicenses().map((l) => l.slug);
   try {
     const prov = JSON.parse(fs.readFileSync(legacyProvenancePath(), "utf8"));
     const legacy = prov?.license_key ? String(prov.edition || "genesis-circle") : "";
     if (legacy && !slugs.includes(legacy)) slugs.push(legacy);
   } catch { /* no legacy PROVENANCE */ }
+  return slugs;
+}
+
+function checkInstalledPacks(): void {
+  const script = path.join(SKILLS_ROOT, "_shared", "scripts", "update-pack.ts");
+  if (!fs.existsSync(script)) return;
   // No PROVENANCE at all = no paid pack; stay silent.
-  for (const slug of slugs) {
+  for (const slug of installedPackSlugs()) {
     console.log("");
     console.log(c("lime", "▶") + c("bold", ` Pack installed ('${slug}') — checking for an update...`));
     spawnSync(process.execPath, [script, slug, "--check"], { windowsHide: true, stdio: "inherit" });
@@ -280,6 +288,38 @@ function releaseVersion(root: string): string | null {
 }
 
 const isGitCheckout = fs.existsSync(REPO) && fs.existsSync(path.join(REPO, ".git"));
+
+/** Each installed pack's check, as update-pack.ts --check --json answers it (the copy beside this engine). */
+function packChecks(): Array<Record<string, unknown>> {
+  const script = path.join(import.meta.dir, "..", "..", "_shared", "scripts", "update-pack.ts");
+  if (!fs.existsSync(script)) return [];
+  return installedPackSlugs().map((slug) => {
+    const r = spawnSync(process.execPath, [script, slug, "--check", "--json"], { windowsHide: true, encoding: "utf8", timeout: 30_000 });
+    const line = (r.stdout || "").trim().split("\n").pop() ?? "";
+    try { return JSON.parse(line); } catch { return { slug, installed: null, latest: null, newer: false, license: null, error: "the pack check did not answer" }; }
+  });
+}
+
+// `--check --json`: what a host app needs to offer an update, and nothing changes.
+// `latest` is the newest release of the installed engine's channel; `newer` says
+// whether `nrv update` would install it. `path` is "git" on a source checkout,
+// which `nrv update` pulls instead, so a host should not update it on its own.
+// `whats_new` is the lead paragraph of the release notes, per language.
+if (checkOnly && asJson) {
+  const installed = installedEngineVersion();
+  const plan = await planEngineUpdate(installed, { repo: ENGINE_REPO });
+  const engine = {
+    installed,
+    latest: plan.kind === "install" ? plan.version : plan.kind === "current" ? (plan.newest ?? plan.installed) : null,
+    newer: plan.kind === "install",
+    path: isGitCheckout ? "git" : "release",
+    whats_new: plan.kind === "install" ? whatsNew(plan.notes) : null,
+    error: plan.kind === "fallback" ? plan.reason : null,
+  };
+  console.log(JSON.stringify({ ok: true, engine, packs: packChecks() }));
+  process.exit(0);
+}
+
 if (!isGitCheckout) {
   await updateFromRelease();
 }

@@ -26,9 +26,17 @@ fs.mkdirSync(BIN, { recursive: true });
 fs.mkdirSync(CAP, { recursive: true });
 const ORIGINAL_PATH = process.env.PATH;
 const ORIGINAL_SKIP = process.env.NIRVANA_HEADLESS_SKIP_PERMISSIONS;
+// An empty engine home: "nothing is passed when none is asked" holds only when
+// the machine's own config (a balanced profile pins effort high) stays out.
+const ORIGINAL_HOME = process.env.NIRVANA_HOME;
+const ORIGINAL_PROFILE = process.env.NIRVANA_PROFILE;
+const EMPTY_HOME = path.join(TMP, "nirvana-home");
 const BIG = "x".repeat(300_000);
 
 beforeAll(() => {
+  fs.mkdirSync(EMPTY_HOME, { recursive: true });
+  process.env.NIRVANA_HOME = EMPTY_HOME;
+  delete process.env.NIRVANA_PROFILE;
   process.env.PATH = `${BIN}${path.delimiter}${ORIGINAL_PATH}`;
   process.env.FAKE_CAPTURE_DIR = CAP;
   delete process.env.NIRVANA_HEADLESS_SKIP_PERMISSIONS;
@@ -70,6 +78,10 @@ afterAll(() => {
   delete process.env.FAKE_MODE;
   if (ORIGINAL_SKIP === undefined) delete process.env.NIRVANA_HEADLESS_SKIP_PERMISSIONS;
   else process.env.NIRVANA_HEADLESS_SKIP_PERMISSIONS = ORIGINAL_SKIP;
+  if (ORIGINAL_HOME === undefined) delete process.env.NIRVANA_HOME;
+  else process.env.NIRVANA_HOME = ORIGINAL_HOME;
+  if (ORIGINAL_PROFILE === undefined) delete process.env.NIRVANA_PROFILE;
+  else process.env.NIRVANA_PROFILE = ORIGINAL_PROFILE;
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { /* best-effort */ }
 });
 

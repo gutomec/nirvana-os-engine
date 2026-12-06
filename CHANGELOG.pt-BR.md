@@ -6,6 +6,14 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.20 — 2026-12-06
+
+Um app hospedeiro pode oferecer sozinho as atualizações do engine e dos packs, e dizer o que cada versão traz. O Nirvana Desktop usa isso para atualizar o engine em segundo plano enquanto nenhum trabalho roda.
+
+- **`nrv update --check --json`.** A verificação do `--check`, numa linha de JSON: o engine instalado, a versão mais nova do canal dele, se o `nrv update` a instalaria, e o que há de novo nela, em inglês e em português. `path` é `"git"` numa cópia do código-fonte, que o `nrv update` atualiza com um pull, então um app não deve atualizá-la sozinho. Cada pack instalado com licença também é verificado, com `nrv update <pack> --check --json` numa linha própria. Uma lista de versões fora de alcance dá uma resposta com o motivo e saída 0, e nada muda no disco.
+- **As versões do engine trazem as notas.** O workflow de release escreve na versão a seção dela do `CHANGELOG.md` e, depois de uma linha `---`, a do `CHANGELOG.pt-BR.md` (`scripts/release-notes.ts`), e a verificação lê o primeiro parágrafo de cada uma. Um usuário do GitHub citado num changelog entra nas notas como código, para que a versão não notifique ninguém.
+- **As verificações do engine dão um só veredito, no CI e na máquina de quem desenvolve.** A suíte de testes não lê mais a máquina em que roda. Um teste que trocava o `process.env` inteiro deixava o resto da execução sem conseguir mudar o fuso horário, e um teste de mudança de horário falhava só na execução completa; agora o ambiente muda por chave, e uma troca inteira dá erro no teste que a escreve. Os marcadores de um terminal do Orca também não chegam mais aos testes, que mostravam execuções de fixture no workspace real do Orca de quem desenvolve. E o `check:all` não julga mais as cercas `not_for` da biblioteca da própria máquina: esse conteúdo é julgado onde é publicado, pelo `--pack --strict` no build dos packs, e quem cria confere a biblioteca local com `bun run check:notfor --strict`. Antes, uma empresa que só existia no `~/businesses` de uma máquina reprovava as verificações do engine ali enquanto o CI, no mesmo commit, aprovava.
+
 ## 0.19.19 — 2026-12-06
 
 O engine é open source sob a licença MIT a partir desta release.

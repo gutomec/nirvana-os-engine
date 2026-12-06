@@ -80,7 +80,13 @@ export function isPrerelease(v: string | null | undefined): boolean {
   return (parseSemver(v)?.pre.length ?? 0) > 0;
 }
 
-export interface EngineRelease { version: string; prerelease: boolean; url: string }
+export interface EngineRelease {
+  version: string;
+  prerelease: boolean;
+  url: string;
+  /** The release's notes, as the release workflow writes them (`releaseNotes`); absent on older releases. */
+  notes?: string;
+}
 
 /** The GitHub release list, reduced to releases that carry the engine asset. */
 export function parseReleaseList(json: unknown, asset = ENGINE_ASSET): EngineRelease[] {
@@ -92,7 +98,8 @@ export function parseReleaseList(json: unknown, asset = ENGINE_ASSET): EngineRel
     if (!parseSemver(version)) continue;
     const a = Array.isArray(r.assets) ? r.assets.find((x: any) => x?.name === asset) : null;
     if (!a?.browser_download_url) continue; // a release still uploading its asset would 404
-    out.push({ version, prerelease: r.prerelease === true || isPrerelease(version), url: String(a.browser_download_url) });
+    const notes = typeof r.body === "string" && r.body.trim() ? r.body : undefined;
+    out.push({ version, prerelease: r.prerelease === true || isPrerelease(version), url: String(a.browser_download_url), ...(notes ? { notes } : {}) });
   }
   return out;
 }
@@ -171,7 +178,7 @@ export async function fetchEngineReleases(
 }
 
 export type EnginePlan =
-  | { kind: "install"; version: string; url: string; reason: string }
+  | { kind: "install"; version: string; url: string; reason: string; notes?: string }
   | { kind: "current"; installed: string; newest: string | null; url: string; reason: string }
   | { kind: "fallback"; url: string; reason: string };
 
@@ -193,7 +200,10 @@ export async function planEngineUpdate(
   }
   const pick = pickEngineRelease(inst, list.releases);
   if (pick) {
-    return { kind: "install", version: pick.version, url: pick.url, reason: `${inst ?? "no engine"} → ${pick.version} (${channel} channel)` };
+    return {
+      kind: "install", version: pick.version, url: pick.url, reason: `${inst ?? "no engine"} → ${pick.version} (${channel} channel)`,
+      ...(pick.notes ? { notes: pick.notes } : {}),
+    };
   }
   if (!inst) return { kind: "fallback", url: latestEngineUrl(repo, env), reason: "no release with the engine asset was listed" };
   const newest = newestInChannel(inst, list.releases);
@@ -203,6 +213,50 @@ export async function planEngineUpdate(
     kind: "current", installed: inst, newest, url: own?.url ?? tagEngineUrl(repo, inst),
     reason: `engine ${inst} is current${newest && newest !== inst ? ` (newest ${channel === "prerelease" ? "release" : "stable"}: ${newest})` : ""}; nothing newer to install`,
   };
+}
+
+// ── release notes ───────────────────────────────────────────────────────────
+//
+// The release workflow writes each release's notes from the two changelogs:
+// the English section of the version, a line with `---`, then the Portuguese
+// one. `nrv update --check --json` reads them back for a host that shows what
+// is new before or after an update, with no download of the changelogs.
+
+/** The section of a changelog for one version, from its `## <version>` heading
+ *  up to the next `## ` heading, trimmed; null when the version has none. */
+export function changelogSection(text: string, version: string): string | null {
+  const v = version.trim().replace(/^v/, "");
+  const lines = text.split(/\r?\n/);
+  const start = lines.findIndex((line) => line.startsWith(`## ${v}`) && /^\s|^$/.test(line.slice(3 + v.length)));
+  if (start < 0) return null;
+  const next = lines.findIndex((line, i) => i > start && line.startsWith("## "));
+  return lines.slice(start, next < 0 ? lines.length : next).join("\n").trim();
+}
+
+/** A release's notes: the English section, then the Portuguese one after a `---` line. */
+export function releaseNotes(en: string | null, pt: string | null): string {
+  return [en, pt].filter((part): part is string => !!part).join("\n\n---\n\n");
+}
+
+/** The first paragraph of a changelog section, on one line: what the version is about. */
+export function leadParagraph(section: string): string | null {
+  const body = section.replace(/^## [^\n]*\n?/, "");
+  for (const block of body.split(/\n\s*\n/)) {
+    const text = block.trim();
+    if (!text || /^(#|- |\* |\||```|>)/.test(text)) continue;
+    return text.replace(/\s*\n\s*/g, " ");
+  }
+  return null;
+}
+
+/** What is new in a release, in each language its notes carry, from the lead paragraph of each section. */
+export function whatsNew(notes: string | undefined): { en?: string; "pt-BR"?: string } | null {
+  if (!notes) return null;
+  const [en, pt] = notes.split(/\n-{3,}\n/).map((part) => leadParagraph(part.trim()));
+  const out: { en?: string; "pt-BR"?: string } = {};
+  if (en) out.en = en;
+  if (pt) out["pt-BR"] = pt;
+  return out.en || out["pt-BR"] ? out : null;
 }
 
 if (import.meta.main) {
