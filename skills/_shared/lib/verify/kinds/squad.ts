@@ -512,6 +512,9 @@ export function dependencyProblems(file: string): string[] {
       for (const k of installLine.unknownPlatformKeys(dep.install)) out.push(`system ${name}: install.${k} is not a platform (darwin, linux, win32)`);
       for (const k of installLine.aliasPlatformKeys(dep.install)) out.push(`system ${name}: install.${k} is read only from 0.19.11; write ${/^(mac|macos|osx)$/.test(k) ? "darwin" : "win32"}`);
       for (const [k, cmd] of Object.entries(dep.install)) {
+        // A number or a list is no command; the activator skips it as if the platform had none.
+        if (typeof cmd !== "string") { out.push(`system ${name}: install.${k} is not a command line; write it as text`); continue; }
+        if (installLine.readsAsSentence(cmd)) { out.push(`system ${name}: install.${k} reads as an instruction, not a command; move it to manual.${k}`); continue; }
         const manual = installLine.manualInstruction(cmd);
         if (manual === "") out.push(`system ${name}: install.${k} does nothing; leave the platform out`);
         else if (manual !== null) out.push(`system ${name}: install.${k} installs nothing; move it to manual.${k}`);
@@ -521,6 +524,7 @@ export function dependencyProblems(file: string): string[] {
   }
   for (const item of Array.isArray(deps.post_install) ? deps.post_install : []) {
     if (typeof item !== "string") { out.push(`post_install: ${JSON.stringify(item).slice(0, 60)} is not a shell line`); continue; }
+    if (installLine.readsAsSentence(item)) { out.push(`post_install: "${item.slice(0, 60)}" reads as an instruction, not a command; a shell runs it as written`); continue; }
     if (/(^|\s)\.\.?(\/|\s|$)/.test(item) && !/^\s*cd\s/.test(item)) out.push(`post_install: "${item}" uses a relative path; engines before 0.19.11 run it in the caller's folder`);
   }
   for (const m of Array.isArray(deps.models) ? deps.models : []) {

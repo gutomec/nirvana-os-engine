@@ -48,7 +48,7 @@ system:
 
 - A platform with neither `install` nor `manual` is one the squad does not need the tool on: `install_unsupported_platform`, not a failure.
 - A missing tool with a `manual` line is a warning that carries the instruction.
-- Since 0.19.11 an install line that only opens a page (`open`, `start`, `xdg-open`), a no-op (`true`), a lone `echo` or a sentence is treated as `manual` and never run, and `windows`/`macos` read as `win32`/`darwin`. Older engines run those lines and report a failure, so `nrv validate squad` flags them (`dependencies_unrunnable`).
+- Since 0.19.11 an install line that only opens a page (`open`, `start`, `xdg-open`), a no-op (`true`), a lone `echo` or a sentence is treated as `manual` and never run, and `windows`/`macos` read as `win32`/`darwin`. Older engines run those lines and report a failure, so `nrv validate squad` flags them (`dependencies_unrunnable`). Since 0.19.18 it also flags an install or post_install line written as an instruction to a person ("build whisper.cpp with cmake and put whisper-cli on PATH"), which a shell runs as written, and an install value that is not text, which the activator skips.
 
 If a squad has no `dependencies.yaml` but contains `package.json`, `pyproject.toml`, or `requirements.txt`, the activator auto-synthesizes one. Cached at `~/.nirvana/squads-state/<slug>/synth-deps.yaml` for the user to review and optionally promote to a proper sidecar.
 
