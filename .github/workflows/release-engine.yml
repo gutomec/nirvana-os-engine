@@ -25,9 +25,15 @@ jobs:
       - name: Build engine tarball (fails on content leak)
         run: bun scripts/build-engine-tarball.ts
 
+      - name: Write the release notes from the changelogs
+        run: bun scripts/release-notes.ts "${{ github.ref_name }}" > dist/release-notes.md
+
       - name: Attach engine asset to the release
         uses: softprops/action-gh-release@v2
         with:
+          # The version's section of CHANGELOG.md, then of CHANGELOG.pt-BR.md:
+          # `nrv update --check --json` reads what is new from here.
+          body_path: dist/release-notes.md
           files: |
             dist/nirvana-os-engine.tar.gz
             dist/nirvana-os-engine.tar.gz.sha256

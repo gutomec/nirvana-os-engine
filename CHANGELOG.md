@@ -6,6 +6,13 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.20 — 2026-12-06
+
+A host app can offer engine and pack updates on its own, and say what each release brings. Nirvana Desktop uses it to update the engine in the background while no work is running.
+
+- **`nrv update --check --json`.** The check of `--check`, on one line of JSON: the installed engine, the newest release of its channel, whether `nrv update` would install it, and what is new in that release, in English and Portuguese. `path` is `"git"` on a source checkout, which `nrv update` pulls instead, so a host should not update it on its own. Each installed pack with a license is checked as well, with `nrv update <pack> --check --json` on its own line. A release list out of reach gives an answer with the reason and exit 0, and nothing on disk changes.
+- **Engine releases carry their notes.** The release workflow writes the version's section of `CHANGELOG.md`, then of `CHANGELOG.pt-BR.md` after a `---` line, into the release (`scripts/release-notes.ts`), and the check reads the first paragraph of each. A GitHub handle in a changelog goes into the notes as code, so a release notifies nobody.
+
 ## 0.19.19 — 2026-12-06
 
 The engine is open source under the MIT License, from this release on.
