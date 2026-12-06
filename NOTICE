@@ -1,13 +1,15 @@
 Nirvana-OS
-Copyright (c) 2026 Luiz Gustavo Vieira Rodrigues. All rights reserved.
+Copyright (c) 2026 Luiz Gustavo Vieira Rodrigues
 
-This product is licensed under the Nirvana-OS Sustainable Use License (SUL) v1.0.
-SPDX-License-Identifier: LicenseRef-Nirvana-OS-SUL-1.0
-See the LICENSE file for the full terms.
+This product is licensed under the MIT License.
+SPDX-License-Identifier: MIT
+See the LICENSE file for the full terms. Releases up to 0.19.18 were published
+under the Nirvana-OS Sustainable Use License (SUL) v1.0, the license in their own
+LICENSE file.
 
 "Nirvana-OS", "Nirvana Cloud", and associated names and logos are trademarks of
-Luiz Gustavo Vieira Rodrigues. See TRADEMARK.md. Use of the Software under the SUL
-does not grant any trademark rights except for reasonable and customary attribution.
+Luiz Gustavo Vieira Rodrigues. See TRADEMARK.md. The MIT License covers the software
+and does not grant any trademark rights except for reasonable and customary attribution.
 
 This repository includes third-party components that remain subject to their own
-licenses. Those licenses are not superseded by the SUL.
+licenses. Those licenses are not superseded by the MIT License.

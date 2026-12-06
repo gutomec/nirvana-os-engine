@@ -2,7 +2,7 @@
 #
 # Why the Lite action and not cla-assistant.io: no external app, no OAuth grant,
 # signatures live in this repository (branch cla-signatures) where they are
-# auditable like any other data. The SUL §4 requires a signed CLA before any
+# auditable like any other data. CONTRIBUTING.md requires a signed CLA before any
 # contribution is accepted; this is the enforcement.
 #
 # pull_request_target is REQUIRED by the action (it needs write access to
