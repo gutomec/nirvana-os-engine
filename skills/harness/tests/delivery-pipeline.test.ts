@@ -1457,3 +1457,69 @@ describe("planJudgeBatches — one judge session for the small text deliverables
     expect(batches.length).toBeGreaterThan(1);
   });
 });
+
+// ── verify shortfall: one correction round before the run fails ──────────
+// A promised file missing after the work went straight to `failed`, before the
+// gate, with no correction. Now the list goes back to the same worker session
+// once; when the file lands the gate runs as usual.
+describe("runDelivery — a promised file missing gets a correction round", () => {
+  /** verify-deliverable stand-in: PASS once `<outputs>/qa/report.json` exists. */
+  function verifyNeedsQaReport(): string {
+    const p = path.join(tmp, "stub-verify-qa.ts");
+    fs.writeFileSync(p, [
+      'import * as fs from "node:fs"; import * as path from "node:path";',
+      'const root = process.argv[process.argv.indexOf("--outputs-root") + 1];',
+      'const file = path.join(root, "qa", "report.json");',
+      "const ok = fs.existsSync(file);",
+      'console.log(JSON.stringify({ status: ok ? "PASS" : "FAIL", missing: ok ? [] : [file], empty_or_stub: [] }));',
+      "process.exit(ok ? 0 : 1);",
+    ].join("\n"));
+    return p;
+  }
+
+  test("the missing list goes to the same session; once written, the run is delivered and the gate runs", () => {
+    const oroot = path.join(tmp, "vc-fixed");
+    fs.mkdirSync(oroot);
+    fs.writeFileSync(path.join(oroot, "page.html"), PASSING_HTML);
+    const prompts: Array<{ prompt: string; sessionId?: string; label?: string }> = [];
+    const { args, calls } = baseArgs(oroot, {
+      acceptancePromisesPaths: true, verifyScript: verifyNeedsQaReport(), maxRevisions: 1, sessionId: "sess-worker",
+      runHeadlessImpl: ((opts: any) => {
+        prompts.push({ prompt: opts.prompt, sessionId: opts.sessionId, label: opts.label });
+        fs.mkdirSync(path.join(oroot, "qa"), { recursive: true });
+        fs.writeFileSync(path.join(oroot, "qa", "report.json"), VALID_JSON);
+        return okRun(opts);
+      }) as any,
+    });
+    const res = runDelivery(args);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0].sessionId).toBe("sess-worker");
+    expect(prompts[0].label).toBe("verify correction 1");
+    expect(prompts[0].prompt).toContain(path.join(oroot, "qa", "report.json"));
+    expect(res.verifySource).toBe("acceptance");
+    expect(res.exitCode).toBe(0);
+    expect(res.delivered).toBe(true);
+    expect(statusOf(oroot).gate).toBe("pass");
+    expect(statusOf(oroot).missing_deliverables).toBeUndefined();
+    expect(calls.find(x => x.event === "x_verify_correction")?.payload).toMatchObject({ round: 1, ok: true, missing: 1 });
+  }, spawnBudgetMs(4));
+
+  test("rounds spent and the file still missing: failed, with the list in _STATUS.json", () => {
+    const oroot = path.join(tmp, "vc-spent");
+    fs.mkdirSync(oroot);
+    fs.writeFileSync(path.join(oroot, "page.html"), PASSING_HTML);
+    let runs = 0;
+    const { args } = baseArgs(oroot, {
+      acceptancePromisesPaths: true, verifyScript: verifyNeedsQaReport(), maxRevisions: 1,
+      runHeadlessImpl: ((opts: any) => { runs++; return okRun(opts); }) as any,
+    });
+    const res = runDelivery(args);
+    expect(runs).toBe(1);
+    expect(res.exitCode).toBe(1);
+    expect(res.state).toBe("failed");
+    const status = statusOf(oroot);
+    expect(status.state).toBe("failed");
+    expect(status.gate).toBe("skipped");
+    expect(status.missing_deliverables).toEqual([path.join(oroot, "qa", "report.json")]);
+  }, spawnBudgetMs(3));
+});

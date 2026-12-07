@@ -31,6 +31,38 @@ import { resolveBriefAltitude } from "../../harness/lib/brief-altitude.ts";
 // Run plumbing the harness writes next to the deliverables. Never a deliverable.
 // One list: the API and the report builder read the same one.
 import { RUN_PLUMBING, isRunStateFile } from "../../_shared/lib/run-plumbing.ts";
+import { RUN_EVENTS_FILE } from "../../_shared/lib/run-events.ts";
+
+/**
+ * The seats that worked in this run: the worker's `participation.json` (in the
+ * business's folder of the run), else the `seats_played` of the work phase's
+ * `phase.finished` event in `_EVENTS.jsonl`. Null when neither names a seat:
+ * then every seat's promise counts, as before.
+ */
+export function seatsThatWorked(projectDir: string, businessSlug: string): string[] | null {
+  const names = (list: unknown): string[] => (Array.isArray(list) ? list : [])
+    .map((s: any) => String(typeof s === "string" ? s : s?.seat ?? s?.slug ?? "").trim()).filter(Boolean);
+  for (const file of [path.join(projectDir, "businesses", businessSlug, "participation.json"), path.join(projectDir, "participation.json")]) {
+    try {
+      const seats = names(JSON.parse(fs.readFileSync(file, "utf8"))?.seats);
+      if (seats.length) return [...new Set(seats)];
+    } catch { /* absent or unreadable: the next source */ }
+  }
+  try {
+    let played: string[] = [];
+    for (const line of fs.readFileSync(path.join(projectDir, RUN_EVENTS_FILE), "utf8").split("\n")) {
+      if (!line.includes("seats_played")) continue;
+      try {
+        const ev = JSON.parse(line);
+        if (ev?.type !== "phase.finished" || ev?.data?.phase !== "work") continue;
+        if (ev?.actor?.id && ev.actor.id !== businessSlug) continue;
+        played = names(ev.data.seats_played);
+      } catch { /* a line cut short */ }
+    }
+    if (played.length) return [...new Set(played)];
+  } catch { /* no events file */ }
+  return null;
+}
 
 /**
  * Outcome altitude: the brief names no paths on purpose (the executor decides
@@ -85,6 +117,10 @@ export type DeliverableReport = {
   /** A declared `min_bytes` per promised file (absolute path), whichever list
    *  named the file. The global `min_bytes_threshold` is the CLI default. */
   min_bytes_by_path?: Record<string, number>;
+  /** The seats whose acceptance paths were expected; absent when every seat counted. */
+  seats?: string[];
+  /** Non-blocking acceptance paths that are missing or stubbed: reported, never a failure. */
+  warnings?: string[];
   reason?: string;
 };
 
@@ -191,20 +227,36 @@ export function verifyDeliverableOnDisk(
   // The manifest is the run's own list and wins as the list of files; the
   // declared `min_bytes` applies whichever list named the file, because a
   // manifest used to switch the declared floor off and the report still
-  // printed the default as if it were in force. One worker delivers the whole
-  // business, so it answers for every seat's promise.
+  // printed the default as if it were in force. Only the seats that worked in
+  // this run answer for their promises (participation.json, else the work
+  // phase's seats_played; every seat when neither names one), and a criterion
+  // with `blocking: false` is a warning, never a failure.
   const acceptanceMinBytes: Map<string, number> = new Map();
   const bizDir = opts.businessDir ?? businessDirFor(businessSlug);
-  const promised = bizDir ? readAcceptance(bizDir).paths : [];
+  const promised = bizDir ? readAcceptance(bizDir).entries.filter(entry => entry.path) : [];
+  const worked = promised.length ? seatsThatWorked(projectDir, businessSlug) : null;
+  const inScope = worked ? promised.filter(entry => worked.includes(entry.employee)) : promised;
   const promiseRoot = outputsRoot ?? projectDir;
   const resolveEntry = (p: string) => canonical(path.isAbsolute(p) ? p : path.resolve(promiseRoot, p));
-  if (expectedPathsRaw.length === 0 && promised.length > 0) {
-    expectedPathsRaw = promised.map(entry => resolveEntry(entry.path));
-    manifestSource = "acceptance";
+  let advisory: string[] = [];
+  if (expectedPathsRaw.length === 0 && inScope.length > 0) {
+    expectedPathsRaw = [...new Set(inScope.filter(entry => entry.blocking).map(entry => resolveEntry(entry.path!)))];
+    advisory = [...new Set(inScope.filter(entry => !entry.blocking).map(entry => resolveEntry(entry.path!)))]
+      .filter(p => !expectedPathsRaw.includes(p));
+    if (expectedPathsRaw.length > 0) manifestSource = "acceptance";
   }
   for (const entry of promised) {
-    if (typeof entry.minBytes === "number") acceptanceMinBytes.set(resolveEntry(entry.path), entry.minBytes);
+    if (typeof entry.min_bytes === "number") acceptanceMinBytes.set(resolveEntry(entry.path!), entry.min_bytes);
   }
+  const warnings = advisory.flatMap(p => {
+    const bytes = fs.existsSync(p) ? fs.statSync(p).size : -1;
+    if (bytes < 0) return [`${p} missing (not blocking)`];
+    return bytes < (acceptanceMinBytes.get(p) ?? minBytes) ? [`${p} (${bytes}B) under its floor (not blocking)`] : [];
+  });
+  const scopeFields = {
+    ...(worked && manifestSource === "acceptance" ? { seats: worked } : {}),
+    ...(warnings.length ? { warnings } : {}),
+  };
   expectedPathsRaw = expectedPathsRaw.map(canonical);
 
   // Fallback: scan brief.md for explicit absolute paths
@@ -233,8 +285,9 @@ export function verifyDeliverableOnDisk(
 
   if (expectedPathsRaw.length === 0) {
     return base("FAIL_INDETERMINATE", {
+      ...scopeFields,
       manifest_source: manifestSource,
-      reason: `no deliverables.json (looked in ${manifestCandidates.map(p => path.relative(projectDir, p)).join(", ")}), no acceptance[] entry with a path, brief.md has no /path markers, and nothing but run plumbing under ${promiseRoot}`,
+      reason: `no deliverables.json (looked in ${manifestCandidates.map(p => path.relative(projectDir, p)).join(", ")}), no blocking acceptance[] path for the seats that worked, brief.md has no /path markers, and nothing but run plumbing under ${promiseRoot}`,
     });
   }
 
@@ -266,6 +319,7 @@ export function verifyDeliverableOnDisk(
     min_bytes_threshold: minBytes,
     project_dir: projectDir,
     ...(acceptanceMinBytes.size ? { min_bytes_by_path: Object.fromEntries(acceptanceMinBytes) } : {}),
+    ...scopeFields,
   };
 }
 
@@ -323,6 +377,8 @@ if (import.meta.main) {
     delta_pct: r.delta_pct,
     min_bytes_threshold: r.min_bytes_threshold,
     ...(r.min_bytes_by_path ? { min_bytes_by_path: r.min_bytes_by_path } : {}),
+    ...(r.seats ? { seats: r.seats } : {}),
+    ...(r.warnings ? { warnings: r.warnings } : {}),
     status: r.status,
     timestamp: new Date().toISOString(),
     ...(r.reason ? { reason: r.reason } : {}),

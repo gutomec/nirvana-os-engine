@@ -10,6 +10,8 @@ do engine que os instaladores de uma linha e os setups de pack consomem.
 
 Squads e empresas novos não nascem mais com estimativa de custo nem teto de gasto. O modelo de squad punha `estimated_cost_usd: 0.50` em toda capacidade, e cada tipo de empresa punha `run_budget_usd: 0` no `business.yaml`; os dois saíram dos modelos e dos exemplos dos guias de criação. Os campos continuam opcionais no Squad Protocol v6 e no Business Protocol v2, e um manifesto que declara um deles continua válido; se uma execução tem teto é definido na hora de rodar, com `--max-budget` ou `budget.default_max_cost_usd`. Um teste mantém os dois campos fora de todos os modelos.
 
+Um run de empresa não falha mais por um arquivo que só um seat que não trabalhou prometeu. A conferência da entrega passa a cobrar os arquivos dos seats que trabalharam no run (pelo `participation.json`, ou pelo `seats_played` da fase de trabalho), e um critério marcado `blocking: false` vira aviso em vez de reprovar. O worker já sabe de saída quais arquivos serão conferidos, por seat e se cada um bloqueia. Quando um arquivo prometido continua faltando ou pequeno demais, a lista volta para a mesma sessão do worker numa rodada de correção, a conferência roda de novo, e o run que passa segue para o gate de qualidade; o que ainda falha grava os arquivos faltando no `_STATUS.json`, em `missing_deliverables`.
+
 ## 0.19.20 — 2026-12-06
 
 Um app hospedeiro pode oferecer sozinho as atualizações do engine e dos packs, e dizer o que cada versão traz. O Nirvana Desktop usa isso para atualizar o engine em segundo plano enquanto nenhum trabalho roda.

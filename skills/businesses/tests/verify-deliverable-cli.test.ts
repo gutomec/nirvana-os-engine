@@ -48,6 +48,19 @@ function scaffold(): { W: string; run: string } {
 }
 const content = (bytes: number) => "x".repeat(bytes) + "\n";
 
+/** A business of three seats, each promising one file; `blocking` per seat. */
+function threeSeats(blocking: Record<string, boolean> = {}): { W: string; run: string } {
+  const { W, run } = scaffold();
+  const biz = join(W, "businesses", "acme");
+  writeFileSync(join(biz, "employees", "seat-c.md"), [
+    "---", "name: seat-c", "acceptance:",
+    "  - id: seat-c_delivers", "    description: seat-c delivers its quote", "    path: quote/quote.json",
+    ...(blocking["seat-c"] === false ? ["    blocking: false"] : []),
+    "---", "# seat-c", "",
+  ].join("\n"), "utf8");
+  return { W, run };
+}
+
 describe("verify-deliverable CLI", () => {
   const roots: string[] = [];
   afterAll(() => { for (const d of roots) rmSync(d, { recursive: true, force: true }); });
@@ -88,6 +101,63 @@ describe("verify-deliverable CLI", () => {
     expect(seat.code).toBe(2);
     expect(seat.stderr).toContain("Unknown flag: --employee");
   }, spawnBudgetMs(2));
+
+  test("only the seats that worked answer for their promises (participation.json)", () => {
+    const { W, run: R } = threeSeats(); roots.push(W);
+    writeFileSync(join(R, "seat-a.md"), content(300), "utf8");
+    writeFileSync(join(R, "seat-b.md"), content(5000), "utf8");
+    writeFileSync(join(R, "businesses", "acme", "participation.json"), JSON.stringify({ seats: [{ seat: "seat-a", files: [] }, { seat: "seat-b", files: [] }] }), "utf8");
+    const out = run(W, ["proj", "acme"]);
+    expect(out.code).toBe(0);
+    expect(out.report.status).toBe("PASS");
+    expect(out.report.expected).toBe(2);
+    expect(out.report.seats).toEqual(["seat-a", "seat-b"]);
+  }, spawnBudgetMs(1));
+
+  test("with no participation.json, the work phase's seats_played decides", () => {
+    const { W, run: R } = threeSeats(); roots.push(W);
+    writeFileSync(join(R, "seat-a.md"), content(300), "utf8");
+    writeFileSync(join(R, "_EVENTS.jsonl"), [
+      JSON.stringify({ v: 1, type: "phase.finished", actor: { kind: "business", id: "acme" }, data: { phase: "work", ok: true, seats_played: ["seat-a"] } }),
+      "",
+    ].join("\n"), "utf8");
+    const out = run(W, ["proj", "acme"]);
+    expect(out.report.status).toBe("PASS");
+    expect(out.report.expected).toBe(1);
+    expect(out.report.seats).toEqual(["seat-a"]);
+  }, spawnBudgetMs(1));
+
+  test("a seat that worked and left its file missing still fails", () => {
+    const { W, run: R } = threeSeats(); roots.push(W);
+    writeFileSync(join(R, "seat-a.md"), content(300), "utf8");
+    writeFileSync(join(R, "businesses", "acme", "participation.json"), JSON.stringify({ seats: ["seat-a", "seat-c"] }), "utf8");
+    const out = run(W, ["proj", "acme"]);
+    expect(out.code).toBe(1);
+    expect(out.report.missing).toHaveLength(1);
+    expect(out.report.missing[0]).toEndWith(join("quote", "quote.json"));
+  }, spawnBudgetMs(1));
+
+  test("a missing path of a blocking: false criterion is a warning, never a failure", () => {
+    const { W, run: R } = threeSeats({ "seat-c": false }); roots.push(W);
+    writeFileSync(join(R, "seat-a.md"), content(300), "utf8");
+    writeFileSync(join(R, "seat-b.md"), content(5000), "utf8");
+    const out = run(W, ["proj", "acme"]);
+    expect(out.code).toBe(0);
+    expect(out.report.status).toBe("PASS");
+    expect(out.report.expected).toBe(2);
+    expect(out.report.warnings).toHaveLength(1);
+    expect(out.report.warnings[0]).toContain("quote.json missing (not blocking)");
+  }, spawnBudgetMs(1));
+
+  test("neither participation.json nor seats_played: every seat's promise counts", () => {
+    const { W, run: R } = threeSeats(); roots.push(W);
+    writeFileSync(join(R, "seat-a.md"), content(300), "utf8");
+    writeFileSync(join(R, "seat-b.md"), content(5000), "utf8");
+    const out = run(W, ["proj", "acme"]);
+    expect(out.report.status).toBe("FAIL");
+    expect(out.report.expected).toBe(3);
+    expect(out.report.seats).toBeUndefined();
+  }, spawnBudgetMs(1));
 
   test("the outcome scan counts the work, never the run's own state", () => {
     const W = mkdtempSync(join(tmpdir(), "verify-cli-scan-")); roots.push(W);

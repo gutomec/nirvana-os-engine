@@ -216,6 +216,20 @@ describe("the prompt", () => {
     expect(prep.launch.addDirs).toContain(path.join(TMP, "squads", "sq-16"));
   });
 
+  test("the prompt names every file the seats promise, with its seat and whether it blocks", () => {
+    const biz = path.join(TMP, "businesses", "promises");
+    write(path.join(biz, "business.yaml"), "name: promises\n");
+    write(path.join(biz, "employees", "qa-lead.md"), "---\nname: qa-lead\nacceptance:\n  - id: qa_report\n    description: The QA report\n    path: qa/verify-report.json\n    min_bytes: 50\n  - id: no_file\n    description: Reads well\n---\n");
+    write(path.join(biz, "employees", "producer.md"), "---\nname: producer\nacceptance:\n  - id: quote\n    description: A quote when asked\n    path: quote/quote.json\n    blocking: false\n---\n");
+    const prep = prepareBusinessSolo(baseArgs({ slug: "promises", bizDir: biz }));
+    expect(prep.prompt).toContain("## Done when (files the engine checks)");
+    expect(prep.prompt).toContain("- `qa/verify-report.json` · seat `qa-lead` · blocking · at least 50 bytes");
+    expect(prep.prompt).toContain("- `quote/quote.json` · seat `producer` · not blocking");
+    expect(prep.prompt).not.toContain("no_file");
+    // A business that promises no file gets no such section.
+    expect(prepareBusinessSolo(baseArgs()).prompt).not.toContain("files the engine checks");
+  });
+
   test("the business's preferred squads come from business.yaml", () => {
     expect(preferredSquads(BIZ)).toEqual([]);
     expect(preferredSquads(null)).toEqual([]);

@@ -39,6 +39,7 @@ import { jevVoiceRerank } from "./jev-voice.ts";
 import { jevEnabled } from "../../_shared/lib/typesafe-client.ts";
 import { cloneNamesOf } from "./clone-names.ts";
 import { recordCloneGap } from "../../_shared/lib/clone-gaps.ts";
+import { readAcceptance } from "../../businesses/lib/acceptance.ts";
 
 export interface SeatVoice { slug: string; name?: string; dir: string | null; files: string[]; pinned?: boolean }
 
@@ -410,6 +411,19 @@ export interface SoloExtras {
   altitude?: BriefAltitude;
   /** The file holding the user's words, when the brief's Request names one. */
   requestFile?: string | null;
+  /** The files the seats promise in `acceptance[]` (Business Protocol 2.0 §11): verify-deliverable checks them. */
+  promisedFiles?: PromisedFile[];
+}
+
+/** One file a seat's acceptance criterion promises, as the worker is told about it. */
+export interface PromisedFile { path: string; seat: string; blocking: boolean; minBytes?: number }
+
+/** The acceptance criteria of the business that name a `path`, per seat. */
+export function promisedFilesOf(bizDir: string): PromisedFile[] {
+  return readAcceptance(bizDir).entries.filter((e) => e.path).map((e) => ({
+    path: e.path as string, seat: e.employee, blocking: e.blocking,
+    ...(typeof e.min_bytes === "number" ? { minBytes: e.min_bytes } : {}),
+  }));
 }
 
 /** The prompt of the one agent that is the business: a map, never pasted content. */
@@ -489,6 +503,17 @@ export function buildSoloPrompt(
     if (extras.seatVoicesListed) {
       const unlisted = seats.flatMap((s) => s.voices).filter((v) => !clones.has(v.slug)).length;
       if (unlisted) lines.push(`- ${unlisted} more seat voice(s) are named on their seats above; \`nrv inspect-clone <slug>\` locates one when the work needs it.`);
+    }
+    lines.push("");
+  }
+
+  if (extras.promisedFiles?.length) {
+    lines.push(
+      "## Done when (files the engine checks)", "",
+      `When you finish, the engine checks that each file below exists under \`${args.outputsRoot}\` (a relative path is relative to it) and is not a stub. Only the seats you name in participation.json are checked. A blocking file missing for a seat you played sends the run back to you; a non-blocking one is reported as a warning.`, "",
+    );
+    for (const f of extras.promisedFiles) {
+      lines.push(`- \`${f.path}\` · seat \`${f.seat}\` · ${f.blocking ? "blocking" : "not blocking"}${f.minBytes !== undefined ? ` · at least ${f.minBytes} bytes` : ""}`);
     }
     lines.push("");
   }
@@ -664,7 +689,7 @@ export function prepareBusinessSolo(args: BusinessSoloArgs): PreparedSolo {
   const userWordsDir = userWords ? path.dirname(userWords) : null;
   const prompt = buildSoloPrompt({ ...args, briefFile }, seats, memory.dirs, squadCards, voices, {
     memoryNewer: memory.newer, inputs, missingVoices, authorizedSquads: authorized, unsettledVoices, seatVoicesListed,
-    altitude: briefAltitude({ cwd: args.projectRoot }), requestFile: userWords,
+    altitude: briefAltitude({ cwd: args.projectRoot }), requestFile: userWords, promisedFiles: promisedFilesOf(args.bizDir),
   }) + "\n\n" + scopeGuard();
   fs.writeFileSync(path.join(args.projectDir, "solo-prompt.md"), prompt);
   // What the worker may touch: the run, the business, its voices, the squads

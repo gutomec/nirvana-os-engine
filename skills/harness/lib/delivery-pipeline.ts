@@ -754,9 +754,17 @@ export interface DeliveryStatus {
   sealed?: boolean;
   /** `_DECISIONS.md`, when the worker recorded the choices it made alone. */
   decisions?: string;
+  /** Only on a run that failed verification: the promised files still missing
+   *  or under their floor after the correction rounds. */
+  missing_deliverables?: string[];
 }
 
 export const STATUS_FILE = "_STATUS.json";
+
+/** Rounds a run gets to write the promised files verify-deliverable found
+ *  missing or stubbed, before it fails. None when the caller allows no
+ *  correction at all (maxRevisions 0). */
+export const VERIFY_CORRECTION_ROUNDS = 1;
 
 /** What the gate found, round by round, beside the deliverables: for whoever
  *  follows the run while it corrects (the orchestrator, an operator). Run state
@@ -960,6 +968,7 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
   const finish = (r: {
     exitCode: DeliveryExitCode; state: DeliveryState; gateOutcome: DeliveryResult["gateOutcome"];
     serious?: string[]; reservations?: string | null; zipPath?: string | null; ceilingApplied?: string | null;
+    missingDeliverables?: string[];
   }): DeliveryResult => {
     const res: DeliveryResult = {
       exitCode: r.exitCode, delivered: r.state === "delivered" || r.state === "delivered_with_reservations",
@@ -975,6 +984,7 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
       ...(lastChecks.length ? { checks: lastChecks.map(c => ({ id: c.id, state: c.state, blocking: c.blocking })) } : {}),
       ...(sealed ? { sealed: true } : {}),
       ...(fs.existsSync(path.join(args.outputsRoot, "_DECISIONS.md")) ? { decisions: path.join(args.outputsRoot, "_DECISIONS.md") } : {}),
+      ...(r.missingDeliverables?.length ? { missing_deliverables: r.missingDeliverables } : {}),
     });
     return res;
   };
@@ -1034,6 +1044,28 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
 
   if (stopped()) return finishStopped("verification");
 
+  // The folders the brief places the work in, outside the outputs root: the
+  // claims may cite files there, and every correction is told to work there.
+  const workDirs = briefWorkDirs(args.brief, args.outputsRoot);
+  const solo = args.producerRole === "solo";
+  // A business is one solo worker: its correction runs as that worker, with
+  // the directive that keeps it from dispatching, never the generic one.
+  const directive = solo ? soloDirective(args.rulesDirective ?? "") : AUTONOMOUS_DIRECTIVE + (args.rulesDirective ?? "");
+  /** One correction turn of the producer: a verify shortfall or a gate finding. */
+  const correct = (resume: string | undefined, prompt: string, label: string) => runHeadlessImpl({
+    runtime: args.runtime, prompt, cwd: args.projectRoot, addDirs: [args.projectDir, args.outputsRoot, ...workDirs],
+    sessionId: resume,
+    appendSystemPrompt: directive,
+    maxBudgetUsd: args.maxBudgetUsd, timeoutMs: args.timeoutMs, yolo: args.yolo,
+    ...(args.producerRole ? { dispatchRole: args.producerRole } : {}),
+    ...(args.env && Object.keys(args.env).length ? { env: args.env } : {}),
+    label,
+    // The producer's run folder, which is also where its session lives: a
+    // runtime that keys sessions by directory resumes only from there.
+    workspace: runFolderOf(args.projectDir, args.projectRoot) ?? undefined,
+    ...(led ? { ledger: { runId: led.runId, watchDir: args.outputsRoot } } : {}),
+  });
+
   // ── Step: verify ───────────────────────────────────────────────────────
   args.phaseStarted?.("verify");
   mark("verifying");
@@ -1047,12 +1079,51 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
     // exit code is honored (0 pass · 1 fail · 2 indeterminate → fall back to
     // the scan below). It emits verify_passed/verify_failed itself. The promise comes
     // from the run's manifest, or — with no manifest — from the roles' acceptance[].
-    const v = spawnSync("bun", [verifyScript, args.pid, args.slug!, "--outputs-root", args.outputsRoot], {
+    const runVerify = () => spawnSync("bun", [verifyScript, args.pid, args.slug!, "--outputs-root", args.outputsRoot], {
       windowsHide: true,
       encoding: "utf8",
       cwd: args.workingDir ?? process.cwd(),
       env: { ...process.env, ...gateEnv },
     });
+    /** What a FAIL report names: the files missing and those under their floor. */
+    const shortfall = (stdout: string | null): string[] => {
+      try {
+        const r = JSON.parse(stdout || "");
+        return [...(Array.isArray(r?.missing) ? r.missing : []), ...(Array.isArray(r?.empty_or_stub) ? r.empty_or_stub : [])].map(String);
+      } catch { return []; }
+    };
+    let v = runVerify();
+    // A promised file missing or stubbed goes back to the same worker session,
+    // the way a gate finding does; when it lands the gate runs as usual. A
+    // caller that allows no correction (maxRevisions 0) gets none here either.
+    const verifyRounds = maxRevisions > 0 ? VERIFY_CORRECTION_ROUNDS : 0;
+    for (let round = 1; v.status === 1 && round <= verifyRounds; round++) {
+      const lacking = shortfall(v.stdout);
+      if (!lacking.length) break;
+      if (stopped()) return finishStopped(`verify correction ${round}`);
+      warn(`  verify (${promisedSource}): ${lacking.length} promised file(s) missing or stubbed — correction ${round}/${verifyRounds}`);
+      for (const l of lacking) warn(`    - ${shortLine(l)}`);
+      args.phaseStarted?.("revision", { round, limit: verifyRounds, step: "verify", missing: lacking.length });
+      const prompt = [
+        "The delivery check found promised files missing or under their size floor. Write each one at exactly this path, with the real content its seat owes, then end your turn:",
+        "",
+        ...lacking.map(l => `  - ${l}`),
+        "",
+        `The deliverables are in ${path.resolve(args.outputsRoot)}.`,
+        ...(solo ? ["Then update _SUMMARY.md and participation.json wherever what they say changed."] : []),
+        scopeGuard(),
+        "Do not print a summary: write the files.",
+      ].join("\n");
+      const rr = correct(sessionId || undefined, prompt, `verify correction ${round}`);
+      emit("x_verify_correction", { trace_id: args.pid, project_id: args.pid, business_slug: args.slug, round, ok: rr.ok, missing: lacking.length });
+      if (rr.sessionId) {
+        sessionId = rr.sessionId;
+        args.onSession?.(rr.sessionId);
+        if (led) ledgerTry(() => runLedger.recordSession(led.handle, led.runId, rr.sessionId), warn);
+      }
+      workerEnded();
+      v = runVerify();
+    }
     if (v.status === 0) {
       verifySource = promisedSource;
       manifestVerified = true;
@@ -1062,7 +1133,7 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
       warn((v.stdout || v.stderr || "").trim().slice(0, 800));
       verifySource = promisedSource;
       mark("failed", { error: "verify-deliverable: FAIL" });
-      return finish({ exitCode: 1, state: "failed", gateOutcome: "indeterminate" });
+      return finish({ exitCode: 1, state: "failed", gateOutcome: "indeterminate", missingDeliverables: shortfall(v.stdout) });
     } else {
       // exit 2 (indeterminate: no promised paths on either side) or spawn error → scan.
       warn(`  verify (${promisedSource}): indeterminate (rc=${v.status}) — falling back to output scan`);
@@ -1136,9 +1207,6 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
   // when" criterion with a claim whose evidence names a file on disk. Cheap,
   // no model, and the one completeness signal a run with no manifest has.
   const criteria = (args.claimsCheck ?? args.targetKind === "business") ? criteriaFromBrief(args.brief) : [];
-  // The folders the brief places the work in, outside the outputs root: the
-  // claims may cite files there, and every correction is told to work there.
-  const workDirs = briefWorkDirs(args.brief, args.outputsRoot);
   interface Evaluation { files: string[]; run: GateRun; claims: ClaimProblem[]; checks: CheckResult[]; serious: string[]; seriousFindings: SeriousFinding[]; pass: boolean }
   const evaluate = (): Evaluation => {
     const files = gateableFiles(args.outputsRoot, namedInBrief);
@@ -1182,7 +1250,6 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
   appendGateFindings(args.outputsRoot, `## Gate run · ${args.pid} · ${new Date().toISOString()}\n`);
   if (ev.run.judgeQuota) return judgeQuotaWait(ev.run);
   recordRound(ev);
-  const solo = args.producerRole === "solo";
   // The serious findings the round before the last correction carried.
   let previousSerious: SeriousFinding[] | null = null;
   // Ids of the program checks that passed in some earlier round of this delivery.
@@ -1257,22 +1324,7 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
       scopeGuard(),
       "Do not print a summary: deliver the corrected files.",
     ].join("\n");
-    // A business is one solo worker: its correction runs as that worker, with
-    // the directive that keeps it from dispatching, never the generic one.
-    const directive = solo ? soloDirective(args.rulesDirective ?? "") : AUTONOMOUS_DIRECTIVE + (args.rulesDirective ?? "");
-    const revise = (resume: string | undefined, prompt: string) => runHeadlessImpl({
-      runtime: args.runtime, prompt, cwd: args.projectRoot, addDirs: [args.projectDir, args.outputsRoot, ...workDirs],
-      sessionId: resume,
-      appendSystemPrompt: directive,
-      maxBudgetUsd: args.maxBudgetUsd, timeoutMs: args.timeoutMs, yolo: args.yolo,
-      ...(args.producerRole ? { dispatchRole: args.producerRole } : {}),
-      ...(args.env && Object.keys(args.env).length ? { env: args.env } : {}),
-      label: `revision ${revUsed}`,
-      // The producer's run folder, which is also where its session lives: a
-      // runtime that keys sessions by directory resumes only from there.
-      workspace: runFolderOf(args.projectDir, args.projectRoot) ?? undefined,
-      ...(led ? { ledger: { runId: led.runId, watchDir: args.outputsRoot } } : {}),
-    });
+    const revise = (resume: string | undefined, prompt: string) => correct(resume, prompt, `revision ${revUsed}`);
     let rr = revise(sessionId || undefined, fixPrompt);
     let coldRetry = false;
     // A stop kills the correction's worker, which reads like a session that
