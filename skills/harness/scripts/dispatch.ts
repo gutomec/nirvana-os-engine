@@ -2536,8 +2536,8 @@ if (!projDir) {
 // The business's own contract: its roles' `acceptance[]` (Business Protocol 2.0 §11)
 // becomes the judge's requirements, and the manifest's `produces[]` the rubric selector's
 // input. Both are gated — `gauntlet.requirements_source` and `delivery.produces_to_rubric`.
-// Every role counts: one agent plays them all (business-solo.ts), and verify-deliverable
-// reads the same set.
+// Every role counts: one agent plays them all (business-solo.ts). verify-deliverable
+// expects only the blocking paths of the seats that worked in the run.
 const businessEntry = businessRecord(slug);
 const businessAcceptance = businessEntry.bizDir
   ? readAcceptance(businessEntry.bizDir, null, { minimumScore: profileScore(executionOptions.intensity) })

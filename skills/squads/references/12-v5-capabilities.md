@@ -74,7 +74,6 @@ Excerpt from `${SQUADS_DIR}/sales-funnel-masters/squad.yaml`:
     threshold: 0.85
   score_boost: 1.0
   model_hint: opus
-  estimated_cost_usd: 1.50
 ```
 
 Note the pattern: each capability is **self-contained**. The harness makes
@@ -217,8 +216,8 @@ NEVER:
 9. **`tools_required` with runtime-specific names** — use the semantic
    names from `SQUAD_PROTOCOL_V6.md` §10.7 (`read`, `write`, `bash`, `web_search`, etc.). The
    adapter translates to native names.
-10. **`estimated_cost_usd: 0`** — a zero estimate is a lie. Without a
-    confident estimate, omit the field.
+10. **`estimated_cost_usd`** — leave it out. A squad carries no cost
+    estimate; whether a run has a spend ceiling is decided when it runs.
 
 ---
 

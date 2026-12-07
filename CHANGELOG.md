@@ -6,6 +6,12 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.21 — 2026-12-07
+
+New squads and businesses no longer come with a cost estimate or a spend ceiling. The squad scaffold put `estimated_cost_usd: 0.50` on every capability, and every business type put `run_budget_usd: 0` in `business.yaml`; both are gone from the templates and from the examples in the creation guides. The fields stay optional in Squad Protocol v6 and Business Protocol v2, and a manifest that declares one still validates; whether a run has a ceiling is set when it runs, with `--max-budget` or `budget.default_max_cost_usd`. A test keeps both fields out of every template.
+
+A business run no longer fails over a file that only a seat which did not work promised. The delivery check now expects the files of the seats that worked in the run (from `participation.json`, else the work phase's `seats_played`), and a criterion marked `blocking: false` is reported as a warning instead of failing. The worker is told up front which files will be checked, per seat and whether each blocks. When a promised file is still missing or too small, the list goes back to the same worker session for one correction round, the check runs again, and a run that passes goes on to the quality gate; one that still fails records the missing files in `_STATUS.json` under `missing_deliverables`.
+
 ## 0.19.20 — 2026-12-06
 
 A host app can offer engine and pack updates on its own, and say what each release brings. Nirvana Desktop uses it to update the engine in the background while no work is running.
