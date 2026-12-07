@@ -52,7 +52,7 @@ if (cmd === "register") {
       for (const b of r.backups) console.log(`    backup: ${b}`);
     }
     if (results.some((r) => r.outcome === "registered")) {
-      console.log("Next: start a new session of each host registered above (Hermes: /reload-mcp); its tools are find, dispatch, job_wait, job_status, job_cancel, job_list, revise, team_cost.");
+      console.log("Next: start a new session of each host registered above (Hermes: /reload mcp, or /reload-mcp before v0.23.6); its tools are find, dispatch, job_wait, job_status, job_cancel, job_list, revise, team_cost.");
     }
     if (results.every((r) => r.outcome === "skipped")) console.log("No host was found on this computer. Install Claude Code, Codex, Hermes Agent or Muse Code, then run this again.");
   }

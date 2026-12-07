@@ -14,7 +14,7 @@
 | `runtime` | `grok-cli` |
 | `vendor` | xAI |
 | `min_version` | Not pinned. The driver's argv needs `--prompt-file`, `--output-format json` and `--always-approve`; `--trust` is optional (a build that rejects it is retried without it, §7). Older builds fall back to `-p` and to `plain` output. |
-| `tested_against` | `grok 1.0.44 (5b807183dd79)`, released 2026-09-28, audited 2026-10-11. Latest published then: 1.0.50 (2026-10-06). `--help` and the bundled user guide read again on `grok 1.0.92 (b06756fd6256)` on 2026-11-25: every flag the driver passes is there and `--trust` still parses. |
+| `tested_against` | `grok 1.0.44 (5b807183dd79)`, released 2026-09-28, audited 2026-10-11. Latest published then: 1.0.50 (2026-10-06). `--help` and the bundled user guide read again on `grok 1.0.92 (b06756fd6256)` on 2026-11-25: every flag the driver passes is there and `--trust` still parses. Read again on `grok 1.0.100 (a43f92cc35ed)` on 2026-12-07, with the same result; `grok update --check` names 1.0.104, not installed. |
 | `default_model` | Inherited from the runtime. The engine NEVER sets a model; it comes from the `grok-cli:<model>` entry of `LLM_CASCADE` (or `opts.model`). Pass a model only when the user explicitly asks. `grok models` lists what the account can use. |
 | `config_paths` | `~/.grok/config.toml`, `~/.grok/trusted_folders.toml` (folder trust), `~/.grok/sandbox.toml`, `~/.grok/sessions/`, `<project>/.grok/`, `<project>/AGENTS.md`. `GROK_HOME` moves the whole `~/.grok` tree. |
 | `skills_root` | `./.grok/skills`, `<repo>/.grok/skills`, `~/.grok/skills`, plus `.agents/skills` at each tier and `~/.claude/skills` / `./.claude/skills` (Claude compatibility, on by default). Project skills load only in a trusted folder. |
@@ -193,6 +193,8 @@ Success (`--output-format json`):
 
 Failure: `{"type":"error","message":"..."}` with a non-zero exit (130 on SIGINT, 143 on SIGTERM, 1 otherwise).
 
+Since 1.0.100 the success object also carries the keys print-mode scripts read: `type: "result"`, `subtype`, `is_error`, `duration_ms`, `duration_api_ms`, `result`, `session_id` and `request_id` (bundled `14-headless-mode.md`). `subtype` is `error` and `is_error` is `true` when the run was cancelled, hit the turn limit or was stopped by a hook, still with exit 0; a refused turn or one cut at the token limit stays `success`. `runGrok` reads `is_error: true` as a failed run, so a turn a hook stopped (grok also runs the hooks of `~/.claude/settings.json`) now reads as failed where 1.0.92 returned it as done.
+
 How `runGrok` reads it: result text from `response`, `result`, `output` or `text`; session id from `session_id`, `sessionId`, `conversation_id` or `session.id` (falling back to the id it was given or a fresh UUID); cost from `total_cost_usd`, else `costUnavailable`. Failure is `exit != 0`, an `is_error` / `error` field, or the `{"type":"error","message"}` envelope, whose `message` becomes the run's error (stderr is the fallback only when no envelope says why). `cost_is_partial`, `usage_is_incomplete`, `num_turns` and `total_cost_usd_ticks` are not read.
 
 ### Sessions
@@ -366,3 +368,4 @@ Flags that exist in the CLI and that a hand-built command may add (the engine do
 | 1.0.0 | 2026-07-20 | Initial doc: covers Squad 5.0 + Business 1.0 + Harness 1.0 against Grok Build CLI (`grok 0.2.103`), Grok family (`grok-code` / `grok-4` / `grok-4-fast`). Dispatch via `grok -p --output-format json --always-approve --cwd`. |
 | 1.1.0 | 2026-10-11 | Rewritten against `grok 1.0.44` (latest 1.0.50). Real driver argv (`--prompt-file`, `-r` on resume, `--trust` on the autonomous path with a no-trust retry). Documents native subagents, hooks (incl. `~/.claude/settings.json`), `--tools` / `--allow` / `--deny`, folder trust, sandbox, effort, sessions, the json and error envelopes, the absence of a budget cap and the `agent` binary collision. Removes the false claims that the driver passes `--max-turns` and that grok lacks resume, subagents and hooks. |
 | 1.2.0 | 2026-11-25 | Checked against `grok 1.0.92`; the driver's argv is unchanged. Recorded `--add-dir` (new since 1.0.44, not passed by the engine) and corrected the claim that grok has no directory-grant flag. `GROK_HOME` now reaches a grok child under the `declared` child environment |
+| 1.3.0 | 2026-12-07 | Checked against `grok 1.0.100`; the driver's argv is unchanged. Recorded the `result`-style keys of the json object, and that `is_error: true` with exit 0 (cancelled, turn limit, stopped by a hook) is a failed run for the driver |

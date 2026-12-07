@@ -271,6 +271,9 @@ the sync is assisted. Code: `_shared/lib/orca-team.ts`. Read against Orca
    `NIRVANA_ORCA_BOTS_DIR` moves; never the folder name, since Orca strips
    accents from it) it prints one ready command:
    `orca bot create --offer --name '<name>' --purpose '…' --watches '…' --does '…' --reports '…'`,
+   with no `--agent`: Orca added that flag after 1.4.284 (present in 1.4.295)
+   with the default "the agent you run on", so each member bot starts on the
+   agent of the person's Nirvana bot and the owner can change it on the card;
    with the fields cut to Orca's limits (purpose 200 characters, watches 300,
    does 500, reports 200) and quoted for the shell the bot runs (POSIX, or
    PowerShell on Windows). The person's Nirvana bot runs them from its chat,

@@ -15,7 +15,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { writeFakeCli, readCapturedArgs } from "./helpers/fake-cli.ts";
 import {
-  ORCA_AGENT_ID, briefFileContent, forwardedEnv, interactiveArgv, preTrustWorkspace, runOrcaWorker, screenDialog, screenShowsTrustPrompt, workerCommand, workerRoleEnv,
+  INTERACTIVE_SESSION, ORCA_AGENT_ID, briefFileContent, forwardedEnv, interactiveArgv, preTrustWorkspace, runOrcaWorker, screenDialog, screenShowsTrustPrompt, workerCommand, workerRoleEnv,
 } from "../../_shared/lib/orca-worker.ts";
 import { getRun, markState, openLedger, openRun } from "../lib/run-ledger.ts";
 import type { OrcaCall } from "../../_shared/lib/orca.ts";
@@ -431,7 +431,9 @@ describe("the worker's session: assigned, resumed or read back", () => {
     expect(interactiveArgv({ runtime: "antigravity-cli", yolo: true }, { resume: "nrv-agy-x" })).toEqual(["agy", "--dangerously-skip-permissions", "--continue"]);
     expect(interactiveArgv({ runtime: "grok-cli", yolo: true }, { assign: "g1" })).toEqual(["grok", "--always-approve", "--session-id", "g1"]);
     expect(interactiveArgv({ runtime: "grok-cli", yolo: true }, { resume: "g1" })).toEqual(["grok", "--always-approve", "-r", "g1"]);
-    expect(interactiveArgv({ runtime: "kimi-cli", yolo: true }, { assign: "k1" })).toEqual(["kimi", "--session", "k1"]);
+    expect(interactiveArgv({ runtime: "kimi-cli", yolo: true }, { resume: "k1" })).toEqual(["kimi", "--session", "k1"]);
+    expect(interactiveArgv({ runtime: "kimi-cli", yolo: true }, { assign: "k1" })).toEqual(["kimi"]);
+    expect(INTERACTIVE_SESSION["kimi-cli"]).toEqual({ resume: true, assign: false });
     expect(interactiveArgv({ runtime: "pi", yolo: true }, { resume: "p1" })).toEqual(["pi", "--session-id", "p1"]);
     expect(interactiveArgv({ runtime: "opencode", yolo: true }, { resume: "o1" })).toBeNull();
   });

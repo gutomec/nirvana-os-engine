@@ -14,7 +14,8 @@
  *   { "hook_event_name": "pre_tool_call"|"post_tool_call",
  *     "tool_name": "terminal"|"write_file"|"patch"|...,
  *     "tool_input": { "command": "..." } | { "path": "...", "content": "..." }
- *                 | { "mode": "replace", "path": "...", ... } | { "mode": "patch", "patch": "..." },
+ *                 | { "path": "...", "old_string": "...", ... } | { "patch": "..." },
+ *                   (`patch` took a `mode`, "replace" or "patch", up to v0.23.5)
  *     "session_id": "...", "cwd": "...", "profile": "..." (0.23),
  *     "extra": { "status": "ok"|"error"|"blocked", "result": "<string>", ... } }
  * Checked against the serializer of the installed 0.20.5 and read at v0.23.4.
@@ -74,7 +75,7 @@ function readStdin(): Promise<string> {
           mapped = { tool_name: "Bash", tool_input: { command: ti.command }, session_id: p.session_id };
         }
       } else if (tool === "file" || tool === "write_file" || tool === "patch" || tool === "edit_file" || tool === "fs") {
-        // `patch` in its V4A mode names its files inside the patch text, not in `path`.
+        // A V4A `patch` call names its files inside the patch text, not in `path`.
         const inPatch = typeof ti.patch === "string" ? /^\*\*\* (?:Update|Add|Delete) File:\s*(.+?)\s*$/m.exec(ti.patch)?.[1] : undefined;
         const fp = ti.path || ti.file_path || ti.filename || ti.filepath || ti.target || inPatch;
         if (fp) {

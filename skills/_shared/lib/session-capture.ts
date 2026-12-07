@@ -2,8 +2,11 @@
 //
 // `nrv revise` and every correction round continue the worker's own
 // conversation, which needs its id. Most CLIs take an id from the caller
-// (claude, grok and pi `--session-id`, kimi `--session`), so the driver picks
-// one before the run and never has to read it back. Two cannot:
+// (claude, grok and pi `--session-id`), so the driver picks one before the run
+// and never has to read it back. Kimi Code 2.x takes only an id it already
+// has: a headless run names its new session on the stream
+// (`session.resume_hint`), and an interactive kimi worker is recorded without
+// one. Two more cannot:
 //
 //   codex   the id is the thread's. Headless runs print it on the `--json`
 //           stream (`thread.started.thread_id`); an interactive worker prints

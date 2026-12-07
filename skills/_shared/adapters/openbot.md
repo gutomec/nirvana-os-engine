@@ -5,7 +5,8 @@
 > on an agent CLI of this computer (Claude Code, Codex, Grok, OpenCode, Gemini,
 > Cursor, Kimi and others). This document says what the engine does for those
 > agents, on its own. Read from OpenBot's source at commit `00f9e69`
-> (2026-11-24, app 0.78.0); the paths quoted are files of that repository.
+> (2026-11-24, app 0.78.0), checked again at `410e072` on 2026-12-07; the paths
+> quoted are files of that repository.
 >
 > It is not CopilotKit's OpenBot, an unrelated project of the same name. That
 > one keeps its bots on a server, out of reach of a local `nrv`, and the engine
@@ -144,6 +145,14 @@ into `--out` (default `./from-openbot/<agent>`), keeping the relative path.
 Hidden folders and the agent's own instruction files are never copied. The
 audit gets `x_bot_called` with the agent, the state, the file count and the
 seconds.
+
+Since commit `c1aab0d` (2026-12-03, nightly-labs/openbot#20613) a script's
+message to an agent in the middle of a turn waits for that turn to end and
+starts its own (`docs/automation.md`); before, it joined the running turn and
+`ask` could return the earlier turn's answer. Messages that wait together can
+share one turn, each delivery then giving that turn's answer. The wait counts
+against `--timeout`, and files the earlier turn writes while the message waits
+are copied as well, since the copy starts at the call.
 
 | Exit | Meaning |
 |---|---|
