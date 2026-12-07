@@ -6,6 +6,12 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.22 — 2026-12-07
+
+The cost estimate for Claude models uses today's list prices. The table had no row for Claude Fable 5.2, priced Claude Opus 4.7 at $15 / $75 and Claude Haiku 4.5 at $0.80 / $4, and priced the bare names `opus`, `sonnet` and `haiku` as models those aliases no longer point to, so a run on `opus` was estimated at almost four times its price. It now has Claude Fable 5.2, 5.1 and 5, Claude Opus 5.5, 5, 4.8, 4.7 and 4.6, Claude Sonnet 5.5, 5 and 4.6, and Claude Haiku 5.5 and 4.5, each with its cache read rate, and `fable`, `opus`, `sonnet` and `haiku` are priced as Claude Fable 5.2, Claude Opus 5.5, Claude Sonnet 5.5 and Claude Haiku 5.5. A dated snapshot such as `claude-haiku-4-5-20251001` is priced as the model it names instead of staying without a price. The figure Claude Code reports for its own run still wins; the table prices what reports only tokens, such as a worker in an Orca terminal. `NIRVANA_PRICE_<MODEL>` still overrides any row.
+
+Activating a squad as root drops `sudo` together with its options. Only the word was removed before, so `curl … | sudo -E bash -`, the NodeSource install line, became `curl … | -E bash -` and failed with `-E: not found` in containers and on servers that run as root. A `sudo` with an option that takes a value, such as `-u postgres`, is kept as written, because removing it would change who runs the command.
+
 ## 0.19.21 — 2026-12-07
 
 New squads and businesses no longer come with a cost estimate or a spend ceiling. The squad scaffold put `estimated_cost_usd: 0.50` on every capability, and every business type put `run_budget_usd: 0` in `business.yaml`; both are gone from the templates and from the examples in the creation guides. The fields stay optional in Squad Protocol v6 and Business Protocol v2, and a manifest that declares one still validates; whether a run has a ceiling is set when it runs, with `--max-budget` or `budget.default_max_cost_usd`. A test keeps both fields out of every template.

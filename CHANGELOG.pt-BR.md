@@ -6,6 +6,12 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.22 — 2026-12-07
+
+A estimativa de custo dos modelos Claude usa os preços de tabela de hoje. A tabela não tinha linha para o Claude Fable 5.2, cobrava o Claude Opus 4.7 a US$ 15 / US$ 75 e o Claude Haiku 4.5 a US$ 0,80 / US$ 4, e cobrava os nomes curtos `opus`, `sonnet` e `haiku` como modelos para os quais esses apelidos não apontam mais, de modo que um run em `opus` era estimado em quase quatro vezes o seu preço. Agora ela tem Claude Fable 5.2, 5.1 e 5, Claude Opus 5.5, 5, 4.8, 4.7 e 4.6, Claude Sonnet 5.5, 5 e 4.6, e Claude Haiku 5.5 e 4.5, cada um com a sua taxa de leitura de cache, e `fable`, `opus`, `sonnet` e `haiku` são cobrados como Claude Fable 5.2, Claude Opus 5.5, Claude Sonnet 5.5 e Claude Haiku 5.5. Um snapshot datado como `claude-haiku-4-5-20251001` é cobrado como o modelo que ele nomeia, em vez de ficar sem preço. O valor que o Claude Code informa para o próprio run continua valendo; a tabela precifica o que informa só tokens, como um worker em um terminal do Orca. `NIRVANA_PRICE_<MODEL>` continua sobrepondo qualquer linha.
+
+Ativar um squad como root tira o `sudo` junto com as opções dele. Antes só a palavra saía, e `curl … | sudo -E bash -`, a linha de instalação do NodeSource, virava `curl … | -E bash -` e falhava com `-E: not found` em contêineres e em servidores que rodam como root. Um `sudo` com uma opção que recebe valor, como `-u postgres`, fica como está escrito, porque tirá-lo mudaria quem roda o comando.
+
 ## 0.19.21 — 2026-12-07
 
 Squads e empresas novos não nascem mais com estimativa de custo nem teto de gasto. O modelo de squad punha `estimated_cost_usd: 0.50` em toda capacidade, e cada tipo de empresa punha `run_budget_usd: 0` no `business.yaml`; os dois saíram dos modelos e dos exemplos dos guias de criação. Os campos continuam opcionais no Squad Protocol v6 e no Business Protocol v2, e um manifesto que declara um deles continua válido; se uma execução tem teto é definido na hora de rodar, com `--max-budget` ou `budget.default_max_cost_usd`. Um teste mantém os dois campos fora de todos os modelos.
