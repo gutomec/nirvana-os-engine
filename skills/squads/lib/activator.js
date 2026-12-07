@@ -548,9 +548,7 @@ function installSystem(dep, dryRun, confirmHeavy) {
   const needsSudo = /(^|\s|&&|\|\||;)\s*sudo\s+/.test(installCmd);
   const isRoot = typeof process.getuid === 'function' && process.getuid() === 0;
   const fetchExec = fetchAndExecute(installCmd);
-  if (needsSudo && isRoot) {
-    effectiveCmd = installCmd.replace(/(^|\s|&&|\|\||;)(\s*)sudo\s+/g, '$1$2');
-  }
+  if (needsSudo && isRoot) effectiveCmd = dropSudo(installCmd);
   const reasons = [];
   if (needsSudo && !isRoot) reasons.push('runs as root through sudo');
   if (fetchExec) {
@@ -1383,7 +1381,20 @@ function deactivate(slug) {
 // decision, and the spawn it guards cannot be exercised from a POSIX runner.
 // declaredDeps, normalizeDepSpec, depToToken, subAppManifests and
 // installPythonEnv are what squad-env.ts builds a squad's environment from.
-module.exports = { _forPlatform: forPlatform, _manualInstruction: manualInstruction, _leadingProgram: leadingProgram, activate, status, deactivate, declaredDeps, normalizeDepSpec, depToToken, subAppManifests, installPythonEnv, _windowsShellPlan: windowsShellPlan, _fetchAndExecute: fetchAndExecute, _posixShell: posixShell, _pythonCandidates: pythonCandidates, _venvVersion: venvVersion, _refreshPath: refreshPath };
+// Running as root, `sudo` is dropped together with its own options: removing
+// only the word left `| sudo -E bash -` (the NodeSource shape) as `| -E bash -`,
+// which the shell runs as a program named -E (Docker field test, 2026-12-07).
+// An option that takes a value (-u user, -g group…) changes who runs the
+// command, so that sudo is kept as written.
+const SUDO_FLAGS_NO_VALUE = /^(?:-[AbEHiKklnPSsVv]+|--(?:preserve-env(?:=\S+)?|login|shell|non-interactive|set-home|stdin|background|askpass))$/;
+function dropSudo(cmd) {
+  return cmd.replace(/(^|\s|&&|\|\||;)(\s*)sudo((?:\s+-{1,2}\S+)*)\s+/g, (whole, lead, ws, flags) => {
+    const opts = flags.trim() ? flags.trim().split(/\s+/) : [];
+    return opts.every((o) => SUDO_FLAGS_NO_VALUE.test(o)) ? lead + ws : whole;
+  });
+}
+
+module.exports = { _forPlatform: forPlatform, _manualInstruction: manualInstruction, _leadingProgram: leadingProgram, activate, status, deactivate, declaredDeps, normalizeDepSpec, depToToken, subAppManifests, installPythonEnv, _windowsShellPlan: windowsShellPlan, _fetchAndExecute: fetchAndExecute, _posixShell: posixShell, _pythonCandidates: pythonCandidates, _venvVersion: venvVersion, _refreshPath: refreshPath, _dropSudo: dropSudo };
 
 // CLI — exit codes follow the contract documented in scripts/activate-squad.sh:
 //   0 = ok / activated
