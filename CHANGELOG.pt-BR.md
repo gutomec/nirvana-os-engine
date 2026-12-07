@@ -6,6 +6,10 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.21 — 2026-12-07
+
+Squads e empresas novos não nascem mais com estimativa de custo nem teto de gasto. O modelo de squad punha `estimated_cost_usd: 0.50` em toda capacidade, e cada tipo de empresa punha `run_budget_usd: 0` no `business.yaml`; os dois saíram dos modelos e dos exemplos dos guias de criação. Os campos continuam opcionais no Squad Protocol v6 e no Business Protocol v2, e um manifesto que declara um deles continua válido; se uma execução tem teto é definido na hora de rodar, com `--max-budget` ou `budget.default_max_cost_usd`. Um teste mantém os dois campos fora de todos os modelos.
+
 ## 0.19.20 — 2026-12-06
 
 Um app hospedeiro pode oferecer sozinho as atualizações do engine e dos packs, e dizer o que cada versão traz. O Nirvana Desktop usa isso para atualizar o engine em segundo plano enquanto nenhum trabalho roda.

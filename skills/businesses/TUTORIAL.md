@@ -43,7 +43,7 @@ You get `business.yaml`, `org-chart.yaml`, `routing.yaml`, `employees/*.md`, `me
 
 Edit the files so they describe Beta Studio.
 
-**`business.yaml`**: a concrete `description`, `domains`, and the routing metadata of §6.9: `produces`, `keywords` (EN and PT, with and without accents), at least three `example_briefs` (one EN, one PT), and short `not_for` fences that are true even if nothing else were installed. Optional: `squads_preferred`, `run_budget_usd`, and `review: required` if every delivery must be reviewed.
+**`business.yaml`**: a concrete `description`, `domains`, and the routing metadata of §6.9: `produces`, `keywords` (EN and PT, with and without accents), at least three `example_briefs` (one EN, one PT), and short `not_for` fences that are true even if nothing else were installed. Optional: `squads_preferred` and `review: required` if every delivery must be reviewed.
 
 **Seats** (`employees/*.md`): four seats here.
 

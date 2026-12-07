@@ -124,7 +124,7 @@ describe("business templates — every business-type scaffold is Protocol 2.0", 
     test(`${type}: manifest declares 2.0, no retired manifest field, no authored employee_count`, () => {
       const manifest = parseYaml(readFileSync(join(TEMPLATE_TYPES, type, "business.yaml"), "utf8")) as Record<string, unknown>;
       expect(manifest.protocol).toBe("2.0");
-      expect(manifest.run_budget_usd).toBe(0);
+      expect("run_budget_usd" in manifest).toBe(false);
       expect("not_for" in manifest).toBe(true);
       for (const retired of ["employee_count", "auto_routes", "capabilities_required", "default_tools"]) {
         expect(retired in manifest).toBe(false);

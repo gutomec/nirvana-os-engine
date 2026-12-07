@@ -6,6 +6,10 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.21 — 2026-12-07
+
+New squads and businesses no longer come with a cost estimate or a spend ceiling. The squad scaffold put `estimated_cost_usd: 0.50` on every capability, and every business type put `run_budget_usd: 0` in `business.yaml`; both are gone from the templates and from the examples in the creation guides. The fields stay optional in Squad Protocol v6 and Business Protocol v2, and a manifest that declares one still validates; whether a run has a ceiling is set when it runs, with `--max-budget` or `budget.default_max_cost_usd`. A test keeps both fields out of every template.
+
 ## 0.19.20 — 2026-12-06
 
 A host app can offer engine and pack updates on its own, and say what each release brings. Nirvana Desktop uses it to update the engine in the background while no work is running.

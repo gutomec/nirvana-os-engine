@@ -253,7 +253,6 @@ in `templates/capability-block.tmpl`.
       threshold: 0.85
     score_boost: 1.0
     model_hint: sonnet
-    estimated_cost_usd: 0.50
 ```
 
 **Practical rules (`SQUAD_PROTOCOL_V6.md` §22.9, §29, §33):**
