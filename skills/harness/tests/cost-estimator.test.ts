@@ -32,6 +32,26 @@ describe("estimateCostUsd", () => {
     expect(estimateCostUsd("codex", "gpt-5.5", r)).toBeCloseTo(500_000 * 2 / 1e6 + 500_000 * 1 / 1e6 + 4, 6);
   });
 
+  test("Claude models carry their list prices, with the cache read as the cached rate", () => {
+    // claude-fable-5-2: 8 / 40 / 0.20 per million; claude-opus-4-7: 5 / 25 / 0.50.
+    const r = { ...base, usage: { inputTokens: 1_000_000, cachedInputTokens: 500_000, cacheWriteInputTokens: 0, outputTokens: 100_000, reasoningOutputTokens: 0 } };
+    expect(estimateCostUsd("claude-code", "claude-fable-5-2", r)).toBeCloseTo(4 + 0.1 + 4, 6);
+    expect(estimateCostUsd("claude-code", "claude-opus-4-7", r)).toBeCloseTo(2.5 + 0.25 + 2.5, 6);
+  });
+
+  test("an alias is priced as the model it points to", () => {
+    const r = { ...base, usage: { inputTokens: 1_000_000, cachedInputTokens: 0, cacheWriteInputTokens: 0, outputTokens: 1_000_000, reasoningOutputTokens: 0 } };
+    for (const [alias, id] of [["fable", "claude-fable-5-2"], ["opus", "claude-opus-5-5"], ["sonnet", "claude-sonnet-5-5"], ["haiku", "claude-haiku-5-5"]]) {
+      expect(estimateCostUsd("claude-code", alias, r)).toBe(estimateCostUsd("claude-code", id, r));
+    }
+    expect(estimateCostUsd("claude-code", "opus", r)).toBeCloseTo(24, 6);
+  });
+
+  test("a dated snapshot is priced as the model it names", () => {
+    const r = { ...base, usage: { inputTokens: 1_000_000, cachedInputTokens: 0, cacheWriteInputTokens: 0, outputTokens: 1_000_000, reasoningOutputTokens: 0 } };
+    expect(estimateCostUsd("claude-code", "claude-haiku-4-5-20251001", r)).toBeCloseTo(6, 6);
+  });
+
   test("an unknown model stays null (fail-open for budgets)", () => {
     expect(estimateCostUsd("codex", "gpt-99", { ...base, usage: { inputTokens: 1, cachedInputTokens: 0, cacheWriteInputTokens: 0, outputTokens: 1, reasoningOutputTokens: 0 } })).toBeNull();
   });

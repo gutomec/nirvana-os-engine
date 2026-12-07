@@ -533,8 +533,8 @@ describe("the worker's session: assigned, resumed or read back", () => {
       expect(file).not.toBe("");
       expect(r.usage).toEqual({ inputTokens: 1110, cachedInputTokens: 1000, cacheWriteInputTokens: 100, outputTokens: 50, reasoningOutputTokens: 0 });
       expect(r.model).toBe("sonnet");
-      // Priced by the estimator's table (sonnet: $3 in, $15 out per million), an estimate.
-      expect(r.costUsd).toBeCloseTo((110 * 3 + 1000 * 3 + 50 * 15) / 1_000_000, 9);
+      // Priced by the estimator's table (sonnet: $2 in, $10 out, $0.10 cache read per million), an estimate.
+      expect(r.costUsd).toBeCloseTo((110 * 2 + 1000 * 0.1 + 50 * 10) / 1_000_000, 9);
       expect(r.costEstimated).toBe(true);
     } finally {
       fs.rmSync(cfg, { recursive: true, force: true });

@@ -10,7 +10,7 @@
 //
 // The estimate has two ingredients: TOKEN COUNTS (parsed from CLI output)
 // and a PRICE TABLE (per-model USD per million tokens). The price table is
-// embedded here as of May 2026 and can be overridden per-model via env
+// embedded here, each provider's rows dated where they are, and can be overridden per-model via env
 // (NIRVANA_PRICE_<MODEL>=in_usd_per_M/out_usd_per_M). If we can't infer
 // tokens or model, we return null and the caller treats spend as unknown
 // (no enforcement on this dispatch — fail-open, never fail-closed on cost).
@@ -18,24 +18,32 @@
 import type { Runtime, RunHeadlessResult } from "./host-agent-driver.ts";
 
 /** USD per million tokens. [input, output] or [input, output, cachedInput].
- * Anthropic/Google rows: May 2026. OpenAI rows: 2026-09-05, standard tier, from
+ * Google rows: May 2026. OpenAI rows: 2026-09-05, standard tier, from
  * developers.openai.com/api/docs/pricing — cached input is the third number. */
 type Price = [number, number] | [number, number, number];
 const PRICE_TABLE: Record<string, Price> = {
-  // Anthropic, 2026-10-15, from claude.com/pricing (anthropic.com/pricing
-  // redirects there); cached input is the 5-minute cache read. Haiku 5.5 has
-  // two tiers by prompt length; a run's token total cannot tell them apart, so
-  // its row is the prompts <= 100K tier ($0.50 / $2.50 / $0.05 above it).
+  // Anthropic, 2026-12-07, from the models overview in the Claude docs
+  // (platform.claude.com); cached input is the 5-minute cache read. Haiku 5.5
+  // has two tiers by prompt length; a run's token total cannot tell them apart,
+  // so its row is the prompts <= 100K tier ($0.50 / $2.50 / $0.05 above it).
+  // The bare names are priced as the model each alias points to on that date.
+  "claude-fable-5-2":      [ 8.00, 40.00, 0.20],
   "claude-fable-5-1":      [10.00, 50.00, 0.25],
+  "claude-fable-5":        [10.00, 50.00, 1.00],
   "claude-opus-5-5":       [ 4.00, 20.00, 0.20],
+  "claude-opus-5":         [ 5.00, 25.00, 0.50],
+  "claude-opus-4-8":       [ 5.00, 25.00, 0.50],
+  "claude-opus-4-7":       [ 5.00, 25.00, 0.50],
+  "claude-opus-4-6":       [ 5.00, 25.00, 0.50],
   "claude-sonnet-5-5":     [ 2.00, 10.00, 0.10],
+  "claude-sonnet-5":       [ 2.00, 10.00, 0.20],
+  "claude-sonnet-4-6":     [ 3.00, 15.00, 0.30],
   "claude-haiku-5-5":      [ 0.10,  0.50, 0.01],
-  "claude-opus-4-7":      [15.00, 75.00],
-  "claude-sonnet-4-6":     [ 3.00, 15.00],
-  "claude-haiku-4-5":      [ 0.80,  4.00],
-  "opus":                  [15.00, 75.00],
-  "sonnet":                [ 3.00, 15.00],
-  "haiku":                 [ 0.80,  4.00],
+  "claude-haiku-4-5":      [ 1.00,  5.00, 0.10],
+  "fable":                 [ 8.00, 40.00, 0.20],
+  "opus":                  [ 4.00, 20.00, 0.20],
+  "sonnet":                [ 2.00, 10.00, 0.10],
+  "haiku":                 [ 0.10,  0.50, 0.01],
   // OpenAI
   "gpt-6-astra":           [10.00, 50.00, 1.00],
   "gpt-5.6-sol":           [ 4.00, 20.00, 0.40],
@@ -76,7 +84,9 @@ function envPrice(model: string): Price | null {
 
 function priceFor(model: string | null): Price | null {
   if (!model) return null;
-  return envPrice(model) ?? PRICE_TABLE[model] ?? null;
+  // A dated snapshot (claude-haiku-4-5-20251001) is priced as the model it names.
+  const named = model.replace(/-\d{8}$/, "");
+  return envPrice(model) ?? PRICE_TABLE[model] ?? envPrice(named) ?? PRICE_TABLE[named] ?? null;
 }
 
 /** Best-effort token extraction from codex/Google-backend output. Format reverse-
