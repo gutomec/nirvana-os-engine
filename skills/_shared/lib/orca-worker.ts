@@ -223,17 +223,19 @@ export interface WorkerSession { resume?: string; assign?: string }
 /**
  * How each interactive CLI continues a session or starts one under a given id
  * (each `--help` read 2026-10-15: claude 2.1.301, codex 0.162.1, agy 1.3.5,
- * grok 1.0.52, pi 0.84.3; kimi from its sessions guide). `assign` is false
+ * grok 1.0.52, pi 0.84.3; kimi from its 2.9.0 source). `assign` is false
  * where the CLI picks its own id: the engine reads it back after the worker
- * finishes (session-capture.ts). opencode has neither, so a resume there runs
- * as the headless child.
+ * finishes (session-capture.ts) where it knows how, and records none for kimi,
+ * whose TUI refuses an id it does not know (`Session "<id>" not found.`,
+ * apps/kimi-code/src/tui/kimi-tui.ts). opencode has neither, so a resume there
+ * runs as the headless child.
  */
 export const INTERACTIVE_SESSION: Partial<Record<Runtime, { resume: boolean; assign: boolean }>> = {
   "claude-code": { resume: true, assign: true },
   codex: { resume: true, assign: false },
   "antigravity-cli": { resume: true, assign: false },
   "grok-cli": { resume: true, assign: true },
-  "kimi-cli": { resume: true, assign: true },
+  "kimi-cli": { resume: true, assign: false },
   pi: { resume: true, assign: true },
 };
 
@@ -303,7 +305,7 @@ export function interactiveArgv(opts: Pick<RunHeadlessOpts, "runtime" | "yolo" |
     case "grok-cli":
       return ["grok", ...(yolo ? ["--always-approve"] : []), ...(resume ? ["-r", resume] : assign ? ["--session-id", assign] : []), ...(model ? ["-m", model] : [])];
     case "kimi-cli":
-      return ["kimi", ...((resume ?? assign) ? ["--session", (resume ?? assign)!] : []), ...(model ? ["-m", model] : [])];
+      return ["kimi", ...(resume ? ["--session", resume] : []), ...(model ? ["-m", model] : [])];
     case "pi":
       // `--session-id` continues the session when it exists and creates it otherwise.
       return ["pi", ...((resume ?? assign) ? ["--session-id", (resume ?? assign)!] : []), ...(model ? ["--model", model] : [])];

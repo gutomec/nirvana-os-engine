@@ -6,6 +6,14 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## Não lançado
+
+### Os runtimes mudaram, e os registros acompanham
+
+- **Kimi Code: uma execução nova não falha mais antes de começar.** Desde 2026-10-15 o driver dava a cada execução nova de `kimi -p` um id novo via `--session`, seguindo o guia da linha legada em Python, que diz que um id desconhecido cria a sessão. O Kimi Code 2.x, a linha atual, recusa um id que não conhece antes de qualquer chamada ao modelo (`Session "<id>" not found.`, saída 1, igual da 2.1.1 à 2.9.0), então toda dispatch nova para ele falhava, e a nova tentativa a frio falhava do mesmo jeito. O `--session` agora vai só num resume, e o id de uma execução nova é o que o Kimi informa na linha `session.resume_hint` do stream. Um worker visível do Orca no Kimi também não começa mais com um id atribuído; a execução é registrada sem id, e o `nrv revise` abre uma sessão nova alimentada com o brief.
+- **Hermes: o `nrv mcp register` indica o comando de recarga da v0.23.6.** O Hermes v0.23.6 aposentou o `/reload-mcp`, que agora não executa nada. Os próximos passos dizem `/reload mcp`, e `/reload-mcp` para versões anteriores.
+- **Registros dos adapters conferidos em 2026-12-07** contra Claude Code 2.1.337, Codex 0.174.0, agy 1.5.25, grok 1.0.100, pi 1.8.0, Kimi Code 2.9.0, opencode 2.4.5, Hermes 0.23.6, Orca 1.4.295 e os branches principais do OpenBot e do OpenMausBot. O que agora difere dos docs está registrado em cada adapter: o `claude -p` falha quando o modo auto não conseguiu verificar uma ação, o `codex exec` segue a política de aprovação do usuário sem a flag de bypass, o caminho `--safe` do agy pergunta antes de caminhos sensíveis, uma execução do grok parada por um hook conta como falha, o `opencode run --auto` rejeita um pedido que uma política marca como obrigatório, um agente do OpenBot enfileira a mensagem de um script atrás do turno em andamento, e o bot de um membro de um time no Orca nasce no agente do bot Nirvana da pessoa. Também conferidos, sem nada a mudar: Muse Code 1.4.25, qwen-code 0.29.5, OpenClaw `v2026.12.4` e a especificação MCP (ainda 2026-07-28).
+
 ## 0.19.20 — 2026-12-06
 
 Um app hospedeiro pode oferecer sozinho as atualizações do engine e dos packs, e dizer o que cada versão traz. O Nirvana Desktop usa isso para atualizar o engine em segundo plano enquanto nenhum trabalho roda.

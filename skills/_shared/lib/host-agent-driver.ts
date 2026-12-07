@@ -2505,13 +2505,16 @@ export function argvRejectedFlag(
 // MAX_ARGV_PROMPT_BYTES.
 function runKimi(opts: RunHeadlessOpts): RunHeadlessResult {
   const started = Date.now();
-  let sid: string | null = opts.sessionId || randomUUID();
+  let sid: string | null = opts.sessionId || null;
   const delivery = argvOrPromptFile(withPreamble(opts), (p) => ["-p", p]);
-  // `--session <id>` resumes that session, and "if the specified session ID
-  // does not exist, a new session is created automatically"
-  // (moonshotai.github.io/kimi-cli/en/guides/sessions.html, read 2026-10-15):
-  // the same flag continues a run and gives a fresh one the id the engine chose.
-  const args = [...delivery.args, "--output-format", "stream-json", "--session", sid];
+  // `--session <id>` resumes a session that exists, and only on a resume. Kimi
+  // Code 2.x refuses an id it does not know before any model call: `Session
+  // "<id>" not found.`, exit 1 (apps/kimi-code/src/cli/v2/run-v2-print.ts, the
+  // same from 2.1.1 to 2.9.0). A fresh run passes no id: kimi creates the
+  // session and names it on a stream-json `session.resume_hint` line
+  // (docs/en/reference/kimi-command.md, 2.9.0), which the stream reader below
+  // records as the session id.
+  const args = [...delivery.args, "--output-format", "stream-json", ...(sid ? ["--session", sid] : [])];
   const kmModel = opts.model ?? resolveSystemModel("kimi-cli");
   if (kmModel) args.push("-m", kmModel);
   for (const d of opts.addDirs ?? []) args.push("--add-dir", d);
@@ -2538,7 +2541,7 @@ function runKimi(opts: RunHeadlessOpts): RunHeadlessResult {
     }
     // A build without `--session`, on the same proof: the run goes on, and
     // its id is only what its own output names.
-    if (argvRejectedFlag(r, "--session")) {
+    if (args.includes("--session") && argvRejectedFlag(r, "--session")) {
       args.splice(args.indexOf("--session"), 2);
       warnings.push("kimi-cli: this version does not know --session; retried without it (the session id is only what kimi reports)");
       sid = null;
@@ -2957,7 +2960,11 @@ function runQwen(opts: RunHeadlessOpts): RunHeadlessResult {
 // Autonomy: `opencode run --auto` "Auto-approve[s] permissions that are not
 // explicitly denied" (opencode.ai/docs/cli, audited 2026-10-11), the bypass
 // every other adapter passes by default; `--safe` (yolo false) leaves the
-// user's own permission config in charge.
+// user's own permission config in charge. Since 2.4.4 `--auto` rejects a
+// request whose policy marks it `metadata.required` (a managed policy, or a
+// shell deny policy) instead of approving it. With no default model
+// configured, 2.4.5 runs `opencode run` on the model of the user's most recent
+// session; the driver passes no `-m`.
 function runOpencode(opts: RunHeadlessOpts): RunHeadlessResult {
   const started = Date.now();
   const delivery = argvOrPromptFile(withPreamble(opts), (p) => ["run", p, ...(opts.yolo !== false ? ["--auto"] : [])]);

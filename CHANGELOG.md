@@ -6,6 +6,14 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## Unreleased
+
+### The runtimes moved, and the records follow
+
+- **Kimi Code: a fresh run no longer fails before it starts.** Since 2026-10-15 the driver gave every fresh `kimi -p` run a new id through `--session`, after the legacy Python line's guide, which says an unknown id creates the session. Kimi Code 2.x, the current line, refuses an id it does not know before any model call (`Session "<id>" not found.`, exit 1, the same from 2.1.1 to 2.9.0), so every fresh dispatch to it failed, and the cold retry failed the same way. `--session` now goes only on a resume, and a fresh run's id is the one Kimi names on its `session.resume_hint` stream line. An Orca visible worker on Kimi is no longer started under an id either; its run is recorded without one, and `nrv revise` starts a fresh session seeded with the brief.
+- **Hermes: `nrv mcp register` names the reload command of v0.23.6.** Hermes v0.23.6 retired `/reload-mcp`, which now runs nothing. The next steps say `/reload mcp`, and `/reload-mcp` for older versions.
+- **Adapter records checked on 2026-12-07** against Claude Code 2.1.337, Codex 0.174.0, agy 1.5.25, grok 1.0.100, pi 1.8.0, Kimi Code 2.9.0, opencode 2.4.5, Hermes 0.23.6, Orca 1.4.295 and the main branches of OpenBot and OpenMausBot. What now differs from the docs is recorded in each adapter: `claude -p` fails when auto mode could not check an action, `codex exec` follows the user's approval policy without the bypass flag, agy's `--safe` path asks before sensitive paths, a grok run stopped by a hook reads as failed, `opencode run --auto` rejects a request a policy marks required, an OpenBot agent queues a script's message behind its running turn, and a member bot of an Orca team starts on the agent of the person's Nirvana bot. Also checked, with nothing to change: Muse Code 1.4.25, qwen-code 0.29.5, OpenClaw `v2026.12.4` and the MCP specification (still 2026-07-28).
+
 ## 0.19.20 — 2026-12-06
 
 A host app can offer engine and pack updates on its own, and say what each release brings. Nirvana Desktop uses it to update the engine in the background while no work is running.
