@@ -78,6 +78,7 @@ import { notifyFinish } from "../lib/finish-notice.ts";
 import { createJob, finishJob, JOB_ID_RE, noteJob, openJobStore, stateFromExit } from "../../_shared/lib/job-store.ts";
 import { JOB_ID_ENV } from "../lib/job-launch.ts";
 import { RUN_MODELS_ENV } from "../../_shared/lib/system-model.ts";
+import { removeCopiesOnExit, restoreRunSkills } from "../lib/run-skills.ts";
 
 const ANSI = { reset: "\x1b[0m", bold: "\x1b[1m", dim: "\x1b[2m", green: "\x1b[32m", red: "\x1b[31m", yellow: "\x1b[33m", cyan: "\x1b[36m", lime: "\x1b[38;5;154m" };
 const noColor = process.argv.includes("--no-color") || !process.stdout.isTTY;
@@ -407,8 +408,13 @@ onLedgerStall((stall, result, opts) => {
 const solo = role === "solo";
 // The user's USE_* rules, as the dispatch handed them to the worker.
 // With them, what kept failing this entity's gate in its recent runs.
+// The run's skills come back at the same paths: the dispatch removed its copies when it ended.
+const revisionSkills = await restoreRunSkills(projectId!, { cwd: projectRoot || process.cwd() });
+if (revisionSkills.skills.length) removeCopiesOnExit(projectId!);
+for (const note of revisionSkills.notes) console.error(c("yellow", `⚠ skill: ${note}`));
 const rulesDirective = formatRulesForDirective(loadRuntimeRules(resolveCascadeRoot(projectRoot || process.cwd()))) + openBotSpecialistsDirective()
-  + (kind === "business" || kind === "squad" ? await recurringFindingsDirective(kind, slug, { cwd: projectRoot || process.cwd() }) : "");
+  + (kind === "business" || kind === "squad" ? await recurringFindingsDirective(kind, slug, { cwd: projectRoot || process.cwd() }) : "")
+  + (revisionSkills.directive ? `\n\n${revisionSkills.directive}` : "");
 // The folders the brief places the work in: a revision works there too, and
 // is never told to move that work under the outputs root.
 const workDirs = briefWorkDirs(brief, oroot);

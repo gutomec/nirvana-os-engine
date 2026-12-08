@@ -218,6 +218,8 @@ export const SquadManifestSchema = z.object({
   slashPrefix: z.string().optional(),
   tags: z.array(z.string()).optional(),
   capabilities: z.array(CapabilitySchema).max(LIMITS.squad_capabilities_max!).optional(),
+  // 0.19.23: Agent Skills a run of this entity brings: catalog ids or sources (owner/repo[/path], owner/repo#name).
+  skills: z.array(z.string().min(1).max(300)).max(20).optional(),
   experimental_domains: z.boolean().default(false),
   components: z.object({
     agents: z.array(z.string()).optional(),
@@ -363,6 +365,8 @@ export const EmployeeFrontmatterSchema = z.object({
   is_antagonist: z.boolean().default(false),
   is_brief_intake: z.boolean().default(false),
   antagonizes: z.array(z.string()).optional(),
+  // 0.19.23: Agent Skills a run of this entity brings: catalog ids or sources (owner/repo[/path], owner/repo#name).
+  skills: z.array(z.string().min(1).max(300)).max(20).optional(),
   squads_authorized: z.array(z.string().regex(KEBAB_CASE)).optional().nullable(),
   // Business Protocol v2 (accepted, not yet read): pinned clones (max 2 — the
   // prompt injects three at most), open squad preference, acceptance per role.
@@ -438,6 +442,8 @@ export const BusinessManifestSchema = z.object({
   produces: z.array(z.string().min(3).max(80)).min(1).max(LIMITS.business_produces_max!).optional(),
   example_briefs: z.array(z.string().min(20).max(LIMITS.business_example_briefs_item_max!)).max(LIMITS.business_example_briefs_max!).optional(),
   keywords: z.array(z.string().min(2).max(60)).max(LIMITS.business_keywords_max!).optional(),
+  // 0.19.23: Agent Skills a run of this entity brings: catalog ids or sources (owner/repo[/path], owner/repo#name).
+  skills: z.array(z.string().min(1).max(300)).max(20).optional(),
   squads_authorized: z.array(z.string().regex(KEBAB_CASE)).optional().nullable(),
   // Business Protocol v2: an open preference list (the solo worker gets a card
   // for each), routing fences and a per-run budget. The manifest is

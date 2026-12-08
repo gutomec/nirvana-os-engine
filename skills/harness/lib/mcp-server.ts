@@ -33,6 +33,8 @@ import { appendRunEvent } from "../../_shared/lib/run-events.ts";
 import { connectorLabel, connectorOfTool, connectorToolPrefix } from "../../_shared/lib/bot-connectors.ts";
 import { readBot } from "../../_shared/lib/nirvana-bots.ts";
 import { pidAlive } from "./run-ledger.ts";
+import { findSkill, isSourceSpec, listCatalog, materializeCatalogSkill, materializeSourceSkill, searchRegistry } from "../../_shared/lib/skill-catalog.ts";
+import * as os from "node:os";
 
 export const PROTOCOL_MODERN = "2026-07-28";
 export const PROTOCOL_LEGACY = "2025-11-25";
@@ -61,6 +63,7 @@ export const SERVER_INSTRUCTIONS = [
   "Route first: `find` lists the businesses and squads that fit a request; read them and choose.",
   "Then `dispatch` starts the work as a background job and returns its job_id at once. The work goes on if this server stops.",
   `Wait with \`job_wait\` (it returns within ${TOOL_MAX_WAIT_S} s); while it says running, call it again with the same job_id. \`job_status\` shows where a job is, \`job_cancel\` ends it, \`job_list\` lists the newest.`,
+  "`skill_search` and `skill_get` find and open Agent Skills from the catalog shared with nirvana-atlas, without installing them; `dispatch` takes skills for a run.",
   "A delivered project is changed with `revise` (project id and the change), never by editing its files yourself. `team_cost` totals what a team's project cost.",
 ].join(" ");
 
@@ -95,10 +98,29 @@ export const TOOLS: ToolDef[] = [
         slug: { type: "string", description: "squad: `<squad>:<capability id>` or `<squad>`; business: the business slug; auto: omit." },
         request: { type: "string", minLength: 1, description: "The request, verbatim, in the person's words." },
         outputs_root: { type: "string", description: "Optional folder where the deliverables go (relative to the server's folder or absolute). Without it the engine picks the project's outputs folder." },
+        skills: { type: "array", items: { type: "string", minLength: 1 }, maxItems: 10, description: "Optional Agent Skills for this run: catalog ids (`skill_search` lists them), owner/repo[/path], owner/repo#name or a folder. The worker reads them by path; nothing is installed in its runtime." },
+        skills_mode: { type: "string", pattern: "^(declared|fill|off|top:[1-5])$", description: "Optional: the engine's own skill pick for this run (declared, fill, top:N, off). Without it, the skills.select setting." },
       },
       required: ["target", "request"], additionalProperties: false,
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  },
+  {
+    name: "skill_search",
+    title: "Find Agent Skills",
+    description: "Agent Skills in the catalog shared with nirvana-atlas that match some keywords, with what each delivers and its triage; with registry true, also skills.sh (the keywords leave the machine, so pass a few generic words, never the request). Nothing is installed. Use a skill in a dispatch with its `skills` argument, or read one now with `skill_get`. Same as `nrv skill search`.",
+    inputSchema: { type: "object", properties: {
+      keywords: { type: "string", minLength: 1, maxLength: 60, description: "A few generic keywords, like \"pdf forms\"." },
+      registry: { type: "boolean", description: "Also search skills.sh. Default false." },
+    }, required: ["keywords"], additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: true },
+  },
+  {
+    name: "skill_get",
+    title: "Use an Agent Skill now",
+    description: "Copies one Agent Skill, checked against its digest, to a folder outside every runtime's configuration and returns its path and its SKILL.md, so this session can follow it without installing anything. id: a catalog id, owner/repo[/path], owner/repo#name or a folder. A skill its triage quarantined is refused.",
+    inputSchema: { type: "object", properties: { id: { type: "string", minLength: 1, description: "The skill: a catalog id or a source." } }, required: ["id"], additionalProperties: false },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   },
   {
     name: "job_status",
@@ -426,7 +448,54 @@ async function toolDispatch(args: Record<string, unknown>, ctx: CallContext): Pr
   }
   const outputs = typeof args.outputs_root === "string" && args.outputs_root.trim() ? [`--outputs-root=${path.resolve(ctx.cwd, args.outputs_root.trim())}`] : [];
   const label = target === "auto" ? "the automatic route" : `${target} ${slug}`;
-  return startJob("dispatch", path.join(SCRIPTS, "dispatch.ts"), [...head, ...brief, "--exec", ...outputs], ctx, label, request, id);
+  const specs = Array.isArray(args.skills) ? args.skills.map(v => String(v).trim()).filter(Boolean) : [];
+  if (specs.some(v => v.startsWith("-") || v.includes(","))) return toolError("a skill is a catalog id or a source; it must not start with \"-\" or hold a comma.");
+  const mode = typeof args.skills_mode === "string" && args.skills_mode.trim() ? args.skills_mode.trim() : "";
+  if (mode && !/^(declared|fill|off|top:[1-5])$/.test(mode)) return toolError("skills_mode is declared, fill, top:N (1 to 5) or off.");
+  const skillFlags = [...specs.map(v => `--skill=${v}`), ...(mode ? [`--skills=${mode}`] : [])];
+  return startJob("dispatch", path.join(SCRIPTS, "dispatch.ts"), [...head, ...brief, "--exec", ...outputs, ...skillFlags], ctx, label, request, id);
+}
+
+async function toolSkillSearch(args: Record<string, unknown>): Promise<ToolResult> {
+  const keywords = typeof args.keywords === "string" ? args.keywords.trim() : "";
+  if (!keywords) return toolError("keywords is empty.");
+  const words = keywords.toLowerCase().split(/\s+/);
+  const catalog = listCatalog().filter(s => words.some(w => `${s.id} ${s.what}`.toLowerCase().includes(w)))
+    .map(({ id, version, what, not_for, triage, selectable, catalog, needs_runtime }) => ({ id, version, what, not_for, triage, selectable, catalog, needs_runtime }));
+  let registry: Awaited<ReturnType<typeof searchRegistry>> | null = null;
+  if (args.registry === true) {
+    try { registry = await searchRegistry(keywords, { limit: 5 }); } catch (e) { return toolError((e as Error).message); }
+  }
+  const lines = [
+    catalog.length ? `In the catalog:\n${catalog.map(s => `- ${s.id} (${s.triage}): ${s.what.replace(/\s+/g, " ").slice(0, 160)}`).join("\n")}` : "Nothing in the catalog matches.",
+    ...(registry ? [registry.unreachable ? `skills.sh: ${registry.unreachable}` : registry.hits.length ? `On skills.sh:\n${registry.hits.map(h => `- ${h.spec} (${h.installs} installs)`).join("\n")}` : "Nothing on skills.sh."] : []),
+  ];
+  return ok(lines.join("\n\n"), { catalog, registry: registry ? registry.hits : null });
+}
+
+async function toolSkillGet(args: Record<string, unknown>, ctx: CallContext): Promise<ToolResult> {
+  const id = typeof args.id === "string" ? args.id.trim() : "";
+  if (!id || id.startsWith("-")) return toolError("id is a catalog id or a source.");
+  const root = path.join(process.env.NIRVANA_HOME || os.homedir(), ".nirvana", "state", "session-skills");
+  try {
+    let skill;
+    if (isSourceSpec(id)) skill = materializeSourceSkill(id, root, "request", ctx.cwd);
+    else {
+      const found = findSkill(id);
+      if (!found) return toolError(`there is no skill "${id}" in the catalog: skill_search finds one, or pass its source (owner/repo#name).`);
+      if (!found.selectable) return toolError(`${id} is quarantined by its triage and is not used until released in the catalog.`);
+      skill = materializeCatalogSkill(found, root, "request");
+    }
+    const file = path.join(skill.path, "SKILL.md");
+    const text = fs.readFileSync(file, "utf8");
+    return ok([
+      `${skill.id} ${skill.version} is at ${skill.path}. Follow its SKILL.md below; paths inside it are relative to that folder.${skill.needs_runtime ? " It ships hooks or a plugin, which are not loaded here." : ""}`,
+      "",
+      text,
+    ].join("\n"), { id: skill.id, version: skill.version, digest: skill.digest, path: skill.path, skill_md: file, triage: skill.triage });
+  } catch (e) {
+    return toolError((e as Error).message);
+  }
 }
 
 async function toolRevise(args: Record<string, unknown>, ctx: CallContext): Promise<ToolResult> {
@@ -537,6 +606,8 @@ export async function callTool(name: string, args: Record<string, unknown>, ctx:
   switch (name) {
     case "find": return toolFind(args);
     case "dispatch": return toolDispatch(args, ctx);
+    case "skill_search": return toolSkillSearch(args);
+    case "skill_get": return toolSkillGet(args, ctx);
     case "job_status": { const j = needJob(args); return isResult(j) ? j : ok(describeJob(j), jobSummary(j)); }
     case "job_wait": return toolJobWait(args, ctx);
     case "job_cancel": return toolJobCancel(args);

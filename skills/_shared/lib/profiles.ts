@@ -45,6 +45,8 @@ export const PROFILE_PRESETS: Record<ProfileName, Readonly<Record<string, Settin
     "routing.mode": "agentic",
     "quality_gate.judge_enabled": "reports",
     "quality_gate.judge_effort": "model",
+    "skills.select": "top:3",
+    "skills.source": "registry",
   },
   // The recommended default: a 400k ceiling, review when a rule asks for it,
   // and the judge on the text deliverables (.md, .txt, .html), which the
@@ -58,6 +60,8 @@ export const PROFILE_PRESETS: Record<ProfileName, Readonly<Record<string, Settin
     "routing.mode": "cards",
     "quality_gate.judge_enabled": "reports",
     "quality_gate.judge_effort": "medium",
+    "skills.select": "fill",
+    "skills.source": "catalog",
   },
   // Lowest token use: a 200k ceiling, medium effort, review only when the user
   // asks or the gate fails, no per-report judge.
@@ -71,6 +75,8 @@ export const PROFILE_PRESETS: Record<ProfileName, Readonly<Record<string, Settin
     "quality_gate.judge_enabled": "false",
     "quality_gate.judge_effort": "low",
     "gauntlet.default_intensity": "light",
+    "skills.select": "declared",
+    "skills.source": "declared",
   },
 };
 

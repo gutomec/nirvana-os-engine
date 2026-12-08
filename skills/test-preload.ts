@@ -159,3 +159,11 @@ if (process.env.NIRVANA_OPENBOT_AUTOMATION_DIR === undefined) {
 if (process.env.NIRVANA_JOB_DB === undefined) {
   process.env.NIRVANA_JOB_DB = path.join(process.env.HARNESS_LOGS_DIR!, "jobs.sqlite");
 }
+
+// The skill catalog (0.19.23): a test reads its own, never the person's Atlas catalog or Nirvana's store.
+if (process.env.NVA_HOME === undefined) {
+  process.env.NVA_HOME = path.join(process.env.HARNESS_LOGS_DIR!, "atlas");
+}
+if (process.env.NIRVANA_SKILLS_CATALOG === undefined) {
+  process.env.NIRVANA_SKILLS_CATALOG = path.join(process.env.HARNESS_LOGS_DIR!, "skills-catalog");
+}

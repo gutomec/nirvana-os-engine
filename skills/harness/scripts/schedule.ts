@@ -274,6 +274,7 @@ function describe(schedule: Schedule): void {
 function systemLine(status: SystemStatus & { error?: string }): string {
   if (status.error) return `The computer's timer could not be set (${status.error}). Until it is, the work comes due only while an app that ticks is open, or with nrv schedule tick.`;
   if (status.kind === "off") return "No system timer here: the work comes due while an app that ticks is open, or with nrv schedule tick.";
+  if (status.installed && status.lingering === false) return `The computer starts it (systemd), but ${status.note}.`;
   if (status.installed) return `The computer starts it (${status.kind}), with no app open; while it sleeps, the work waits for it to wake.`;
   return "No schedule is active, so the computer's timer is off.";
 }

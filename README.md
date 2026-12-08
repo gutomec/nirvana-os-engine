@@ -52,7 +52,7 @@ The engine ships with no content. You create businesses, squads and clones by as
 
 ## Install
 
-This README describes 0.19.22, the current **stable** release, which the one-liner at the top of this page installs. Node is not needed. If [Bun](https://bun.sh) is missing, either installer puts it in your user folder (`~/.bun`) without sudo or admin rights and carries on.
+This README describes 0.19.23, the current **stable** release, which the one-liner at the top of this page installs. Node is not needed. If [Bun](https://bun.sh) is missing, either installer puts it in your user folder (`~/.bun`) without sudo or admin rights and carries on.
 
 Before you run it:
 
@@ -69,7 +69,7 @@ What it changes on your machine:
 - audit hooks in Claude Code, Antigravity and Codex;
 - the empty content folders `~/squads`, `~/businesses` and `~/businesses/_library/dna`.
 
-Running it again is safe. **Close the terminal and open a new one** so `nrv` is on your PATH, and check with `nrv --version`; it prints `0.19.22`. Then ask your agent: *"Check that Nirvana-OS is installed correctly."* It runs `nrv doctor`. Exit 1 means warnings only; exit 2 lists what failed.
+Running it again is safe. **Close the terminal and open a new one** so `nrv` is on your PATH, and check with `nrv --version`; it prints `0.19.23`. Then ask your agent: *"Check that Nirvana-OS is installed correctly."* It runs `nrv doctor`. Exit 1 means warnings only; exit 2 lists what failed.
 
 Through `curl | bash` the installer asks no questions. To pick a performance profile at install time, pass it through: replace the final `bash` with `bash -s -- --profile=balanced`. You can also set it later by asking your agent (see [Settings](#settings)).
 
@@ -103,6 +103,7 @@ From then on you talk to your agent in plain language and it uses Nirvana-OS. Yo
 | "Update Nirvana-OS." | `nrv update` |
 | "Update my Genesis Circle pack." | `nrv update genesis-circle` |
 | "Put Nirvana in economy mode." | `nrv config set execution.profile economy --global` |
+| "Use the pdf skill in this run." | `nrv dispatch … --exec --skill pdf` |
 
 Bigger requests work the same way:
 
@@ -141,6 +142,12 @@ If you keep agents in a bot host, Nirvana-OS works there too: [OpenBot](https://
 
 One thing stays in your hands. An OpenBot agent answers other agents only after you turn on **Local scripts** for it (Agent settings → Rules → Permissions); no agent can turn that on for you. The team itself is created at once: you see who is on it when it is ready, and ask for any change afterwards.
 
+## Skills on demand
+
+A run can bring [Agent Skills](https://agentskills.io/specification) without installing anything in Claude Code, Codex or any other runtime. Your runtime keeps every tool, MCP server and skill you installed in it, and the skills of the run come on top: they are copied for that run, outside your project, and the worker reads them by path. The catalog is shared with nirvana-atlas when it is installed.
+
+A run brings the skills you name (*"use the pdf skill"*, `--skill <id or owner/repo#name>`), the ones its business, seats or squad list under `skills:`, and, under the `balanced` profile, up to two more from the catalog for what those leave uncovered. A name the catalog lacks is looked up on skills.sh. `nrv skill list`, `add`, `search` and `remove` manage the catalog; the full reference, with the settings and what a host app reads, is [docs/skills.md](./docs/skills.md).
+
 ## Packs
 
 Packs are curated businesses, squads and mind-clones sold on [squads.sh](https://squads.sh/pt/packs).
@@ -171,7 +178,7 @@ There is always something new in the store: flash sales come up often, and speci
 
 Ask your agent to update Nirvana-OS, or run `nrv update`. It backs up `~/.nirvana/skills` first and keeps your settings and content. `nrv update --check` names the release it would install without changing anything.
 
-An update never moves the engine to an older release. A stable engine moves only to a newer stable, so a 0.14 engine moves to 0.19.22. A beta moves to the newest greater release, beta or stable, so a beta becomes the stable release that follows it. After an engine update, `nrv update` also checks every installed pack that has a license and says when one has a newer version.
+An update never moves the engine to an older release. A stable engine moves only to a newer stable, so a 0.14 engine moves to 0.19.23. A beta moves to the newest greater release, beta or stable, so a beta becomes the stable release that follows it. After an engine update, `nrv update` also checks every installed pack that has a license and says when one has a newer version.
 
 ## Betas
 
@@ -237,6 +244,7 @@ For agents and power users. `nrv help` lists everything; `nrv <command> --help` 
 | `nrv audit-view <project>` | The audit chain of a run |
 | `nrv activate <squad>\|--all` | Prepare a squad's environment in `~/.nirvana/envs/<squad>` ahead of time |
 | `nrv config list\|get\|set\|unset\|explain` | Settings, with `--global` or `--project` |
+| `nrv skill list\|show\|add\|remove\|search` | The Agent Skills catalog a run brings skills from, shared with nirvana-atlas |
 | `nrv update [--check]` / `nrv update <pack>` | Update the engine / a pack |
 | `nrv validate <squad\|business\|clone> <slug> [--fix]` | Admission gate for one entity |
 | `nrv team candidates\|init\|sync\|status\|remove\|flow` | A team of agents built from your library, on OpenBot, Hermes Bot Mode or Claude Code |
@@ -270,4 +278,4 @@ Author: **Luiz Gustavo Vieira Rodrigues (gutomec / Prospecteezy)**. No co-author
 
 License: MIT. The engine is open source: you may use, change, distribute and sell it, keeping the copyright notice. Releases up to 0.19.18 were published under the Nirvana-OS Sustainable Use License (SUL) v1.0. The packs sold on squads.sh have their own license, and the Nirvana-OS name is covered by [TRADEMARK.md](./TRADEMARK.md). Read [LICENSE](./LICENSE) for the full text.
 
-Status: beta (0.x, currently 0.19.22). The engine works today and installs in minutes. Expect the surface to keep moving until 1.0.
+Status: beta (0.x, currently 0.19.23). The engine works today and installs in minutes. Expect the surface to keep moving until 1.0.

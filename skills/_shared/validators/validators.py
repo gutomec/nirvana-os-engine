@@ -292,6 +292,8 @@ class SquadManifest(StrictModel):
     license: str = "MIT"
     slashPrefix: Optional[str] = None
     tags: Optional[list[str]] = None
+    # 0.19.23: Agent Skills a run brings (catalog ids or sources).
+    skills: Optional[list[str]] = None
     capabilities: Optional[Annotated[list[Capability], Field(max_length=LIMITS["squad_capabilities_max"])]] = None
     experimental_domains: bool = False
     components: SquadComponents
@@ -393,6 +395,8 @@ class EmployeeFrontmatter(StrictModel):
     is_brief_intake: bool = False
     antagonizes: Optional[list[str]] = None
     squads_authorized: Optional[list[KebabCaseStr]] = None
+    # 0.19.23: Agent Skills a run brings (catalog ids or sources).
+    skills: Optional[list[str]] = None
     draws_from: Optional[list[EmployeeDrawsFrom]] = None
     dna_reference: Optional[str] = None
     disclosure_required: Optional[bool] = None
@@ -536,6 +540,8 @@ class BusinessManifest(StrictModel):
     example_briefs: Optional[Annotated[list[Annotated[str, StringConstraints(min_length=20, max_length=LIMITS["business_example_briefs_item_max"])]], Field(max_length=LIMITS["business_example_briefs_max"])]] = None
     keywords: Optional[Annotated[list[Annotated[str, StringConstraints(min_length=2, max_length=60)]], Field(max_length=LIMITS["business_keywords_max"])]] = None
     squads_authorized: Optional[list[KebabCaseStr]] = None
+    # 0.19.23: Agent Skills a run brings (catalog ids or sources).
+    skills: Optional[list[str]] = None
     operation_mode: Literal["zero_human", "hybrid", "human_in_loop"] = "zero_human"
     output: Optional[BusinessOutput] = None
     memory: Optional[BusinessMemory] = None

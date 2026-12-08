@@ -383,6 +383,16 @@ export const SETTINGS = {
     "Token budget for the routing digest (chars/4); above it the digest degrades in tiers. 0 = no ceiling (default).",
     { default: 0, type: nonNegativeInt, expects: "integer >= 0 (tokens); 0 = no ceiling" }),
 
+  "skills.select": enumSetting("skills.select",
+    "Which Agent Skills a dispatch brings besides the ones the request names: declared = only those its business or squad lists; fill = those, plus up to two from the catalog for the parts of the work none of them covers; top:N = the N best for the work, listed or not; off = none (a skill the request names still comes).",
+    ["declared", "fill", "top:1", "top:2", "top:3", "top:4", "top:5", "off"], { default: "fill", env: "NIRVANA_SKILLS_SELECT" }),
+  "skills.source": enumSetting("skills.source",
+    "Where a skill the engine picks on its own may come from: declared = nowhere, only the listed ones; catalog = the skill catalog shared with nirvana-atlas; registry = the catalog, and skills.sh when nothing there fits (a few keywords are sent to skills.sh). A skill the request names is looked up on skills.sh whenever the catalog does not have it.",
+    ["declared", "catalog", "registry"], { default: "catalog", env: "NIRVANA_SKILLS_SOURCE" }),
+  "skills.trust": enumSetting("skills.trust",
+    "The triage a skill the engine picks on its own must have: ok = no finding; review = findings to look at are accepted. A quarantined skill is never used unless released in the catalog; a skill the request names or a squad lists may have findings to look at.",
+    ["ok", "review"], { default: "ok", env: "NIRVANA_SKILLS_TRUST" }),
+
   "host.orca": enumSetting("host.orca",
     "Orca host: auto = only inside an Orca terminal; on = whenever the app responds; off = never call Orca.",
     ["auto", "on", "off"], { default: "auto", env: "NIRVANA_ORCA_HOST" }),

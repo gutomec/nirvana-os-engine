@@ -3,7 +3,9 @@
 // A schedule has to come due with no app open and no terminal running, so the
 // operating system's scheduler calls the tick: a LaunchAgent on macOS, a
 // systemd user timer on Linux (a crontab line where systemd has no user
-// manager), and a Task Scheduler task on Windows. There is one entry for all
+// manager), and a Task Scheduler task on Windows. A systemd user timer
+// outlives the person's last session only with lingering on, which install
+// tries to turn on and the status reports. There is one entry for all
 // schedules; it is written when the first schedule becomes active and removed
 // when none is left. The tick itself decides what is due.
 //
@@ -25,6 +27,11 @@ export interface SystemStatus {
   where: string | null;
   /** Why it is off or could not be checked. */
   note?: string;
+  /**
+   * systemd only: whether the person's user manager outlives their last session. Without it the timer stops
+   * when they sign out, and fires again only at their next sign-in.
+   */
+  lingering?: boolean;
 }
 
 /** What the entry runs, and with which environment. */
@@ -199,6 +206,16 @@ export function taskXml(tick: TickCommand, now: Date = new Date()): string {
 const launchdFile = () => path.join(os.homedir(), "Library", "LaunchAgents", `${LAUNCHD_LABEL}.plist`);
 const systemdDir = () => path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "systemd", "user");
 const uid = () => (typeof process.getuid === "function" ? process.getuid() : 0);
+const userName = () => os.userInfo().username;
+
+/** Where logind marks each user whose manager stays up with no session: one empty file per user name. */
+export const LINGER_DIR = "/var/lib/systemd/linger";
+
+/** Read from logind's own file, which works with no session open, where `loginctl show-user` fails. */
+const lingers = (dir: string) => fs.existsSync(path.join(dir, userName()));
+
+const lingerNote = () =>
+  `the timer runs only while ${userName()} is signed in: it stops with the last session. Run once: sudo loginctl enable-linger ${userName()}`;
 
 /** Write a file only when its text changes; true when it did. */
 function writeIfChanged(file: string, text: string): boolean {
@@ -208,7 +225,7 @@ function writeIfChanged(file: string, text: string): boolean {
   return true;
 }
 
-export function systemStatus(kind: SystemKind = systemKind(), exec: Run = run): SystemStatus {
+export function systemStatus(kind: SystemKind = systemKind(), exec: Run = run, lingerDir: string = LINGER_DIR): SystemStatus {
   switch (kind) {
     case "off":
       return { kind, installed: false, where: null, note: "no system timer: schedules come due while an app that ticks is open, or with nrv schedule tick" };
@@ -216,7 +233,9 @@ export function systemStatus(kind: SystemKind = systemKind(), exec: Run = run): 
       return { kind, installed: fs.existsSync(launchdFile()) && exec("launchctl", ["print", `gui/${uid()}/${LAUNCHD_LABEL}`]).status === 0, where: launchdFile() };
     case "systemd": {
       const timer = path.join(systemdDir(), `${SYSTEMD_UNIT}.timer`);
-      return { kind, installed: fs.existsSync(timer) && exec("systemctl", ["--user", "is-enabled", `${SYSTEMD_UNIT}.timer`]).status === 0, where: timer };
+      const installed = fs.existsSync(timer) && exec("systemctl", ["--user", "is-enabled", `${SYSTEMD_UNIT}.timer`]).status === 0;
+      const lingering = lingers(lingerDir);
+      return { kind, installed, where: timer, lingering, ...(lingering ? {} : { note: lingerNote() }) };
     }
     case "cron": {
       const listed = exec("crontab", ["-l"]);
@@ -228,7 +247,7 @@ export function systemStatus(kind: SystemKind = systemKind(), exec: Run = run): 
 }
 
 /** Put the timer in place (again, when what it runs changed). Throws with the system's own words when it refuses. */
-export function installSystem(tick: TickCommand, kind: SystemKind = systemKind(), exec: Run = run): SystemStatus {
+export function installSystem(tick: TickCommand, kind: SystemKind = systemKind(), exec: Run = run, lingerDir: string = LINGER_DIR): SystemStatus {
   const fail = (what: string, r: { stdout: string; stderr: string }) => {
     throw new Error(`${what}: ${(r.stderr || r.stdout).trim() || "it gave no reason"}`);
   };
@@ -255,6 +274,10 @@ export function installSystem(tick: TickCommand, kind: SystemKind = systemKind()
       exec("systemctl", ["--user", "daemon-reload"]);
       const r = exec("systemctl", ["--user", "enable", "--now", `${SYSTEMD_UNIT}.timer`]);
       if (r.status !== 0) fail("systemctl could not start the schedule timer", r);
+      // Keep the user manager up after the last session, so the timer fires with nobody signed in. This works
+      // as root and where the server's policy allows it; a refusal is not an error, and the status says what
+      // is missing. Never through sudo.
+      if (!lingers(lingerDir)) exec("loginctl", ["enable-linger", userName()]);
       break;
     }
     case "cron": {
@@ -273,7 +296,7 @@ export function installSystem(tick: TickCommand, kind: SystemKind = systemKind()
       break;
     }
   }
-  return systemStatus(kind, exec);
+  return systemStatus(kind, exec, lingerDir);
 }
 
 /**

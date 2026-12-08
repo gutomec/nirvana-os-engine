@@ -85,6 +85,7 @@ import { loadHarnessConfig } from "../lib/harness-config.ts";
 import { describeSettingSource, resolveSetting, settingsEnvForChild } from "../../_shared/lib/settings.ts";
 import { cleanModelId, RUN_MODELS_ENV, runModelsRecord } from "../../_shared/lib/system-model.ts";
 import { planRouteWithFallback, resolveDispatchPlan, runAgentX, type DispatchPlan } from "../lib/dispatch-cascade.ts";
+import { manifestSkills, planRunSkills, removeCopiesOnExit, seatSkills, skillsPolicy } from "../lib/run-skills.ts";
 import { runSquadHeadless } from "../lib/squad-exec.ts";
 import { partsToPlan } from "../lib/auto-parts-plan.ts";
 import { engineGate } from "./multi-target.ts";
@@ -151,15 +152,26 @@ function arg(name: string, fallback?: string): string | undefined {
   return process.argv[i + 1] || fallback;
 }
 
+/** Every value of a flag that may repeat (`--skill a --skill b`, `--skill=a,b`). */
+export function argAll(name: string, argv: string[] = process.argv): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]!;
+    if (a.startsWith(`${name}=`)) out.push(...a.slice(name.length + 1).split(","));
+    else if (a === name && argv[i + 1] !== undefined) out.push(...argv[++i]!.split(","));
+  }
+  return out.map(v => v.trim()).filter(Boolean);
+}
+
 // Extract positionals WITHOUT swallowing space-form flag values. A naive
 // filter(!startsWith("--")) treats the "X" in "--project X" as a positional,
 // which made "--project caso-bruno" leak its value as the inline brief and
 // override --brief-file. Skip the token after each known value-flag.
-const VALUE_FLAGS = new Set(["--project", "--runtime", "--model", "--manifest", "--brief-file", "--outputs-root", "--max-budget", "--timeout", "--max-revisions", "--execution-mode", "--gauntlet-intensity", "--business", "--squad", "--run-id", "--mode", "--scope", "-s", "--continue-from", "--intake"]);
+const VALUE_FLAGS = new Set(["--project", "--runtime", "--model", "--manifest", "--brief-file", "--outputs-root", "--max-budget", "--timeout", "--max-revisions", "--execution-mode", "--gauntlet-intensity", "--business", "--squad", "--run-id", "--mode", "--scope", "-s", "--continue-from", "--intake", "--skill", "--skills"]);
 /** Flags that take no value. With VALUE_FLAGS, everything this command reads
  *  (`--scope`/`-s` is read by the scope resolver). */
 const BOOLEAN_FLAGS = new Set(["--auto", "--agent-x", "--judge-x", "--exec", "--run", "--claude-code", "--scaffold-only", "--zip", "--pdf", "--html",
-  "--offline-snapshot", "--auto-brief", "--safe", "--strict-route", "--force-deliver", "--review", "--no-review", "--no-judge", "--no-color", "--detach", "--ask-person", "--help", "-h"]);
+  "--offline-snapshot", "--auto-brief", "--safe", "--strict-route", "--force-deliver", "--review", "--no-review", "--no-judge", "--no-color", "--detach", "--ask-person", "--no-auto-skills", "--help", "-h"]);
 /** Flags whose `=<value>` form is read as well as the bare one. */
 const OPTIONAL_VALUE_FLAGS = new Set(["--exec", "--auto-brief"]);
 function extractPositional(argv: string[]): string[] {
@@ -608,6 +620,11 @@ function printUsage(write: (line: string) => void): void {
     "    --ask-person            someone follows this run (an app, a bot): the worker may hand a decision to them with",
     "                            `nrv ask-person` (orchestrator.decisions: ask); unanswered, its default stands after",
     "                            orchestrator.question_timeout_min. Follow it with `nrv job events` and `nrv job questions`.",
+    "    --skill <spec>          an Agent Skill for this run, repeatable: a catalog id, owner/repo[/path], owner/repo#name",
+    "                            or a folder; a name the catalog lacks is looked up on skills.sh. Read by path, never",
+    "                            installed in the runtime, which keeps the person's own tools, MCP servers and skills",
+    "    --skills=<mode>         the engine's own pick for this run: declared | fill | top:N | off (skills.select)",
+    "    --no-auto-skills        only the skills the request names and the target lists (same as --skills=declared)",
     "    -h, --help              this text",
     "",
     "  Exit codes:",
@@ -1265,6 +1282,34 @@ if (runtimeAutoRequested) {
 // It also names the OpenBot agents the person opened to local scripts ("" when
 // there is none), so a worker can hand one a part of the work with `nrv bot ask`.
 const rulesDirective = formatRulesForDirective(runtimeRules) + openBotSpecialistsDirective() + askPersonDirective();
+
+/**
+ * The Agent Skills of this dispatch (0.19.23): the ones `--skill` names, the ones the target lists, and the engine's
+ * own pick by `skills.select` (or `--skills`, or `--no-auto-skills`). They are copied outside the project and outside
+ * every runtime, read by path, and recorded in the audit; "" when the run has none.
+ */
+async function runSkillsDirective(projectId: string, declared: string[], runtime: string, projectRoot: string | undefined): Promise<string> {
+  let policy;
+  try {
+    policy = skillsPolicy(process.argv.includes("--no-auto-skills") ? "declared" : arg("--skills") ?? null, projectRoot);
+  } catch (e) {
+    console.error(c("yellow", `⚠ ${(e as Error).message}; the dispatch goes on with the configured skills`));
+    policy = skillsPolicy(null, projectRoot);
+  }
+  const plan = await planRunSkills({
+    projectId, brief: brief ?? "", requested: argAll("--skill"), declared, policy, runtime: runtime as never,
+    cwd: projectRoot, maxBudgetUsd: effectiveBudgetUsd(),
+  });
+  if (!plan.skills.length && !plan.notes.length) return "";
+  removeCopiesOnExit(projectId);
+  emit("x_run_skills", {
+    trace_id: projectId, project_id: projectId, select: policy.select, source: policy.source, trust: policy.trust,
+    skills: plan.skills.map(({ path: _p, needs_runtime: _n, ...pin }) => pin), notes: plan.notes, cost_usd: plan.costUsd,
+  });
+  if (plan.skills.length) console.error(c("dim", `  skills: ${plan.skills.map(s => `${s.id} (${s.chosen_by})`).join(", ")}`));
+  for (const note of plan.notes) console.error(c("yellow", `⚠ skill: ${note}`));
+  return plan.directive ? `\n\n${plan.directive}` : "";
+}
 
 // --auto: agentic routing → dispatch cascade (Business → Squad → agent-x).
 // The router decision maps to a plan in lib/dispatch-cascade.ts; squad-only
@@ -2083,6 +2128,11 @@ if (pendingCascade?.kind === "squad-only") {
     printScaffoldNextStep(pid, `The brief is at ${path.join(scaffoldRoot, "brief.md")}.`);
     process.exit(3);
   }
+  if (wantExec) {
+    // One set of skills for the run: the ones each squad of the route lists, then the engine's pick.
+    const skillsText = await runSkillsDirective(pid, squads.flatMap(sq => manifestSkills(squadCapabilityRecord(sq, "").squadDir, "squad.yaml")), rt, projectRoot);
+    if (skillsText) for (const sq of squads) squadRules.set(sq, (squadRules.get(sq) ?? rulesDirective) + skillsText);
+  }
 
   const oroot = outputsRoot || path.join(scaffoldRoot, "deliverables");
   setRunBudgetRoot(oroot);
@@ -2364,6 +2414,8 @@ if (pendingCascade?.kind === "agent-x") {
     printScaffoldNextStep(pid, `The brief is at ${briefPath}.`);
     process.exit(3);
   }
+  // The generalist has no specialist behind it: here the engine's own pick matters most.
+  const skillsText = wantExec ? await runSkillsDirective(pid, [], rt, PROJECT_ROOT) : "";
 
   const oroot = outputsRoot || path.join(scaffoldRoot, "deliverables");
   setRunBudgetRoot(oroot);
@@ -2387,7 +2439,7 @@ if (pendingCascade?.kind === "agent-x") {
       supersedePriorRuns(canonicalRunId);
       runEvent("agent.started", { runtime: rt }, { kind: "agent", id: "agent-x" });
       const candidate = runAgentX({ brief: candidateBrief, briefPath: candidateBriefPath, runtime: rt, projectId: pid, projectDir: projDir,
-        projectRoot: PROJECT_ROOT, outputsRoot: candidateRoot, reason: pendingCascade.reason, appendSystemPrompt: AUTONOMOUS_DIRECTIVE + rulesDirective, suggestedClones: autoSuggestedClones,
+        projectRoot: PROJECT_ROOT, outputsRoot: candidateRoot, reason: pendingCascade.reason, appendSystemPrompt: AUTONOMOUS_DIRECTIVE + rulesDirective + skillsText, suggestedClones: autoSuggestedClones,
         maxBudgetUsd: budget.candidateBudgetUsd, timeoutMs: timeoutMin ? parseInt(timeoutMin, 10) * 60 * 1000 : undefined,
         yolo, ledger: { runId: canonicalRunId, watchDir: candidateRoot }, audit: emit, runWithCascadeImpl: pinnedCascade });
       if (candidate.sessionId) runLedger.recordSession(legacy, canonicalRunId, candidate.sessionId);
@@ -2459,7 +2511,7 @@ if (pendingCascade?.kind === "agent-x") {
     brief, briefPath, runtime: rt, projectId: pid,
     projectDir: projDir, projectRoot: PROJECT_ROOT, outputsRoot: oroot,
     reason: pendingCascade.reason,
-    appendSystemPrompt: AUTONOMOUS_DIRECTIVE + rulesDirective,
+    appendSystemPrompt: AUTONOMOUS_DIRECTIVE + rulesDirective + skillsText,
     suggestedClones: autoSuggestedClones,
     maxBudgetUsd: effectiveBudgetUsd(),
     timeoutMs: timeoutMin ? parseInt(timeoutMin, 10) * 60 * 1000 : undefined,
@@ -2599,7 +2651,9 @@ writeRunChecks(projDir, businessChecks);
 let squadEnvProblems: Record<string, string[]> = {};
 // What kept failing this business's gate in its recent runs goes to its worker
 // up front ("" until the audit shows a pattern).
-const workerRulesDirective = rulesDirective + await recurringFindingsDirective("business", slug, { cwd: projectRoot });
+const workerRulesDirective = rulesDirective + await recurringFindingsDirective("business", slug, { cwd: projectRoot })
+  // The skills the business and its seats list, then the engine's pick.
+  + (wantExec && !scaffoldOnly ? await runSkillsDirective(pid, [...manifestSkills(bizDir, "business.yaml"), ...seatSkills(bizDir)], runtimeDecision.runtime, projectRoot) : "");
 /** The solo worker's inputs for one outputs root; the run, the scaffold and the gauntlet producer share them. */
 const soloArgs = (oroot: string, briefFileForRun?: string) => ({
   slug, bizDir, brief, ...(briefFileForRun ? { briefFile: briefFileForRun } : {}),
