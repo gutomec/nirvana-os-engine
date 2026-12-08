@@ -78,6 +78,12 @@ take each `default` and report it as a decision. The answers go into the brief
 under `## Intake`, one `name: value` line each, or on the dispatch as
 `--intake <name>=<value>`; a required question left unanswered gets its default.
 
+When the user names an Agent Skill ("use the pdf skill", a skills.sh link, an
+`owner/repo`), pass it on the dispatch as `--skill <id | owner/repo#name>`, one
+flag per skill; never install it in a runtime. The engine also brings the
+skills the target lists and its own pick (`skills.select`); `nrv skill search
+"<keywords>"` shows what the catalog has. Reference: docs/skills.md.
+
 ## 2. Pick the businesses
 
 One business when one covers the request; several when parts belong to

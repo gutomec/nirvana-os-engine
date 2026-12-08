@@ -1,4 +1,5 @@
-// schedule-system.test.ts — 0.19.12: the computer's own timer for `nrv schedule tick`.
+// schedule-system.test.ts — 0.19.12: the computer's own timer for `nrv schedule tick`;
+// 0.19.23: a systemd timer that needs lingering to fire with nobody signed in.
 //
 // The entries are text, checked here as text; the commands that load them are
 // a stand-in that records them. Under `bun test` the timer is off unless a test
@@ -124,4 +125,49 @@ describe("installing", () => {
     const tick = { ...TICK, log: `${process.env.TMPDIR ?? "/tmp"}/nrv-schedule-test/schedule.log` };
     expect(() => installSystem(tick, "cron", exec)).toThrow("crontab could not take the schedule line: crontab: not allowed");
   });
+});
+
+describe("systemd lingering", () => {
+  const tick = { ...TICK, log: `${process.env.TMPDIR ?? "/tmp"}/nrv-schedule-test/schedule.log` };
+  const user = os.userInfo().username;
+  const withLingerDir = (body: (dir: string) => void) => {
+    // The unit files go to a folder of the test's own, never the person's ~/.config.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-linger-"));
+    const xdg = process.env.XDG_CONFIG_HOME;
+    process.env.XDG_CONFIG_HOME = path.join(dir, "config");
+    try { body(dir); } finally {
+      if (xdg === undefined) delete process.env.XDG_CONFIG_HOME; else process.env.XDG_CONFIG_HOME = xdg;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  test("off: the status says so and names the command", () => withLingerDir(dir => {
+    const status = systemStatus("systemd", () => ({ status: 1, stdout: "", stderr: "" }), dir);
+    expect(status.lingering).toBe(false);
+    expect(status.note).toContain(`sudo loginctl enable-linger ${user}`);
+  }));
+
+  test("install tries loginctl enable-linger, and a refusal is not an error", () => withLingerDir(dir => {
+    const calls: string[] = [];
+    const exec = (cmd: string, args: string[]) => {
+      calls.push(`${cmd} ${args.join(" ")}`);
+      if (cmd === "loginctl") return { status: 1, stdout: "", stderr: "Could not enable linger: Access denied" };
+      return { status: 0, stdout: "", stderr: "" };
+    };
+    const status = installSystem(tick, "systemd", exec, dir);
+    expect(calls).toContain(`loginctl enable-linger ${user}`);
+    expect(calls.some(c => c.startsWith("sudo"))).toBe(false);
+    expect(status.lingering).toBe(false);
+    expect(status.note).toContain("enable-linger");
+  }));
+
+  test("on: nothing is tried and no note", () => withLingerDir(dir => {
+    fs.writeFileSync(path.join(dir, user), "");
+    const calls: string[] = [];
+    const exec = (cmd: string, args: string[]) => { calls.push(`${cmd} ${args.join(" ")}`); return { status: 0, stdout: "", stderr: "" }; };
+    const status = installSystem(tick, "systemd", exec, dir);
+    expect(calls.some(c => c.startsWith("loginctl"))).toBe(false);
+    expect(status.lingering).toBe(true);
+    expect(status.note).toBeUndefined();
+  }));
 });

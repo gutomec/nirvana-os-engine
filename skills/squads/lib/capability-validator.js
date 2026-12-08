@@ -264,7 +264,7 @@ function validateAll(squadDir) {
   // SquadManifest fields in _shared/validators/validators.{py,ts}.
   const KNOWN_TOP_LEVEL = new Set([
     'name', 'version', 'protocol', 'description', 'author', 'license', 'slashPrefix',
-    'tags', 'capabilities', 'experimental_domains', 'components', 'runtime_requirements',
+    'tags', 'skills', 'capabilities', 'experimental_domains', 'components', 'runtime_requirements',
     'features_required', 'features_optional', 'output', 'legacy', 'io', 'memory', 'instrumentation', 'media',
   ]);
   if (manifest && typeof manifest === 'object') {
