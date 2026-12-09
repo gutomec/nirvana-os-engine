@@ -2012,7 +2012,7 @@ function printDeliverySummary(res: DeliveryResult, pid: string, oroot: string, z
   } else if (status.state === "delivered") {
     console.log(c("green", "✓ Autopilot complete: delivered."));
   } else if (status.state === "delivered_with_reservations") {
-    console.log(c("yellow", `⚠ Delivered with reservations: ${status.reservations ?? "see _SUMMARY.md"}`));
+    console.log(c("yellow", `⚠ Delivered with reservations${res.gateOutcome === "not_assessed" ? " (the judge could not assess every file: not approved)" : ""}: ${status.reservations ?? "see _SUMMARY.md"}`));
   } else if (status.state === "withheld") {
     console.log(c("yellow", `⚠ Withheld (exit ${res.exitCode}): ${status.serious.length ? status.serious.join("; ") : res.ceilingApplied ?? "the quality gate failed after the revisions"}.`));
     console.log(c("dim", "  The artifacts stay on disk; nothing was marked as delivered."));
@@ -2028,7 +2028,7 @@ function printDeliverySummary(res: DeliveryResult, pid: string, oroot: string, z
   if (zipPath) console.log(c("dim", `  Zip:          ${zipPath}`));
   const finalState = res.stopped ? "stopped" : res.quotaWait ? "quota_wait" : status.state;
   for (const line of returnHandoffLines(oroot, finalState, pid)) console.log(line);
-  notifyFinish(pid, finalState.replace(/_/g, " "), oroot);
+  notifyFinish(pid, finalState.replace(/_/g, " "), oroot, res.gateOutcome);
   console.log("");
   console.log(c("cyan", "  Ask for changes (keeps the session):"));
   console.log("    " + c("yellow", `nrv revise ${pid} "<change>"`));

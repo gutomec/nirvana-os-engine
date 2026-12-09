@@ -71,7 +71,14 @@ export function showNotice(title: string, body: string): "shown" | "off" | "none
   } catch { return "none"; /* a notice is never worth a failed run */ }
 }
 
+/** The notice's title. A delivery the judge could not assess (gate
+ *  `not_assessed`) says so: it is never announced as plainly delivered. */
+export function finishNoticeTitle(project: string, state: string, gate?: string | null): string {
+  const said = gate === "not_assessed" ? `${state}, not assessed by the judge` : state;
+  return `Nirvana-OS: ${project} ${said}`;
+}
+
 /** Tells the user, outside the agent, that `project` ended in `state`. */
-export function notifyFinish(project: string, state: string, folder: string): void {
-  showNotice(`Nirvana-OS: ${project} ${state}`, folder);
+export function notifyFinish(project: string, state: string, folder: string, gate?: string | null): void {
+  showNotice(finishNoticeTitle(project, state, gate), folder);
 }

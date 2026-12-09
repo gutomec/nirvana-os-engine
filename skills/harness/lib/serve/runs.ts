@@ -68,8 +68,9 @@ export interface RunEnvelope {
   trace_id: string;
   session_id: string;
   state: RunEnvelopeState;
-  /** Gate verdict as the delivery pipeline reported it. */
-  gate: "pass" | "fail-accepted" | "fail" | "indeterminate" | null;
+  /** Gate verdict as the delivery pipeline reported it. `not_assessed`: the
+   *  judge gave no verdict on some file the heuristics passed (never a pass). */
+  gate: "pass" | "not_assessed" | "fail-accepted" | "fail" | "indeterminate" | null;
   brief_excerpt: string;
   created_at: string;
   finished_at: string | null;
@@ -334,6 +335,7 @@ function gateFromState(state: RunEnvelopeState, outputsRoot: string): RunEnvelop
     // before it existed is read from the reservations file it left.
     try {
       const status = JSON.parse(fs.readFileSync(path.join(outputsRoot, "_STATUS.json"), "utf8"));
+      if (status?.gate === "not_assessed") return "not_assessed";
       if (status?.state === "delivered_with_reservations") return "fail-accepted";
       if (status?.state === "delivered") return "pass";
     } catch { /* no status file: fall back below */ }

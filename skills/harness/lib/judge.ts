@@ -165,6 +165,27 @@ export function ruleVerdict(out: Pick<JudgeOutput, "total_score" | "critique">, 
   return material || out.total_score < passThreshold ? "fail" : "pass";
 }
 
+/** A gate verdict on one delivery. `not_assessed`: the judge could not give a
+ *  verdict (its call failed or its answer was not the schema) while the
+ *  heuristic rubrics passed. It is not a pass: "could not look" never reads
+ *  as "looked and found nothing". */
+export type GateVerdictValue = "pass" | "not_assessed" | "fail";
+
+const VERDICT_SEVERITY: Record<GateVerdictValue, number> = { pass: 0, not_assessed: 1, fail: 2 };
+
+/** The most severe of several verdicts on one delivery: fail > not_assessed >
+ *  pass. A value this code does not know counts as a fail, and no verdict at
+ *  all is `not_assessed`, so nothing unknown or missing becomes a pass. */
+export function mostSevereVerdict(verdicts: readonly string[]): GateVerdictValue {
+  if (!verdicts.length) return "not_assessed";
+  let worst: GateVerdictValue = "pass";
+  for (const v of verdicts) {
+    const known: GateVerdictValue = Object.hasOwn(VERDICT_SEVERITY, v) ? v as GateVerdictValue : "fail";
+    if (VERDICT_SEVERITY[known] > VERDICT_SEVERITY[worst]) worst = known;
+  }
+  return worst;
+}
+
 /** How a critique item is graded: the same scale for one file or a batch. */
 const SEVERITY_LINES = [
   `Severity of each critique item:`,
