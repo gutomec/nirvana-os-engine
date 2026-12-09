@@ -42,6 +42,11 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 const capture = process.env.FAKE_CAPTURE_DIR;
 const prompt = await Bun.stdin.text();
+// The delivery's quality judge: a passing verdict (a prose answer would leave the file not assessed).
+if (prompt.includes("## Artifact to evaluate")) {
+  console.log(JSON.stringify({ type: "result", result: JSON.stringify({ verdict: "pass", total_score: 90, criteria_scores: [], critique: [] }), total_cost_usd: 0 }));
+  process.exit(0);
+}
 fs.writeFileSync(path.join(capture, "pid"), String(process.pid));
 const mode = process.env.FAKE_CLAUDE_MODE ?? "deliver";
 if (mode === "sleep") {

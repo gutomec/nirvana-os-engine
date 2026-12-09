@@ -165,6 +165,7 @@ function legacyRunEventView(ev) {
     verify_passed:        { icon: 'check-circle-2', title: 'Verification passed', tone: 'ok' },
     verify_failed:        { icon: 'x-circle', title: 'Verification failed', tone: 'fail' },
     gate_passed:          { icon: 'shield-check', title: 'Gate passed', sub: (ev.rubrics || []).join(', '), tone: 'ok' },
+    x_gate_not_assessed:  { icon: 'shield-alert', title: 'Not assessed by the judge', sub: Array.isArray(ev.not_assessed) ? ev.not_assessed.map((n) => n.file || '').filter(Boolean).join(', ') : '', tone: 'active' },
     report_html_generated:{ icon: 'file-text', title: 'HTML generated', tone: '' },
     report_pdf_generated: { icon: 'file-text', title: 'PDF generated', tone: '' },
     delivered:            { icon: 'party-popper', title: 'Delivered', tone: 'ok' },
@@ -262,6 +263,7 @@ export function summarizeRunEvents(events) {
     if (ev.runtime) runtime = ev.runtime;
     if (ev.model || ev.model_id) model = ev.model || ev.model_id;
     if (ev.event === 'gate_passed' || ev.event === 'gate_failed') gate = ev.event === 'gate_passed' ? 'passed' : 'failed';
+    if (ev.event === 'x_gate_not_assessed') gate = 'not_assessed';
     if (ev.event === 'artifact_published' || ev.event === 'report_html_generated' || ev.event === 'report_pdf_generated') artifacts++;
     if (ev.event === 'agent_executed') { agents++; lastAgent = ev.employee || lastAgent; }
     if (ev.cost_usd != null) cost += Number(ev.cost_usd) || 0;

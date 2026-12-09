@@ -80,7 +80,7 @@ export interface AgentState {
   files_touched_count: number;
   artifacts_created: number;
   bash_executions: number;
-  gate_status: "passed" | "failed" | "pending" | null;
+  gate_status: "passed" | "failed" | "not_assessed" | "pending" | null;
   recent_events: Array<{ ts: string; event: string; meta?: any }>;
   // ── Phase D: dispatch quality state ──
   declared_mind_clones: string[];                  // slugs from target_plan_committed events
@@ -213,7 +213,7 @@ export function deriveAgentStates(events: Array<any>): AgentState[] {
     let cwd: string | null = null;
     let projectId: string | null = null;
     let brief: string | null = null;
-    let gate: "passed" | "failed" | "pending" | null = null;
+    let gate: AgentState["gate_status"] = null;
     let actionCount = 0;
     let lastAction: { ts: string; event: string; meta?: any } | null = null;
     let toolInvokedAtIdx = -1;            // index of last unmatched tool_invoked
@@ -264,6 +264,8 @@ export function deriveAgentStates(events: Array<any>): AgentState[] {
 
       if (ev.event === "gate_passed") gate = "passed";
       if (ev.event === "gate_failed") gate = "failed";
+      // The judge could not assess a file: not a pass, whatever came before.
+      if (ev.event === "x_gate_not_assessed") gate = "not_assessed";
 
       // Phase D — dispatch quality events
       if (ev.event === "target_plan_committed") {

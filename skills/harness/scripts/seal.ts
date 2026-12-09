@@ -44,7 +44,9 @@ if (!result.sealed) {
 }
 console.log(`Sealed ${result.sealedAt} (gate: ${result.gate}) — ${outputsRoot}`);
 if (result.intact && !result.staleInputs.length) {
-  console.log("Intact: every deliverable is what the gate approved, and the inputs it was built from are unchanged.");
+  console.log(result.approved
+    ? "Intact: every deliverable is what the gate approved, and the inputs it was built from are unchanged."
+    : `Intact: every deliverable is what was delivered (gate ${result.gate}, not approved), and the inputs it was built from are unchanged.`);
   process.exit(EXIT.OK);
 }
 const show = (title: string, items: string[]) => { if (items.length) { console.log(`${title} (${items.length}):`); for (const i of items) console.log(`  ${i}`); } };

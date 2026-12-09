@@ -49,7 +49,7 @@
 //       the supervisor resumes it at or after that time.
 //
 // Every outcome is also written to <outputsRoot>/_STATUS.json:
-//   {state, gate: "pass"|"fail"|"skipped", serious: [], reservations, exit_code}
+//   {state, gate: "pass"|"not_assessed"|"fail"|"skipped", serious: [], reservations, exit_code}
 // with state delivered | delivered_with_reservations | withheld |
 // indeterminate | failed | quota_wait, the field the dispatch reads its final
 // message from.
@@ -89,7 +89,8 @@ import { harnessLogsDir } from "../../_shared/lib/log-paths.ts";
 import { resolveSetting } from "../../_shared/lib/settings.ts";
 import { judgeScope, type HarnessConfig } from "./harness-config.ts";
 import * as runLedger from "./run-ledger.ts";
-import { JUDGE_BATCH_FILE_MAX_CHARS, JUDGE_BATCH_MAX_CHARS } from "./judge.ts";
+import { JUDGE_BATCH_FILE_MAX_CHARS, JUDGE_BATCH_MAX_CHARS, mostSevereVerdict } from "./judge.ts";
+import { collectOwnCalls, type OwnCall } from "./own-calls.ts";
 import { classify, isTransportFailure, quotaStop } from "./quota-detector.ts";
 import { markCooldown } from "./cooldown-registry.ts";
 import { briefWithRequest } from "./work-brief.ts";
@@ -359,6 +360,10 @@ export interface GateRun {
   /** The judge could not run because its runtime's quota is spent: the files
    *  it should have graded have no verdict, and the run decides nothing. */
   judgeQuota?: { resetAt: string; hint: string };
+  /** Files the judge was asked to grade and gave no verdict on (a failed call,
+   *  an answer that was not the schema) while the heuristics passed them:
+   *  NOT_ASSESSED, with the reason. Never a pass. */
+  notAssessed?: Record<string, string>;
 }
 
 /**
@@ -441,10 +446,11 @@ export function runGateOnce(files: string[], gate: string | GateRunOpts): GateRu
     if (g.status !== 0 || out?.mode !== "batch" || !out.verdicts || typeof out.verdicts !== "object") continue;
     for (const f of batch) {
       const v = out.verdicts[f];
-      if (v && typeof v === "object") decided.set(f, { v, failed: v.status !== "PASS" });
+      if (v && typeof v === "object") decided.set(f, { v, failed: v.status !== "PASS" && v.status !== "NOT_ASSESSED" });
     }
   }
 
+  const notAssessed: Record<string, string> = {};
   for (const f of files) {
     let d = decided.get(f);
     if (!d) {
@@ -458,8 +464,12 @@ export function runGateOnce(files: string[], gate: string | GateRunOpts): GateRu
     }
     modes[f] = d.v?.mode === "judge" ? "judge" : "heuristic";
     if (d.failed) fails.push(gateFailOf(f, d.v));
+    else if (d.v?.status === "NOT_ASSESSED") {
+      const reasons = Array.isArray(d.v.not_assessed?.reasons) ? d.v.not_assessed.reasons.map(String) : [];
+      notAssessed[f] = reasons.join("; ") || "the judge gave no verdict";
+    }
   }
-  return { pass: fails.length === 0, fails, modes };
+  return { pass: fails.length === 0, fails, modes, ...(Object.keys(notAssessed).length ? { notAssessed } : {}) };
 }
 
 function judgeQuotaOf(u: any): { resetAt: string; hint: string } {
@@ -544,17 +554,19 @@ export function gateModeOf(run: Pick<GateRun, "modes">): "judge" | "heuristic" |
   return judged === values.length ? "judge" : "mixed";
 }
 
-export type GateOutcome = "pass" | "fail" | "indeterminate";
+export type GateOutcome = "pass" | "not_assessed" | "fail" | "indeterminate";
 
 /**
  * Gate decision wrapper. runGateOnce([]) is vacuously {pass:true}, which used
  * to emit `gate_passed` with files:0 for runs delivering only non-gateable
  * artifacts. An empty gated-file list is an INDETERMINATE outcome, never a
- * pass. Exported for tests.
+ * pass. A file the judge could not assess makes a passing round
+ * `not_assessed`: the verdicts of one delivery resolve to the most severe
+ * (fail > not_assessed > pass). Exported for tests.
  */
-export function decideGateOutcome(files: string[], gatePass: boolean): GateOutcome {
+export function decideGateOutcome(files: string[], gatePass: boolean, notAssessedFiles = 0): GateOutcome {
   if (files.length === 0) return "indeterminate";
-  return gatePass ? "pass" : "fail";
+  return mostSevereVerdict([gatePass ? "pass" : "fail", ...(notAssessedFiles > 0 ? ["not_assessed"] : [])]);
 }
 
 // ── the delivery pipeline ─────────────────────────────────────────────────
@@ -738,7 +750,15 @@ export interface DeliveryResult {
 /** What `<outputsRoot>/_STATUS.json` holds. */
 export interface DeliveryStatus {
   state: DeliveryState;
-  gate: "pass" | "fail" | "skipped";
+  /** `not_assessed`: the judge gave no verdict on some file while the
+   *  heuristics passed it (`not_assessed[]` names the files and why). */
+  gate: "pass" | "not_assessed" | "fail" | "skipped";
+  /** Only with gate `not_assessed`: each file the judge could not assess, and why. */
+  not_assessed?: Array<{ file: string; reason: string }>;
+  /** The choices the brief did not make (own-calls.ts): the brief's "(assumed)"
+   *  decisions and the assumptions and premises written in the deliverables,
+   *  each with its file and line. Changing one is an ordinary revision. */
+  own_calls?: OwnCall[];
   serious: string[];
   reservations: string | null;
   exit_code: DeliveryExitCode;
@@ -814,6 +834,12 @@ export function gateRoundBlock(o: {
   for (const e of [...entries.filter(x => x.serious), ...entries.filter(x => !x.serious)]) lines.push(...e.text);
   for (const c of o.claims) lines.push(`- **SERIOUS** blocking criterion \`${c.id}\` (${c.description}): ${clip(c.why)}`);
   return lines.join("\n");
+}
+
+/** The run's brief on disk (the dispatch writes it beside HANDOFF.json), or null. */
+function briefFileOf(projectDir: string): string | null {
+  const file = path.join(projectDir, "brief.md");
+  return fs.existsSync(file) ? file : null;
 }
 
 export function writeDeliveryStatus(outputsRoot: string, status: DeliveryStatus): void {
@@ -960,6 +986,8 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
   const programChecks = args.programChecks ?? readRunChecks(args.projectDir);
   let lastChecks: CheckResult[] = [];
   let sealed = false;
+  // Set once the last gate round is known: the files the judge could not assess.
+  let notAssessedFiles: Array<{ file: string; reason: string }> = [];
   const reservationsOnDisk = (): string | null => {
     const file = path.join(args.outputsRoot, "_QA-RESERVATIONS.md");
     return fs.existsSync(file) ? file : null;
@@ -977,15 +1005,19 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
       serious: r.serious ?? [], reservations: r.reservations ?? null,
       ...(lastChecks.length ? { checks: lastChecks } : {}),
     };
+    const ownCalls = produced.length ? collectOwnCalls({ files: produced, brief: args.brief, briefFile: briefFileOf(args.projectDir) }) : [];
     writeDeliveryStatus(args.outputsRoot, {
       state: res.state,
-      gate: !gateRan ? "skipped" : r.gateOutcome === "pass" ? "pass" : "fail",
+      gate: !gateRan ? "skipped" : r.gateOutcome === "pass" || r.gateOutcome === "not_assessed" ? r.gateOutcome : "fail",
+      ...(gateRan && r.gateOutcome === "not_assessed" ? { not_assessed: notAssessedFiles } : {}),
       serious: res.serious, reservations: res.reservations, exit_code: res.exitCode,
       ...(lastChecks.length ? { checks: lastChecks.map(c => ({ id: c.id, state: c.state, blocking: c.blocking })) } : {}),
       ...(sealed ? { sealed: true } : {}),
       ...(fs.existsSync(path.join(args.outputsRoot, "_DECISIONS.md")) ? { decisions: path.join(args.outputsRoot, "_DECISIONS.md") } : {}),
       ...(r.missingDeliverables?.length ? { missing_deliverables: r.missingDeliverables } : {}),
+      ...(ownCalls.length ? { own_calls: ownCalls } : {}),
     });
+    if (ownCalls.length && res.delivered) log(`  ${ownCalls.length} choice(s) the brief did not make: own_calls in ${path.join(args.outputsRoot, STATUS_FILE)}; to change one: nrv revise ${args.pid} "<change>"`);
     return res;
   };
 
@@ -1385,7 +1417,8 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
   if (runtimeBlocked) emit("x_corrections_blocked", { trace_id: args.pid, project_id: args.pid, business_slug: args.slug, revisions: revUsed });
   gatedFiles = ev.files;
 
-  const gateOutcome = decideGateOutcome(ev.files, ev.pass);
+  notAssessedFiles = Object.entries(ev.run.notAssessed ?? {}).map(([f, reason]) => ({ file: path.relative(args.outputsRoot, f).replace(/\\/g, "/") || path.basename(f), reason }));
+  const gateOutcome = decideGateOutcome(ev.files, ev.pass, notAssessedFiles.length);
   const mode = gateModeOf(ev.run);
   const judgedFiles = Object.values(ev.run.modes).filter(m => m === "judge").length;
   mark("gated", { metaPatch: { gate: gateOutcome, revisions: revUsed } });
@@ -1401,6 +1434,12 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
   if (gateOutcome === "pass") {
     log(`  gate PASS (${ev.files.length} file(s)${revUsed ? `, after ${revUsed} revision(s)` : ""}, ${mode} mode)`);
     emit("gate_passed", { trace_id: args.pid, project_id: args.pid, business_slug: args.slug, files: ev.files.length, revisions: revUsed, mode, judged_files: judgedFiles });
+  } else if (gateOutcome === "not_assessed") {
+    // Not a pass: the judge did not look at these files. The run is not
+    // blocked for it; the delivery says so and the person decides.
+    warn(`  gate NOT ASSESSED: the judge gave no verdict on ${notAssessedFiles.length} file(s) the heuristics passed (${notAssessedFiles.map(n => n.file).join(", ")})`);
+    for (const n of notAssessedFiles) warn(`    ? ${shortLine(`${n.file}: ${n.reason}`)}`);
+    emit("x_gate_not_assessed", { trace_id: args.pid, project_id: args.pid, business_slug: args.slug, files: ev.files.length, revisions: revUsed, mode, judged_files: judgedFiles, not_assessed: notAssessedFiles });
   } else {
     emit("gate_failed", { trace_id: args.pid, project_id: args.pid, business_slug: args.slug, files: ev.files.length, revisions: revUsed, mode, judged_files: judgedFiles, serious: ev.serious.length, failed_rubrics: failedRubricNames(ev.run, ev.claims.length) });
   }
@@ -1495,9 +1534,20 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
     "",
   ].join("\n");
 
-  if (gateOutcome === "pass" && serious.length === 0) {
-    if (ceiling && ceilingWithholds) return withholdByCeiling(ceiling.reason, "pass");
-    return deliver("pass", ceiling ? [incompleteBlock(ceiling.reason)] : [], ceiling?.reason ?? null);
+  // The files the judge could not assess, for the person who decides on them.
+  const notAssessedBlock = (): string => [
+    "# QA reservations — not assessed by the judge",
+    "",
+    "The LLM judge was asked to grade these files and gave no verdict; the heuristic rubrics passed them. Not assessed is not approved:",
+    "",
+    ...notAssessedFiles.map(n => `- \`${n.file}\`: ${n.reason}`),
+    "",
+  ].join("\n");
+
+  if ((gateOutcome === "pass" || gateOutcome === "not_assessed") && serious.length === 0) {
+    if (ceiling && ceilingWithholds) return withholdByCeiling(ceiling.reason, gateOutcome);
+    const blocks = [...(gateOutcome === "not_assessed" ? [notAssessedBlock()] : []), ...(ceiling ? [incompleteBlock(ceiling.reason)] : [])];
+    return deliver(gateOutcome, blocks, ceiling?.reason ?? null);
   }
 
   if (serious.length) {
@@ -1505,7 +1555,7 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
     warn(`  ${serious.length} SERIOUS finding(s) left after ${revUsed} correction round(s)${noProgress ? " (the last one made no progress)" : ""} — delivery WITHHELD (artifacts stay at ${args.outputsRoot}; findings in ${findingsFile}):`);
     for (const s of serious) warn(`    - ${s}`);
     if (args.forceDeliver) warn("  --force-deliver overrides a quality verdict, never a serious finding.");
-    return withhold(gateOutcome === "pass" ? "pass" : "fail", { serious });
+    return withhold(gateOutcome, { serious });
   }
 
   if (args.forceDeliver) {

@@ -14,7 +14,10 @@
 //   bun quality-gate.ts --batch --with-revisions <artifact>...   # one judge session, many files
 //
 // Exit codes:
-//   0 = PASS (all selected rubrics passed)
+//   0 = PASS (all selected rubrics passed), or NOT_ASSESSED: the judge was
+//       asked and gave no verdict (a failed call, an answer that is not the
+//       schema) while the heuristic rubrics passed. The verdict carries
+//       `not_assessed: {reasons, heuristic_status}`; it is never a pass.
 //   1 = FAIL (at least one rubric failed)
 //   2 = artifact not found or no rubrics applicable
 //   3 = NOT JUDGED: the judge's runtime is out of quota. The verdict says so
@@ -52,7 +55,7 @@ export function judgeQuotaOf(errorText: string | null | undefined): JudgeUnavail
 /** One verdict schema across heuristic and judge modes (routing-360 Phase 4).
  * Extra mode-specific fields may ride along, but every verdict carries these. */
 export type GateVerdict = {
-  status: "PASS" | "FAIL" | "INDETERMINATE";
+  status: "PASS" | "FAIL" | "INDETERMINATE" | "NOT_ASSESSED";
   mode: "heuristic" | "judge" | "decision";
   score: number;
   results: RubricResult[];
@@ -61,6 +64,22 @@ export type GateVerdict = {
   timestamp: string;
   [k: string]: unknown;
 };
+
+/** Why the judge gave no verdict on a file it was asked to grade. */
+export type Unassessed = { rubric?: string; reason: string };
+
+/** A passing verdict whose judge could not grade some rubric becomes
+ *  NOT_ASSESSED (fail > not assessed > pass), with the reasons and the status
+ *  the heuristic or judged rubrics gave. Any other verdict is returned as is. */
+export function withUnassessed(v: GateVerdict, unassessed: readonly Unassessed[]): GateVerdict {
+  if (v.status !== "PASS" || !unassessed.length) return v;
+  return { ...v, status: "NOT_ASSESSED", not_assessed: { reasons: unassessed.map(u => (u.rubric ? `${u.rubric}: ${u.reason}` : u.reason).replace(/\s+/g, " ").slice(0, 300)), heuristic_status: v.status } };
+}
+
+/** The audit event of a file's verdict. */
+function verdictEvent(status: GateVerdict["status"]): string {
+  return status === "PASS" ? "gate_passed" : status === "NOT_ASSESSED" ? "x_gate_not_assessed" : "gate_failed";
+}
 
 /** The extensions the gate KNOWS how to judge — exactly the enumerated cases
  * of rubricsForExt below. The delivery pipeline uses this surface to decide
@@ -257,7 +276,7 @@ function judgeRubricsFor(ctx: JudgeContext, artifact: string): Rubric[] {
 
 /** The gate verdict of a judged file, from its judge verdicts (one per judge
  *  rubric) and the checks no judge verdict replaces. Writes the file's audit line. */
-async function judgedVerdict(artifact: string, content: string, verdicts: Array<{ rubric: Rubric; result: JudgeVerdict }>, maxRev: number): Promise<GateVerdict> {
+async function judgedVerdict(artifact: string, content: string, verdicts: Array<{ rubric: Rubric; result: JudgeVerdict }>, maxRev: number, unassessed: Unassessed[] = []): Promise<GateVerdict> {
   const ext = path.extname(artifact).toLowerCase();
   const rubric = { name: verdicts.map((v) => v.rubric.name).join("+") };
   const critique = verdicts.flatMap((v) => v.result.critique);
@@ -280,7 +299,7 @@ async function judgedVerdict(artifact: string, content: string, verdicts: Array<
   // Normalized verdict schema {status, mode, score, results[], critique?} —
   // same shape the heuristic path prints, so callers (delivery-pipeline's
   // runGateOnce) parse ONE contract. Judge-specific fields ride along.
-  const out: GateVerdict = {
+  const out: GateVerdict = withUnassessed({
     status: judgePassed && alwaysFailed.length === 0 ? "PASS" : "FAIL",
     mode: "judge",
     score: result.total_score,
@@ -307,7 +326,7 @@ async function judgedVerdict(artifact: string, content: string, verdicts: Array<
     criteria: result.criteria_scores,
     judge_runtime: result.judge_runtime,
     max_revisions: maxRev,
-  };
+  }, unassessed);
 
   // Audit
   try {
@@ -317,8 +336,9 @@ async function judgedVerdict(artifact: string, content: string, verdicts: Array<
     const _stamp = require(path.join(SKILLS_ROOT, "_shared/lib/audit-provenance.ts")).stamp;
     fs.appendFileSync(path.join(dir, "audit.jsonl"), JSON.stringify(_stamp({
       ts: out.timestamp,
-      event: out.status === "PASS" ? "gate_passed" : "gate_failed",
+      event: verdictEvent(out.status),
       mode: "with-revisions",
+      ...(out.not_assessed ? { not_assessed: out.not_assessed } : {}),
       ...(alwaysFailed.length ? { failed_rubrics: alwaysFailed.map(r => r.name) } : {}),
       trace_id: process.env.NIRVANA_TRACE_ID || null,
       project_id: process.env.NIRVANA_PROJECT_ID || null,
@@ -382,13 +402,17 @@ function readArtifact(artifact: string): string {
   return BINARY_EXTS.includes(path.extname(artifact).toLowerCase()) ? "" : fs.readFileSync(artifact, "utf8");
 }
 
-async function runWithRevisions(artifact: string, content: string, args: string[]): Promise<number> {
+/** The exit code of a judged file, or the heuristic fallback with the reasons
+ *  the judge gave no verdict (they make a heuristic pass NOT_ASSESSED). */
+type JudgedRun = number | { fallback: Unassessed[] };
+
+async function runWithRevisions(artifact: string, content: string, args: string[]): Promise<JudgedRun> {
   const ctx = await judgeContext(args);
-  if (!ctx) return -1; // signal fallback
+  if (!ctx) return { fallback: [{ reason: "the judge could not be loaded" }] };
   const rubrics = judgeRubricsFor(ctx, artifact);
   if (!rubrics.length) {
     console.error(`No .md rubric resolvable; falling back to heuristics.`);
-    return -1;
+    return { fallback: [{ reason: "no judge rubric resolves for this file" }] };
   }
 
   // The revise callback: for the CLI we don't auto-regenerate (that needs the
@@ -396,6 +420,7 @@ async function runWithRevisions(artifact: string, content: string, args: string[
   // fails, surface the critique for the agent to act on. A maestro embedding
   // this can pass a real ReviseFn that re-dispatches.
   const verdicts: Array<{ rubric: Rubric; result: JudgeVerdict }> = [];
+  const unassessed: Unassessed[] = [];
   for (const rubric of rubrics) {
     const result = await ctx.judgeMod.judge(
       { rubric, artifact: content, brief: ctx.brief, trace_id: process.env.NIRVANA_TRACE_ID || undefined,
@@ -429,18 +454,20 @@ async function runWithRevisions(artifact: string, content: string, args: string[
       }, null, 2));
       return 3;
     }
+    unassessed.push({ rubric: rubric.name, reason: `the judge gave no usable verdict (${(result.schema_errors ?? []).join(", ") || result.judge_runtime})` });
   }
   // No verdict came back (no runtime, a failed call, an answer that is not the
   // schema). That says nothing about the artifact, so it is not a fail: the
   // heuristic rubrics decide this file, as they do with the judge off, and the
-  // verdict says `mode: "heuristic"`.
+  // verdict says `mode: "heuristic"`. A heuristic pass is then NOT_ASSESSED:
+  // the judge was asked and did not look.
   if (!verdicts.length) {
     console.error(`[gate] the heuristic rubrics decide ${path.basename(artifact)}.`);
-    return -1;
+    return { fallback: unassessed };
   }
-  const out = await judgedVerdict(artifact, content, verdicts, ctx.maxRev);
+  const out = await judgedVerdict(artifact, content, verdicts, ctx.maxRev, unassessed);
   console.log(JSON.stringify(out, null, 2));
-  return out.status === "PASS" ? 0 : 1;
+  return out.status === "FAIL" ? 1 : 0;
 }
 
 /** What `--batch` prints: a verdict per file it could decide, and the files it
@@ -465,8 +492,8 @@ export type GateBatchOutput = {
 async function runBatch(artifacts: string[], args: string[]): Promise<GateBatchOutput> {
   const out: GateBatchOutput = { mode: "batch", verdicts: {}, unjudged: [] };
   const ctx = await judgeContext(args);
-  const heuristic = async (a: string) => { out.verdicts[a] = await heuristicVerdict(a, defaultRubrics(a), false); };
-  if (!ctx) { for (const a of artifacts) await heuristic(a); return out; }
+  const heuristic = async (a: string, unassessed: Unassessed[]) => { out.verdicts[a] = await heuristicVerdict(a, defaultRubrics(a), false, unassessed); };
+  if (!ctx) { for (const a of artifacts) await heuristic(a, [{ reason: "the judge could not be loaded" }]); return out; }
 
   // Labels relative to the files' common folder: the judge needs names, not this machine's paths.
   const dirs = artifacts.map(a => path.dirname(path.resolve(a)));
@@ -479,7 +506,7 @@ async function runBatch(artifacts: string[], args: string[]): Promise<GateBatchO
   const items: Array<{ id: string; label: string; artifact: string; rubrics: Rubric[]; file: string }> = [];
   for (const a of artifacts) {
     const rubrics = judgeRubricsFor(ctx, a);
-    if (!rubrics.length) { await heuristic(a); continue; }
+    if (!rubrics.length) { await heuristic(a, [{ reason: "no judge rubric resolves for this file" }]); continue; }
     items.push({ id: `F${items.length + 1}`, label: path.relative(common, path.resolve(a)).replace(/\\/g, "/"), artifact: readArtifact(a), rubrics, file: a });
   }
   if (!items.length) return out;
@@ -498,7 +525,7 @@ async function runBatch(artifacts: string[], args: string[]): Promise<GateBatchO
   for (const it of items) {
     if (!res.ok) {
       if (res.reason === "unparseable") out.unjudged.push(it.file);
-      else await heuristic(it.file);
+      else await heuristic(it.file, [{ reason: `the judge gave no verdict (${res.reason}: ${res.error})` }]);
       continue;
     }
     const got = res.verdicts.get(it.id);
@@ -518,7 +545,7 @@ function defaultRubrics(artifact: string): string[] {
 }
 
 /** The heuristic verdict of one file over `rubrics`. Writes the file's audit line. */
-async function heuristicVerdict(artifact: string, rubrics: string[], offline: boolean): Promise<GateVerdict> {
+async function heuristicVerdict(artifact: string, rubrics: string[], offline: boolean, unassessed: Unassessed[] = []): Promise<GateVerdict> {
   // Read content. For binary (images), we still load — rubrics may stat instead.
   const content = readArtifact(artifact);
 
@@ -533,7 +560,7 @@ async function heuristicVerdict(artifact: string, rubrics: string[], offline: bo
 
   // Normalized verdict schema {status, mode, score, results[]} shared with the
   // judge path above. score_avg / rubrics_evaluated stay for legacy readers.
-  const verdict: GateVerdict = {
+  const verdict: GateVerdict = withUnassessed({
     status: allPass ? "PASS" : (nonSkipped.length === 0 ? "INDETERMINATE" : "FAIL"),
     mode: "heuristic",
     score: Math.round(avg * 100) / 100,
@@ -542,7 +569,7 @@ async function heuristicVerdict(artifact: string, rubrics: string[], offline: bo
     rubrics_evaluated: rubrics,
     score_avg: Math.round(avg * 100) / 100,
     timestamp: new Date().toISOString(),
-  };
+  }, unassessed);
 
   // Audit emit
   try {
@@ -551,7 +578,7 @@ async function heuristicVerdict(artifact: string, rubrics: string[], offline: bo
     fs.mkdirSync(dir, { recursive: true });
     const event: Record<string, any> = {
       ts: verdict.timestamp,
-      event: verdict.status === "PASS" ? "gate_passed" : "gate_failed",
+      event: verdictEvent(verdict.status),
       trace_id: process.env.NIRVANA_TRACE_ID || null,
       project_id: process.env.NIRVANA_PROJECT_ID || null,
       business_slug: process.env.NIRVANA_BUSINESS_SLUG || null,
@@ -559,6 +586,7 @@ async function heuristicVerdict(artifact: string, rubrics: string[], offline: bo
       rubrics: rubrics,
       score_avg: verdict.score,
       failed_rubrics: results.filter(r => !r.passed && !r.skipped).map(r => r.name),
+      ...(verdict.not_assessed ? { not_assessed: verdict.not_assessed } : {}),
     };
     const _stamp = require(path.join(SKILLS_ROOT, "_shared/lib/audit-provenance.ts")).stamp;
     fs.appendFileSync(path.join(dir, "audit.jsonl"), JSON.stringify(_stamp(event)) + "\n");
@@ -602,10 +630,12 @@ async function main() {
   const offline = args.includes("--offline");
 
   // --with-revisions path: LLM judge + revision loop (nirvana-evolution).
+  let unassessed: Unassessed[] = [];
   if (args.includes("--with-revisions") && !offline) {
-    const code = await runWithRevisions(artifact, readArtifact(artifact), args);
-    if (code >= 0) process.exit(code);
-    // code === -1 → fall through to heuristic path below
+    const run = await runWithRevisions(artifact, readArtifact(artifact), args);
+    if (typeof run === "number") process.exit(run);
+    // No judge verdict: the heuristic path below decides, and says why the judge did not.
+    unassessed = run.fallback;
   }
   const rubricsArg = args.find(a => a.startsWith("--rubrics="));
   const rubrics = rubricsArg
@@ -617,9 +647,9 @@ async function main() {
     process.exit(2);
   }
 
-  const verdict = await heuristicVerdict(artifact, rubrics, offline);
+  const verdict = await heuristicVerdict(artifact, rubrics, offline, unassessed);
   console.log(JSON.stringify(verdict, null, 2));
-  process.exit(verdict.status === "PASS" ? 0 : 1);
+  process.exit(verdict.status === "PASS" || verdict.status === "NOT_ASSESSED" ? 0 : 1);
 }
 
 // Guarded so lib consumers (delivery-pipeline imports rubricsForExt /

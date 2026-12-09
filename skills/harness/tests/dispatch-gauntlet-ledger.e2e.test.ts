@@ -46,6 +46,11 @@ const FAKE_CLAUDE = String.raw`
 import * as fs from "node:fs";
 import * as path from "node:path";
 const prompt = await Bun.stdin.text();
+// The delivery's quality judge: a passing verdict (a prose answer would leave the file not assessed).
+if (prompt.includes("## Artifact to evaluate")) {
+  console.log(JSON.stringify({ type: "result", result: JSON.stringify({ verdict: "pass", total_score: 90, criteria_scores: [], critique: [] }), total_cost_usd: 0 }));
+  process.exit(0);
+}
 if (prompt.includes("# JUDGE-X DISPATCH")) {
   const scorecardPath = /^- scorecard_path: (.+)$/m.exec(prompt)?.[1]?.trim() ?? "";
   fs.mkdirSync(path.dirname(scorecardPath), { recursive: true });

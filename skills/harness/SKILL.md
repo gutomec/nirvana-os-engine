@@ -254,8 +254,18 @@ are; there is no reset.
 ## 6. When it returns
 
 Read `<outputs>/_STATUS.json` first (`state`, `gate`, `serious`,
-`reservations`), then `<outputs>/_SUMMARY.md`, and `_QA-RESERVATIONS.md` when
-it exists. `_GATE-FINDINGS.md` holds each gate round's findings in full: read
+`reservations`, `own_calls`), then `<outputs>/_SUMMARY.md`, and
+`_QA-RESERVATIONS.md` when it exists. `gate` is `pass`, `not_assessed`, `fail`
+or `skipped`. `not_assessed` means the judge was asked and gave no verdict on
+some file (its call failed, or its answer was not the schema) while the
+heuristic rubrics passed it: the delivery goes out with reservations,
+`not_assessed[]` names each file and why, and it is never reported as approved.
+Several verdicts on one delivery resolve to the most severe (fail >
+not_assessed > pass). `own_calls[]` lists the choices the brief did not make,
+each `{ text, file, line }`: the brief's decisions marked "(assumed)", and the
+assumptions and premises sections of the delivered files (any language), plus
+a JSON file's root `premises[]`. Show them to the user; one they want changed
+goes back with `nrv revise` (§7), like any other change. `_GATE-FINDINGS.md` holds each gate round's findings in full: read
 it when the run was withheld or is still correcting, and tell the user what
 the gate asked for. That is all you read: the engine already decided and ran the review,
 the quality gate and the delivery. The summary is a report, not proof; the

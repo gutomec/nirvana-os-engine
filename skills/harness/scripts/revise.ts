@@ -616,7 +616,9 @@ function printOutcome(result: DeliveryResult): void {
   } else if (result.state === "delivered") {
     console.log(c("green", "✓ Revision applied and delivered."));
   } else if (result.state === "delivered_with_reservations") {
-    console.log(c("yellow", "✓ Revision applied and delivered WITH RESERVATIONS (nothing serious left)."));
+    console.log(c("yellow", result.gateOutcome === "not_assessed"
+      ? "✓ Revision applied and delivered WITH RESERVATIONS: the judge could not assess every file (not approved)."
+      : "✓ Revision applied and delivered WITH RESERVATIONS (nothing serious left)."));
     if (result.reservations) console.log(c("dim", `  Reservations: ${result.reservations}`));
   } else if (result.exitCode === 2) {
     console.log(c("yellow", "⚠ Revision applied, delivery WITHHELD (exit 2)."));
@@ -632,7 +634,7 @@ function printOutcome(result: DeliveryResult): void {
   if (result.zipPath) console.log(c("dim", `  Zip:          ${result.zipPath}`));
   const finalState = result.stopped ? "stopped" : result.quotaWait ? "quota_wait" : result.state;
   for (const line of returnHandoffLines(oroot, finalState, projectId)) console.log(line);
-  notifyFinish(projectId!, finalState.replace(/_/g, " "), oroot);
+  notifyFinish(projectId!, finalState.replace(/_/g, " "), oroot, result.gateOutcome);
   console.log("");
 }
 
