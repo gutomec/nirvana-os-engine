@@ -85,7 +85,7 @@ import { loadHarnessConfig } from "../lib/harness-config.ts";
 import { describeSettingSource, resolveSetting, settingsEnvForChild } from "../../_shared/lib/settings.ts";
 import { cleanModelId, RUN_MODELS_ENV, runModelsRecord } from "../../_shared/lib/system-model.ts";
 import { planRouteWithFallback, resolveDispatchPlan, runAgentX, type DispatchPlan } from "../lib/dispatch-cascade.ts";
-import { manifestSkills, planRunSkills, removeCopiesOnExit, seatSkills, skillsPolicy } from "../lib/run-skills.ts";
+import { manifestSkills, planRunSkills, removeCopiesOnExit, seatSkills, skillsPolicy, toPin } from "../lib/run-skills.ts";
 import { runSquadHeadless } from "../lib/squad-exec.ts";
 import { partsToPlan } from "../lib/auto-parts-plan.ts";
 import { engineGate } from "./multi-target.ts";
@@ -1301,11 +1301,12 @@ async function runSkillsDirective(projectId: string, declared: string[], runtime
     projectId, brief: brief ?? "", requested: argAll("--skill"), declared, policy, runtime: runtime as never,
     cwd: projectRoot, maxBudgetUsd: effectiveBudgetUsd(),
   });
-  if (!plan.skills.length && !plan.notes.length) return "";
+  if (!plan.skills.length && !plan.notes.length && !plan.considered.length) return "";
   removeCopiesOnExit(projectId);
   emit("x_run_skills", {
     trace_id: projectId, project_id: projectId, select: policy.select, source: policy.source, trust: policy.trust,
-    skills: plan.skills.map(({ path: _p, needs_runtime: _n, ...pin }) => pin), notes: plan.notes, cost_usd: plan.costUsd,
+    skills: plan.skills.map(toPin), considered: plan.considered, left_out: plan.considered.filter(k => !k.loaded),
+    notes: plan.notes, cost_usd: plan.costUsd,
   });
   if (plan.skills.length) console.error(c("dim", `  skills: ${plan.skills.map(s => `${s.id} (${s.chosen_by})`).join(", ")}`));
   for (const note of plan.notes) console.error(c("yellow", `⚠ skill: ${note}`));
