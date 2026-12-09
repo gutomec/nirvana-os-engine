@@ -29,26 +29,26 @@ const REG = {
     capabilities: {
       "book.ebook.write": [{
         squad: "ebook-squad",
-        description: "Escreve ebooks e livros digitais completos",
-        examples: ["escreva um ebook sobre produtividade"],
+        description: "Writes complete ebooks and digital books",
+        examples: ["write an ebook about productivity"],
         domains: ["publishing"],
-        keywords: ["ebook", "livro", "escrita"],
-        example_briefs: ["Escreva um ebook completo sobre produtividade"],
+        keywords: ["ebook", "book", "writing"],
+        example_briefs: ["Write a complete ebook about productivity"],
       }],
     },
-    squads: { "ebook-squad": { description: "Squad de livros digitais", domains: ["publishing"], capabilities: ["book.ebook.write"] } },
+    squads: { "ebook-squad": { description: "Digital books squad", domains: ["publishing"], capabilities: ["book.ebook.write"] } },
   },
   businesses: { businesses: {}, _business_routing: {} },
 };
 
 /** A brief classifyBriefStrength calls WEAK, which is the amplifier's trigger. */
-const WEAK_BRIEF = "faz aí";
+const WEAK_BRIEF = "do it";
 
 function spyAmplifier() {
   const calls: string[] = [];
   return {
     calls,
-    fn: async (brief: string) => { calls.push(brief); return { ok: true, amplified: "Escreva um ebook completo sobre produtividade com capítulos e sumário", via: "builtin" }; },
+    fn: async (brief: string) => { calls.push(brief); return { ok: true, amplified: "Write a complete ebook about productivity with chapters and a table of contents", via: "builtin" }; },
   };
 }
 

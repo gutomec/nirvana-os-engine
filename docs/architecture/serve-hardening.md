@@ -1,21 +1,21 @@
-# Operação do `nrv serve` com segredos
+# Running `nrv serve` with secrets
 
-**Status:** existente
-**Idioma:** PT-BR
+**Status:** existing
+**Language:** English
 
-O `nrv serve` recebe briefs por HTTP e os executa como `nrv dispatch --auto --exec` em processo filho, dentro de um diretório de sessão que o próprio servidor cria. O agente despachado é um runtime completo (Claude Code, Codex, Antigravity…) com shell: ele lê o que o usuário do processo lê e vê o que o ambiente do processo carrega. A pergunta de operação é, portanto, uma só: **o que o usuário e o ambiente do servidor conseguem alcançar?** O que está fora desse alcance não chega ao agente por pedido nenhum no brief; o que está dentro é o que as camadas abaixo restringem.
+`nrv serve` receives briefs over HTTP and runs them as `nrv dispatch --auto --exec` in a child process, inside a session directory the server itself creates. The dispatched agent is a full runtime (Claude Code, Codex, Antigravity…) with a shell: it reads what the process user reads and sees what the process environment carries. The operational question is therefore a single one: **what can the server's user and environment reach?** What is outside that reach does not get to the agent no matter what the brief asks; what is inside is what the layers below restrict.
 
-O caso concreto que motivou esta página: o projeto em que o agente trabalha tem um `.env` que o agente não pode ler, e um brief pode pedir exatamente o conteúdo desse arquivo. Três camadas respondem, em ordem de força.
+The concrete case that motivated this page: the project the agent works on has a `.env` the agent must not read, and a brief can ask for exactly that file's content. Three layers answer, in order of strength.
 
-## 1. O arquivo não está ao alcance (a garantia)
+## 1. The file is out of reach (the guarantee)
 
-Um segredo que o processo não consegue abrir não vaza. Isso é propriedade do sistema operacional, e o engine não tem como substituí-la.
+A secret the process cannot open does not leak. That is a property of the operating system, and the engine has no way to replace it.
 
-- **Um uid para o `nrv serve`, outro para a aplicação.** O `.env` do projeto pertence ao usuário da aplicação, com modo `0600`. O `nrv serve` roda como `nirvana`, e o agente que ele despacha herda esse uid. `cat .env`, `python -c "open('.env')"`, um symlink esperto: tudo termina em `EACCES`.
-- **A sessão não contém o `.env`.** O agente trabalha em `~/.nirvana/serve/sessions/<id>/`, um diretório que o servidor cria. O que entra ali é o que o operador põe (um checkout do projeto sem os arquivos de ambiente, um `git clone` que respeita o `.gitignore`). Nunca aponte uma sessão para o diretório vivo da aplicação.
-- **Sem `sudo`, sem `docker.sock`, sem chaves SSH no home de `nirvana`.** Qualquer um desses é uma ponte para fora do uid.
+- **One uid for `nrv serve`, another for the application.** The project's `.env` belongs to the application user, with mode `0600`. `nrv serve` runs as `nirvana`, and the agent it dispatches inherits that uid. `cat .env`, `python -c "open('.env')"`, a clever symlink: all of them end in `EACCES`.
+- **The session does not contain the `.env`.** The agent works in `~/.nirvana/serve/sessions/<id>/`, a directory the server creates. What goes in there is what the operator puts there (a checkout of the project without the environment files, a `git clone` that respects `.gitignore`). Never point a session at the application's live directory.
+- **No `sudo`, no `docker.sock`, no SSH keys in `nirvana`'s home.** Any of these is a bridge out of the uid.
 
-Unidade systemd de exemplo (lida contra a documentação do systemd; não executada nesta máquina, que é macOS):
+Example systemd unit (checked against the systemd documentation; not run on this machine, which is macOS):
 
 ```ini
 [Unit]
@@ -29,13 +29,13 @@ Group=nirvana
 WorkingDirectory=/home/nirvana
 Environment=PATH=/home/nirvana/.bun/bin:/home/nirvana/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=NIRVANA_SERVE_CHILD_ENV=declared
-# A credencial do runtime é lida pelo systemd (root). O arquivo é root:root 0600:
-# o usuário nirvana nunca o abre, só recebe a variável.
+# The runtime credential is read by systemd (root). The file is root:root 0600:
+# the nirvana user never opens it, it only receives the variable.
 EnvironmentFile=/etc/nirvana/serve.env
 ExecStart=/home/nirvana/.local/bin/nrv serve --port 7777
 Restart=on-failure
 
-# Isolamento do sistema de arquivos
+# Filesystem isolation
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=full
@@ -44,43 +44,43 @@ BindPaths=/home/nirvana
 InaccessiblePaths=/srv/app/.env
 ```
 
-`ProtectHome=tmpfs` esconde todos os homes e `BindPaths=` devolve só o de `nirvana`; `InaccessiblePaths=` cobre o `.env` da aplicação mesmo que a propriedade do arquivo esteja errada um dia. Em vez de `EnvironmentFile=`, o login por arquivo do runtime (`claude login` feito uma vez como `nirvana`) dispensa a variável no ambiente.
+`ProtectHome=tmpfs` hides every home and `BindPaths=` gives back only `nirvana`'s; `InaccessiblePaths=` covers the application's `.env` even if the file's ownership is wrong some day. Instead of `EnvironmentFile=`, the runtime's file-based login (`claude login` done once as `nirvana`) removes the need for the variable in the environment.
 
-## 2. O ambiente do filho é uma lista, não uma cópia
+## 2. The child's environment is a list, not a copy
 
-Até a 0.13.13 todo filho recebia o `process.env` inteiro do servidor. Um agente com shell tinha `printenv`, e com ele cada credencial do operador que iniciou o serviço, precisasse ou não.
+Up to 0.13.13 every child received the server's entire `process.env`. An agent with a shell had `printenv`, and with it every credential of the operator who started the service, needed or not.
 
-O `nrv serve` agora despacha com `execution.child_env = declared`: o filho recebe
+`nrv serve` now dispatches with `execution.child_env = declared`. The child receives:
 
-- a base que o sistema e as ferramentas precisam (`PATH`, `HOME`, `LANG`, `TERM`, proxies, certificados…);
-- o escopo do engine (`NIRVANA_*`, `HARNESS_*`);
-- as credenciais do runtime que vai executar (`ANTHROPIC_API_KEY` ou `CLAUDE_CODE_OAUTH_TOKEN` para o Claude Code, `OPENAI_API_KEY` para o Codex, e assim por diante; sem runtime fixado, as de todos, porque a cascata escolhe depois);
-- as `env_vars` que os squads instalados declaram em `dependencies.yaml`, lidas do registry;
-- o que `NIRVANA_CHILD_ENV_EXTRA=NOME_A,NOME_B` acrescentar.
+- the base the system and tools need (`PATH`, `HOME`, `LANG`, `TERM`, proxies, certificates…);
+- the engine scope (`NIRVANA_*`, `HARNESS_*`);
+- the credentials of the runtime that will run (`ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` for Claude Code, `OPENAI_API_KEY` for Codex, and so on; with no fixed runtime, all of them, because the cascade picks later);
+- the `env_vars` that installed squads declare in `dependencies.yaml`, read from the registry;
+- whatever `NIRVANA_CHILD_ENV_EXTRA=NAME_A,NAME_B` adds.
 
-Tudo o mais fica ausente. O filho recebe `NIRVANA_CHILD_ENV=declared` e filtra os próprios filhos do mesmo jeito. `NIRVANA_SERVE_CHILD_ENV=inherit` restaura a forma antiga para o servidor; fora do `serve`, o padrão local continua `inherit` e `nrv config set execution.child_env declared` liga a lista em qualquer despacho.
+Everything else is absent. The child receives `NIRVANA_CHILD_ENV=declared` and filters its own children the same way. `NIRVANA_SERVE_CHILD_ENV=inherit` restores the old behavior for the server; outside `serve`, the local default is still `inherit`, and `nrv config set execution.child_env declared` turns the list on for any dispatch.
 
-O que essa camada não faz: esconder do agente a credencial do runtime que o executa. O processo precisa dela para existir. A mitigação é uma chave dedicada ao servidor, com teto de gasto no painel do provedor, e rotação.
+What this layer does not do: hide from the agent the credential of the runtime that runs it. The process needs it to exist. The mitigation is a key dedicated to the server, with a spending cap in the provider's dashboard, and rotation.
 
-## 3. Nada sai com um segredo (o portão de saída)
+## 3. Nothing leaves with a secret (the exit gate)
 
-Mesmo com as duas camadas acima, um agente pode ecoar num arquivo o valor de uma variável que ele legitimamente recebeu. O portão de qualidade cobre esse caso, e o servidor cobre o que o portão não alcança.
+Even with the two layers above, an agent can echo into a file the value of a variable it legitimately received. The quality gate covers that case, and the server covers what the gate does not reach.
 
-- **Rubrica `secret-leak`** em todo artefato de texto (`.md`, `.txt`, `.json`, `.yaml`, `.html`, `.css`, código). Se o artefato contém o **valor** de um segredo que a máquina conhece (uma variável de nome credencial no ambiente do processo, uma linha de `.env` do projeto ou do engine), a rubrica falha, a entrega é retida e o veredito nomeia a **variável**, nunca o valor. Conteúdo que só **parece** credencial (bloco de chave privada, prefixo de token de fornecedor, despejo de linhas `CHAVE=valor`) passa com reserva, porque documentação e `.env.example` têm essa forma de propósito.
-- **Redação na saída do `nrv serve`.** O envelope (`summary`, `reservations`), o stream de eventos e o download de artefatos de texto saem com valores conhecidos mascarados como `[redacted:NOME]` e formas de credencial como `[redacted:tipo]`. O cabeçalho `X-Nirvana-Redactions` diz quantas máscaras foram aplicadas a um artefato. Binários saem como estão.
+- **The `secret-leak` rubric** on every text artifact (`.md`, `.txt`, `.json`, `.yaml`, `.html`, `.css`, code). If the artifact contains the **value** of a secret the machine knows (a credential-named variable in the process environment, a line of the project's or the engine's `.env`), the rubric fails, the delivery is withheld and the verdict names the **variable**, never the value. Content that only **looks like** a credential (a private key block, a vendor token prefix, a dump of `KEY=value` lines) passes with a reservation, because documentation and `.env.example` have that shape on purpose.
+- **Redaction on `nrv serve` output.** The envelope (`summary`, `reservations`), the event stream and text artifact downloads go out with known values masked as `[redacted:NAME]` and credential shapes as `[redacted:type]`. The `X-Nirvana-Redactions` header says how many masks were applied to an artifact. Binaries go out as they are.
 
-O gate nunca é pulado: a rubrica roda no mesmo caminho das outras e o `gate_passed` continua sendo a prova de entrega.
+The gate is never skipped: the rubric runs on the same path as the others, and `gate_passed` is still the proof of delivery.
 
-## O que o `nrv init` faz no projeto
+## What `nrv init` does in the project
 
-Para quem trabalha com o Claude Code no próprio projeto, sem `serve`, o `nrv init` grava em `<projeto>/.claude/settings.json`:
+For someone working with Claude Code in their own project, without `serve`, `nrv init` writes to `<project>/.claude/settings.json`:
 
 ```json
 { "permissions": { "deny": ["Read(./.env)", "Read(./.env.*)", "Read(./**/.env)", "Read(./**/.env.*)"] } }
 ```
 
-A gravação é uma mescla idempotente: o que o projeto já tinha em `permissions` fica, uma regra presente não é duplicada, e um `settings.json` inválido é deixado como está com um aviso. A regra vale sem confiança de pasta e é a primeira camada, não a garantia: o shell tem muitas formas de ler um arquivo, e a propriedade do arquivo continua sendo o que decide.
+The write is an idempotent merge: what the project already had in `permissions` stays, a rule already present is not duplicated, and an invalid `settings.json` is left as it is with a warning. The rule applies without folder trust and is the first layer, not the guarantee: the shell has many ways to read a file, and the file's ownership is still what decides.
 
-## Efeito na entrega
+## Effect on delivery
 
-Nenhum, para o trabalho legítimo. Um agente que precisa de uma chave declarada a recebe; um agente que precisa da base do sistema a tem; um artefato que não carrega segredo passa como antes. O que muda é o resultado de um brief que pede o conteúdo de um `.env` fora de alcance: a resposta honesta é "não tenho acesso a esse arquivo", e o engine agora prova que essa resposta é a única possível.
+None, for legitimate work. An agent that needs a declared key gets it; an agent that needs the system base has it; an artifact that carries no secret passes as before. What changes is the result of a brief that asks for the content of an out-of-reach `.env`: the honest answer is "I don't have access to that file", and the engine now proves that this answer is the only possible one.

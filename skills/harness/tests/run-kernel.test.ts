@@ -173,7 +173,7 @@ describe("durable outbox and transcript", () => {
   test("stores the visible transcript separately and links it by ID", () => {
     const { handle } = fresh();
     createRun(handle, runInput());
-    appendTranscriptMessage(handle, { messageId: "msg_1", projectId: "prj_a", runId: "run_a", role: "assistant", content: "Resultado visível.", createdAt: "2026-08-25T12:00:01.000Z" });
+    appendTranscriptMessage(handle, { messageId: "msg_1", projectId: "prj_a", runId: "run_a", role: "assistant", content: "Visible result.", createdAt: "2026-08-25T12:00:01.000Z" });
     const event = appendEvent(handle, { projectId: "prj_a", runId: "run_a", traceId: "trace_prj_a", type: "transcript.linked", actor: { kind: "kernel", id: "test" }, correlationId: "cor", transcriptMessageId: "msg_1" });
     expect(event.transcriptMessageId).toBe("msg_1");
     const columns = handle.db.query("PRAGMA table_info(transcript_messages)").all() as { name: string }[];
@@ -200,7 +200,7 @@ describe("ArtifactRef and compatibility facade", () => {
   test("verifies immutable artifact metadata and detects later changes", () => {
     const { handle, root } = fresh();
     const artifactPath = path.join(root, "report.md");
-    fs.writeFileSync(artifactPath, "conteúdo íntegro", "utf8");
+    fs.writeFileSync(artifactPath, "intact content", "utf8");
     const content = fs.readFileSync(artifactPath);
     const ref: ArtifactRef = {
       schemaVersion: "nirvana.artifact-ref/v1alpha1", projectId: "prj_a", runId: "run_a",
@@ -213,7 +213,7 @@ describe("ArtifactRef and compatibility facade", () => {
     saveArtifactRef(handle, ref);
     saveArtifactRef(handle, ref);
     expect(() => saveArtifactRef(handle, { ...ref, bytes: ref.bytes + 1 })).toThrow(/revision conflict/);
-    fs.appendFileSync(artifactPath, " alterado", "utf8");
+    fs.appendFileSync(artifactPath, " changed", "utf8");
     expect(() => verifyArtifactRef(ref, root)).toThrow(/byte count mismatch/);
   }, KERNEL_BUDGET_MS);
 

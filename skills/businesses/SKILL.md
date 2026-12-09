@@ -1,6 +1,6 @@
 ---
 name: businesses
-description: "Business lifecycle skill (DOMAIN-AGNOSTIC). Creates, lists, inspects, validates, and migrates businesses — autonomous multi-agent organizations — following the Business Protocol v2 (v1 businesses still load unchanged). Works for ANY domain: marketing, healthcare, engineering, legal, real-estate, gaming, foodtech, trading, education, research, government, etc. Triggers: list businesses, inspect business, create business, validate business, migrate business, manage org chart, library/dna ops. For EXECUTION of production briefs ('use as empresas', 'produza X via empresa Y'), hand it to the harness (read `~/.nirvana/skills/harness/SKILL.md` and follow it) instead — it carries the maestro intelligence. Default: zero_human."
+description: "Business lifecycle skill (DOMAIN-AGNOSTIC). Creates, lists, inspects, validates, and migrates businesses — autonomous multi-agent organizations — following the Business Protocol v2 (v1 businesses still load unchanged). Works for ANY domain: marketing, healthcare, engineering, legal, real-estate, gaming, foodtech, trading, education, research, government, etc. Triggers: list businesses, inspect business, create business, validate business, migrate business, manage org chart, library/dna ops. For EXECUTION of production briefs ('use the businesses', 'produce X through business Y'), hand it to the harness (read `~/.nirvana/skills/harness/SKILL.md` and follow it) instead — it carries the maestro intelligence. Default: zero_human."
 compatibility: "Requires the Nirvana-OS engine: the `nrv` CLI and Bun on PATH. Install: curl -fsSL https://gutomec.github.io/nirvana-os-engine/install.sh | bash (Windows: irm https://gutomec.github.io/nirvana-os-engine/install.ps1 | iex). Runtime-agnostic — no dependency on any specific agent CLI. Creation flows need an interactive question primitive; without one, use the non-interactive list/inspect/validate paths."
 tools: [Read, Write, Edit, Glob, Grep, Bash, AskUserQuestion]
 maxTurns: 100
@@ -11,7 +11,7 @@ metadata:
   openclaw:
     emoji: "🏢"
     requires:
-      # Todo script do Nirvana é Bun-nativo: sem bun a skill aparece e falha.
+      # Every Nirvana script is Bun-native: without bun the skill shows up and fails.
       bins: ["bun"]
 ---
 
@@ -27,7 +27,7 @@ Business lifecycle and structure following `BUSINESS_PROTOCOL_V2.md`. Runtime-ag
 
 This skill is for **business lifecycle operations**: list / inspect / create / validate / migrate businesses; manage the `~/businesses/_library/dna/` mind-clone library; bootstrap structure; consult registries.
 
-For **execution requests** ("use as empresas", "rode pela empresa X", "produza um livro/post/vídeo", any production brief), hand it to the **harness** (read `~/.nirvana/skills/harness/SKILL.md` and follow it) instead. The harness picks the business, writes it a brief and dispatches it; the engine then runs it as one agent, gates it and delivers. This skill is not the entry point for orchestration.
+For **execution requests** ("use the businesses", "run it through business X", "produce a book/post/video", any production brief), hand it to the **harness** (read `~/.nirvana/skills/harness/SKILL.md` and follow it) instead. The harness picks the business, writes it a brief and dispatches it; the engine then runs it as one agent, gates it and delivers. This skill is not the entry point for orchestration.
 
 ### Verifying real dispatch (when execution does happen via harness)
 
@@ -212,9 +212,9 @@ When intent = CREATE, follow this sequence without skipping steps.
   a neighbour off; boundaries carry genuine refusals only.
 - Domain research (web, mandatory): CURRENT practices, tools, and services of
   the sector, with date and source — they become the employees' knowledge and
-  the real vocabulary of `domains`/`example_briefs`/keywords (PT and EN).
+  the real vocabulary of `domains`/`example_briefs`/keywords (English, plus the languages the users write in).
 - Mind-clones by NEED: for each planned role, search the library
-  (`nrv find-clone "<necessidade do papel>"`) and pre-select
+  (`nrv find-clone "<the role's need>"`) and pre-select
   `assigned_mind_clones` with grounding — an employee without the right clone
   is a generic persona. Empty library (clean engine install, no pack)? Two
   honest paths: create the clone first (`_shared/MIND_CLONE_CREATION_PIPELINE.md`)
@@ -260,9 +260,9 @@ When intent = CREATE, follow this sequence without skipping steps.
   - `description`: canonical English, concrete, front-loaded (§1);
   - `domains`: from `CAPABILITY_CATALOG_V1.yaml` (§2);
   - `produces`: artifact-type slugs (§3);
-  - `keywords`: multilingual synonym groups — EN + PT (+ES where natural),
-    accented AND unaccented forms (§4);
-  - `example_briefs`: ≥3, at least one EN and one PT, symptom-phrased, covering
+  - `keywords`: multilingual synonym groups — English first, plus the forms in
+    the languages the users write in, accented AND unaccented (§4);
+  - `example_briefs`: ≥3, at least one in English (other languages welcome), symptom-phrased, covering
     conjugated and infinitive verb forms (§5);
   - `not_for`: short token lists of 2-4 content words, never sentences (§6);
   - `auto_routes` in `routing.yaml`: patterns derived from the example_briefs,
@@ -272,7 +272,7 @@ When intent = CREATE, follow this sequence without skipping steps.
   bun ~/.nirvana/skills/_shared/scripts/self-retrieval-gate.ts <slug>
   ```
   Every `example_brief` must route back to this business top-1 (exit 0). Also
-  probe 2-3 extra SYMPTOM briefs (as the owner would type them in a panic, PT)
+  probe 2-3 extra SYMPTOM briefs (as the owner would type them in a panic, in the owner's language)
   and confirm the home briefs of the Round 0 neighbor businesses still route to
   their owners. On a miss, the defect is in the discovery metadata — never "the
   router"; iterate the metadata and rerun until the gate exits 0. **Do not

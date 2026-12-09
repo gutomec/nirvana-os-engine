@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instalar o Nirvana-OS</title>
+<meta name="description" content="Guia de instalação do Nirvana-OS no macOS, no Windows, no Windows com WSL e no Linux: engine estável e beta, pacotes do squads.sh, primeiro projeto, ativação dos squads, atualização e solução de problemas.">
+<link rel="canonical" href="https://gutomec.github.io/nirvana-os-engine/install.pt-BR.html">
+<link rel="alternate" hreflang="en" href="https://gutomec.github.io/nirvana-os-engine/install.html">
+<link rel="alternate" hreflang="pt-BR" href="https://gutomec.github.io/nirvana-os-engine/install.pt-BR.html">
+<link rel="alternate" hreflang="x-default" href="https://gutomec.github.io/nirvana-os-engine/install.html">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Nirvana-OS">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:title" content="Instalar o Nirvana-OS">
+<meta property="og:description" content="Guia de instalação do Nirvana-OS no macOS, no Windows, no Windows com WSL e no Linux: engine estável e beta, pacotes do squads.sh, primeiro projeto, ativação dos squads, atualização e solução de problemas.">
+<meta property="og:url" content="https://gutomec.github.io/nirvana-os-engine/install.pt-BR.html">
+<meta property="og:image" content="https://gutomec.github.io/nirvana-os-engine/assets/og/og-install.jpg">
+<meta property="og:image:secure_url" content="https://gutomec.github.io/nirvana-os-engine/assets/og/og-install.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Instalar o Nirvana-OS">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Instalar o Nirvana-OS">
+<meta name="twitter:description" content="Guia de instalação do Nirvana-OS no macOS, no Windows, no Windows com WSL e no Linux: engine estável e beta, pacotes do squads.sh, primeiro projeto, ativação dos squads, atualização e solução de problemas.">
+<meta name="twitter:image" content="https://gutomec.github.io/nirvana-os-engine/assets/og/og-install.jpg">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "HowTo", "name": "Instalar o Nirvana-OS", "url": "https://gutomec.github.io/nirvana-os-engine/install.pt-BR.html", "inLanguage": "pt-BR", "step": [{"@type": "HowToStep", "name": "Instalar o engine"}, {"@type": "HowToStep", "name": "Instalar um pack do squads.sh"}, {"@type": "HowToStep", "name": "Iniciar o projeto com nrv init"}, {"@type": "HowToStep", "name": "Conversar com o seu agente"}]}</script>
+<link rel="preload" href="./assets/fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="./assets/fonts/geist-mono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./assets/site.css">
+<link rel="stylesheet" href="./assets/guide.css">
+<script src="./assets/site.js"></script>
+<script src="./assets/guide.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#conteudo">Pular para o conteúdo</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="./index.pt-BR.html"><span class="dot" aria-hidden="true"></span>Nirvana-OS</a>
+    <nav aria-label="Site">
+      <a class="sec" href="./index.pt-BR.html#runtimes">Runtimes</a>
+      <a class="sec" href="./index.pt-BR.html#fluxo">Como funciona</a>
+      <a class="sec" href="./index.pt-BR.html#materiais">Materiais</a>
+      <a class="sec" href="./index.pt-BR.html#comecar">Começar</a>
+      <a href="./install.pt-BR.html" aria-current="page">Instalação</a>
+      <a href="./beta.pt-BR.html">Beta</a>
+    </nav>
+    <a class="lang" href="./install.html" hreflang="en" lang="en"><span class="lang-full">English</span><span class="lang-short">EN</span></a>
+    <button class="tt" id="tt" type="button" aria-label="Mudar o tema">tema</button>
+  </div>
+</header>
+
+<main class="wrap" id="conteudo">
+  <section class="hero">
+    <p class="eyebrow">Guia de instalação</p>
+    <h1>Instale o Nirvana-OS e converse com o seu agente.</h1>
+    <p class="lede">O Nirvana-OS vive dentro do agente de IA que você já usa (Claude Code, Codex, Antigravity, Pi e outros). Você instala o engine uma vez, instala um pacote se quiser conteúdo pronto, prepara a pasta do projeto e, daí em diante, só conversa. O agente é quem roda os comandos.</p>
+    <div class="channels">
+      <div class="channel">
+        <p class="name">Estável · 0.19.25</p>
+        <p>Para todo mundo. É o que o comando padrão instala, e é o canal deste guia.</p>
+      </div>
+      <div class="channel beta" id="betas">
+        <p class="name">Beta · nenhum agora</p>
+        <p>Não há beta em andamento. Quando houver, o comando de cada sistema está abaixo, com a tag dele no lugar de <code>v&lt;versão&gt;</code>; veja a <a href="./beta.pt-BR.html">página do beta</a>.</p>
+      </div>
+    </div>
+    <nav class="toc" aria-labelledby="toc-title">
+      <h2 id="toc-title">Nesta página</h2>
+      <ol>
+        <li><a href="#instalar">Instale o engine</a></li>
+        <li><a href="#pacote">Instale um pacote do squads.sh</a></li>
+        <li><a href="#projeto">Prepare um projeto</a></li>
+        <li><a href="#conversar">Converse com o seu agente</a></li>
+        <li><a href="#ativar">Ative os squads</a></li>
+        <li><a href="#atualizar">Atualize</a></li>
+        <li><a href="#briefs">Configure os briefs do projeto</a></li>
+        <li><a href="#problemas">Solução de problemas</a></li>
+      </ol>
+    </nav>
+  </section>
+
+  <!-- Instalar -->
+  <section class="blk" id="instalar" aria-labelledby="instalar-h">
+    <h2 id="instalar-h">1. Instale o engine</h2>
+    <p>Escolha o seu sistema. Cada aba tem o que preparar, o comando da versão estável e o comando de um beta, quando houver. O instalador baixa o <a href="https://bun.sh">Bun</a> na sua pasta de usuário se ele faltar (sem sudo e sem administrador). Node não é necessário. Rodar de novo é seguro.</p>
+
+    <div data-tabs="os">
+      <div class="tablist" role="tablist" aria-label="Sistema operacional">
+        <button class="tab" type="button" role="tab" id="inst-tab-mac" data-os="mac" aria-controls="inst-mac" aria-selected="true">macOS</button>
+        <button class="tab" type="button" role="tab" id="inst-tab-win" data-os="win" aria-controls="inst-win" aria-selected="false">Windows</button>
+        <button class="tab" type="button" role="tab" id="inst-tab-wsl" data-os="wsl" aria-controls="inst-wsl" aria-selected="false">Windows com WSL</button>
+        <button class="tab" type="button" role="tab" id="inst-tab-linux" data-os="linux" aria-controls="inst-linux" aria-selected="false">Linux</button>
+      </div>
+
+      <div class="panel" role="tabpanel" id="inst-mac" aria-labelledby="inst-tab-mac" tabindex="0">
+        <h3 class="panel-title">macOS</h3>
+        <h4>Antes</h4>
+        <p>Nada a preparar: o macOS já traz <code>curl</code> e <code>tar</code>. Abra o <strong>Terminal</strong> (Aplicativos, Utilitários, Terminal).</p>
+        <h4>Estável</h4>
+        <div class="code"><pre><code>curl -fsSL https://gutomec.github.io/nirvana-os-engine/install.sh | bash</code></pre></div>
+        <h4>Beta</h4>
+        <div class="code"><pre><code>curl -fsSL https://gutomec.github.io/nirvana-os-engine/install.sh | NIRVANA_ENGINE_URL=https://github.com/gutomec/nirvana-os-engine/releases/download/<span class="beta-tag">v&lt;versão&gt;</span>/nirvana-os-engine.tar.gz bash</code></pre></div>
+        <h4>Depois</h4>
+        <p>Feche o Terminal e abra de novo, para o comando <code>nrv</code> entrar no PATH. Confira com <code>nrv --version</code>. Ao fechar, o Terminal pode mostrar "Saving session… [Processo concluído]": é normal, não é erro.</p>
+      </div>
+
+      <div class="panel" role="tabpanel" id="inst-win" aria-labelledby="inst-tab-win" tabindex="0">
+        <h3 class="panel-title">Windows</h3>
+        <h4>Antes</h4>
+        <p>Windows 10 ou 11, sem precisar de administrador. Abra o <strong>PowerShell</strong> pelo menu Iniciar.</p>
+        <h4>Estável</h4>
+        <div class="code"><pre><code>irm https://gutomec.github.io/nirvana-os-engine/install.ps1 | iex</code></pre></div>
+        <h4>Beta</h4>
+        <p>É <strong>uma linha só</strong>. Cole inteira e aperte Enter:</p>
+        <div class="code"><pre><code>$env:NIRVANA_ENGINE_URL='https://github.com/gutomec/nirvana-os-engine/releases/download/<span class="beta-tag">v&lt;versão&gt;</span>/nirvana-os-engine.tar.gz'; irm https://gutomec.github.io/nirvana-os-engine/install.ps1 | iex</code></pre></div>
+        <p>Se a janela continuar aberta no fim, rode:</p>
+        <div class="code"><pre><code>Remove-Item Env:NIRVANA_ENGINE_URL</code></pre></div>
+        <p class="muted">Enquanto essa variável existir na janela, o <code>nrv update</code> e o setup de pacotes reinstalam o beta fixado. Os comandos usam aspas simples de propósito: uma aspa dupla perdida na colagem (um app de mensagens pode cortá-la) deixa o PowerShell parado em <code>&gt;&gt;</code>.</p>
+        <h4>Depois</h4>
+        <p>Feche o PowerShell e abra um novo. Confira com <code>nrv --version</code>.</p>
+      </div>
+
+      <div class="panel" role="tabpanel" id="inst-wsl" aria-labelledby="inst-tab-wsl" tabindex="0">
+        <h3 class="panel-title">Windows com WSL (Ubuntu)</h3>
+        <p>O WSL roda o Ubuntu dentro do Windows. Se você escolher esse caminho, <strong>tudo fica dentro do Ubuntu</strong>: o Nirvana-OS e também o seu agente de IA.</p>
+        <h4>Antes</h4>
+        <ol>
+          <li>Abra o PowerShell <strong>como administrador</strong> (botão direito no ícone, Executar como administrador) e rode:
+            <div class="code"><pre><code>wsl --install</code></pre></div>
+          </li>
+          <li>Reinicie o computador quando ele pedir.</li>
+          <li>Abra o app <strong>Ubuntu</strong> no menu Iniciar e crie o seu usuário e a sua senha do Linux.</li>
+          <li>No Ubuntu, instale o que o instalador precisa:
+            <div class="code"><pre><code>sudo apt update &amp;&amp; sudo apt install -y curl unzip</code></pre></div>
+          </li>
+        </ol>
+        <h4>Estável</h4>
+        <div class="code"><pre><code>curl -fsSL https://gutomec.github.io/nirvana-os-engine/install.sh | bash</code></pre></div>
+        <h4>Beta</h4>
+        <div class="code"><pre><code>curl -fsSL https://gutomec.github.io/nirvana-os-engine/install.sh | NIRVANA_ENGINE_URL=https://github.com/gutomec/nirvana-os-engine/releases/download/<span class="beta-tag">v&lt;versão&gt;</span>/nirvana-os-engine.tar.gz bash</code></pre></div>
+        <h4>Depois</h4>
+        <ul>
+          <li>Feche o Ubuntu e abra de novo. Confira com <code>nrv --version</code>.</li>
+          <li>Instale o seu agente de IA (Claude Code, Codex, Antigravity) <strong>dentro do Ubuntu</strong>. Um agente instalado do lado do Windows não enxerga o engine que está no Ubuntu.</li>
+          <li>Guarde os projetos na sua pasta do Ubuntu (<code>~</code>), não em <code>/mnt/c</code>. Arquivos em <code>/mnt/c</code> passam pelo sistema de arquivos do Windows e ficam bem mais lentos.</li>
+        </ul>
+      </div>
+
+      <div class="panel" role="tabpanel" id="inst-linux" aria-labelledby="inst-tab-linux" tabindex="0">
+        <h3 class="panel-title">Linux (Ubuntu)</h3>
+        <h4>Antes</h4>
+        <p>O instalador do Bun precisa do <code>unzip</code>, e os pacotes chegam em zip:</p>
+        <div class="code"><pre><code>sudo apt update &amp;&amp; sudo apt install -y curl unzip</code></pre></div>
+        <h4>Estável</h4>
+        <div class="code"><pre><code>curl -fsSL https://gutomec.github.io/nirvana-os-engine/install.sh | bash</code></pre></div>
+        <h4>Beta</h4>
+        <div class="code"><pre><code>curl -fsSL https://gutomec.github.io/nirvana-os-engine/install.sh | NIRVANA_ENGINE_URL=https://github.com/gutomec/nirvana-os-engine/releases/download/<span class="beta-tag">v&lt;versão&gt;</span>/nirvana-os-engine.tar.gz bash</code></pre></div>
+        <h4>Depois</h4>
+        <p>Feche o terminal e abra um novo. Confira com <code>nrv --version</code>.</p>
+      </div>
+    </div>
+
+    <div class="note">
+      <p><b>Sobre a tag do beta.</b> Troque <code>v&lt;versão&gt;</code> pela tag do beta, que começa com <code>v</code>. Sem o <code>v</code>, ou com uma versão que não existe, o download devolve 404. As versões publicadas estão na <a href="https://github.com/gutomec/nirvana-os-engine/releases">lista de releases</a>.</p>
+    </div>
+
+    <h3>O que o instalador muda na sua máquina</h3>
+    <ul>
+      <li>o engine em <code>~/.nirvana/skills</code> e as bibliotecas dele em <code>~/.nirvana/node_modules</code>;</li>
+      <li>a skill <code>nirvana</code> ligada em cada agente que encontrar (<code>~/.claude/skills</code>, <code>~/.codex/skills</code>, <code>~/.gemini/config/skills</code> do Antigravity, <code>~/.pi/agent/skills</code>, <code>~/.agents/skills</code>);</li>
+      <li><code>nrv</code> em <code>~/.local/bin</code>, com uma linha de PATH no perfil do shell (no Windows, o PATH do usuário);</li>
+      <li>hooks de auditoria no Claude Code, no Antigravity e no Codex;</li>
+      <li>as pastas de conteúdo vazias <code>~/squads</code>, <code>~/businesses</code> e <code>~/businesses/_library/dna</code>.</li>
+    </ul>
+    <p>Para conferir, peça ao agente <span class="say">"confira se o Nirvana-OS está instalado corretamente"</span> ou rode <code>nrv doctor</code>.</p>
+
+    <h3>Perfil de desempenho</h3>
+    <p>Um perfil ajusta várias configurações de uma vez:</p>
+    <div class="table">
+      <table>
+        <thead><tr><th scope="col">Perfil</th><th scope="col">Esforço</th><th scope="col">Teto de contexto por worker</th><th scope="col">Revisão</th></tr></thead>
+        <tbody>
+          <tr><td><code>max</code></td><td>xhigh</td><td>nenhum (padrão do runtime)</td><td>toda entrega, até duas rodadas de correção</td></tr>
+          <tr><td><code>balanced</code> (recomendado)</td><td>high</td><td>400 mil tokens</td><td>quando uma regra pede</td></tr>
+          <tr><td><code>economy</code></td><td>medium</td><td>200 mil tokens</td><td>só quando você pede</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Rodado num terminal interativo, o instalador pergunta o perfil uma vez. Pelo <code>curl … | bash</code> não há terminal para perguntar, e valem os padrões do engine. Para escolher depois, peça <span class="say">"coloque o Nirvana no modo economia"</span> ou rode <code>nrv config set execution.profile economy --global</code>. Um perfil nunca escolhe o modelo; quem escolhe é a configuração do seu runtime.</p>
+  </section>
+
+  <!-- Pacote -->
+  <section class="blk" id="pacote" aria-labelledby="pacote-h">
+    <h2 id="pacote-h">2. Instale um pacote do squads.sh</h2>
+    <p>O engine vem sem conteúdo: você pode criar empresas, squads e mind-clones conversando com o agente, ou comprar um pacote pronto no <a href="https://squads.sh/pt/packs">squads.sh</a>. O exemplo aqui é o <strong>Genesis Circle</strong>; todo pacote se instala do mesmo jeito.</p>
+    <p>Baixe o zip pelo seu painel no squads.sh. Depois descompacte o arquivo <strong>inteiro</strong>, abra um terminal na pasta que tem o <code>setup.sh</code> e o <code>setup.ps1</code>, e rode o setup:</p>
+
+    <div data-tabs="os">
+      <div class="tablist" role="tablist" aria-label="Sistema operacional">
+        <button class="tab" type="button" role="tab" id="pack-tab-mac" data-os="mac" aria-controls="pack-mac" aria-selected="true">macOS</button>
+        <button class="tab" type="button" role="tab" id="pack-tab-win" data-os="win" aria-controls="pack-win" aria-selected="false">Windows</button>
+        <button class="tab" type="button" role="tab" id="pack-tab-wsl" data-os="wsl" aria-controls="pack-wsl" aria-selected="false">Windows com WSL</button>
+        <button class="tab" type="button" role="tab" id="pack-tab-linux" data-os="linux" aria-controls="pack-linux" aria-selected="false">Linux</button>
+      </div>
+
+      <div class="panel" role="tabpanel" id="pack-mac" aria-labelledby="pack-tab-mac" tabindex="0">
+        <h3 class="panel-title">macOS</h3>
+        <ol>
+          <li>No Finder, dê dois cliques no zip baixado. Ele vira uma pasta ao lado.</li>
+          <li>No Terminal, digite <code>cd</code> e um espaço, arraste a pasta para a janela do Terminal e aperte Enter.</li>
+          <li>Rode o setup:
+            <div class="code"><pre><code>bash setup.sh</code></pre></div>
+          </li>
+        </ol>
+      </div>
+
+      <div class="panel" role="tabpanel" id="pack-win" aria-labelledby="pack-tab-win" tabindex="0">
+        <h3 class="panel-title">Windows</h3>
+        <ol>
+          <li>Clique com o botão direito no zip e escolha <strong>Extrair tudo</strong>.</li>
+          <li>Abra a pasta extraída (a que tem o <code>setup.ps1</code>), clique com o botão direito num espaço vazio e escolha <strong>Abrir no Terminal</strong>. No Windows 10, segure <kbd>Shift</kbd> ao clicar e escolha <strong>Abrir janela do PowerShell aqui</strong>.</li>
+          <li>Rode o setup:
+            <div class="code"><pre><code>powershell -ExecutionPolicy Bypass -File setup.ps1</code></pre></div>
+          </li>
+        </ol>
+      </div>
+
+      <div class="panel" role="tabpanel" id="pack-wsl" aria-labelledby="pack-tab-wsl" tabindex="0">
+        <h3 class="panel-title">Windows com WSL</h3>
+        <ol>
+          <li>O navegador do Windows salva o zip em <code>/mnt/c/Users/&lt;usuário&gt;/Downloads</code>. No Ubuntu, copie para dentro do Linux (troque <code>&lt;usuário&gt;</code> pelo seu usuário do Windows e <code>&lt;arquivo&gt;</code> pelo nome do zip):
+            <div class="code"><pre><code>mkdir -p ~/Downloads &amp;&amp; cp /mnt/c/Users/&lt;usuário&gt;/Downloads/&lt;arquivo&gt;.zip ~/Downloads/</code></pre></div>
+          </li>
+          <li>Descompacte e entre na pasta:
+            <div class="code"><pre><code>cd ~/Downloads &amp;&amp; unzip &lt;arquivo&gt;.zip -d &lt;pasta&gt; &amp;&amp; cd &lt;pasta&gt;</code></pre></div>
+          </li>
+          <li>Rode o setup:
+            <div class="code"><pre><code>bash setup.sh</code></pre></div>
+          </li>
+        </ol>
+      </div>
+
+      <div class="panel" role="tabpanel" id="pack-linux" aria-labelledby="pack-tab-linux" tabindex="0">
+        <h3 class="panel-title">Linux</h3>
+        <ol>
+          <li>Descompacte e entre na pasta (troque <code>&lt;arquivo&gt;</code> pelo nome do zip e <code>&lt;pasta&gt;</code> por um nome à sua escolha, como <code>genesis-circle</code>):
+            <div class="code"><pre><code>cd ~/Downloads &amp;&amp; unzip &lt;arquivo&gt;.zip -d &lt;pasta&gt; &amp;&amp; cd &lt;pasta&gt;</code></pre></div>
+          </li>
+          <li>Rode o setup:
+            <div class="code"><pre><code>bash setup.sh</code></pre></div>
+          </li>
+        </ol>
+      </div>
+    </div>
+
+    <h3>O que o setup faz</h3>
+    <ul>
+      <li>instala o Bun se faltar, e o engine se ele ainda não existir; se existir, atualiza no mesmo canal;</li>
+      <li>copia o conteúdo para <code>~/squads/&lt;pacote&gt;</code>, <code>~/businesses/&lt;pacote&gt;</code> e <code>~/businesses/_library/dna/&lt;pacote&gt;</code> (os mind-clones);</li>
+      <li>reconstrói os índices de roteamento;</li>
+      <li>guarda a licença em <code>~/.nirvana-license/packs/&lt;pacote&gt;/</code>, que o <code>nrv update &lt;pacote&gt;</code> usa depois.</li>
+    </ul>
+    <div class="note">
+      <p><b>O setup de um pacote nunca troca o engine por uma versão mais antiga.</b> Quem está no beta continua no beta (no máximo vai para um beta mais novo ou para a estável que vier depois dele). Essa regra está no setup dos pacotes gerados a partir do engine 0.14.11; se o seu zip é mais antigo, baixe o pacote de novo.</p>
+    </div>
+    <p>Pronto. Peça ao agente: <span class="say">"Use o Nirvana para listar o que o pacote Genesis Circle me trouxe."</span></p>
+  </section>
+
+  <!-- Projeto -->
+  <section class="blk" id="projeto" aria-labelledby="projeto-h">
+    <h2 id="projeto-h">3. Prepare um projeto</h2>
+    <p>Todo trabalho acontece numa pasta de projeto. Abra a pasta, inicie o agente nela e diga <span class="say">"prepare esta pasta como um projeto do Nirvana-OS"</span>. Ele roda:</p>
+    <div class="code"><pre><code>nrv init .</code></pre></div>
+    <p>O <code>nrv init</code> cria <code>.nirvana/project.yaml</code>, as pastas de trabalho e as instruções para o agente em <code>AGENTS.md</code>, <code>CLAUDE.md</code> e <code>GEMINI.md</code>. Se esses arquivos já existem, as suas linhas ficam; o bloco do Nirvana entra marcado. Os entregáveis caem em <code>outputs/</code>, dentro do projeto.</p>
+    <p>A 0.15 mudou o comportamento padrão:</p>
+    <div class="table">
+      <table>
+        <thead><tr><th scope="col"></th><th scope="col">0.14</th><th scope="col">0.15</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Padrão</th><td><code>always</code>: o Nirvana orquestra todo entregável concreto do projeto</td><td><code>on-demand</code>: o agente trabalha como sempre e usa o Nirvana só quando o pedido chama por ele</td></tr>
+          <tr><th scope="row">Pergunta?</th><td>Só quando <strong>você</strong> roda o comando num terminal e a pasta já tem <code>AGENTS.md</code>, <code>CLAUDE.md</code> ou <code>GEMINI.md</code>; recomenda sob demanda. Rodado pelo agente, ou numa pasta sem esses arquivos, usa <code>always</code></td><td>Nunca</td></tr>
+          <tr><th scope="row">Outro modo</th><td><code>nrv init . --orchestrators=on-demand</code></td><td><code>nrv init . --orchestrators=always</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Um projeto preparado na 0.14 mantém o contrato completo até você rodar <code>nrv init .</code> de novo, que troca o bloco, no lugar, pela nota sob demanda (<code>--orchestrators=always</code> mantém o contrato completo) e preserva as suas linhas.</p>
+    <p>Sob demanda, o pedido chama o Nirvana quando nomeia o Nirvana (<em>"use o Nirvana para…"</em>), nomeia uma das suas empresas, squads ou mind-clones, ou pede trabalho em outro runtime (<em>"use o Codex para revisar"</em>). Para escolher pelo agente, diga <span class="say">"prepare esta pasta como projeto do Nirvana, só sob demanda"</span> ou <span class="say">"orquestre tudo neste projeto com o Nirvana"</span>.</p>
+  </section>
+
+  <!-- Conversar -->
+  <section class="blk" id="conversar" aria-labelledby="conversar-h">
+    <h2 id="conversar-h">4. Converse com o seu agente</h2>
+    <p>No dia a dia você não digita comandos do <code>nrv</code>. Você pede em linguagem natural e o agente usa o Nirvana-OS: escolhe as empresas e os squads, escreve um brief para cada um, despacha e devolve o resultado com a trilha de auditoria no disco.</p>
+    <p class="say">"Quais empresas, squads e mind-clones eu tenho?"</p>
+    <p class="say">"Use o Nirvana para escrever a copy de lançamento do meu curso."</p>
+    <p class="say">"Use as empresas do Genesis Circle para criar uma landing page e uma análise da concorrência da marca X."</p>
+    <p class="say">"Rode isso pelo squad de copy, no Codex."</p>
+    <p class="say">"Troque o título do que você entregou."</p>
+    <p class="say">"Mostre o que essa execução fez."</p>
+  </section>
+
+  <!-- Ativar -->
+  <section class="blk" id="ativar" aria-labelledby="ativar-h">
+    <h2 id="ativar-h">5. Ative os squads na primeira vez</h2>
+    <p>Alguns squads usam ferramentas de verdade: <code>ffmpeg</code>, uma biblioteca Python, um navegador, um modelo baixado, uma API. Ativar instala e confere tudo isso antes. Peça ao agente:</p>
+    <p class="say">"Ative todos os meus squads do Nirvana."</p>
+    <p class="say">"Instale as dependências de todos os squads."</p>
+    <p class="say">"Prepare o squad de vídeo."</p>
+    <p>O agente roda <code>nrv activate --all</code> (ou <code>nrv activate &lt;squad&gt;</code>). Quando algo falha, ele recebe uma lista com o squad, o que falta, o erro e o comando exato que corrige cada item. Ele roda as correções seguras e <strong>pede a sua permissão</strong> antes de qualquer coisa que use <code>brew</code>, <code>sudo</code> ou <code>winget</code>, e antes de qualquer chave de API, que só você pode fornecer (no ambiente ou no <code>.env</code> do projeto).</p>
+    <p>A ativação cobre:</p>
+    <ul>
+      <li>o ambiente Node e Python de cada squad, em <code>~/.nirvana/envs/&lt;squad&gt;</code>. O primeiro despacho de um squad já prepara o dele; ativar só adianta isso;</li>
+      <li>programas do sistema, como o <code>ffmpeg</code>, pelo gerenciador de pacotes;</li>
+      <li>chaves de API e variáveis de ambiente que o squad precisa;</li>
+      <li>servidores MCP e modelos (downloads grandes pedem confirmação).</li>
+    </ul>
+    <p>Num pacote grande, o primeiro <code>--all</code> leva alguns minutos; depois, só confere. Se você mesmo rodar <code>nrv activate --all</code> num terminal, ele mostra um resumo e oferece entregar as falhas a um agente instalado para corrigir.</p>
+  </section>
+
+  <!-- Atualizar -->
+  <section class="blk" id="atualizar" aria-labelledby="atualizar-h">
+    <h2 id="atualizar-h">6. Atualize</h2>
+    <h3>O engine</h3>
+    <p>Peça <span class="say">"atualize o Nirvana-OS"</span> ou rode:</p>
+    <div class="code"><pre><code>nrv update</code></pre></div>
+    <p>Ele faz backup de <code>~/.nirvana/skills</code> antes e mantém o seu conteúdo e as suas configurações. <code>nrv update --check</code> só diz qual versão instalaria. Uma atualização nunca leva o engine para uma versão mais antiga: a estável só vai para uma estável mais nova; o beta vai para o beta mais novo ou para a estável que vier depois dele. Um engine 0.14 vai para a 0.19.25.</p>
+    <h3>Um pacote</h3>
+    <p>Peça <span class="say">"atualize o meu pacote Genesis Circle"</span> ou rode <code>nrv update</code> com o slug do pacote:</p>
+    <div class="code"><pre><code>nrv update genesis-circle</code></pre></div>
+    <p>Os componentes que você editou ganham backup em <code>~/.nirvana/backups/packs/&lt;pacote&gt;/</code> antes de serem substituídos. Se aparecer erro de licença, baixe o pacote de novo no squads.sh e rode o setup outra vez: isso reinstala a licença.</p>
+    <h3>Do beta para a estável</h3>
+    <p>O passo a passo está na <a href="./beta.pt-BR.html#voltar">página do beta</a>.</p>
+  </section>
+
+  <!-- Briefs -->
+  <section class="blk" id="briefs" aria-labelledby="briefs-h">
+    <h2 id="briefs-h">7. Configure os briefs do projeto</h2>
+    <p>Duas coisas definem o que o seu agente entrega às empresas que ele despacha. <strong>Os templates existem a partir da 0.15.</strong> Na 0.14, o nível de detalhe do brief se escolhe com <code>nrv config set briefing.altitude &lt;outcome|guided|prescriptive&gt; --project</code>.</p>
+    <h3>O template do brief</h3>
+    <p>O orquestrador escreve cada brief com um template: um arquivo markdown com a instrução e o esqueleto. O engine traz quatro:</p>
+    <div class="table">
+      <table>
+        <thead><tr><th scope="col">Template</th><th scope="col">O que o brief leva</th></tr></thead>
+        <tbody>
+          <tr><td><code>slim</code> (padrão)</td><td>linhas curtas com rótulo: Goal, Request (o caminho de um arquivo com as palavras do usuário, sem edição), Decisions, Inputs, Deliver, Done when e Session</td></tr>
+          <tr><td><code>standard</code></td><td>as seis seções: Request verbatim, Decisions, Your part, Inputs, Done when e Output</td></tr>
+          <tr><td><code>detailed</code></td><td>as seis seções, mais a estrutura sugerida e o método, um critério por item e cada artefato nomeado</td></tr>
+          <tr><td><code>karpathy</code></td><td>o slim mais uma explicação de volta: um resumo em linguagem simples, um diagrama e, quando ajuda, uma página HTML explicativa. Inspirado no <a href="https://x.com/karpathy/status/2105819303471976479">post de Andrej Karpathy no X</a> e no <a href="https://karpathy.bearblog.dev/year-in-review-2025/">2025 Year in Review</a> dele. Gasta mais tokens por entrega, por isso nunca é o padrão</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Escolha um por projeto, gravado em <code>.nirvana/config.yaml</code> (rode dentro de um projeto preparado com <code>nrv init</code>):</p>
+    <div class="code"><pre><code>nrv config set briefing.template detailed --project</code></pre></div>
+    <div class="code"><pre><code>nrv brief templates</code></pre></div>
+    <h3>Um template seu</h3>
+    <p>Copie um template e edite a cópia. No projeto ela fica em <code>.nirvana/brief-templates/</code>; com <code>--global</code>, em <code>~/.nirvana/brief-templates/</code>, para todos os projetos:</p>
+    <div class="code"><pre><code>nrv brief init juridico --from standard --project</code></pre></div>
+    <div class="code"><pre><code>nrv config set briefing.template juridico --project</code></pre></div>
+    <p>Um nome é procurado primeiro no projeto, depois na pasta global e por último no engine, então dá para trocar o <code>slim</code> num projeto só. Mantenha os rótulos que a lista <code>required</code> do arquivo nomeia (no mínimo Request e Done when): o engine lê esses rótulos. A antiga <code>briefing.altitude</code> continua valendo como apelido obsoleto enquanto <code>briefing.template</code> estiver vazio: <code>outcome</code> vira <code>standard</code> e <code>prescriptive</code> vira <code>detailed</code>.</p>
+    <h3>Regras do projeto em texto livre</h3>
+    <p>Escreva no <code>CLAUDE.md</code>, <code>AGENTS.md</code> ou <code>GEMINI.md</code> do projeto (o que o seu agente lê), <strong>acima</strong> da primeira linha que começa com <code>&lt;!-- nirvana-os:</code>. Dali para baixo é o bloco do Nirvana, que o <code>nrv init</code> reescreve quando o texto do engine muda. O agente lê esses arquivos ao abrir a sessão e leva as suas regras para os briefs que escreve.</p>
+    <p>Em linguagem natural:</p>
+    <p class="say">"Neste projeto, use briefs detalhados."</p>
+    <p class="say">"Acrescente ao CLAUDE.md deste projeto, acima do bloco do Nirvana: todo entregável em português do Brasil, com fontes datadas."</p>
+  </section>
+
+  <!-- Problemas -->
+  <section class="blk" id="problemas" aria-labelledby="problemas-h">
+    <h2 id="problemas-h">8. Solução de problemas</h2>
+    <dl class="faq">
+      <dt>O PowerShell mostra <code>&gt;&gt;</code> e fica esperando</dt>
+      <dd>Uma aspa ficou aberta, quase sempre porque a aspa de fechamento se perdeu na colagem. Aperte <kbd>Ctrl</kbd>+<kbd>C</kbd> (ou feche a janela e abra outra) e cole de novo a linha única, exatamente como está nesta página.</dd>
+
+      <dt>O macOS mostra "Saving session… [Processo concluído]"</dt>
+      <dd>Aparece quando você fecha o Terminal. É o Terminal encerrando o shell, não um erro.</dd>
+
+      <dt>A instalação do beta devolve 404</dt>
+      <dd>A tag está sem o <code>v</code> do começo (<code>v0.15.0</code>, não <code>0.15.0</code>) ou a versão não existe. Confira na <a href="https://github.com/gutomec/nirvana-os-engine/releases">lista de releases</a>.</dd>
+
+      <dt><code>nrv: command not found</code></dt>
+      <dd>O terminal ainda não tem <code>~/.local/bin</code> no PATH. Feche e abra um novo. Se continuar, acrescente <code>export PATH="$HOME/.local/bin:$PATH"</code> ao perfil do seu shell (macOS, Linux e WSL).</dd>
+
+      <dt>O Bun não instala no Ubuntu ou no WSL</dt>
+      <dd>Falta o <code>unzip</code>. Rode <code>sudo apt update &amp;&amp; sudo apt install -y curl unzip</code> e o comando de instalação de novo.</dd>
+
+      <dt>Erro de licença ao atualizar um pacote</dt>
+      <dd>Baixe o pacote de novo no seu painel do squads.sh, descompacte e rode o setup: ele reinstala a licença. O <code>nrv license install</code> procura a licença em Downloads, na Área de Trabalho e na pasta atual. Se o setup rodou num terminal de administrador, atualize com esse mesmo usuário.</dd>
+
+      <dt>O agente não enxerga o Nirvana no WSL</dt>
+      <dd>O agente precisa estar instalado dentro do Ubuntu, junto com o engine. Abra o agente pelo Ubuntu, numa pasta em <code>~</code>.</dd>
+
+      <dt>Outra coisa parece errada</dt>
+      <dd><code>nrv doctor</code> confere runtimes, hooks, links das skills, dependências, índices e licenças (saída 1 são só avisos). <code>nrv install --check</code> confere os hooks e o PATH. Não reinstale só porque o doctor saiu com 1.</dd>
+    </dl>
+    <p>A referência completa, em inglês, está no <a href="https://github.com/gutomec/nirvana-os-engine/blob/main/INSTALL.md">INSTALL.md</a>.</p>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="links">
+      <a href="./install.pt-BR.html">Instalação</a>
+      <a href="./beta.pt-BR.html">Beta</a>
+      <a href="./install.pt-BR.html#problemas">Solução de problemas</a>
+      <a href="https://github.com/gutomec/nirvana-os-engine">Código no GitHub</a>
+      <a href="https://github.com/gutomec/nirvana-os-engine/blob/main/docs/CLI.md">Referência do nrv</a>
+      <a href="https://github.com/gutomec/nirvana-os-engine/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://squads.sh/pt/packs">Pacotes</a>
+    </div>
+    <nav class="langs" aria-label="Idioma"><a href="./install.html" hreflang="en" lang="en">English</a><a href="./install.pt-BR.html" hreflang="pt-BR" lang="pt-BR" aria-current="page">Português</a></nav>
+    <div>Nirvana-OS · motor open source sob licença MIT · autoria de Luiz Gustavo Vieira Rodrigues.</div>
+  </div>
+</footer>
+</body>
+</html>

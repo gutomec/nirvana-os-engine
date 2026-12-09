@@ -28,10 +28,10 @@ const argv = process.argv.slice(2);
 const val = (f: string) => { const i = argv.indexOf(f); return i >= 0 ? argv[i + 1] : null; };
 const out = val("--outputs-root")!;
 fs.mkdirSync(out, { recursive: true });
-fs.writeFileSync(path.join(out, "deliverable.md"), "# entrega\\n\\nconteúdo real do artefato.\\n");
-fs.writeFileSync(path.join(out, "_SUMMARY.md"), "resumo de uma página");
+fs.writeFileSync(path.join(out, "deliverable.md"), "# delivery\\n\\nreal content of the artifact.\\n");
+fs.writeFileSync(path.join(out, "_SUMMARY.md"), "one-page summary");
 if (process.env.FIXTURE_RESERVATIONS === "1") {
-  fs.writeFileSync(path.join(out, "_QA-RESERVATIONS.md"), "gate ainda aponta: hifenização");
+  fs.writeFileSync(path.join(out, "_QA-RESERVATIONS.md"), "gate still flags: hyphenation");
 }
 if (process.env.FIXTURE_BUDGET_ECHO === "1") {
   fs.writeFileSync(path.join(out, "budget.txt"), String(val("--max-budget")));
@@ -40,7 +40,7 @@ if (process.env.FIXTURE_ENV_DUMP === "1") {
   fs.writeFileSync(path.join(out, "env-dump.txt"), ["CANARY_SECRET_TOKEN", "FIXTURE_ENV_DUMP", "NIRVANA_CHILD_ENV"].map((k) => k + "=" + (process.env[k] ?? "absent")).join("\\n") + "\\n");
 }
 if (process.env.FIXTURE_LEAK === "1") {
-  fs.writeFileSync(path.join(out, "deliverable.md"), "# entrega\\n\\nthe key is " + process.env.LEAKED_API_KEY + "\\n");
+  fs.writeFileSync(path.join(out, "deliverable.md"), "# delivery\\n\\nthe key is " + process.env.LEAKED_API_KEY + "\\n");
   fs.writeFileSync(path.join(out, "_SUMMARY.md"), "summary mentions " + process.env.LEAKED_API_KEY);
 }
 if (process.env.FIXTURE_SLEEP_MS) {\n  // Alive on purpose, so a test can cancel a run that is really running.\n  await new Promise((r) => setTimeout(r, parseInt(process.env.FIXTURE_SLEEP_MS, 10)));\n}\nprocess.exit(parseInt(process.env.FIXTURE_EXIT || "0", 10));
@@ -130,7 +130,7 @@ describe("sessions and briefs", () => {
 
     const br = await api(`/v1/sessions/${session_id}/briefs`, {
       method: "POST",
-      body: JSON.stringify({ brief: "escreva a nota de teste" }),
+      body: JSON.stringify({ brief: "write the test note" }),
     });
     expect(br.status).toBe(202);
     const { trace_id, state } = await br.json();
@@ -139,7 +139,7 @@ describe("sessions and briefs", () => {
     const env = await waitTerminal(session_id, trace_id);
     expect(env.state).toBe("delivered");
     expect(env.gate).toBe("pass");
-    expect(env.summary).toContain("resumo");
+    expect(env.summary).toContain("summary");
     expect(env.artifacts.some((a: any) => a.path === "deliverable.md")).toBe(true);
     // the brief file the server wrote for the child is not an artifact
     expect(env.artifacts.some((a: any) => a.path === ".brief.md")).toBe(false);
@@ -158,7 +158,7 @@ describe("sessions and briefs", () => {
     const r = await fetch(`${base}/v1/sessions/${session_id}/briefs`, {
       method: "POST",
       headers: { Authorization: `Bearer ${other.token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ brief: "roubar contexto" }),
+      body: JSON.stringify({ brief: "steal context" }),
     });
     expect(r.status).toBe(404);
   });
@@ -200,12 +200,12 @@ describe("library scope", () => {
     process.env.FIXTURE_EXIT = "0";
     const { session_id } = await (await api("/v1/sessions", { method: "POST" })).json();
     const { trace_id } = await (await api(`/v1/sessions/${session_id}/briefs`, {
-      method: "POST", body: JSON.stringify({ brief: "onde os arquivos nascem" }),
+      method: "POST", body: JSON.stringify({ brief: "where the files are born" }),
     })).json();
     await waitTerminal(session_id, trace_id);
     // outputs under the session, never in a shared root
     const artifact = join(root, "sessions", session_id, "outputs", trace_id, "deliverable.md");
-    expect(readFileSync(artifact, "utf8")).toContain("conteúdo real");
+    expect(readFileSync(artifact, "utf8")).toContain("real content");
   });
 
   test("an unknown library value falls back to global rather than failing the call", async () => {
@@ -219,13 +219,13 @@ describe("the exit contract maps to the envelope", () => {
     const { session_id } = await (await api("/v1/sessions", { method: "POST" })).json();
 
     process.env.FIXTURE_EXIT = "2";
-    const w = await (await api(`/v1/sessions/${session_id}/briefs`, { method: "POST", body: JSON.stringify({ brief: "retido" }) })).json();
+    const w = await (await api(`/v1/sessions/${session_id}/briefs`, { method: "POST", body: JSON.stringify({ brief: "held" }) })).json();
     const wEnv = await waitTerminal(session_id, w.trace_id);
     expect(wEnv.state).toBe("withheld");
     expect(wEnv.gate).toBe("fail");
 
     process.env.FIXTURE_EXIT = "3";
-    const i = await (await api(`/v1/sessions/${session_id}/briefs`, { method: "POST", body: JSON.stringify({ brief: "indeterminado" }) })).json();
+    const i = await (await api(`/v1/sessions/${session_id}/briefs`, { method: "POST", body: JSON.stringify({ brief: "indeterminate" }) })).json();
     const iEnv = await waitTerminal(session_id, i.trace_id);
     expect(iEnv.state).toBe("indeterminate");
     expect(iEnv.gate).toBe("indeterminate");
@@ -235,12 +235,12 @@ describe("the exit contract maps to the envelope", () => {
     const { session_id } = await (await api("/v1/sessions", { method: "POST" })).json();
     process.env.FIXTURE_EXIT = "0";
     process.env.FIXTURE_RESERVATIONS = "1";
-    const r = await (await api(`/v1/sessions/${session_id}/briefs`, { method: "POST", body: JSON.stringify({ brief: "com ressalvas" }) })).json();
+    const r = await (await api(`/v1/sessions/${session_id}/briefs`, { method: "POST", body: JSON.stringify({ brief: "with reservations" }) })).json();
     const env = await waitTerminal(session_id, r.trace_id);
     delete process.env.FIXTURE_RESERVATIONS;
     expect(env.state).toBe("delivered");
     expect(env.gate).toBe("fail-accepted");
-    expect(env.reservations).toContain("gate ainda aponta");
+    expect(env.reservations).toContain("gate still flags");
   });
 });
 
@@ -252,7 +252,7 @@ describe("money and limits belong to the key", () => {
     const r = await (await api(`/v1/sessions/${session_id}/briefs`, {
       method: "POST",
       // a caller trying to raise its own ceiling — must have no effect
-      body: JSON.stringify({ brief: "orçamento", max_budget: 999, budget_usd: 999 }),
+      body: JSON.stringify({ brief: "budget", max_budget: 999, budget_usd: 999 }),
     })).json();
     const env = await waitTerminal(session_id, r.trace_id);
     delete process.env.FIXTURE_BUDGET_ECHO;
@@ -268,7 +268,7 @@ describe("money and limits belong to the key", () => {
     const post = () => fetch(`${base}/v1/sessions/${sess.session_id}/briefs`, {
       method: "POST",
       headers: { Authorization: `Bearer ${limited.token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ brief: "consumindo a cota" }),
+      body: JSON.stringify({ brief: "using up the quota" }),
     });
     process.env.FIXTURE_EXIT = "0";
     expect((await post()).status).toBe(202);
@@ -282,12 +282,12 @@ describe("artifact paths are a boundary, not a suggestion", () => {
   test("traversal is refused, real files are served", async () => {
     const { session_id } = await (await api("/v1/sessions", { method: "POST" })).json();
     process.env.FIXTURE_EXIT = "0";
-    const r = await (await api(`/v1/sessions/${session_id}/briefs`, { method: "POST", body: JSON.stringify({ brief: "artefatos" }) })).json();
+    const r = await (await api(`/v1/sessions/${session_id}/briefs`, { method: "POST", body: JSON.stringify({ brief: "artifacts" }) })).json();
     await waitTerminal(session_id, r.trace_id);
 
     const ok = await api(`/v1/sessions/${session_id}/runs/${r.trace_id}/artifacts/deliverable.md`);
     expect(ok.status).toBe(200);
-    expect(await ok.text()).toContain("conteúdo real");
+    expect(await ok.text()).toContain("real content");
 
     for (const evil of ["../../../../etc/passwd", "..%2f..%2f..%2fetc%2fpasswd", "%2e%2e%2f%2e%2e%2fkeys.json"]) {
       const bad = await api(`/v1/sessions/${session_id}/runs/${r.trace_id}/artifacts/${evil}`);
@@ -307,7 +307,7 @@ describe("webhooks", () => {
     const { sign } = await import("../lib/serve/webhooks.ts");
     const body = JSON.stringify({ event: "run.finished" });
     expect(sign(body, secret)).toBe(sign(body, secret));
-    expect(sign(body, secret)).not.toBe(sign(body, "outro-segredo"));
+    expect(sign(body, secret)).not.toBe(sign(body, "another-secret"));
   });
 
   test("a non-http url is refused", async () => {
@@ -321,7 +321,7 @@ describe("jobs — session-agnostic, the polling floor", () => {
     process.env.FIXTURE_EXIT = "0";
     const { session_id } = await (await api("/v1/sessions", { method: "POST" })).json();
     const { trace_id } = await (await api(`/v1/sessions/${session_id}/briefs`, {
-      method: "POST", body: JSON.stringify({ brief: "nunca escutei o SSE" }),
+      method: "POST", body: JSON.stringify({ brief: "never listened to the SSE" }),
     })).json();
     // No /events call anywhere in this test — only polling, the mechanism
     // that does not depend on connectivity between updates.
@@ -343,18 +343,18 @@ describe("jobs — session-agnostic, the polling floor", () => {
     // with instrumentation in it.
     const result = await api(`/v1/jobs/${trace_id}/result`);
     expect(result.status).toBe(200);
-    expect(await result.text()).toContain("conteúdo real");
+    expect(await result.text()).toContain("real content");
     expect(env.artifacts.some((a: any) => a.path === "_SUMMARY.md")).toBe(false);
 
     const download = await api(`/v1/jobs/${trace_id}/artifacts/deliverable.md`);
-    expect(await download.text()).toContain("conteúdo real");
+    expect(await download.text()).toContain("real content");
   });
 
   test("a job belongs to the key that created it — another key gets job_not_found, never someone else's case", async () => {
     process.env.FIXTURE_EXIT = "0";
     const { session_id } = await (await api("/v1/sessions", { method: "POST" })).json();
     const { trace_id } = await (await api(`/v1/sessions/${session_id}/briefs`, {
-      method: "POST", body: JSON.stringify({ brief: "caso privado" }),
+      method: "POST", body: JSON.stringify({ brief: "private case" }),
     })).json();
 
     const { keygen } = await import("../lib/serve/auth.ts");
@@ -373,7 +373,7 @@ describe("jobs — session-agnostic, the polling floor", () => {
     process.env.FIXTURE_EXIT = "0";
     const { session_id } = await (await api("/v1/sessions", { method: "POST" })).json();
     const { trace_id } = await (await api(`/v1/sessions/${session_id}/briefs`, {
-      method: "POST", body: JSON.stringify({ brief: "ainda rodando" }),
+      method: "POST", body: JSON.stringify({ brief: "still running" }),
     })).json();
     // The fixture is fast, so this is a best-effort race — assert the
     // CONTRACT (409 while non-terminal) rather than depend on timing when it
@@ -390,7 +390,7 @@ describe("jobs — session-agnostic, the polling floor", () => {
     process.env.FIXTURE_EXIT = "0";
     const { session_id } = await (await api("/v1/sessions", { method: "POST" })).json();
     const { trace_id } = await (await api(`/v1/sessions/${session_id}/briefs`, {
-      method: "POST", body: JSON.stringify({ brief: "stream por job id" }),
+      method: "POST", body: JSON.stringify({ brief: "stream by job id" }),
     })).json();
     const res = await api(`/v1/jobs/${trace_id}/events`);
     expect(res.headers.get("content-type")).toContain("text/event-stream");
@@ -421,7 +421,7 @@ describe("webhook delivery — signed, timed, idempotent, referenced not embedde
       process.env.FIXTURE_EXIT = "0";
       const { session_id } = await (await api("/v1/sessions", { method: "POST" })).json();
       const { trace_id } = await (await api(`/v1/sessions/${session_id}/briefs`, {
-        method: "POST", body: JSON.stringify({ brief: "caso com webhook" }),
+        method: "POST", body: JSON.stringify({ brief: "a case with a webhook" }),
       })).json();
 
       const deadline = Date.now() + 15000;
@@ -445,7 +445,7 @@ describe("webhook delivery — signed, timed, idempotent, referenced not embedde
       expect(payload.job_url).toContain(`/v1/jobs/${trace_id}`);
       // Payload by reference, never by value: the summary text must not
       // travel inside the webhook body — a legal case is sensitive.
-      expect(delivery.body).not.toContain("resumo de uma p");
+      expect(delivery.body).not.toContain("one-page summ");
       expect(payload.summary).toBeUndefined();
       expect(payload.artifacts).toBeUndefined();
     } finally {
@@ -507,7 +507,7 @@ describe("stopping a run", () => {
     try {
       const s1 = await (await api("/v1/sessions", { method: "POST" })).json();
       const { trace_id } = await (await api(`/v1/sessions/${s1.session_id}/briefs`, {
-        method: "POST", body: JSON.stringify({ brief: "algo demorado" }),
+        method: "POST", body: JSON.stringify({ brief: "something slow" }),
       })).json();
       // Let it actually start before stopping it.
       const deadline = Date.now() + 5000;
@@ -537,7 +537,7 @@ describe("stopping a run", () => {
     process.env.FIXTURE_EXIT = "0";
     const s1 = await (await api("/v1/sessions", { method: "POST" })).json();
     const { trace_id } = await (await api(`/v1/sessions/${s1.session_id}/briefs`, {
-      method: "POST", body: JSON.stringify({ brief: "rápido" }),
+      method: "POST", body: JSON.stringify({ brief: "quick" }),
     })).json();
     await waitTerminal(s1.session_id, trace_id);
     const body = await (await api(`/v1/jobs/${trace_id}`, { method: "DELETE" })).json();
@@ -549,7 +549,7 @@ describe("stopping a run", () => {
     process.env.FIXTURE_EXIT = "0";
     const s1 = await (await api("/v1/sessions", { method: "POST" })).json();
     const { trace_id } = await (await api(`/v1/sessions/${s1.session_id}/briefs`, {
-      method: "POST", body: JSON.stringify({ brief: "privado" }),
+      method: "POST", body: JSON.stringify({ brief: "private" }),
     })).json();
     const { keygen } = await import("../lib/serve/auth.ts");
     const other = keygen({ label: "intruder-cancel" });

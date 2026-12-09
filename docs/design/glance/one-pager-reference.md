@@ -1,13 +1,13 @@
 # Nirvana Glance — Design Reference (M1 "Clean Operations")
 
-![Referência canônica do M1](../assets/glance-onepager-ref.png)
+![Canonical M1 reference](../assets/glance-onepager-ref.png)
 
-Este diretório documenta o baseline visual do **PRD v2.0 — Nirvana Glance One-Pager**.
-A imagem acima é a **referência visual canônica** do milestone M1/M2
-(`docs/assets/glance-onepager-ref.png`). Qualquer implementação ou geração
-futura deve ser comparada contra ela.
+This directory documents the visual baseline of the **PRD v2.0, Nirvana Glance One-Pager**.
+The image above is the **canonical visual reference** for milestone M1/M2
+(`docs/assets/glance-onepager-ref.png`). Any future implementation or generation
+must be compared against it.
 
-## Prompt canônico (registrado do Anexo do PRD v2.0)
+## Canonical prompt (recorded from the PRD v2.0 appendix)
 
 > Minimal clean web dashboard UI, one-page hierarchical bento layout.
 > Off-white background (#FAFAF9), single green accent, thin 1px borders,
@@ -25,39 +25,39 @@ futura deve ser comparada contra ela.
 
 ## Tokens (PRD §4)
 
-| Token | Valor | Uso |
+| Token | Value | Use |
 |---|---|---|
-| `--bg` | `#FAFAF9` | fundo geral |
+| `--bg` | `#FAFAF9` | general background |
 | `--surface` | `#FFFFFF` | cards |
 | `--border` | `#E7E5E4` 1px | hairlines |
-| `--ink` | `#1C1917` | headline, números |
-| `--ink-2` | `#78716C` | subtítulos |
-| `--accent` | `#16A34A` | dots, badges SUCCESS, botão ↑ |
+| `--ink` | `#1C1917` | headline, numbers |
+| `--ink-2` | `#78716C` | subtitles |
+| `--accent` | `#16A34A` | dots, SUCCESS badges, ↑ button |
 | `--warn` | `#D97706` | WARNING |
 | `--info` | `#A8A29E` | INFO |
 | `--radius` | 8px cards · 999px ask bar | |
 | `--font` | Inter (300/400/500) | display + UI |
-| `--mono` | JetBrains Mono | timestamps, valores |
+| `--mono` | JetBrains Mono | timestamps, values |
 
-Tema `apple-dark` = mesmo layout com tokens escuros (RF-10).
-Tema `awwwards` (WebGL/3D) fica para o M3.
+Theme `apple-dark` = same layout with dark tokens (RF-10).
+Theme `awwwards` (WebGL/3D) is left for M3.
 
-## Decisões de produto registradas (perguntas abertas do PRD §7)
+## Recorded product decisions (open questions from PRD §7)
 
-- **Q2 (tier 3):** adotada a opção **recomendada — subsistemas do engine**
+- **Q2 (tier 3):** adopted the **recommended option: engine subsystems**
   (`ROUTER · SUPERVISOR · QUALITY GATE · GAUNTLET · RUN KERNEL · EMBEDDINGS · SETTINGS · UPDATES`),
-  eliminando a redundância com a coluna "Agent entities" da imagem.
-  Os dados vêm de `/api/pulse` (mesmo SSE da timeline — responde também Q5).
-  Reverter para businesses é troca de fonte de dados, não de layout.
-- **Q3 (AGENTS 12):** `squads/tools ativos (6) + businesses ativos (6) = 12`.
-- **Q4 (avatar com dot):** sim — o dot do avatar "AD" reflete o estado da
-  conversa atual (verde idle, âmbar pulsante durante turno, vermelho em falha).
-- **Q5 (cadência do tier 3):** mesmo SSE da timeline — eventos `pulse`
-  a cada 10s em `GET /api/events` (eventos nomeados: `timeline`,
+  removing the redundancy with the image's "Agent entities" column.
+  The data comes from `/api/pulse` (the same SSE as the timeline, which also answers Q5).
+  Reverting to businesses is a change of data source, not of layout.
+- **Q3 (AGENTS 12):** `active squads/tools (6) + active businesses (6) = 12`.
+- **Q4 (avatar with dot):** yes. The "AD" avatar dot reflects the state of the
+  current conversation (green when idle, pulsing amber during a turn, red on failure).
+- **Q5 (tier 3 cadence):** the same SSE as the timeline, with `pulse` events
+  every 10s on `GET /api/events` (named events: `timeline`,
   `timeline-update`, `pulse`).
 
 ## Smoke
 
 ```bash
-bun scripts/glance-smoke.ts   # 16 checks (critério de aceite #7: 13+ endpoints)
+bun scripts/glance-smoke.ts   # 16 checks (acceptance criterion #7: 13+ endpoints)
 ```

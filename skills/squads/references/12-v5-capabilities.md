@@ -18,7 +18,7 @@ Domain catalog: `~/.nirvana/skills/_shared/catalogs/CAPABILITY_CATALOG_V1.yaml`.
 ## What a capability is
 
 A capability is the harness's **unit of discovery**. It maps a natural
-language intent ("criar funil de vendas completo") to an invocation point
+language intent ("create a complete sales funnel") to an invocation point
 inside the squad — workflow, task, or agent.
 
 Without `capabilities[]` in `squad.yaml`, the squad remains manually
@@ -32,14 +32,14 @@ examples, and domains (BM25 indexes that metadata).
 capabilities:
   - id: marketing.funnel.create        # dotted, ≥3 segments
     description: >                      # 20-1500 chars, indexed by BM25
-      Criação de funil de vendas completo, da awareness ao closing.
+      Builds a complete sales funnel, from awareness to closing.
     domains: [marketing, sales]         # 1-5 from CAPABILITY_CATALOG_V1
     invoke:
       type: workflow                    # workflow | task | agent
       ref: workflows/full-funnel-creation.yaml
     examples:                           # ≥1 mandatory
-      - "criar funil de vendas completo"
-      - "construir funnel end-to-end"
+      - "create a complete sales funnel"
+      - "build an end-to-end funnel"
 ```
 
 With this the squad is already discoverable. The following fields are
@@ -47,28 +47,28 @@ optional but strongly recommended.
 
 ---
 
-## How to declare — real example
+## How to declare — full example
 
-Excerpt from `${SQUADS_DIR}/sales-funnel-masters/squad.yaml`:
+A capability shaped like the one in `${SQUADS_DIR}/sales-funnel-masters/squad.yaml`:
 
 ```yaml
 - id: marketing.funnel.create
   description: >
-    Criação de funil de vendas completo, da awareness ao closing. Saída inclui
-    arquitetura do funil, value ladder, sequência de páginas e mecânicas de conversão.
+    Builds a complete sales funnel, from awareness to closing. The output covers
+    the funnel architecture, value ladder, page sequence and conversion mechanics.
   domains: [marketing, sales, growth]
   invoke: { type: workflow, ref: workflows/full-funnel-creation.yaml }
   examples:
-    - "criar funil de vendas completo para infoproduto"
-    - "construir funil end-to-end com lead magnet, vsl e checkout"
-    - "desenhar funnel para escalar SaaS B2C"
+    - "create a complete sales funnel for a digital product"
+    - "build an end-to-end funnel with a lead magnet, VSL and checkout"
+    - "design a funnel to scale a B2C SaaS"
   not_for:
-    - "tarefa pontual de copy isolada (use copy.sales_letter.write)"
-    - "apenas calcular pricing (use sales.pricing.optimize)"
+    - "one-off isolated copy task (use copy.sales_letter.write)"
+    - "pricing calculation only (use sales.pricing.optimize)"
   outputs:
     - name: funnel_blueprint
       type: markdown
-      description: Blueprint do funil com etapas, copy, pricing e tráfego
+      description: Funnel blueprint with stages, copy, pricing and traffic
   fidelity:
     status: experimental
     threshold: 0.85
@@ -154,7 +154,7 @@ atomic capabilities.
 invoke:
   type: agent
   ref: agents/conversational-pm.md
-  prompt_template: "Conversa sobre projeto: {{user_message}}"
+  prompt_template: "Project conversation: {{user_message}}"
 ```
 
 Use when the agent decides the flow dynamically. More flexible, less
@@ -199,7 +199,7 @@ NEVER:
 2. **Capability invoking another squad** — `invoke.ref` points to
    components of its own squad. Cross-squad is the harness's responsibility.
 3. **`description` too short** — the schema rejects <20 chars. But even
-   above that, avoid generic descriptions like "faz X". Be concrete.
+   above that, avoid generic descriptions like "does X". Be concrete.
 4. **`domains` outside the catalog without `experimental_domains: true`** —
    the validator emits a warning. The harness deranks.
 5. **`id` with <3 segments** — the schema rejects it. `marketing.funnel`

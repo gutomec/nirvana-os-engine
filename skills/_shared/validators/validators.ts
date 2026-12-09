@@ -20,7 +20,7 @@ import { z } from 'zod'
 
 // Configurable limits (user → project → env cascade). Without .yaml/env,
 // LIMITS == DEFAULTS == historical values (backward-compatible).
-// See limits.ts and _shared/CONFIGURATION.md §Limites configuráveis.
+// See limits.ts and _shared/CONFIGURATION.md §Configurable limits.
 import { LIMITS } from './limits'
 
 // ──────────────────────────────────────────────────────────────────────

@@ -18,15 +18,15 @@ const ROOTS: string[] = [];
 afterAll(() => { for (const r of ROOTS) try { rmSync(r, { recursive: true, force: true }); } catch {} });
 
 const SUFFICIENT_BODY = [
-  "## Identidade", "Faço o corte final de qualidade.",
-  "## Regras",
-  "1. Nunca aprovo sem ver a fonte primária do dado citado no texto.",
-  "2. Sempre confiro o denominador antes de aceitar o percentual.",
-  "3. Rejeito média sem desvio quando a distribuição é assimétrica.",
-  "4. Exijo critério de pronto por escrito antes de começar o turno.",
-  "5. Recuso escopo que muda depois do preço fechado com o cliente.",
+  "## Identity", "I make the final quality cut.",
+  "## Rules",
+  "1. I never approve without seeing the primary source of the data cited in the text.",
+  "2. I always check the denominator before accepting the percentage.",
+  "3. I reject a mean with no deviation when the distribution is skewed.",
+  "4. I require a written definition of done before starting the shift.",
+  "5. I refuse scope that changes after the price is agreed with the client.",
 ].join("\n");
-const THIN_BODY = "# Specialist\nFaça o trabalho da área.";
+const THIN_BODY = "# Specialist\nDo the work of the area.";
 
 function library(seats: Array<[string, string, string]>): string {
   const root = mkdtempSync(join(tmpdir(), "seats-"));

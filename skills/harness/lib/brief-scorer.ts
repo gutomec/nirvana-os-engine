@@ -47,7 +47,9 @@ const DIMENSION_WEIGHTS: Record<DimensionKey, number> = {
   success_criteria: 0.35,
 };
 
-// Heuristic keyword sets. Tuned to PT-BR + EN since briefs come in both.
+// Heuristic keyword sets. Tuned to English and Portuguese since briefs come in
+// both; the Portuguese forms are data matched against the user's own words.
+// i18n-user-facing: PT keyword data in the regexes below
 const OBJECTIVE_VERBS = /\b(produz(?:a|ir)|cri(?:e|ar)|gere|gerar|escrev(?:a|er)|desenh(?:e|ar)|implement(?:e|ar)|construa|constru[íi]r|analis(?:e|ar)|pesquis(?:e|ar)|fa[çc]a|fazer|monte|montar|elabor(?:e|ar)|desenvolv(?:a|er)|propon(?:ha|ha-)|produce|create|generate|write|design|implement|build|analyze|research|make|develop|propose|draft|prepare)\b/i;
 const AUDIENCE_HINTS = /\b(p[uú]blico|audi[êe]ncia|para (?:o |a )?(?:cliente|usu[áa]rio|leitor|comprador|investidor|advogado|m[ée]dico|gestor|CEO|engenheiro|estudante|crian[çc]a|m[ãa]e|pai)|stakeholders?|persona|target|audience|reader|user|customer|developer|admin|operator)\b/i;
 const CONSTRAINT_HINTS = /\b(em (?:at[ée] )?\d+|max[ií]mo? de|m[íi]nimo de|prazo|deadline|or[çc]amento|budget|R\$\s*\d|\$\s*\d|word(?:s)?|palavras?|chars?|caracteres?|p[áa]ginas?|min(?:utos)?|hour(?:s)?|days?|dias?|WCAG|GDPR|LGPD|API|stack|tecnologia|formato)\b/i;
@@ -55,6 +57,8 @@ const EXAMPLE_HINTS = /\b(exemplo|por exemplo|como|tipo|similar a|inspirado em|b
 const SCOPE_IN_OUT = /\b(escopo|in[ -]?scope|out[ -]?of[ -]?scope|n[ãa]o (?:incluir|cobrir|abordar)|inclui(?:r)?|cobrir|abordar|fora do escopo)\b/i;
 const SUCCESS_HINTS = /\b(sucesso|sucesso[s]?|crit[ée]rio[s]?|KPI|m[ée]trica|metric|target|alvo|goal|objetivo claro|measurable|mensur[áa]vel|definition of done)\b/i;
 
+// English and Portuguese category keywords, matched against the brief.
+// i18n-user-facing: PT keyword data
 const CATEGORY_KEYWORDS: Record<CategoryKey, RegExp> = {
   marketing: /\b(campanha|posicionamento|concorr[êe]ncia|ads?|m[ií]dia|sem|seo|funil|lead|crm|brand|marca|engaj|conversão|conversao|posicionamento)\b/i,
   content: /\b(post|carrossel|reel|story|blog|artigo|livro|cap[ií]tulo|copy|newsletter|email|caption|legend)\b/i,

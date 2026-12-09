@@ -1,26 +1,26 @@
-# Snapshot de runtime
+# Runtime snapshot
 
-## Estado
+## State
 
-Todo Run dos três canários Gauntlet (`agent-x`, Squad único e Business allowlistado) e todo Run do comando multi-target congela a decisão de runtime, provider e modelo antes do primeiro producer. A decisão vem do broker universal (`RuntimeProviderCatalog`, `RuntimeBroker` e `ModelBroker`, em `skills/_shared/lib`) por meio de `freezeExecutionSnapshot`, em `skills/harness/lib/runtime-snapshot.ts`. O resultado entra no journal como evento `runtime.selection_snapshot`, e o digest canônico dessa estrutura é o `policySnapshotRef` do Run.
+Every Run of the three Gauntlet canaries (`agent-x`, single Squad and allowlisted Business) and every Run of the multi-target command freezes the runtime, provider and model decision before the first producer. The decision comes from the universal broker (`RuntimeProviderCatalog`, `RuntimeBroker` and `ModelBroker`, in `skills/_shared/lib`) through `freezeExecutionSnapshot`, in `skills/harness/lib/runtime-snapshot.ts`. The result goes into the journal as a `runtime.selection_snapshot` event, and the canonical digest of that structure is the Run's `policySnapshotRef`.
 
-O journal é append-only. Atualizar o catálogo depois muda apenas os Runs seguintes: o Run antigo continua devolvendo o mesmo `policySnapshotRef` e o mesmo payload, pelo kernel e pelo Glance, inclusive depois de reiniciar o servidor. Isso fecha o critério "Snapshot de runtime e modelo permanece consultável mesmo depois de atualizar o catálogo".
+The journal is append-only. Updating the catalog later changes only the following Runs: the old Run keeps returning the same `policySnapshotRef` and the same payload, through the kernel and through Glance, even after the server restarts. That closes the criterion "Runtime and model snapshot stays queryable even after the catalog is updated".
 
-## Fontes de catálogo
+## Catalog sources
 
-Os descriptors são arquivos `*.json`, `*.yaml` ou `*.yml` no formato `nirvana.runtime-provider/v1alpha1` (exemplo em `skills/squads/tests/fixtures/runtime-providers/`). A busca segue esta ordem, e um diretório inexistente é ignorado sem erro:
+Descriptors are `*.json`, `*.yaml` or `*.yml` files in the `nirvana.runtime-provider/v1alpha1` format (example in `skills/squads/tests/fixtures/runtime-providers/`). The lookup follows this order, and a missing directory is skipped without error:
 
-1. `NIRVANA_PROVIDER_CATALOG_DIR`, lista separada por `:` (`;` no Windows). Quando definida, substitui as fontes padrão.
-2. `~/.nirvana/providers`, o catálogo do usuário.
-3. `<projectRoot>/.nirvana/providers`, o catálogo do projeto. O root é `NIRVANA_PROJECT_ROOT` ou o diretório atual, o mesmo que o Glance e o multi-target usam.
+1. `NIRVANA_PROVIDER_CATALOG_DIR`, a list separated by `:` (`;` on Windows). When set, it replaces the default sources.
+2. `~/.nirvana/providers`, the user catalog.
+3. `<projectRoot>/.nirvana/providers`, the project catalog. The root is `NIRVANA_PROJECT_ROOT` or the current directory, the same one Glance and multi-target use.
 
-Nenhuma leitura de rede acontece. Sem catálogo instalado, nada muda em relação ao comportamento anterior.
+No network read happens. With no catalog installed, nothing changes from the previous behavior.
 
-## Forma do snapshot
+## Snapshot shape
 
-As chaves ficam em ordem canônica (`canonicalJson`), sem `undefined`, para que dois congelamentos sobre o mesmo catálogo produzam o mesmo digest.
+Keys are in canonical order (`canonicalJson`), with no `undefined`, so two freezes over the same catalog produce the same digest.
 
-Sem descriptor para o runtime, o snapshot é o literal anterior mais a razão:
+With no descriptor for the runtime, the snapshot is the previous literal plus the reason:
 
 ```json
 {
@@ -31,7 +31,7 @@ Sem descriptor para o runtime, o snapshot é o literal anterior mais a razão:
 }
 ```
 
-Com descriptor e broker compatível:
+With a descriptor and a compatible broker:
 
 ```json
 {
@@ -44,32 +44,32 @@ Com descriptor e broker compatível:
 }
 ```
 
-`runtime.source` registra de onde veio a escolha do runtime: `flag`, `brief`, `rule` ou `default` no dispatch; `flag`, `plan` ou `default` no multi-target. `evidence` é o `evidenceSnapshot` do broker. `policy` guarda os requisitos aplicados (RT-005). `warnings`, `degradations`, `rejected` e `errors` aparecem só quando existem.
+`runtime.source` records where the runtime choice came from: `flag`, `brief`, `rule` or `default` in dispatch; `flag`, `plan` or `default` in multi-target. `evidence` is the broker's `evidenceSnapshot`. `policy` holds the applied requirements (RT-005). `warnings`, `degradations`, `rejected` and `errors` appear only when they exist.
 
-## Catálogo stale
+## Stale catalog
 
-`catalog.observed_at` e `catalog.max_age_seconds` definem a validade do descriptor. Vencido, o snapshot fica sem resolução (`runtime.resolved: false`, `provider.id` conhecido, `model.selection: "runtime-default"`), com `catalog.stale: true` e um aviso em `warnings`. A execução prossegue com essa marca (TR-011); não há erro.
+`catalog.observed_at` and `catalog.max_age_seconds` define the descriptor's validity. Once expired, the snapshot stays unresolved (`runtime.resolved: false`, `provider.id` known, `model.selection: "runtime-default"`), with `catalog.stale: true` and a warning in `warnings`. Execution continues with that mark (TR-011); there is no error.
 
-`NIRVANA_ALLOW_STALE_CATALOG=1` (ou `allowStale: true` na chamada) aceita o catálogo vencido: o broker resolve provider e modelo e mantém o aviso no snapshot.
+`NIRVANA_ALLOW_STALE_CATALOG=1` (or `allowStale: true` in the call) accepts the expired catalog: the broker resolves provider and model and keeps the warning in the snapshot.
 
-## Incompatibilidade
+## Incompatibility
 
-Quando o broker recusa a combinação (feature obrigatória ausente no runtime ou nenhum modelo que atenda aos requisitos), o snapshot traz `errors` e `rejected`. O cutover grava o evento `runtime.selection_snapshot`, compila o plano e encerra o Run em `prepared → rolled_back` com `reason: runtime_incompatible` e os mesmos `errors` no payload da transição. Nenhum producer é chamado, nenhum candidate é criado e o executor legado não entra no lugar (RT-002): o dispatch imprime as razões, grava `x_runtime_incompatible` no audit legado e sai com código 1. No Business, essa saída não conta como rollback para o executor anterior.
+When the broker rejects the combination (a required feature missing from the runtime, or no model that meets the requirements), the snapshot carries `errors` and `rejected`. The cutover writes the `runtime.selection_snapshot` event, compiles the plan and closes the Run in `prepared → rolled_back` with `reason: runtime_incompatible` and the same `errors` in the transition payload. No producer is called, no candidate is created and the legacy executor does not step in (RT-002): dispatch prints the reasons, writes `x_runtime_incompatible` to the legacy audit and exits with code 1. In a Business, that exit does not count as a rollback to the previous executor.
 
-O multi-target faz o mesmo no Run coordenador antes de qualquer onda: evento no journal, `x_runtime_incompatible` no audit, `rolled_back` e saída 1.
+Multi-target does the same on the coordinator Run before any wave: journal event, `x_runtime_incompatible` in the audit, `rolled_back` and exit 1.
 
-Hoje os canários não passam `featuresRequired` nem `modelRequirements`: os requisitos ainda não vêm dos manifests. Em produção, a incompatibilidade acontece quando o descriptor do runtime existe e o provider não oferece modelo algum.
+Today the canaries do not pass `featuresRequired` or `modelRequirements`: the requirements do not come from the manifests yet. In production, incompatibility happens when the runtime descriptor exists and the provider offers no model at all.
 
-## Consulta no Glance
+## Querying in Glance
 
-- `GET /api/v1/runs/{run_id}?project_id={project_id}` devolve o Run com `policySnapshotRef`.
-- `GET /api/v1/projects/{project_id}/events` lista o journal; o evento `runtime.selection_snapshot` do Run traz `payload.ref` (igual ao `policySnapshotRef`) e `payload.snapshot`.
-- A timeline do chat rotula o evento como `Runtime: <id>`, com provider e modelo no subtítulo.
+- `GET /api/v1/runs/{run_id}?project_id={project_id}` returns the Run with `policySnapshotRef`.
+- `GET /api/v1/projects/{project_id}/events` lists the journal; the Run's `runtime.selection_snapshot` event carries `payload.ref` (equal to `policySnapshotRef`) and `payload.snapshot`.
+- The chat timeline labels the event as `Runtime: <id>`, with provider and model in the subtitle.
 
-A prova hermética está em `skills/harness/tests/runtime-snapshot-after-catalog-update.e2e.test.ts`: dois Runs com catálogos diferentes, leitura pelo kernel e pelo Glance depois de um restart, catálogo stale com e sem permissão, feature obrigatória ausente, ausência de catálogo e o Run coordenador do multi-target.
+The hermetic proof is in `skills/harness/tests/runtime-snapshot-after-catalog-update.e2e.test.ts`: two Runs with different catalogs, reading through the kernel and through Glance after a restart, a stale catalog with and without permission, a missing required feature, no catalog at all, and the multi-target coordinator Run.
 
-## Limites
+## Limits
 
-- Requisitos de features e modelo não são lidos dos manifests de squad ou business nos canários; a chamada aceita `requirements`, mas o dispatch ainda não os preenche.
-- O snapshot congela a decisão, não a execução: quando o modelo não resolve, o runtime continua livre para escolher o seu padrão interno.
-- Um Run retomado nunca recongela; o snapshot original permanece mesmo que o catálogo tenha mudado entre a queda e a retomada.
+- Feature and model requirements are not read from squad or business manifests in the canaries; the call accepts `requirements`, but dispatch does not fill them yet.
+- The snapshot freezes the decision, not the execution: when the model does not resolve, the runtime is still free to pick its own internal default.
+- A resumed Run never refreezes; the original snapshot stays even if the catalog changed between the crash and the resume.

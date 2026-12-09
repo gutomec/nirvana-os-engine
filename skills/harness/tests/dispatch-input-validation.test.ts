@@ -332,7 +332,7 @@ describe("a business run reads the brief the dispatch built", () => {
     fs.mkdirSync(capture);
     writeFakeCli(fx.bin, "claude", FAKE_CLAUDE);
     const briefFile = path.join(fx.root, "orchestrator brief.md");
-    fs.writeFileSync(briefFile, "Produza o relatório final em report.html\n", "utf8");
+    fs.writeFileSync(briefFile, "Produce the final report in report.html\n", "utf8");
     const r = fx.dispatch(["fixture-biz", "--brief-file", briefFile, "--exec", "--project", "proj-brief", "--outputs-root", out,
       "--max-revisions", "0", "--no-review", "--no-judge", ...extraArgs],
       { FAKE_CAPTURE_DIR: capture, FAKE_CLAUDE_OUTPUTS_ROOT: out, NIRVANA_PROFILE: "economy" });
@@ -344,10 +344,10 @@ describe("a business run reads the brief the dispatch built", () => {
     const { fx, r, seen, briefFile } = run(["--auto-brief"]);
     expect([0, 2, 3]).toContain(r.status ?? -1);
     expect(seen.file).toBe(path.join(fx.projectRoot, "outputs", "proj-brief", "businesses", "fixture-biz", "brief.md"));
-    expect(seen.text).toContain("Produza o relatório final em report.html");
+    expect(seen.text).toContain("Produce the final report in report.html");
     expect(seen.text).toContain("[inferred assumptions");
     expect(seen.text).toContain(`Source brief: ${briefFile}`);
-    expect(fs.readFileSync(briefFile, "utf8")).toBe("Produza o relatório final em report.html\n");
+    expect(fs.readFileSync(briefFile, "utf8")).toBe("Produce the final report in report.html\n");
   }, spawnBudgetMs(3) + 60_000);
 
   test("--model: the run's runtime works on that model, and its session keeps it for a revision", () => {

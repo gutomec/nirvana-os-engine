@@ -29,6 +29,8 @@ const YAML = require("yaml");
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "nrv-enrich-biz-"));
 
 const SEATS = ["ee-ceo", "ee-k12-head", "ee-qa"];
+// A Portuguese-authored business with Portuguese-only briefs: the gate asks
+// for an English example brief, which is the need these cases repair.
 const EXISTING_BRIEFS = [
   "Preciso de um currículo alinhado à BNCC para o ensino fundamental da minha escola",
   "quero montar a trilha de formação de professores da rede para o próximo semestre",
@@ -75,7 +77,7 @@ describe("compileRoute is the gate's compile", () => {
 describe("needsOf reads the gate's findings", () => {
   test("not_for and the language split come from the evidence string; routes and readme from ids", () => {
     const n = needsOf([
-      { id: "routing_metadata_incomplete", evidence: "example_briefs in both EN and PT (found pt) · not_for" },
+      { id: "routing_metadata_incomplete", evidence: "an English example_brief (found pt; other languages are optional) · not_for" },
       { id: "auto_route_never_fires" }, { id: "readme_thin" },
     ]);
     expect(n).toEqual({ notFor: true, briefLangs: true, routes: true, readme: true });

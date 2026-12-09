@@ -35,8 +35,8 @@ function registries(bodyText: string | null, metaDescription = "Generates a quar
           description: metaDescription,
           domains: ["finance"],
           examples: ["quarterly revenue report"],
-          keywords: ["revenue report", "relatório de receita"],
-          example_briefs: ["Preciso do relatório de receita do trimestre"],
+          keywords: ["revenue report"],
+          example_briefs: ["I need the quarterly revenue report"],
           invoke: { type: "task", ref: "tasks/report.md" },
           ...(bodyText ? { body_text: bodyText } : {}),
         }],
@@ -73,7 +73,7 @@ describe("the body finds what the metadata missed", () => {
   test("a brief using body vocabulary reaches the capability", async () => {
     // "depreciation" appears nowhere in the description or keywords.
     const withBody = await router.route(
-      "preciso calcular depreciation e amortization do trimestre",
+      "I need the quarterly depreciation and amortization",
       { registries: registries("depreciation amortization accrual ledger reconciliation"), amplify: false },
     );
     expect(withBody.stage3.signal).not.toBe("NO_MATCH");
@@ -83,7 +83,8 @@ describe("the body finds what the metadata missed", () => {
 describe("abstention belongs to curated metadata", () => {
   test("candidates found only through a body do not lift a NO_MATCH", async () => {
     // The greeting case, generalized: a body full of conversational prose, and a
-    // brief that shares its words without sharing its domain.
+    // brief that shares its words without sharing its domain. The Portuguese
+    // greeting is the input that broke the abstention, kept as found.
     const r = await router.route(
       "bom dia, tudo bem com você?",
       { registries: registries("bom dia tudo bem pessoal vamos começar a aula de hoje"), amplify: false },
@@ -94,7 +95,7 @@ describe("abstention belongs to curated metadata", () => {
 
   test("a metadata match still decides, with the body alongside it", async () => {
     const r = await router.route(
-      "Preciso do relatório de receita do trimestre",
+      "I need the quarterly revenue report",
       { registries: registries("depreciation amortization accrual"), amplify: false },
     );
     expect(r.stage3.signal).not.toBe("NO_MATCH");
@@ -112,7 +113,7 @@ describe("extraction is bounded and never throws", () => {
   test("cleaning removes what a matcher cannot use", () => {
     const cleaned = bodyIndex.clean([
       "---", "name: x", "---",
-      "## Objetivo",
+      "## Objective",
       "Reconcile the ledger against depreciation schedules.",
       "```ts", "const x = 1;", "```",
       "See https://example.com/docs and src/lib/thing.ts",
@@ -120,7 +121,7 @@ describe("extraction is bounded and never throws", () => {
     expect(cleaned).toContain("depreciation");
     expect(cleaned).not.toContain("const x");
     expect(cleaned).not.toContain("example.com");
-    expect(cleaned).not.toContain("Objetivo");
+    expect(cleaned).not.toContain("Objective");
   });
 
   test("the budget caps a body that would swamp the index", () => {

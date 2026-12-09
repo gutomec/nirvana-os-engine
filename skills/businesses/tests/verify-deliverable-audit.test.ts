@@ -95,7 +95,7 @@ describe("outcome altitude: the run's outputs are the promise", () => {
     mkdirSync(join(W, ".nirvana"), { recursive: true });
     const run = join(W, "outputs", projectId);
     mkdirSync(join(run, "businesses", biz), { recursive: true });
-    writeFileSync(join(run, "brief.md"), "# Brief\n\n## Pronto quando\n\nThe report answers the three questions.\n", "utf8");
+    writeFileSync(join(run, "brief.md"), "# Brief\n\n## Done when\n\nThe report answers the three questions.\n", "utf8");
     const target = join(run, "businesses", biz, "report.md");
     writeFileSync(target, "# Report\n\n" + "A paragraph of real content. ".repeat(20) + "\n", "utf8");
     writeFileSync(join(run, "businesses", biz, "_SUMMARY.md"), "# Summary\n\nreport.md exists.\n", "utf8");

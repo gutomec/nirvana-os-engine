@@ -13,7 +13,7 @@ Source schemas:
 
 Dependencies:
 - pydantic>=2.0
-- pytest>=7 (apenas para rodar os testes embutidos)
+- pytest>=7 (only to run the embedded tests)
 
 Self-test (smoke):
     python validators.py test

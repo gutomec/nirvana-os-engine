@@ -18,8 +18,8 @@
 // HAPPENED (`Attempt.outcome`); it never decides when the next one is DUE.
 // `durable-work.ts` contained no backoff, no jitter, no next-attempt time and
 // no sweep, and its own architecture doc named retry and dead-letter
-// telemetry as "projeção futura de observabilidade", with the catalogue
-// explicitly "não está pronto para produção" (archived at
+// telemetry as future observability work, with the catalogue explicitly
+// marked not production-ready (archived at
 // ~/nirvana-archive/dwc-2026-08-29/durable-work-continuity.md; DWC itself
 // was removed after this review, on the same measurement).
 //

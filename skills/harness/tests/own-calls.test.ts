@@ -40,25 +40,25 @@ describe("isAssumptionHeading", () => {
 describe("ownCallsInText", () => {
   test("list items of a markdown section, with their lines; a sub-heading stays inside; a code fence is skipped", () => {
     const text = [
-      "# Relatório",          // 1
+      "# Report",             // 1
       "",                      // 2
-      "Texto.",                // 3
-      "## Premissas",          // 4
-      "- Público de 25 a 40 anos", // 5
-      "- Tom **formal**",      // 6
-      "### Detalhe",           // 7
-      "1. Orçamento de R$ 5 mil", // 8
+      "Text.",                 // 3
+      "## Assumptions",        // 4
+      "- Audience aged 25 to 40", // 5
+      "- A **formal** tone",   // 6
+      "### Detail",            // 7
+      "1. A budget of $5k",    // 8
       "```",                   // 9
       "## Assumptions",        // 10
       "- not a heading",       // 11
       "```",                   // 12
-      "## Próximos passos",    // 13
-      "- fora da seção",       // 14
+      "## Next steps",         // 13
+      "- outside the section", // 14
     ].join("\n");
     expect(ownCallsInText(text, "/out/r.md")).toEqual([
-      { text: "Público de 25 a 40 anos", file: "/out/r.md", line: 5 },
-      { text: "Tom formal", file: "/out/r.md", line: 6 },
-      { text: "Orçamento de R$ 5 mil", file: "/out/r.md", line: 8 },
+      { text: "Audience aged 25 to 40", file: "/out/r.md", line: 5 },
+      { text: "A formal tone", file: "/out/r.md", line: 6 },
+      { text: "A budget of $5k", file: "/out/r.md", line: 8 },
     ]);
   });
 
@@ -70,8 +70,8 @@ describe("ownCallsInText", () => {
   });
 
   test("an HTML page written one element per line", () => {
-    const html = ["<main>", "<h2>Premissas</h2>", "<ul>", "<li>Paleta da marca</li>", "<li><strong>Sem</strong> depoimentos</li>", "</ul>", "<h2>Contato</h2>", "<li>fora</li>"].join("\n");
-    expect(ownCallsInText(html, "/out/index.html").map((c) => [c.text, c.line])).toEqual([["Paleta da marca", 4], ["Sem depoimentos", 5]]);
+    const html = ["<main>", "<h2>Assumptions</h2>", "<ul>", "<li>Brand palette</li>", "<li><strong>No</strong> testimonials</li>", "</ul>", "<h2>Contact</h2>", "<li>outside</li>"].join("\n");
+    expect(ownCallsInText(html, "/out/index.html").map((c) => [c.text, c.line])).toEqual([["Brand palette", 4], ["No testimonials", 5]]);
   });
 });
 
@@ -98,17 +98,17 @@ describe("the brief and the forge", () => {
 
 describe("a run returns own_calls in _STATUS.json", () => {
   const judgeOff = (cfg: HarnessConfig): HarnessConfig => ({ ...cfg, quality_gate: { ...cfg.quality_gate, judge_enabled: false } });
-  const BODY = "Este documento descreve a entrega com clareza, cobre o escopo combinado e os arquivos produzidos, e registra cada decisão com a sua justificativa.";
+  const BODY = "This document describes the delivery plainly, covers the agreed scope and the files produced, and records each decision with the reason behind it.";
 
-  test("a delivery with ## Assumptions and ## Premissas lists each item and its file", () => {
+  test("a delivery with ## Assumptions and a Portuguese ## Premissas lists each item and its file", () => {
     const oroot = path.join(tmp, "outputs");
     const projectDir = path.join(tmp, "project");
     fs.mkdirSync(oroot, { recursive: true });
     fs.mkdirSync(projectDir, { recursive: true });
     const report = path.join(oroot, "report.md");
-    const plano = path.join(oroot, "plano.md");
+    const ptPlan = path.join(oroot, "plano.md");
     fs.writeFileSync(report, `# Report\n\n${BODY}\n\n## Assumptions\n\n- The audience reads English\n- Prices in USD\n`, "utf8");
-    fs.writeFileSync(plano, `# Plano\n\n${BODY} ${BODY}\n\n## Premissas\n\n- Lançamento em março\n`, "utf8");
+    fs.writeFileSync(ptPlan, `# Plano\n\n${BODY} ${BODY}\n\n## Premissas\n\n- Lançamento em março\n`, "utf8");
     fs.writeFileSync(path.join(projectDir, "brief.md"), "Write the report.\n\nDecisions:\n- Length: two pages (assumed)\n", "utf8");
     const args: DeliveryArgs = {
       brief: "Write the report.\n\nDecisions:\n- Length: two pages (assumed)\n", outputsRoot: oroot, pid: "proj-own-calls", slug: null, targetKind: "squad",
@@ -122,7 +122,7 @@ describe("a run returns own_calls in _STATUS.json", () => {
     const status = JSON.parse(fs.readFileSync(path.join(oroot, "_STATUS.json"), "utf8"));
     expect(status.own_calls).toEqual([
       { text: "Length: two pages", file: path.join(projectDir, "brief.md"), line: 4 },
-      { text: "Lançamento em março", file: plano, line: 7 },
+      { text: "Lançamento em março", file: ptPlan, line: 7 },
       { text: "The audience reads English", file: report, line: 7 },
       { text: "Prices in USD", file: report, line: 8 },
     ]);

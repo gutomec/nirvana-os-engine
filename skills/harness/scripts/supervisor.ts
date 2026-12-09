@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // supervisor.ts — the never-stall guarantee (routing-360 Phase 4).
 //
-// "O sistema não pode travar desta forma, sempre deve entregar o que foi solicitado."
+// "The system must not stall like this; it must always deliver what was asked."
 // A dispatched run may NEVER be silently forgotten. This script sweeps the
 // dispatch ledger (lib/run-ledger.ts) for runs whose lease expired and
 // recovers them:

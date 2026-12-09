@@ -121,7 +121,7 @@ function fixture() {
 describe("nrv dispatch --auto with a target named in the brief", () => {
   test("an installed squad runs with no routing call", () => {
     const fx = fixture();
-    const r = fx.dispatch(["--auto", "use squad fixture-squad: Produza o relatório final em report.html", "--exec",
+    const r = fx.dispatch(["--auto", "use squad fixture-squad: Produce the final report in report.html", "--exec",
       "--project", "proj-brief-target", "--outputs-root", fx.outputs, "--no-color"]);
     expect(r.stdout + r.stderr).toContain("Target named in the brief — squad fixture-squad");
     expect(fx.prompts()).not.toContain("agentic router");

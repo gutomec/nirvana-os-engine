@@ -61,26 +61,26 @@ describe("requirementsFor — the judge's contract", () => {
 
   test("falls back to the invoked workflow's success_indicators, non-blocking", () => {
     const dir = squad({
-      "workflows/build.md": "---\nname: build\nsteps:\n  - id: write\n    agent: writer\nsuccess_indicators:\n  - O relatório cita as fontes\n  - Cada seção tem um número\n---\n\n## write\nEscreva.\n",
+      "workflows/build.md": "---\nname: build\nsteps:\n  - id: write\n    agent: writer\nsuccess_indicators:\n  - The report cites its sources\n  - Every section has a number\n---\n\n## write\nWrite it.\n",
     });
     const result = requirementsFor({ squadDir: dir, intensity: "light", capability: { invoke: { type: "workflow", ref: "build" } } });
     expect(result.origin).toBe("success_indicators");
     expect(result.requirements.map(item => item.id)).toEqual([BRIEF_CONFORMANCE_ID, "indicator.1", "indicator.2"]);
-    expect(result.requirements[1]).toMatchObject({ blocking: false, description: "O relatório cita as fontes", minimumScore: profileScore("light") });
+    expect(result.requirements[1]).toMatchObject({ blocking: false, description: "The report cites its sources", minimumScore: profileScore("light") });
   });
 
   test("reads the legacy dialect through the v6 reader (success_criteria in a .yaml workflow)", () => {
-    const dir = squad({ "workflows/build.yaml": "name: build\nsteps:\n  - id: write\n    agent: writer\nsuccess_criteria:\n  - Um indicador legado\n" });
+    const dir = squad({ "workflows/build.yaml": "name: build\nsteps:\n  - id: write\n    agent: writer\nsuccess_criteria:\n  - A legacy indicator\n" });
     const result = requirementsFor({ squadDir: dir, capability: { invoke: { type: "workflow", ref: "workflows/build" } } });
     expect(result.origin).toBe("success_indicators");
-    expect(result.requirements[1].description).toBe("Um indicador legado");
+    expect(result.requirements[1].description).toBe("A legacy indicator");
   });
 
   test("falls back to the invoked task's ## Acceptance Criteria", () => {
-    const dir = squad({ "tasks/render.md": "# Render\n\n## Steps\n1. Do it\n\n## Acceptance Criteria\n- O PDF abre sem erro\n- A capa tem o logo\n\n## Output Schema\nnone\n" });
+    const dir = squad({ "tasks/render.md": "# Render\n\n## Steps\n1. Do it\n\n## Acceptance Criteria\n- The PDF opens without errors\n- The cover has the logo\n\n## Output Schema\nnone\n" });
     const result = requirementsFor({ squadDir: dir, capability: { invoke: { type: "task", ref: "render" } } });
     expect(result.origin).toBe("task_acceptance_criteria");
-    expect(result.requirements.map(item => item.description).slice(1)).toEqual(["O PDF abre sem erro", "A capa tem o logo"]);
+    expect(result.requirements.map(item => item.description).slice(1)).toEqual(["The PDF opens without errors", "The cover has the logo"]);
     expect(result.requirements.slice(1).every(item => item.blocking === false)).toBeTrue();
   });
 
@@ -91,8 +91,8 @@ describe("requirementsFor — the judge's contract", () => {
   });
 
   test("acceptanceCriteriaOf reads only the section's bullets", () => {
-    expect(acceptanceCriteriaOf("## Acceptance Criteria\n- um\n* dois\n\n## Output\n- não\n")).toEqual(["um", "dois"]);
-    expect(acceptanceCriteriaOf("# Task\nsem seção\n")).toEqual([]);
+    expect(acceptanceCriteriaOf("## Acceptance Criteria\n- one\n* two\n\n## Output\n- no\n")).toEqual(["one", "two"]);
+    expect(acceptanceCriteriaOf("# Task\nno section\n")).toEqual([]);
   });
 });
 
@@ -101,7 +101,7 @@ describe("compileGauntletPlan with a real contract", () => {
     const requirements = requirementsFor({ intensity: "balanced", capability: { acceptance: [
       { id: "a", description: "primeiro" }, { id: "b", description: "segundo", blocking: false },
     ] } }).requirements;
-    const plan = compileGauntletPlan({ brief: "Produza o relatório", intensity: "balanced", requirements });
+    const plan = compileGauntletPlan({ brief: "Produce the report", intensity: "balanced", requirements });
     expect(plan.gauntlets).toHaveLength(3);
     expect(plan.gauntlets.map(item => item.id)).toEqual(["brief-conformance", "acceptance.a", "acceptance.b"]);
     expect(plan.gauntlets.map(item => item.dependsOn)).toEqual([[], ["brief-conformance"], ["acceptance.a"]]);
@@ -110,13 +110,13 @@ describe("compileGauntletPlan with a real contract", () => {
   });
 
   test("the brief-only contract compiles the plan id it compiles today, bit for bit", () => {
-    const today = compileGauntletPlan({ brief: "Produza o relatório", intensity: "balanced" });
+    const today = compileGauntletPlan({ brief: "Produce the report", intensity: "balanced" });
     // What `gauntlet.requirements_source=brief` (the default) hands the compiler.
-    const passed = compileGauntletPlan({ brief: "Produza o relatório", intensity: "balanced", requirements: [briefConformance("balanced")] });
+    const passed = compileGauntletPlan({ brief: "Produce the report", intensity: "balanced", requirements: [briefConformance("balanced")] });
     expect(passed).toEqual(today);
-    expect(compileGauntletPlan({ brief: "Produza o relatório", intensity: "balanced", requirements: undefined }).planId).toBe(today.planId);
+    expect(compileGauntletPlan({ brief: "Produce the report", intensity: "balanced", requirements: undefined }).planId).toBe(today.planId);
     // And a real contract is a different plan — the id is not insensitive to the requirements.
-    expect(compileGauntletPlan({ brief: "Produza o relatório", intensity: "balanced",
+    expect(compileGauntletPlan({ brief: "Produce the report", intensity: "balanced",
       requirements: requirementsFor({ capability: { acceptance: [{ id: "a", description: "primeiro" }] } }).requirements }).planId)
       .not.toBe(today.planId);
   });

@@ -125,8 +125,8 @@ Schemas control what is accepted in manifests, frontmatters, and runtime payload
 | `invoke.ref` | ✅ | string |
 | `examples[]` | ✅ | min 1, each ≥5 chars |
 | `produces[]` | optional | kebab-case deliverable slugs (≥1, ≤20); primary signal for agentic discovery |
-| `example_briefs[]` | optional | real PT/EN briefs (≤10, each 20-500 chars) |
-| `keywords[]` | optional | PT/EN synonyms (≤30, each 2-60 chars) |
+| `example_briefs[]` | optional | real user briefs, in any language (≤10, each 20-500 chars) |
+| `keywords[]` | optional | multilingual synonyms (≤30, each 2-60 chars) |
 | `not_for[]` | optional | array of strings |
 | `fidelity` | optional | `{status: validated\|experimental\|drifted\|retired, ground_truth_dir?, eval_results?, threshold?}` |
 | `score_boost` | optional | number (default 1.0) |

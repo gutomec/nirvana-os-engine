@@ -229,7 +229,7 @@ No shell hooks. The functional equivalent is **TypeScript extensions** (reloaded
 ### Example 1: Squad capability
 
 ```bash
-# User: "transcrever vídeo do Instagram https://..."
+# User: "transcribe this Instagram video https://..."
 pi -p --mode json --approve -- "You are instagram-intelligence. Analyze video: https://..." \
   > .handoffs/ii-1.jsonl
 ```
@@ -252,7 +252,7 @@ pi -p --mode json --session-id "$SID" --model qwen3-coder --provider ollama --ap
 ```dotenv
 # pi as a multi-provider resilience layer + endless local fallback
 LLM_CASCADE=claude-code:opus,pi:gpt-6.1-sol@openai$10,pi:qwen3-coder@ollama
-USE_PI="Quando precisar de modelos locais (Ollama/llama.cpp) ou de um provider fora dos CLIs oficiais"
+USE_PI="When the work needs local models (Ollama/llama.cpp) or a provider no official CLI covers"
 ```
 
 Every `pi:` entry that names a provider must also name a model; `pi:@openai` alone ends up without `--provider` (§7).

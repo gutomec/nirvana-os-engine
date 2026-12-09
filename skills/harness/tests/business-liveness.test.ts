@@ -270,7 +270,7 @@ describe("heartbeat as a side effect", () => {
 
   describe("brief-squad", () => {
     const home = path.join(TMP, "home");
-    const projectRoot = path.join(TMP, "projeto-da-empresa");
+    const projectRoot = path.join(TMP, "business-project");
     const ledger = path.join(TMP, "brief-squad.sqlite");
 
     beforeAll(() => {
@@ -308,7 +308,7 @@ describe("heartbeat as a side effect", () => {
       const biz = silentBusiness(h, "p-delegates", projectRoot);
       const r = spawnSync(process.execPath, [
         path.join(SKILLS, "squads", "scripts", "brief-squad.ts"),
-        "fixture-squad", "Uma landing page para uma clínica veterinária", "--project", "p-delegates",
+        "fixture-squad", "A landing page for a veterinary clinic", "--project", "p-delegates",
       ], {
         encoding: "utf8",
         cwd: projectRoot,

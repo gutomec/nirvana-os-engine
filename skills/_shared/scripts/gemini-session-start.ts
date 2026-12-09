@@ -58,7 +58,7 @@ export function sessionContext(cwd: string): string {
     "Nirvana-OS is installed on this machine and stays out of the way: work as you",
     "would without it. Use it only when the user's request names Nirvana, names or",
     "points to one of their businesses, squads or mind-clones (a pack name or a",
-    "model to follow included: \"como a empresa X e seus squads e clones\"), or asks",
+    "model to follow included: \"work like business X with its squads and clones\"), or asks",
     "for work on another agent runtime. Then load ~/.nirvana/skills/harness/SKILL.md",
     "and follow it, and do not build the deliverable yourself, even when a search",
     "finds no exact match for the name.",

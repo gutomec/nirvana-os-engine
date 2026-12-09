@@ -1,41 +1,41 @@
-# Arquitetura integrada
+# Integrated architecture
 
-## 1. Decisão central
+## 1. Central decision
 
-O programa será construído em quatro camadas. O Run Kernel entra primeiro. Runtime universal, Gauntlet Engine e Glance são consumers do kernel. A organização semântica existente permanece acima deles.
+The program will be built in four layers. The Run Kernel comes first. Universal runtime, Gauntlet Engine and Glance are consumers of the kernel. The existing semantic organization stays above them.
 
 ```text
-Project e brief
-  → Business coordenador
-    → Employee responsável
-      → Squad e capability
-        → Workflow, task e agent
-          → mind-clone e critérios
+Project and brief
+  → Coordinating business
+    → Responsible employee
+      → Squad and capability
+        → Workflow, task and agent
+          → mind-clone and criteria
             → Run Kernel
-              → runtime, model, tools e artifacts
+              → runtime, model, tools and artifacts
 ```
 
-Essa ordem preserva o diferencial do Nirvana: quem responde, por que foi escolhido e qual método aplica continuam sendo decisões de businesses, squads e mind-clones. O broker decide como executar uma capability já selecionada. Ele não refaz roteamento de domínio.
+This order preserves what sets Nirvana apart: who answers, why they were chosen and which method they apply remain decisions of businesses, squads and mind-clones. The broker decides how to execute a capability that has already been selected. It does not redo domain routing.
 
-## 2. Estado atual confirmado
+## 2. Confirmed current state
 
-| Área | Estado existente | Limite observado |
+| Area | Existing state | Observed limit |
 |---|---|---|
-| Cascata | Business → Squad → `agent-x` | Validators ainda assumem cadeia empresarial. |
-| Squads | Capabilities, agents, tasks e workflows portáteis | Compatibility conhece `declared` e `active` de forma binária. |
-| Businesses | Coordenação, employees, DNA e memória | Eventos de delivery carregam forma empresarial mesmo para outros targets. |
-| Mind-clones | Método e conhecimento independentes do modelo | Provenance efetiva no prompt ainda é insuficiente. |
-| Runtimes | Driver com adapters conhecidos | Identidade e aliases são hardcoded em pontos diferentes. |
-| Ledger e audit | SQLite, JSONL, supervisor e salvage | Máquinas de estado podem discordar. |
-| Quality gate | Gate, revisão e entrega com reservas | Terminal não distingue aprovação de waiver de modo inequívoco. |
-| Glance | Catálogos, runs, DAG, agentes, custos e ações | Runs e estados são inferidos; jobs e chat são efêmeros. |
-| `nrv init` | Scaffold seguro, marcado e idempotente | Lógica está acoplada ao script. |
+| Cascade | Business → Squad → `agent-x` | Validators still assume a business chain. |
+| Squads | Portable capabilities, agents, tasks and workflows | Compatibility knows `declared` and `active` only as a binary. |
+| Businesses | Coordination, employees, DNA and memory | Delivery events carry a business shape even for other targets. |
+| Mind-clones | Method and knowledge independent of the model | Effective provenance in the prompt is still insufficient. |
+| Runtimes | Driver with known adapters | Identity and aliases are hardcoded in different places. |
+| Ledger and audit | SQLite, JSONL, supervisor and salvage | State machines can disagree. |
+| Quality gate | Gate, revision and delivery with reservations | The terminal state does not unambiguously distinguish approval from waiver. |
+| Glance | Catalogs, runs, DAG, agents, costs and actions | Runs and states are inferred; jobs and chat are ephemeral. |
+| `nrv init` | Safe, marked and idempotent scaffold | Logic is coupled to the script. |
 
-## 3. Arquitetura proposta
+## 3. Proposed architecture
 
 ```mermaid
 flowchart TB
-  SEM[Businesses, squads e mind-clones] --> COMP[Execution compiler]
+  SEM[Businesses, squads and mind-clones] --> COMP[Execution compiler]
   COMP --> K[Run Kernel]
   K --> J[(Run journal + outbox)]
   K --> T[(Model transcript)]
@@ -54,52 +54,52 @@ flowchart TB
 
 ### 3.1 Run Kernel
 
-É a autoridade do lifecycle. Registra comandos, valida transições, publica events por outbox, controla scopes, cria handles, versiona artifacts e alimenta projections. Ledger, audit, gates e Glance deixam de competir como fontes de verdade.
+It is the lifecycle authority. It records commands, validates transitions, publishes events through the outbox, controls scopes, creates handles, versions artifacts and feeds projections. Ledger, audit, gates and Glance stop competing as sources of truth.
 
-### 3.2 Runtime universal
+### 3.2 Universal runtime
 
-O runtime ativo continua sendo o fallback seguro. A política `active` não exige produtos enumerados. A futura política `negotiate` filtra candidates por capabilities, enforcement, trust, policy, modelo, provider, tools e orçamento. Runtime desconhecido pode executar quando um provider ou bridge prova conformance suficiente.
+The active runtime remains the safe fallback. The `active` policy does not require enumerated products. The future `negotiate` policy filters candidates by capabilities, enforcement, trust, policy, model, provider, tools and budget. An unknown runtime can execute when a provider or bridge proves sufficient conformance.
 
 ### 3.3 Gauntlet Engine
 
-É um modo de execução compilado após o brief. Produz contrato de sucesso, estratégia de candidates, gauntlets aplicáveis, orçamento, critérios de seleção e condições de parada. Produtor e evaluator são papéis separados. O modo nunca substitui o quality gate final.
+It is an execution mode compiled after the brief. It produces a success contract, a candidate strategy, the applicable gauntlets, a budget, selection criteria and stop conditions. Producer and evaluator are separate roles. The mode never replaces the final quality gate.
 
 ### 3.4 Glance
 
-É o cockpit de Project, Conversation e Run. Cria projetos pelo mesmo `ProjectService` usado por `nrv init`, mantém chat persistente, exibe timeline, DAG, lineage, agents, costs, approvals e artifacts a partir das mesmas projections.
+It is the cockpit for Project, Conversation and Run. It creates projects through the same `ProjectService` that `nrv init` uses, keeps a persistent chat, and shows timeline, DAG, lineage, agents, costs, approvals and artifacts from the same projections.
 
-## 4. Fronteiras e invariantes
+## 4. Boundaries and invariants
 
-1. Um broker NÃO PODE substituir a escolha semântica de business ou squad.
-2. Mind-clone NÃO É runtime, modelo, provider nem evidência independente por definição.
-3. Todo Run possui `target`, `project_id`, `trace_id`, `run_id` e `plan_id` estáveis.
-4. Todo evento crítico possui identidade, sequência, causalidade e publicação durável.
-5. Todo artifact publicado possui digest, revision, producer e lineage.
-6. Authority de child scope só pode diminuir.
-7. Provider ou model switch material exige policy e, quando aplicável, aprovação.
-8. Gauntlet termina por sucesso, teto, ausência de progresso, regressão, bloqueio ou decisão autorizada.
-9. Glance nunca escreve estado projetado diretamente.
-10. CLI, Glance e `nrv serve` chamam os mesmos application services.
+1. A broker MUST NOT replace the semantic choice of business or squad.
+2. A mind-clone IS NOT a runtime, model, provider or, by definition, independent evidence.
+3. Every Run has a stable `target`, `project_id`, `trace_id`, `run_id` and `plan_id`.
+4. Every critical event has identity, sequence, causality and durable publication.
+5. Every published artifact has digest, revision, producer and lineage.
+6. A child scope's authority can only decrease.
+7. A material provider or model switch requires policy and, when applicable, approval.
+8. Gauntlet ends on success, ceiling, lack of progress, regression, a block or an authorized decision.
+9. Glance never writes projected state directly.
+10. CLI, Glance and `nrv serve` call the same application services.
 
-## 5. Itens adiados
+## 5. Deferred items
 
-- marketplace público de adapters;
-- HMR de providers durante Run;
-- Code Mode com side effects fora de sandbox forte;
-- contextual bandits e exploração automática;
-- brokers federados de benchmark em produção;
-- microsserviços, Kafka e CRDTs;
-- colaboração multiusuário simultânea;
-- migração em massa de manifests existentes.
+- public adapter marketplace;
+- provider HMR during a Run;
+- Code Mode with side effects outside a strong sandbox;
+- contextual bandits and automatic exploration;
+- federated benchmark brokers in production;
+- microservices, Kafka and CRDTs;
+- simultaneous multi-user collaboration;
+- mass migration of existing manifests.
 
-## 6. Itens rejeitados
+## 6. Rejected items
 
-- allowlist central como definição de compatibilidade;
-- Glance como fonte de verdade;
-- transcript cognitivo como journal organizacional;
-- chain-of-thought persistido ou exibido;
-- shell output como API final do `nrv init`;
-- mesmo agente aprovando sozinho sua própria entrega em Gauntlet;
-- loop “até ficar perfeito” sem teto e delta mínimo;
-- troca silenciosa de provider;
-- reescrita horizontal do engine.
+- a central allowlist as the definition of compatibility;
+- Glance as a source of truth;
+- the cognitive transcript as the organizational journal;
+- persisted or displayed chain-of-thought;
+- shell output as the final API of `nrv init`;
+- the same agent approving its own delivery alone in Gauntlet;
+- a "until it is perfect" loop without a ceiling and a minimum delta;
+- silent provider switching;
+- a horizontal rewrite of the engine.

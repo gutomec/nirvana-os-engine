@@ -21,9 +21,9 @@
  * all self-retrieval-gated) AND two owner-side business edits from another
  * session at 19:01 local (aurum-contabil, meridian-advisory — golden set
  * 2961→2963). Pilot effect: business top-1 85.4%→86.7%, overall 97.8%→98.0%.
- * External-edit effect: one borderline negative ("o pneu do meu carro furou…")
- * shifted NO_MATCH→AMBIGUOUS via IDF drift (neither edited business contains
- * automotive tokens), moving the coarse n=30 negatives axis 76.7%→73.3%.
+ * External-edit effect: one borderline Portuguese negative about a flat tyre
+ * ("o pneu do meu carro furou…") shifted NO_MATCH→AMBIGUOUS via IDF drift
+ * (neither edited business contains automotive tokens), moving the coarse n=30 negatives axis 76.7%→73.3%.
  * False-dispatch (the safety axis) stayed 0.0%. The negatives floor is
  * re-based to the new library truth — the "floors only move up" rule assumes
  * a static library; owner content additions legitimately reshape the corpus,
@@ -245,12 +245,12 @@ d("routing eval — full-library watermarks (measured 2026-08-05, post Phase 2.1
   // Defending against them costs the side that is real. Both cases that reach
   // HIGH here carry HIGH coverage (1.00 and 0.80), so no fraction gate touches
   // them; the only discriminator left is an absolute content-token floor, and
-  // "criar um ebook" has the same two tokens as "what is two plus two". That
-  // trade — recall on a short legitimate brief for a number on a synthetic
+  // the Portuguese "criar um ebook" ("create an ebook") has the same two
+  // tokens as "what is two plus two". That trade — recall on a short legitimate brief for a number on a synthetic
   // negative — is not one to make.
   //
   // A negatives corpus worth gating would hold PLAUSIBLE out-of-domain work
-  // ("faça um app mobile" on an install that carries only nutrition), which is
+  // ("build a mobile app" on an install that carries only nutrition), which is
   // the risk that exists. Until it does, this number is a robustness reading.
   test("negatives: false-dispatch (HIGH) rate, reported — the gate is the orchestrator", () => {
     const rate = r!.negatives.no_match.false_dispatch_rate ?? 0;

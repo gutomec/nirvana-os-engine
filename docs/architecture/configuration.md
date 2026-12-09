@@ -1,223 +1,223 @@
-# Configuração
+# Configuration
 
-Data da revisão: 26 de agosto de 2026, branch `feat/settings-core`.
+Revision date: August 26, 2026, branch `feat/settings-core`.
 
-Este documento é o contrato do núcleo de configuração do engine: onde cada interruptor operacional vive, em que ordem as origens vencem, como o `nrv config` lê e grava, o que os spawners fixam nos processos filhos, o que o `nrv doctor` mostra, quais variáveis ficam fora do schema e por quê, e a API que o painel de configuração do Glance vai consumir no corte seguinte.
+This document is the contract for the engine's configuration core: where each operational switch lives, which source wins over which, how `nrv config` reads and writes, what spawners pin in child processes, what `nrv doctor` shows, which variables stay outside the schema and why, and the API the Glance settings panel will consume in the next cut.
 
-## Camadas e precedência
+## Layers and precedence
 
-Uma resolução só, em `skills/_shared/lib/settings.ts`, com a mesma ordem em todo leitor:
+There is one resolution, in `skills/_shared/lib/settings.ts`, with the same order in every reader:
 
-| Ordem | Camada | Onde vive | Quem escreve |
+| Order | Layer | Where it lives | Who writes it |
 |---|---|---|---|
-| 1 | variável de ambiente | o shell, o `.env` do projeto (o Bun carrega o `.env` da pasta onde o comando roda), o env que um spawner monta para o filho | o usuário, o CI, um spawner fixando o efetivo no filho |
-| 2 | projeto | `<projeto>/.nirvana/config.yaml` | `nrv config set --project` (padrão dentro de um projeto) |
-| 3 | global do usuário | `~/.nirvana/config.yaml` (`NIRVANA_HOME` substitui o `~`) | `nrv config set --global`, `nrv embeddings enable` |
-| 4 | padrão do engine | `skills/harness/config.yaml` (instalado em `~/.nirvana/skills/harness/config.yaml`) | o engine; cada `nrv update` sobrescreve |
-| 5 | padrão do schema | `skills/_shared/lib/settings-schema.ts` | o código |
+| 1 | environment variable | the shell, the project `.env` (Bun loads the `.env` of the folder where the command runs), the env a spawner builds for a child | the user, CI, a spawner pinning the effective value in the child |
+| 2 | project | `<project>/.nirvana/config.yaml` | `nrv config set --project` (the default inside a project) |
+| 3 | user global | `~/.nirvana/config.yaml` (`NIRVANA_HOME` replaces `~`) | `nrv config set --global`, `nrv embeddings enable` |
+| 4 | engine default | `skills/harness/config.yaml` (installed at `~/.nirvana/skills/harness/config.yaml`) | the engine; every `nrv update` overwrites it |
+| 5 | schema default | `skills/_shared/lib/settings-schema.ts` | the code |
 
-A variável vence sempre: é o contrato de compatibilidade dos scripts, do CI e dos spawners. O arquivo do engine é só a camada 4; ele deixou de ser o lugar onde o usuário persiste escolhas, porque a atualização o apaga. O arquivo global é novo neste corte e sobrevive ao `nrv update`. O arquivo de projeto é o mesmo `.nirvana/config.yaml` que o `locale-resolver.ts` já lia (`locale`); chaves que o schema não conhece são ignoradas, então o `locale` continua onde estava.
+The variable always wins: it is the compatibility contract for scripts, CI and spawners. The engine file is only layer 4. It is no longer where the user persists choices, because an update erases it. The global file is new in this cut and survives `nrv update`. The project file is the same `.nirvana/config.yaml` that holds the project `locale`; keys the schema does not know are ignored, so `locale` stays where it was.
 
-Descoberta do projeto: `NIRVANA_PROJECT_ROOT`, senão o ancestral mais próximo do diretório atual que tenha um `.nirvana/`. O `~` nunca conta como projeto, mesmo tendo `.nirvana/`: esse é o armazém global, e lê-lo como projeto faria o arquivo global sobrescrever a si mesmo.
+Project discovery: `NIRVANA_PROJECT_ROOT`, otherwise the nearest ancestor of the current directory that has a `.nirvana/`. `~` never counts as a project, even though it has `.nirvana/`: that is the global store, and reading it as a project would make the global file override itself.
 
-Arquivos são lidos com o pacote `yaml`, com cache por processo (caminho, mtime e tamanho), invalidado a cada gravação. YAML malformado, uma seção que não é mapeamento, um valor fora do tipo no arquivo ou uma variável fora do tipo são erros que nomeiam o arquivo (ou a variável) e a chave. Nenhum leitor cai num padrão silencioso: uma escolha que o usuário escreveu e o engine ignorou é o defeito que este núcleo existe para encerrar. Uma chave gravada num escopo que ela não aceita (`updates.check` num arquivo de projeto) é pulada naquela camada.
+Files are read with the `yaml` package, with a per-process cache (path, mtime and size) invalidated on every write. Malformed YAML, a section that is not a mapping, a value of the wrong type in a file, or a variable of the wrong type are errors that name the file (or the variable) and the key. No reader falls back to a silent default: a choice the user wrote and the engine ignored is exactly the defect this core exists to end. A key written in a scope it does not accept (`updates.check` in a project file) is skipped in that layer.
 
-## O comando `nrv config`
+## The `nrv config` command
 
 ```
-nrv config list [--json]                          toda chave: valor efetivo, origem, padrão
-nrv config get <chave> [--json]                   o valor efetivo (a resolução inteira com --json)
-nrv config set <chave> <valor> [--global|--project]
-nrv config unset <chave> [--global|--project]
-nrv config explain <chave> [--json]               descrição, tipo, padrão, escopos, variável, valor efetivo
+nrv config list [--json]                          every key: effective value, source, default
+nrv config get <key> [--json]                     the effective value (the whole resolution with --json)
+nrv config set <key> <value> [--global|--project]
+nrv config unset <key> [--global|--project]
+nrv config explain <key> [--json]                 description, type, default, scopes, variable, effective value
 ```
 
-`set` e `unset` gravam no projeto quando rodam dentro de um (diretório `.nirvana/` no cwd ou num ancestral, ou `NIRVANA_PROJECT_ROOT`) e no global fora dele. A gravação edita uma linha por vez, `seção:` e `  chave:`, preservando todo o resto do arquivo, comentários inclusive, e é atômica (arquivo temporário e rename). Strings vão entre aspas duplas, para que `off`, `no` e `1.0` nunca virem outra coisa num leitor YAML 1.1.
+`set` and `unset` write to the project when they run inside one (a `.nirvana/` directory in the cwd or an ancestor, or `NIRVANA_PROJECT_ROOT`) and to the global file outside one. The write edits one line at a time, `section:` and `  key:`, preserving the rest of the file including comments, and it is atomic (temporary file and rename). Strings are double-quoted, so `off`, `no` and `1.0` never turn into something else in a YAML 1.1 reader.
 
-Recusas, cada uma com o motivo e exit 4: valor que o schema rejeita (`routing.mode: valor inválido "turbo"; esperado agentic | cards | fast`), escopo que a chave não aceita, chave fixada por variável no shell atual (o valor gravado só valeria sem a variável; o comando diz qual é) e `--project` fora de um projeto. Um arquivo que a resolução não consegue ler sai com exit 1 e o caminho. A gravação não valida o valor que substitui: um arquivo com um valor inválido pode ser consertado pelo próprio `nrv config set`.
+Refusals, each with its reason and exit 4: a value the schema rejects (`routing.mode: invalid value "turbo"; expected agentic | cards | fast`), a scope the key does not accept, a key pinned by a variable in the current shell (the written value would only apply without the variable; the command names it), and `--project` outside a project. A file the resolution cannot read exits 1 with the path. The write does not validate the value it replaces, so a file holding an invalid value can be repaired with `nrv config set` itself.
 
-Cada `set` e `unset` que muda um arquivo grava `x_settings_changed { key, scope, path, from, to }` no audit, pelo mesmo `lib/audit.js` do resto do engine. Um valor já igual não escreve nem audita.
+Every `set` and `unset` that changes a file writes `x_settings_changed { key, scope, path, from, to }` to the audit, through the same `lib/audit.js` as the rest of the engine. A value that is already equal is neither written nor audited.
 
-## Tabela: chave, variável, padrão, escopo
+## Table: key, variable, default, scope
 
-Gerada a partir do schema. `nrv config explain <chave>` mostra a descrição de cada uma.
+Generated from the schema. `nrv config explain <key>` shows the description of each one.
 
-| Chave | Variável (legada) | Padrão | Escopos | Valores |
+| Key | Variable (legacy) | Default | Scopes | Values |
 |---|---|---|---|---|
-| `multi_target.enabled` | `NIRVANA_MULTI_TARGET_KILL_SWITCH` (também `NIRVANA_MULTI_TARGET_ENGINE`) | `true` | global, projeto | true / false |
-| `gauntlet.default_mode` | `NIRVANA_EXECUTION_MODE` | `standard` | global, projeto | standard / gauntlet / auto |
-| `gauntlet.default_intensity` | `NIRVANA_GAUNTLET_INTENSITY` | `balanced` | global, projeto | light / balanced / exhaustive |
-| `gauntlet.evaluator` | `NIRVANA_GAUNTLET_EVALUATOR` | `""` | global, projeto | squad:<slug>[:<capability>] / judge-x / agent-x / heuristic / vazio |
-| `gauntlet.business_allowlist` | `NIRVANA_BUSINESS_GAUNTLET_ALLOWLIST` | `""` | global, projeto | slugs separados por vírgula (ou vazio) |
-| `gauntlet.business_kill_switch` | `NIRVANA_BUSINESS_GAUNTLET_KILL_SWITCH` | `false` | global, projeto | true / false |
-| `gauntlet.auto_allowed` | `NIRVANA_ALLOW_AUTO_GAUNTLET` | `false` | global, projeto | true / false |
-| `gauntlet.requirements_source` | `NIRVANA_GAUNTLET_REQUIREMENTS_SOURCE` | `brief` | global, projeto | brief / capability |
-| `delivery.produces_to_rubric` | `NIRVANA_PRODUCES_TO_RUBRIC` | `true` | global, projeto | true / false |
-| `execution.default_runtime` | `NIRVANA_DEFAULT_RUNTIME` | `""` | global, projeto | nome de runtime (claude-code, codex, antigravity-cli, ...) ou vazio |
-| `execution.model` | `NIRVANA_MODEL` | `""` | global, projeto | id ou alias de modelo (opus, sonnet, haiku, fable, ...) ou vazio |
-| `execution.dna_injection` | `NIRVANA_DNA_INJECTION` | `reference` | global, projeto | reference / fragments / full |
-| `briefing.template` | `NIRVANA_BRIEF_TEMPLATE` | `""` (= `slim`) | global, projeto | nome de um template de brief: slim / standard / detailed / karpathy, ou um seu (ver "Templates de brief" abaixo) |
-| `briefing.altitude` | `NIRVANA_BRIEF_ALTITUDE` | `outcome` | global, projeto | obsoleto, use `briefing.template`; lido só com `briefing.template` vazio: outcome = standard, guided = standard com estrutura sugerida, prescriptive = detailed |
-| `execution.headless_skip_permissions` | `NIRVANA_HEADLESS_SKIP_PERMISSIONS` | `true` | global, projeto | true / false |
-| `approvals.mode` | `NIRVANA_APPROVALS` | `ask` | global, projeto | ask / skip. `ask`: o trabalho que um bot inicia (`dispatch`, `revise`) e cada uso de um conector que ele só usa quando pede esperam a resposta da pessoa. `skip`: começam na hora, registrados nos eventos da chamada, e os apps que leem a chave também param de perguntar. Um conector que o bot não recebeu continua recusado |
-| `execution.child_env` | `NIRVANA_CHILD_ENV` | `inherit` | global, projeto | inherit / declared (o `nrv serve` usa `declared` salvo `NIRVANA_SERVE_CHILD_ENV=inherit`) |
-| `execution.max_dispatch_depth` | `NIRVANA_MAX_DISPATCH_DEPTH` | `4` | global, projeto | inteiro >= 0; 0 = ilimitado. Cadeia de agentes despachando agentes. No terminal: empresa (1), assento (2), squad usado pelo assento (3). No Glance o maestro é ele mesmo um filho e tudo desce um nível, então 4 |
-| `execution.business_mode` | `NIRVANA_BUSINESS_MODE` | `chain` | global, projeto | chain / session. Como uma empresa roda quando o pedido não traz `--team` nem `--single`: `chain` é o diretor e uma sessão por cargo, em série; `session` é uma sessão só, com os cargos como subagentes do runtime |
-| `glance.execution` | `NIRVANA_GLANCE_EXECUTION` | `true` | global, projeto | true / false |
-| `glance.maestro_max_budget_usd` | nenhuma | `5` | global, projeto | número >= 0 (USD); 0 = sem teto |
-| `runtime.provider_catalog_dir` | `NIRVANA_PROVIDER_CATALOG_DIR` | `""` | global, projeto | lista de caminhos separados pelo delimitador do sistema, ou vazio |
-| `runtime.allow_stale_catalog` | `NIRVANA_ALLOW_STALE_CATALOG` | `false` | global, projeto | true / false |
-| `routing.mode` | `NIRVANA_ROUTING_MODE` | `agentic` | global, projeto | agentic / cards / fast. `cards` faz uma única chamada, sem ferramentas, sobre `.routing-cards.md` (uma linha por empresa e por squad, escrita pelo `nrv index` ao lado do digest) e leva os critérios de pronto do roteador ao brief |
-| `routing.dense` | `NIRVANA_ROUTER_DENSE` (`1` = fallback, `0` = off) | `off` | global, projeto | off / fallback |
-| `routing.on_router_failure` | nenhuma | `agent-x-only` | global, projeto | cascade / agent-x-only / fail |
-| `routing.timeout_ms` | `NIRVANA_ROUTING_TIMEOUT_MS` | `300000` (5 min) | global, projeto | inteiro > 0 (ms) |
-| `routing.digest_token_budget` | nenhuma | `0` (sem teto) | global, projeto | inteiro >= 0 (tokens); 0 = sem teto |
-| `host.orca` | `NIRVANA_ORCA_HOST` | `auto` | global, projeto | auto (só dentro de um terminal do Orca) / on / off |
-| `execution.orca_workers` | `NIRVANA_ORCA_WORKERS` (aceita também `1` / `0`) | `off` | global, projeto | off / on. `off`: os workers rodam como o filho headless invisível, inclusive dentro de um terminal do Orca. `on`: cada despacho vira um terminal de worker no Orca. Substitui `host.orca_workers` (padrão `true`), aposentado na 0.15 |
-| `execution.stall_timeout_min` | `NIRVANA_STALL_TIMEOUT_MIN` | `90` | global, projeto | número >= 0 (minutos, aceita frações); 0 = desligado. Minutos de silêncio total (sem saída do worker, sem escrita de arquivo na pasta do run, sem atividade de ferramenta registrada pelos hooks, sem run filho vivo) até o despacho encerrar o worker e sair com 76. Detector de travamento, não teto de gasto nem de tempo |
-| `execution.stall_no_start_min` | `NIRVANA_STALL_NO_START_MIN` | `45` | global, projeto | número >= 0 (minutos, aceita frações); 0 = desligado. Minutos sem nenhum sinal de vida desde o início até o despacho encerrar o worker e sair com 76. Detector de travamento, não teto de gasto nem de tempo |
-| `supervisor.progress_ping_sec` | `NIRVANA_PROGRESS_PING_SEC` | `1800` | global, projeto | inteiro >= 0 (segundos) |
-| `supervisor.stall_threshold_ms` | `NIRVANA_STALL_THRESHOLD_MS` | `300000` | global, projeto | inteiro > 0 (milissegundos) |
-| `supervisor.touch_events_max` | `NIRVANA_TOUCH_EVENTS_MAX` | `500` | global, projeto | inteiro >= 0 (eventos); 0 = não relata arquivos |
-| `updates.check` | `NIRVANA_NO_UPDATE_CHECK` (opt-out: `1` = não verificar) | `true` | global | true / false |
-| `budget.default_max_cost_usd` | nenhuma | `0` | global, projeto | número >= 0 (USD); 0 = ilimitado |
-| `budget.default_max_tokens` | nenhuma | `0` | global, projeto | inteiro >= 0 |
-| `budget.default_max_handoffs` | nenhuma | `0` | global, projeto | inteiro >= 0 |
-| `budget.default_max_duration_seconds` | nenhuma | `0` | global, projeto | inteiro >= 0 (segundos) |
-| `budget.on_budget_exceeded` | nenhuma | `warn` | global, projeto | abort / warn / escalate |
-| `budget.auto_invoke_budget_usd` | nenhuma | `0` | global, projeto | número >= 0 (USD) |
-| `baselines.squad_capability_usd` | nenhuma | `0.3` | global, projeto | número >= 0 (USD) |
-| `baselines.business_usd` | nenhuma | `0.8` | global, projeto | número >= 0 (USD) |
-| `baselines.per_handoff_usd` | nenhuma | `0.05` | global, projeto | número >= 0 (USD) |
-| `quality_gate.judge_enabled` | `NIRVANA_JUDGE_ENABLED` | `reports` | global, projeto | reports / true / false |
-| `quality_gate.max_revisions` | nenhuma | `2` | global, projeto | inteiro >= 0 |
-| `quality_gate.escalate_after` | nenhuma | `2` | global, projeto | inteiro >= 0 |
-| `quality_gate.rubric_fallback` | nenhuma | `prose_shortform` | global, projeto | nome de rubrica |
-| `quality_gate.default_judge_model` | nenhuma | `inherit` | global, projeto | id de modelo ou inherit |
+| `multi_target.enabled` | `NIRVANA_MULTI_TARGET_KILL_SWITCH` (also `NIRVANA_MULTI_TARGET_ENGINE`) | `true` | global, project | true / false |
+| `gauntlet.default_mode` | `NIRVANA_EXECUTION_MODE` | `standard` | global, project | standard / gauntlet / auto |
+| `gauntlet.default_intensity` | `NIRVANA_GAUNTLET_INTENSITY` | `balanced` | global, project | light / balanced / exhaustive |
+| `gauntlet.evaluator` | `NIRVANA_GAUNTLET_EVALUATOR` | `""` | global, project | squad:<slug>[:<capability>] / judge-x / agent-x / heuristic / empty |
+| `gauntlet.business_allowlist` | `NIRVANA_BUSINESS_GAUNTLET_ALLOWLIST` | `""` | global, project | comma-separated slugs (or empty) |
+| `gauntlet.business_kill_switch` | `NIRVANA_BUSINESS_GAUNTLET_KILL_SWITCH` | `false` | global, project | true / false |
+| `gauntlet.auto_allowed` | `NIRVANA_ALLOW_AUTO_GAUNTLET` | `false` | global, project | true / false |
+| `gauntlet.requirements_source` | `NIRVANA_GAUNTLET_REQUIREMENTS_SOURCE` | `brief` | global, project | brief / capability |
+| `delivery.produces_to_rubric` | `NIRVANA_PRODUCES_TO_RUBRIC` | `true` | global, project | true / false |
+| `execution.default_runtime` | `NIRVANA_DEFAULT_RUNTIME` | `""` | global, project | runtime name (claude-code, codex, antigravity-cli, ...) or empty |
+| `execution.model` | `NIRVANA_MODEL` | `""` | global, project | model id or alias (opus, sonnet, haiku, fable, ...) or empty |
+| `execution.dna_injection` | `NIRVANA_DNA_INJECTION` | `reference` | global, project | reference / fragments / full |
+| `briefing.template` | `NIRVANA_BRIEF_TEMPLATE` | `""` (= `slim`) | global, project | name of a brief template: slim / standard / detailed / karpathy, or one of your own (see "Brief templates" below) |
+| `briefing.altitude` | `NIRVANA_BRIEF_ALTITUDE` | `outcome` | global, project | deprecated, use `briefing.template`; read only when `briefing.template` is empty: outcome = standard, guided = standard with suggested structure, prescriptive = detailed |
+| `execution.headless_skip_permissions` | `NIRVANA_HEADLESS_SKIP_PERMISSIONS` | `true` | global, project | true / false |
+| `approvals.mode` | `NIRVANA_APPROVALS` | `ask` | global, project | ask / skip. `ask`: work a bot starts (`dispatch`, `revise`), and each use of a connector it only uses on request, wait for the person's answer. `skip`: they start right away, recorded in the call's events, and the apps that read the key also stop asking. A connector the bot was not given stays refused |
+| `execution.child_env` | `NIRVANA_CHILD_ENV` | `inherit` | global, project | inherit / declared (`nrv serve` uses `declared` unless `NIRVANA_SERVE_CHILD_ENV=inherit`) |
+| `execution.max_dispatch_depth` | `NIRVANA_MAX_DISPATCH_DEPTH` | `4` | global, project | integer >= 0; 0 = unlimited. The chain of agents dispatching agents. In the terminal: business (1), seat (2), squad used by the seat (3). In Glance the maestro is itself a child and everything goes down one level, hence 4 |
+| `execution.business_mode` | `NIRVANA_BUSINESS_MODE` | `chain` | global, project | chain / session. How a business runs when the request carries neither `--team` nor `--single`: `chain` is the director plus one session per role, in series; `session` is a single session with the roles as runtime subagents |
+| `glance.execution` | `NIRVANA_GLANCE_EXECUTION` | `true` | global, project | true / false |
+| `glance.maestro_max_budget_usd` | none | `5` | global, project | number >= 0 (USD); 0 = no ceiling |
+| `runtime.provider_catalog_dir` | `NIRVANA_PROVIDER_CATALOG_DIR` | `""` | global, project | list of paths separated by the system delimiter, or empty |
+| `runtime.allow_stale_catalog` | `NIRVANA_ALLOW_STALE_CATALOG` | `false` | global, project | true / false |
+| `routing.mode` | `NIRVANA_ROUTING_MODE` | `agentic` | global, project | agentic / cards / fast. `cards` makes a single call, without tools, over `.routing-cards.md` (one line per business and per squad, written by `nrv index` next to the digest) and carries the router's done criteria into the brief |
+| `routing.dense` | `NIRVANA_ROUTER_DENSE` (`1` = fallback, `0` = off) | `off` | global, project | off / fallback |
+| `routing.on_router_failure` | none | `agent-x-only` | global, project | cascade / agent-x-only / fail |
+| `routing.timeout_ms` | `NIRVANA_ROUTING_TIMEOUT_MS` | `300000` (5 min) | global, project | integer > 0 (ms) |
+| `routing.digest_token_budget` | none | `0` (no ceiling) | global, project | integer >= 0 (tokens); 0 = no ceiling |
+| `host.orca` | `NIRVANA_ORCA_HOST` | `auto` | global, project | auto (only inside an Orca terminal) / on / off |
+| `execution.orca_workers` | `NIRVANA_ORCA_WORKERS` (also accepts `1` / `0`) | `off` | global, project | off / on. `off`: workers run as the invisible headless child, even inside an Orca terminal. `on`: each dispatch becomes a worker terminal in Orca. Replaces `host.orca_workers` (default `true`), retired in 0.15 |
+| `execution.stall_timeout_min` | `NIRVANA_STALL_TIMEOUT_MIN` | `90` | global, project | number >= 0 (minutes, fractions allowed); 0 = off. Minutes of total silence (no worker output, no file write in the run folder, no tool activity recorded by the hooks, no live child run) before the dispatch ends the worker and exits with 76. A stall detector, not a spend or time ceiling |
+| `execution.stall_no_start_min` | `NIRVANA_STALL_NO_START_MIN` | `45` | global, project | number >= 0 (minutes, fractions allowed); 0 = off. Minutes without any sign of life since the start before the dispatch ends the worker and exits with 76. A stall detector, not a spend or time ceiling |
+| `supervisor.progress_ping_sec` | `NIRVANA_PROGRESS_PING_SEC` | `1800` | global, project | integer >= 0 (seconds) |
+| `supervisor.stall_threshold_ms` | `NIRVANA_STALL_THRESHOLD_MS` | `300000` | global, project | integer > 0 (milliseconds) |
+| `supervisor.touch_events_max` | `NIRVANA_TOUCH_EVENTS_MAX` | `500` | global, project | integer >= 0 (events); 0 = do not report files |
+| `updates.check` | `NIRVANA_NO_UPDATE_CHECK` (opt-out: `1` = do not check) | `true` | global | true / false |
+| `budget.default_max_cost_usd` | none | `0` | global, project | number >= 0 (USD); 0 = unlimited |
+| `budget.default_max_tokens` | none | `0` | global, project | integer >= 0 |
+| `budget.default_max_handoffs` | none | `0` | global, project | integer >= 0 |
+| `budget.default_max_duration_seconds` | none | `0` | global, project | integer >= 0 (seconds) |
+| `budget.on_budget_exceeded` | none | `warn` | global, project | abort / warn / escalate |
+| `budget.auto_invoke_budget_usd` | none | `0` | global, project | number >= 0 (USD) |
+| `baselines.squad_capability_usd` | none | `0.3` | global, project | number >= 0 (USD) |
+| `baselines.business_usd` | none | `0.8` | global, project | number >= 0 (USD) |
+| `baselines.per_handoff_usd` | none | `0.05` | global, project | number >= 0 (USD) |
+| `quality_gate.judge_enabled` | `NIRVANA_JUDGE_ENABLED` | `reports` | global, project | reports / true / false |
+| `quality_gate.max_revisions` | none | `2` | global, project | integer >= 0 |
+| `quality_gate.escalate_after` | none | `2` | global, project | integer >= 0 |
+| `quality_gate.rubric_fallback` | none | `prose_shortform` | global, project | rubric name |
+| `quality_gate.default_judge_model` | none | `inherit` | global, project | model id or inherit |
 
-Formas legadas das variáveis, mantidas por compatibilidade: `NIRVANA_MULTI_TARGET_KILL_SWITCH=1|true|on` desliga o multi-target e `NIRVANA_MULTI_TARGET_ENGINE=0|false|off` também (em `1` a flag antiga é aceita e não faz nada); `NIRVANA_HEADLESS_SKIP_PERMISSIONS` e `NIRVANA_GLANCE_EXECUTION` só desligam com `0|false|off|no`, qualquer outro texto mantém o padrão ligado; `NIRVANA_NO_UPDATE_CHECK=1|true|yes` desliga a verificação; uma variável vazia é o mesmo que ausente. Para todas as outras a variável carrega o valor no formato da chave, e um texto fora do tipo é erro com o nome da variável.
+Legacy variable forms, kept for compatibility: `NIRVANA_MULTI_TARGET_KILL_SWITCH=1|true|on` turns multi-target off, and so does `NIRVANA_MULTI_TARGET_ENGINE=0|false|off` (at `1` the old flag is accepted and does nothing). `NIRVANA_HEADLESS_SKIP_PERMISSIONS` and `NIRVANA_GLANCE_EXECUTION` only turn off with `0|false|off|no`; any other text keeps the default on. `NIRVANA_NO_UPDATE_CHECK=1|true|yes` turns the check off. An empty variable is the same as an absent one. For every other key the variable carries the value in the key's format, and text of the wrong type is an error naming the variable.
 
-`updates.check` é a única chave só global: a verificação de release é da máquina, não do projeto. O `bin/nrv` em bash, que decide antes de qualquer Bun se imprime o aviso de release, continua lendo só a variável e o `CI`; com `updates.check: false` no arquivo global, o refresher em Bun grava um cache sem aviso e o bash não imprime nada nem o relança.
+`updates.check` is the only global-only key: the release check belongs to the machine, not the project. The bash `bin/nrv`, which decides before any Bun code whether to print the release notice, still reads only the variable and `CI`. With `updates.check: false` in the global file, the Bun refresher writes a cache without a notice, and bash prints nothing and does not relaunch it.
 
-Desligar o juiz LLM: `nrv config set quality_gate.judge_enabled false` (ou `off`) desliga na máquina ou no projeto, `NIRVANA_JUDGE_ENABLED=false` desliga no ambiente, e `nrv dispatch ... --no-judge` desliga numa execução só. Com o juiz desligado, o gate heurístico offline continua rodando e a execução ainda registra um veredito.
+Turning off the LLM judge: `nrv config set quality_gate.judge_enabled false` (or `off`) turns it off for the machine or the project, `NIRVANA_JUDGE_ENABLED=false` turns it off in the environment, and `nrv dispatch ... --no-judge` turns it off for a single run. With the judge off, the offline heuristic gate keeps running and the run still records a verdict.
 
-## Templates de brief
+## Brief templates
 
-O brief que o orquestrador escreve para cada empresa segue um template, um arquivo markdown com a instrução e o esqueleto. `briefing.template` escolhe o nome, e o nome é procurado nesta ordem; o primeiro arquivo que existe vence:
+The brief the orchestrator writes for each business follows a template, a markdown file with the instruction and the skeleton. `briefing.template` picks the name, and the name is looked up in this order; the first file that exists wins:
 
 ```
-<projeto>/.nirvana/brief-templates/<nome>.md
-<NIRVANA_HOME|~>/.nirvana/brief-templates/<nome>.md
-skills/harness/references/brief-templates/<nome>.md   (engine: slim, standard, detailed, karpathy)
+<project>/.nirvana/brief-templates/<name>.md
+<NIRVANA_HOME|~>/.nirvana/brief-templates/<name>.md
+skills/harness/references/brief-templates/<name>.md   (engine: slim, standard, detailed, karpathy)
 ```
 
-Assim dá para trocar o `slim` num só projeto ou criar um template novo, por exemplo `juridico`, para todos. `nrv brief init <nome> --project|--global [--from <outro>]` copia um template como ponto de partida e não sobrescreve sem `--force`; `nrv brief templates` lista os nomes e de onde vêm. O frontmatter do arquivo diz o formato (`labels` ou `sections`) e os rótulos que o engine precisa (`required`, no mínimo Request e Done when); `nrv brief check` recusa um brief sem eles, e um nome que não existe em nenhuma das três pastas é erro em `nrv brief template` e `nrv brief check`, com a lista dos nomes disponíveis.
+This lets you swap `slim` in a single project or create a new template, for example `juridico`, for all of them. `nrv brief init <name> --project|--global [--from <other>]` copies a template as a starting point and does not overwrite without `--force`; `nrv brief templates` lists the names and where they come from. The file's frontmatter states the format (`labels` or `sections`) and the labels the engine needs (`required`, at least Request and Done when). `nrv brief check` refuses a brief without them, and a name that exists in none of the three folders is an error in `nrv brief template` and `nrv brief check`, with the list of available names.
 
-`briefing.altitude` virou apelido: só é lido com `briefing.template` vazio, e então `outcome` escolhe `standard`, `guided` escolhe `standard` com a estrutura sugerida e `prescriptive` escolhe `detailed`, com uma nota de obsolescência em `nrv brief template` e no `nrv doctor`. A altitude padrão não vai para o ambiente dos processos filhos, para que um filho não a leia como valor gravado. Cada dispatch copia o template e as palavras do usuário para a pasta da execução (`brief-template.md`, `request.md`) e registra nome, origem, caminho e sha256 em `x_brief_template`.
+`briefing.altitude` became an alias. It is read only when `briefing.template` is empty, and then `outcome` picks `standard`, `guided` picks `standard` with the suggested structure and `prescriptive` picks `detailed`, with a deprecation note in `nrv brief template` and `nrv doctor`. The default altitude is not passed into child process environments, so a child does not read it as a written value. Each dispatch copies the template and the user's words into the run folder (`brief-template.md`, `request.md`) and records name, source, path and sha256 in `x_brief_template`.
 
-## Leitores migrados
+## Migrated readers
 
-Cada interruptor do schema tem exatamente um caminho de leitura, `resolveSetting` ou `resolveAllSettings`:
+Each schema switch has exactly one read path, `resolveSetting` or `resolveAllSettings`:
 
-| Chave | Leitor |
+| Key | Reader |
 |---|---|
 | `multi_target.enabled` | `harness/scripts/multi-target.ts` (`engineGate`) |
 | `gauntlet.default_mode`, `default_intensity`, `auto_allowed` | `harness/lib/gauntlet/execution-options.ts` |
 | `gauntlet.evaluator` | `harness/scripts/dispatch.ts`, `harness/scripts/doctor-system.ts` |
-| `gauntlet.business_allowlist`, `business_kill_switch` | `harness/scripts/dispatch.ts` (canário de business), `multi-target-dispatch-adapters.ts` (merge da allowlist) |
-| `gauntlet.requirements_source` | `harness/scripts/dispatch.ts` (os três canários, via `lib/gauntlet/success-requirements.ts`) |
+| `gauntlet.business_allowlist`, `business_kill_switch` | `harness/scripts/dispatch.ts` (business canary), `multi-target-dispatch-adapters.ts` (allowlist merge) |
+| `gauntlet.requirements_source` | `harness/scripts/dispatch.ts` (the three canaries, via `lib/gauntlet/success-requirements.ts`) |
 | `delivery.produces_to_rubric` | `harness/scripts/dispatch.ts` (`deliveryArgs`) |
 | `execution.default_runtime` | `harness/scripts/dispatch.ts`, `control-plane/execution-runner.ts` |
 | `execution.model` | `_shared/lib/system-model.ts` |
 | `execution.dna_injection` | `harness/lib/dispatch.ts`, `harness/lib/squad-exec.ts`, `businesses/lib/employee-prompt.ts` |
 | `execution.headless_skip_permissions` | `_shared/lib/host-agent-driver.ts` |
-| `approvals.mode` | `harness/lib/bot-turn.ts` (`approvalsSkipped`), que passa o valor resolvido ao servidor MCP do bot; `harness/lib/mcp-server.ts` lê o mesmo leitor |
+| `approvals.mode` | `harness/lib/bot-turn.ts` (`approvalsSkipped`), which passes the resolved value to the bot's MCP server; `harness/lib/mcp-server.ts` uses the same reader |
 | `execution.business_mode` | `harness/scripts/dispatch.ts` |
 | `glance.execution` | `harness/scripts/glance.ts` |
 | `runtime.provider_catalog_dir`, `allow_stale_catalog` | `harness/lib/runtime-snapshot.ts` |
-| `routing.mode` | `_shared/lib/routing-mode.ts`; o modo `cards` roda em `harness/lib/cards-router.ts` |
+| `routing.mode` | `_shared/lib/routing-mode.ts`; `cards` mode runs in `harness/lib/cards-router.ts` |
 | `routing.timeout_ms` | `harness/lib/agentic-router.ts`, `harness/lib/cards-router.ts`, `harness/scripts/dispatch.ts` |
-| `routing.dense`, `on_router_failure`, `quality_gate.*` | `harness/lib/harness-config.ts` (`loadHarnessConfig`, `denseRoutingMode`, `setRoutingDense`) e, por ele, `router.js`, `dispatch.ts`, `revise.ts`, `supervisor.ts`, `embeddings.ts` |
-| `supervisor.progress_ping_sec`, `stall_threshold_ms` | `harness/scripts/supervisor.ts`; o limiar também é o `stallBudgetMs` padrão do heartbeat em `host-agent-driver.ts` |
-| `supervisor.touch_events_max` | `_shared/lib/host-agent-driver.ts`, que passa o teto ao sidecar como `--touch-max` |
+| `routing.dense`, `on_router_failure`, `quality_gate.*` | `harness/lib/harness-config.ts` (`loadHarnessConfig`, `denseRoutingMode`, `setRoutingDense`) and, through it, `router.js`, `dispatch.ts`, `revise.ts`, `supervisor.ts`, `embeddings.ts` |
+| `supervisor.progress_ping_sec`, `stall_threshold_ms` | `harness/scripts/supervisor.ts`; the threshold is also the default heartbeat `stallBudgetMs` in `host-agent-driver.ts` |
+| `supervisor.touch_events_max` | `_shared/lib/host-agent-driver.ts`, which passes the ceiling to the sidecar as `--touch-max` |
 | `updates.check` | `harness/scripts/update-check.ts` |
 | `budget.*`, `baselines.*` | `harness/lib/budget.js` |
 
-`harness-config.ts` é um adaptador sobre a mesma resolução, não um segundo caminho: `loadHarnessConfig()` devolve a forma `routing` / `quality_gate` que os consumidores já leem, `denseRoutingMode()` é `routing.dense` efetivo e `setRoutingDense()` grava no arquivo global (com um caminho explícito, edita aquele arquivo, o gancho dos testes). O teste `settings-readers.test.ts` varre `skills/**/{lib,scripts}` e falha se qualquer arquivo voltar a ler uma variável do schema direto do ambiente; a exceção documentada é o fallback só-Node de `_shared/lib/host-agent-driver.js`, que sob Bun delega ao driver em TypeScript nas primeiras linhas.
+`harness-config.ts` is an adapter over the same resolution, not a second path: `loadHarnessConfig()` returns the `routing` / `quality_gate` shape consumers already read, `denseRoutingMode()` is the effective `routing.dense`, and `setRoutingDense()` writes to the global file (given an explicit path, it edits that file, which is the test hook). The test `settings-readers.test.ts` scans `skills/**/{lib,scripts}` and fails if any file goes back to reading a schema variable directly from the environment. The documented exception is the Node-only fallback in `_shared/lib/host-agent-driver.js`, which under Bun delegates to the TypeScript driver in its first lines.
 
-Sem nada configurado, nenhum comportamento muda: os padrões do schema são os valores que cada leitor tinha em código, o engine multi-target continua ligado por padrão e o `config.yaml` do engine continua valendo como camada 4.
+With nothing configured, no behavior changes: the schema defaults are the values each reader had in code, the multi-target engine stays on by default, and the engine's `config.yaml` still applies as layer 4.
 
 ## Spawners
 
-Um filho que só lê variáveis não veria o arquivo de projeto nem o global. Por isso cada spawner fixa no env do filho o valor efetivo de cada chave que tem variável, no formato que a variável fala (`settingsEnvForChild`): `routing.dense: fallback` vira `NIRVANA_ROUTER_DENSE=1`, `multi_target.enabled: false` vira `NIRVANA_MULTI_TARGET_KILL_SWITCH=1`, `updates.check: false` vira `NIRVANA_NO_UPDATE_CHECK=1`. Uma string vazia e um `updates.check: true` ficam sem variável, porque nada muda para o filho. Um filho que resolve por conta própria encontra a variável primeiro e concorda com o pai; uma variável que já estava no env do pai vence e é fixada como está.
+A child that only reads variables would not see the project file or the global one. So each spawner pins, in the child's env, the effective value of every key that has a variable, in the format that variable speaks (`settingsEnvForChild`): `routing.dense: fallback` becomes `NIRVANA_ROUTER_DENSE=1`, `multi_target.enabled: false` becomes `NIRVANA_MULTI_TARGET_KILL_SWITCH=1`, `updates.check: false` becomes `NIRVANA_NO_UPDATE_CHECK=1`. An empty string and `updates.check: true` get no variable, because nothing changes for the child. A child that resolves on its own finds the variable first and agrees with its parent; a variable already present in the parent's env wins and is pinned as is.
 
-| Spawner | Filho |
+| Spawner | Child |
 |---|---|
-| `harness/lib/control-plane/execution-runner.ts` | o `dispatch.ts` de uma Message do Glance |
-| `harness/lib/gauntlet/multi-target-dispatch-adapters.ts` | o `dispatch.ts` de cada nó de um plano; a allowlist de um nó gauntlet é o merge sobre a allowlist efetiva, não só sobre a do shell |
-| `harness/lib/gauntlet/evaluator-adapter.ts` | o `dispatch.ts` do avaliador de um Gauntlet |
-| `harness/scripts/dispatch.ts` (`prepScriptEnv`) | `brief-business.ts`, `brief-squad.ts` e `employee-prompt.ts` |
+| `harness/lib/control-plane/execution-runner.ts` | the `dispatch.ts` of a Glance Message |
+| `harness/lib/gauntlet/multi-target-dispatch-adapters.ts` | the `dispatch.ts` of each plan node; a gauntlet node's allowlist is merged over the effective allowlist, not just the shell's |
+| `harness/lib/gauntlet/evaluator-adapter.ts` | the `dispatch.ts` of a Gauntlet's evaluator |
+| `harness/scripts/dispatch.ts` (`prepScriptEnv`) | `brief-business.ts`, `brief-squad.ts` and `employee-prompt.ts` |
 
-Todo agente que o motor inicia (o filho headless de `host-agent-driver.ts`, o worker num terminal do Orca, o turno do maestro, um Hermes Bot) recebe `DO_NOT_TRACK=1` (`child-env.ts`, `doNotTrack`): uma ferramenta de terceiro que entra num run e respeita a convenção deixa de mandar telemetria. Um valor que a pessoa já definiu no próprio ambiente, `DO_NOT_TRACK=0` inclusive, é mantido, também no modo `declared`. Não há chave de configuração: quem quer a telemetria exporta `DO_NOT_TRACK=0`. Efeito colateral conhecido: algumas dessas ferramentas também param de checar atualização.
+Every agent the engine starts (the headless child of `host-agent-driver.ts`, the worker in an Orca terminal, the maestro turn, a Hermes Bot) receives `DO_NOT_TRACK=1` (`child-env.ts`, `doNotTrack`): a third-party tool that joins a run and honors the convention stops sending telemetry. A value the person already set in their own environment, including `DO_NOT_TRACK=0`, is kept, in `declared` mode too. There is no configuration key: whoever wants the telemetry exports `DO_NOT_TRACK=0`. A known side effect: some of these tools also stop checking for updates.
 
-## Gateway de modelos
+## Model gateway
 
-Um host que roda um gateway de modelos neste computador (o Nirvana Desktop roda o OmniRoute) avisa o engine num arquivo, `<NIRVANA_HOME|~>/.nirvana/gateway.json`, enquanto o gateway roda, e o apaga quando ele para:
+A host that runs a model gateway on this computer (Nirvana Desktop runs OmniRoute) tells the engine through a file, `<NIRVANA_HOME|~>/.nirvana/gateway.json`, while the gateway runs, and deletes it when the gateway stops:
 
 ```json
 { "url": "http://127.0.0.1:20128", "key": "sk-…", "pid": 4242,
   "models": { "claude-code": "auto/best-free", "codex": "auto/best-free" } }
 ```
 
-`NIRVANA_GATEWAY_URL`, `NIRVANA_GATEWAY_KEY` e `NIRVANA_GATEWAY_MODELS` (JSON) dizem o mesmo para um processo e vencem o arquivo. Não é uma chave do schema: o arquivo nasce e morre com o processo do gateway, e um `pid` que já terminou faz o engine ignorá-lo, para nenhuma execução esperar num endereço que ninguém atende.
+`NIRVANA_GATEWAY_URL`, `NIRVANA_GATEWAY_KEY` and `NIRVANA_GATEWAY_MODELS` (JSON) say the same for one process and win over the file. This is not a schema key: the file is born and dies with the gateway process, and a `pid` that has already exited makes the engine ignore it, so no run waits on an address nobody answers.
 
-O modelo de uma execução (`nrv dispatch --model`, em `NIRVANA_RUN_MODELS`) vai pelo gateway no lugar do modelo que o arquivo dá para aquele runtime.
+A run's model (`nrv dispatch --model`, in `NIRVANA_RUN_MODELS`) goes through the gateway instead of the model the file gives for that runtime.
 
-`_shared/lib/gateway.ts` aplica o gateway em `driverSpawnSync` e nas duas chamadas de `callHostAgent`, então vale para todo runner. Só uma chamada de modelo é roteada (`claude -p`, `codex exec`), e só para os runtimes que `models` cita. O claude recebe `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN` e o modelo em `--model` e nas variáveis de modelo, sem `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` nem os interruptores de nuvem. O codex recebe o gateway como provedor `nirvana_gateway`, em `-c` antes do subcomando, com a chave em `NIRVANA_GATEWAY_KEY`. O modelo do gateway substitui qualquer outro, inclusive o `execution.model`: é o modelo que a pessoa escolheu para aquele runtime.
+`_shared/lib/gateway.ts` applies the gateway in `driverSpawnSync` and in both `callHostAgent` calls, so it holds for every runner. Only a model call is routed (`claude -p`, `codex exec`), and only for the runtimes that `models` names. claude receives `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN` and the model in `--model` and in the model variables, without `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN` or the cloud switches. codex receives the gateway as the `nirvana_gateway` provider, in `-c` before the subcommand, with the key in `NIRVANA_GATEWAY_KEY`. The gateway model replaces any other, `execution.model` included: it is the model the person chose for that runtime.
 
-## O modelo de cada runtime
+## Each runtime's model
 
-O modelo que um spawn passa vem de `resolveSystemModel(runtime)`, em `_shared/lib/system-model.ts`, do mais específico para o menos:
+The model a spawn passes comes from `resolveSystemModel(runtime)`, in `_shared/lib/system-model.ts`, from most to least specific:
 
-1. o da execução: `nrv dispatch --model=<id>`, que exige `--runtime=<nome>` e vale só para esse runtime. O dispatch o põe em `NIRVANA_RUN_MODELS` (`{ "<runtime>": "<modelo>" }`) para os processos da execução, o `session.json` o guarda em `run_models` para o `nrv revise`, e a ação de um agendamento o guarda em `model`;
-2. o que um host guarda para o runtime: `<NIRVANA_HOME|~>/.nirvana/runtime-models.json`, `{ "models": { "<runtime>": "<modelo>" } }`. O Nirvana Desktop grava esse arquivo para os runtimes que a pessoa marcou como o melhor do ranking;
-3. o pin `execution.model`, que vale para todos os runtimes.
+1. the run's own: `nrv dispatch --model=<id>`, which requires `--runtime=<name>` and applies only to that runtime. Dispatch puts it in `NIRVANA_RUN_MODELS` (`{ "<runtime>": "<model>" }`) for the run's processes, `session.json` keeps it in `run_models` for `nrv revise`, and a schedule's action keeps it in `model`;
+2. what a host stores for the runtime: `<NIRVANA_HOME|~>/.nirvana/runtime-models.json`, `{ "models": { "<runtime>": "<model>" } }`. Nirvana Desktop writes this file for the runtimes the person marked as the best in the ranking;
+3. the `execution.model` pin, which applies to every runtime.
 
-Sem nenhum, nada é passado e o runtime usa o padrão dele (a doutrina de `system-model.ts`). Um id de modelo aceita letras, dígitos e `. _ - : / @`, para caber `provider/model` e `auto/best-free`. `NIRVANA_HOST_DIR` muda a pasta de `gateway.json` e `runtime-models.json`; os testes a apontam para uma pasta própria, para nenhum host deste computador chegar neles.
+With none of them, nothing is passed and the runtime uses its own default (the doctrine in `system-model.ts`). A model id accepts letters, digits and `. _ - : / @`, to fit `provider/model` and `auto/best-free`. `NIRVANA_HOST_DIR` changes the folder of `gateway.json` and `runtime-models.json`; tests point it at a folder of their own, so no host on this computer reaches them.
 
-## O `nrv doctor`
+## `nrv doctor`
 
-A seção `config` do doctor tem uma linha `config: files` com os três arquivos (projeto, global, engine) e se existem, e uma linha por chave, `config: <chave>`, com o valor efetivo e a origem (`env NIRVANA_X=...`, `project <arquivo>`, `global <arquivo>`, `engine <arquivo>`, `default`). Não há segredo no schema, então não há valor mascarado. A linha `brief: template` mostra o template ativo, o arquivo e a origem (projeto, global ou engine), e avisa quando ele vem de uma `briefing.altitude` obsoleta ou quando o nome não existe. Um arquivo que a resolução recusa é `config: files` em FAIL com a mesma mensagem que todo leitor daria; `nrv config list` mostra o mesmo erro.
+The doctor's `config` section has a `config: files` line with the three files (project, global, engine) and whether they exist, and one line per key, `config: <key>`, with the effective value and its source (`env NIRVANA_X=...`, `project <file>`, `global <file>`, `engine <file>`, `default`). There are no secrets in the schema, so no value is masked. The `brief: template` line shows the active template, the file and its source (project, global or engine), and warns when it comes from a deprecated `briefing.altitude` or when the name does not exist. A file the resolution refuses shows `config: files` as FAIL with the same message every reader would give; `nrv config list` shows the same error.
 
-## O que fica só no ambiente, e por quê
+## What stays in the environment only, and why
 
-Variáveis que o schema não absorve, agrupadas pelo motivo:
+Variables the schema does not absorb, grouped by reason:
 
-**Identidade e caminhos do processo.** Cada processo os recebe de quem o inicia; gravá-los num arquivo faria um projeto apontar para os diretórios de outro. `NIRVANA_HOME`, `NIRVANA_SKILLS_DIR`, `NIRVANA_DEPS_DIR`, `NIRVANA_PROJECT_ROOT`, `NIRVANA_PROJECT_SQUADS_DIR`, `NIRVANA_PROJECT_BUSINESSES_DIR`, `NIRVANA_PROJECT_MIND_CLONES_DIR`, `NIRVANA_PROJECT_SKILLS`, `NIRVANA_OUTPUTS_DIR`, `NIRVANA_STATE_DIR`, `NIRVANA_STATE_DB`, `NIRVANA_RUN_LEDGER_DB`, `NIRVANA_COOLDOWN_FILE`, `NIRVANA_SPEND_FILE`, `NIRVANA_PACKS_DIR`, `NIRVANA_SERVE_DIR`, `NIRVANA_SERVE_SESSIONS_ROOT`, `HARNESS_LOGS_DIR`, `MAESTRO_LOGS_DIR`, `SQUADS_DIR`, `BUSINESSES_DIR`, `BUSINESSES_LIBRARY`, `DNA_LIBRARY`, `MAESTRO_DIR`, `NIRVANA_HOST_DIR`, `BUSINESSES_REGISTRY_PATH`, `SQUADS_REGISTRY_PATH`, `ROUTING_DIGEST_PATH`, `KEYWORD_ALIASES_PATH`.
+**Process identity and paths.** Each process receives them from whoever starts it; writing them to a file would make one project point at another's directories. `NIRVANA_HOME`, `NIRVANA_SKILLS_DIR`, `NIRVANA_DEPS_DIR`, `NIRVANA_PROJECT_ROOT`, `NIRVANA_PROJECT_SQUADS_DIR`, `NIRVANA_PROJECT_BUSINESSES_DIR`, `NIRVANA_PROJECT_MIND_CLONES_DIR`, `NIRVANA_PROJECT_SKILLS`, `NIRVANA_OUTPUTS_DIR`, `NIRVANA_STATE_DIR`, `NIRVANA_STATE_DB`, `NIRVANA_RUN_LEDGER_DB`, `NIRVANA_COOLDOWN_FILE`, `NIRVANA_SPEND_FILE`, `NIRVANA_PACKS_DIR`, `NIRVANA_SERVE_DIR`, `NIRVANA_SERVE_SESSIONS_ROOT`, `HARNESS_LOGS_DIR`, `MAESTRO_LOGS_DIR`, `SQUADS_DIR`, `BUSINESSES_DIR`, `BUSINESSES_LIBRARY`, `DNA_LIBRARY`, `MAESTRO_DIR`, `NIRVANA_HOST_DIR`, `BUSINESSES_REGISTRY_PATH`, `SQUADS_REGISTRY_PATH`, `ROUTING_DIGEST_PATH`, `KEYWORD_ALIASES_PATH`.
 
-**Identidade de um run.** Mudam a cada dispatch e são o pai que grava no filho. `NIRVANA_TRACE_ID`, `NIRVANA_PROJECT_ID`, `NIRVANA_BUSINESS_SLUG`, `NIRVANA_MULTI_TARGET_NODE_ID`, `NIRVANA_DISPATCH_TRACKS_RUN`, `NIRVANA_DISPATCH_SCRIPT`, `NIRVANA_RESOLVED_SQUAD_PATH`, `NIRVANA_BRIEF_VERIFIABLE`, `NIRVANA_BRIEF_RISK` (descrevem um brief, não uma preferência), `NIRVANA_RUN_MODELS`, `NIRVANA_RUNTIME`, `NIRVANA_AGENT_RUNTIME`, `NIRVANA_HOST_RUNTIME`, `NRV_IN_SWEEP`.
+**Run identity.** They change on every dispatch and are what the parent writes into the child. `NIRVANA_TRACE_ID`, `NIRVANA_PROJECT_ID`, `NIRVANA_BUSINESS_SLUG`, `NIRVANA_MULTI_TARGET_NODE_ID`, `NIRVANA_DISPATCH_TRACKS_RUN`, `NIRVANA_DISPATCH_SCRIPT`, `NIRVANA_RESOLVED_SQUAD_PATH`, `NIRVANA_BRIEF_VERIFIABLE`, `NIRVANA_BRIEF_RISK` (they describe a brief, not a preference), `NIRVANA_RUN_MODELS`, `NIRVANA_RUNTIME`, `NIRVANA_AGENT_RUNTIME`, `NIRVANA_HOST_RUNTIME`, `NRV_IN_SWEEP`.
 
-**Escopo de biblioteca e locale.** Já têm contrato próprio em `.env`, `--scope` e `_shared/lib/scope.ts`; o `locale` do projeto vive no mesmo `.nirvana/config.yaml`, lido por `locale-resolver.ts`. `NIRVANA_SCOPE`, `NIRVANA_SCOPE_QUIET`, `NIRVANA_GLOBAL_INCLUDE_ONLY`, `NIRVANA_GLOBAL_EXCLUDE`, `NIRVANA_LOCALE`.
+**Library scope and locale.** They already have their own contract in `.env`, `--scope` and `_shared/lib/scope.ts`; the project `locale` lives in the same `.nirvana/config.yaml`. `NIRVANA_SCOPE`, `NIRVANA_SCOPE_QUIET`, `NIRVANA_GLOBAL_INCLUDE_ONLY`, `NIRVANA_GLOBAL_EXCLUDE`, `NIRVANA_LOCALE`.
 
-**Segredos e licença.** Nunca entram num arquivo que o `nrv config list` imprime e o doctor mostra. `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_API_KEY`, `GEMINI_API_KEY`, as demais chaves de API do painel, `CLAUDE_CODE_OAUTH_TOKEN`, `NIRVANA_PROVENANCE`, `NIRVANA_ARTIFACTS_KEY`. Continuam no `.env`.
+**Secrets and license.** They never go into a file that `nrv config list` prints and the doctor shows. `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_API_KEY`, `GEMINI_API_KEY`, the panel's other API keys, `CLAUDE_CODE_OAUTH_TOKEN`, `NIRVANA_PROVENANCE`, `NIRVANA_ARTIFACTS_KEY`. They stay in `.env`.
 
-**Endpoints e distribuição.** Só quem constrói, publica ou testa o engine os muda. `NIRVANA_ENGINE_REPO`, `NIRVANA_ENGINE_URL`, `NIRVANA_ENGINE_TARBALL`, `NIRVANA_RELEASE_API`, `NIRVANA_CHANGELOG_URL`, `NIRVANA_ACTIVATE_URL`, `NIRVANA_VALIDATE_URL`, `NIRVANA_PACK_UPDATE_URL`, `NIRVANA_ARTIFACTS_URL`, `NIRVANA_STOREFRONT_URL`, `NIRVANA_PRODUCTS_FILE`, `NIRVANA_BUN`, `NIRVANA_SERVE_BUN`, `NIRVANA_SERVE_DISPATCH_BIN`.
+**Endpoints and distribution.** Only whoever builds, publishes or tests the engine changes them. `NIRVANA_ENGINE_REPO`, `NIRVANA_ENGINE_URL`, `NIRVANA_ENGINE_TARBALL`, `NIRVANA_RELEASE_API`, `NIRVANA_CHANGELOG_URL`, `NIRVANA_ACTIVATE_URL`, `NIRVANA_VALIDATE_URL`, `NIRVANA_PACK_UPDATE_URL`, `NIRVANA_ARTIFACTS_URL`, `NIRVANA_STOREFRONT_URL`, `NIRVANA_PRODUCTS_FILE`, `NIRVANA_BUN`, `NIRVANA_SERVE_BUN`, `NIRVANA_SERVE_DISPATCH_BIN`.
 
-**Diagnóstico, afinação do roteador e seams de teste.** Botões de quem mede ou depura o engine, não preferências de operação. `NIRVANA_VERBOSE`, `NIRVANA_AUDIT_STRICT`, `NIRVANA_AUDIT_PREFIXES`, `NIRVANA_LIMITS_DEBUG`, `NIRVANA_CORPUS_SKIPPED`, `NIRVANA_NO_DESKTOP_NOTIFY`, `NIRVANA_UPDATE_CHECK_ASSUME_TTY`, `NIRVANA_SKIP_PATH_PERSIST`, `NIRVANA_SERVE_ALLOW_ROOT`, `NIRVANA_EMBEDDER`, `NIRVANA_EMBEDDER_MODEL`, `NIRVANA_ROUTER_FUSION`, `NIRVANA_ROUTER_INTENT_FILTER`, `NIRVANA_TOKENIZER_STEM`, `NIRVANA_BODY_DOC_MIN_OVERLAP`, `NIRVANA_BODY_DOC_MAX`, `NIRVANA_RULE_MIN_SCORE`, `NIRVANA_PRICING_USD`, `NIRVANA_MAX_GATE_RETRIES`, `NIRVANA_GATE_EXHAUSTED`, `NIRVANA_VOICE_FIDELITY_THRESHOLD`, `NIRVANA_VOICE_FIDELITY_FLOOR`, `NIRVANA_CONTEXT_ROLL_AT`, `NIRVANA_CONTEXT_WINDOW`.
+**Diagnostics, router tuning and test seams.** Knobs for whoever measures or debugs the engine, not operating preferences. `NIRVANA_VERBOSE`, `NIRVANA_AUDIT_STRICT`, `NIRVANA_AUDIT_PREFIXES`, `NIRVANA_LIMITS_DEBUG`, `NIRVANA_CORPUS_SKIPPED`, `NIRVANA_NO_DESKTOP_NOTIFY`, `NIRVANA_UPDATE_CHECK_ASSUME_TTY`, `NIRVANA_SKIP_PATH_PERSIST`, `NIRVANA_SERVE_ALLOW_ROOT`, `NIRVANA_EMBEDDER`, `NIRVANA_EMBEDDER_MODEL`, `NIRVANA_ROUTER_FUSION`, `NIRVANA_ROUTER_INTENT_FILTER`, `NIRVANA_TOKENIZER_STEM`, `NIRVANA_BODY_DOC_MIN_OVERLAP`, `NIRVANA_BODY_DOC_MAX`, `NIRVANA_RULE_MIN_SCORE`, `NIRVANA_PRICING_USD`, `NIRVANA_MAX_GATE_RETRIES`, `NIRVANA_GATE_EXHAUSTED`, `NIRVANA_VOICE_FIDELITY_THRESHOLD`, `NIRVANA_VOICE_FIDELITY_FLOOR`, `NIRVANA_CONTEXT_ROLL_AT`, `NIRVANA_CONTEXT_WINDOW`.
 
-`LLM_CASCADE` (a cadeia de failover de cota) é uma preferência real de operação, mas tem sintaxe e arquivo próprios (`cascade.ts`); fica para um corte seguinte decidir se entra no schema.
+`LLM_CASCADE` (the quota failover chain) is a real operating preference, but it has its own syntax and file (`cascade.ts`); a later cut will decide whether it joins the schema.
 
-## Pelo Glance
+## Through Glance
 
-O painel "Configuração" do Glance é um adapter sobre este núcleo, sem lógica própria de precedência: `GET /api/v1/settings` devolve o schema com o valor efetivo, a origem e `locked` de cada chave; `PUT /api/v1/settings/<chave>` com `{ value, scope }` e `DELETE /api/v1/settings/<chave>?scope=` gravam pelo `setSetting` e `unsetSetting`, com a autorização de toda escrita do Glance (`--read-only` recusa, `Origin` local, `Idempotency-Key`) e o mesmo `x_settings_changed` do CLI, com `actor: "glance"`. A camada de projeto é o root que o servidor serve, o mesmo que o runner fixa nos filhos, então a gravação vale no próximo despacho pelo Glance sem reiniciar. Uma chave fixada por variável no ambiente do servidor aparece como somente leitura e a gravação é recusada com `409`. O painel, as regras e o que fica somente leitura estão em [Configuração pelo Glance](glance-settings.md); as rotas e os códigos em [API do control plane](control-plane-api.md#42-configuração).
+The Glance "Settings" panel is an adapter over this core, with no precedence logic of its own. `GET /api/v1/settings` returns the schema with each key's effective value, source and `locked`. `PUT /api/v1/settings/<key>` with `{ value, scope }` and `DELETE /api/v1/settings/<key>?scope=` write through `setSetting` and `unsetSetting`, with the authorization every Glance write has (`--read-only` refuses, local `Origin`, `Idempotency-Key`) and the same `x_settings_changed` as the CLI, with `actor: "glance"`. The project layer is the root the server serves, the same one the runner pins in children, so a write applies to the next dispatch from Glance without a restart. A key pinned by a variable in the server's environment shows as read-only and the write is refused with `409`. The panel, the rules and what stays read-only are in [Settings in Glance](glance-settings.md); routes and codes are in [Control plane API](control-plane-api.md#42-settings).
 
-A seção `.env` do mesmo painel (`harness/lib/glance/config-schema.ts`) continua para o que não tem chave no schema: segredos, escopo de biblioteca, caminhos, `LLM_CASCADE`. As variáveis que viraram chave saíram dessa lista. Tudo sai de `skills/_shared/lib/settings.ts`:
+The `.env` section of the same panel (`harness/lib/glance/config-schema.ts`) remains for what has no schema key: secrets, library scope, paths, `LLM_CASCADE`. Variables that became keys left that list. Everything comes from `skills/_shared/lib/settings.ts`:
 
 ```ts
 import {
-  SETTINGS_SCHEMA, settingInfo,                 // o schema (settings-schema.ts), sem os tipos zod
-  resolveAllSettings, resolveSetting,           // leitura
-  setSetting, unsetSetting, defaultWriteScope,  // escrita
+  SETTINGS_SCHEMA, settingInfo,                 // the schema (settings-schema.ts), without the zod types
+  resolveAllSettings, resolveSetting,           // reading
+  setSetting, unsetSetting, defaultWriteScope,  // writing
   settingsEnvForChild, SettingsError,
 } from "../../_shared/lib/settings.ts";
 
@@ -235,17 +235,17 @@ defaultWriteScope(opts?: ResolveOptions): { scope: "global" | "project"; project
 settingInfo(spec): { key, kind, default, scopes, description, expects, options, env, envAliases, secret: false }
 ```
 
-`nrv config list --json` devolve `settingInfo(spec)` e `ResolvedSetting` fundidos por chave; o `GET` do Glance devolve os dois lados separados (`schema` e `values`), a mesma informação. A gravação pelo painel passa o mesmo `audit` (`lib/audit.js` `emit`) que o CLI passa, para que `x_settings_changed` seja o registro dos dois. `SettingsError.code` distingue as recusas, e a API os traduz em códigos HTTP: `unknown_key` 404; `invalid_value`, `scope` e `no_project` 400; `pinned_by_env`, `invalid_file` e `invalid_env` 409.
+`nrv config list --json` returns `settingInfo(spec)` and `ResolvedSetting` merged by key; the Glance `GET` returns the two sides separately (`schema` and `values`), the same information. A write from the panel passes the same `audit` (`lib/audit.js` `emit`) the CLI passes, so `x_settings_changed` is the record for both. `SettingsError.code` distinguishes the refusals, and the API maps them to HTTP codes: `unknown_key` 404; `invalid_value`, `scope` and `no_project` 400; `pinned_by_env`, `invalid_file` and `invalid_env` 409.
 
-## Testes
+## Tests
 
-| Arquivo | O que prova |
+| File | What it proves |
 |---|---|
-| `skills/_shared/tests/settings-schema.test.ts` | chaves bem formadas, padrão válido por tipo, variável única por chave, recusas com a mensagem do schema, ida e volta de cada variável legada |
-| `skills/_shared/tests/settings.test.ts` | as quatro origens e a precedência, projeto sem arquivo, descoberta do projeto, YAML inválido e valor inválido como erros claros, gravação preservando comentários, recusas do `setSetting`, audit, cache, `settingsEnvForChild` |
-| `skills/harness/tests/harness-config.test.ts` | o adaptador sobre a mesma resolução e o `setRoutingDense` no arquivo global |
-| `skills/harness/tests/settings-readers.test.ts` | cada leitor com variável, projeto e global, e o guarda contra leituras diretas |
-| `skills/harness/tests/settings-spawners.test.ts` | os quatro spawners fixando o efetivo no filho (o fake dispatch lê as variáveis) |
-| `skills/harness/tests/config-command.test.ts` | `nrv config` de ponta a ponta, recusas e audit |
-| `skills/harness/tests/doctor-config.test.ts` | a seção `config` do doctor e o FAIL de um arquivo recusado |
-| `skills/harness/tests/glance-settings-api.test.ts`, `glance-settings-panel.test.ts` | as rotas de `settings` do Glance, o efeito no próximo filho sem reiniciar e o módulo do painel (ver [Configuração pelo Glance](glance-settings.md)) |
+| `skills/_shared/tests/settings-schema.test.ts` | well-formed keys, a valid default per type, one variable per key, refusals with the schema's message, round trip of each legacy variable |
+| `skills/_shared/tests/settings.test.ts` | the four sources and precedence, a project without a file, project discovery, invalid YAML and invalid values as clear errors, writes that preserve comments, `setSetting` refusals, audit, cache, `settingsEnvForChild` |
+| `skills/harness/tests/harness-config.test.ts` | the adapter over the same resolution and `setRoutingDense` on the global file |
+| `skills/harness/tests/settings-readers.test.ts` | each reader with variable, project and global, and the guard against direct reads |
+| `skills/harness/tests/settings-spawners.test.ts` | the four spawners pinning the effective value in the child (the fake dispatch reads the variables) |
+| `skills/harness/tests/config-command.test.ts` | `nrv config` end to end, refusals and audit |
+| `skills/harness/tests/doctor-config.test.ts` | the doctor's `config` section and the FAIL of a refused file |
+| `skills/harness/tests/glance-settings-api.test.ts`, `glance-settings-panel.test.ts` | the Glance `settings` routes, the effect on the next child without a restart, and the panel module (see [Settings in Glance](glance-settings.md)) |

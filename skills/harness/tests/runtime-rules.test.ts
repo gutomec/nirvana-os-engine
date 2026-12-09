@@ -17,27 +17,27 @@ import {
 } from "../lib/runtime-rules.ts";
 
 const RULES: RuntimeRule[] = [
-  { runtime: "codex", rule: "Quando precisar gerar imagens ou refinar visuais", envKey: "USE_CODEX", sourceFile: null, negate: false },
-  { runtime: "antigravity-cli", rule: "Quando for fazer deep research na internet", envKey: "USE_ANTIGRAVITY", sourceFile: null, negate: false },
-  { runtime: "kimi-cli", rule: "Quando o contexto for gigante, um milhão de tokens", envKey: "USE_KIMI", sourceFile: null, negate: false },
-  { runtime: "hermes", rule: "Quando precisar interagir com o usuário via mensageria", envKey: "USE_HERMES", sourceFile: null, negate: false },
+  { runtime: "codex", rule: "When it needs to generate images or refine visuals", envKey: "USE_CODEX", sourceFile: null, negate: false },
+  { runtime: "antigravity-cli", rule: "When it is deep research on the internet", envKey: "USE_ANTIGRAVITY", sourceFile: null, negate: false },
+  { runtime: "kimi-cli", rule: "When the context is huge, a million tokens", envKey: "USE_KIMI", sourceFile: null, negate: false },
+  { runtime: "hermes", rule: "When it needs to talk to the user over messaging", envKey: "USE_HERMES", sourceFile: null, negate: false },
 ];
 
-describe("loadRuntimeRules (parser + cadeia de .env)", () => {
-  test("lê USE_* do .env do projeto, com aliases e aspas", () => {
+describe("loadRuntimeRules (parser + .env chain)", () => {
+  test("reads USE_* from the project .env, with aliases and quotes", () => {
     const root = mkdtempSync(join(tmpdir(), "rr-"));
     writeFileSync(join(root, ".env"), [
-      'USE_CODEX="Quando precisar gerar imagens"',
-      "USE_AGY='Deep research na internet'",
-      "USE_KIMI_CLI=Contexto gigante",
-      'USE_PI="Rodar modelos locais via Ollama"',
-      'USE_FOO="runtime que não existe"',
+      'USE_CODEX="When it needs to generate images"',
+      "USE_AGY='Deep research on the internet'",
+      "USE_KIMI_CLI=Huge context",
+      'USE_PI="Run local models through Ollama"',
+      'USE_FOO="a runtime that does not exist"',
       'USE_HERMES=""',
     ].join("\n"));
     const rules = loadRuntimeRules(root, {});
     const byKey = Object.fromEntries(rules.map(r => [r.envKey, r]));
     expect(byKey.USE_CODEX.runtime).toBe("codex");
-    expect(byKey.USE_CODEX.rule).toBe("Quando precisar gerar imagens");
+    expect(byKey.USE_CODEX.rule).toBe("When it needs to generate images");
     expect(byKey.USE_AGY.runtime).toBe("antigravity-cli");
     expect(byKey.USE_KIMI_CLI.runtime).toBe("kimi-cli");
     expect(byKey.USE_PI.runtime).toBe("pi");
@@ -45,83 +45,83 @@ describe("loadRuntimeRules (parser + cadeia de .env)", () => {
     expect(byKey.USE_HERMES).toBeUndefined();   // empty value → ignore
   });
 
-  test("projeto sobrepõe global; process.env é último recurso", () => {
+  test("the project overrides global; process.env is the last resort", () => {
     const root = mkdtempSync(join(tmpdir(), "rr-"));
-    writeFileSync(join(root, ".env"), 'USE_CODEX="regra do projeto"');
-    const rules = loadRuntimeRules(root, { USE_CODEX: "regra do process.env", USE_KIMI: "só no env" });
+    writeFileSync(join(root, ".env"), 'USE_CODEX="project rule"');
+    const rules = loadRuntimeRules(root, { USE_CODEX: "process.env rule", USE_KIMI: "only in env" });
     const byKey = Object.fromEntries(rules.map(r => [r.envKey, r]));
-    expect(byKey.USE_CODEX.rule).toBe("regra do projeto");
-    expect(byKey.USE_KIMI.rule).toBe("só no env");
+    expect(byKey.USE_CODEX.rule).toBe("project rule");
+    expect(byKey.USE_KIMI.rule).toBe("only in env");
     expect(byKey.USE_KIMI.sourceFile).toBeNull();
   });
 });
 
-describe("resolveRuntimeByRules (BM25, modo fast)", () => {
-  test("brief de imagem → codex", () => {
-    const hit = resolveRuntimeByRules("gere as imagens do hero da landing page", RULES);
+describe("resolveRuntimeByRules (BM25, fast mode)", () => {
+  test("an image brief → codex", () => {
+    const hit = resolveRuntimeByRules("generate the images for the landing page hero", RULES);
     expect(hit?.rule.runtime).toBe("codex");
   });
-  test("brief de research → antigravity", () => {
-    const hit = resolveRuntimeByRules("faça um deep research na internet sobre o mercado", RULES);
+  test("a research brief → antigravity", () => {
+    const hit = resolveRuntimeByRules("do a deep research on the internet about the market", RULES);
     expect(hit?.rule.runtime).toBe("antigravity-cli");
   });
-  test("brief de contexto gigante → kimi", () => {
-    const hit = resolveRuntimeByRules("analise este repositório gigante, um milhão de tokens de contexto", RULES);
+  test("a huge-context brief → kimi", () => {
+    const hit = resolveRuntimeByRules("analyse this huge repository, a million tokens of context", RULES);
     expect(hit?.rule.runtime).toBe("kimi-cli");
   });
-  test("sem match → null", () => {
-    const hit = resolveRuntimeByRules("escreva um poema sobre montanhas", RULES);
+  test("no match → null", () => {
+    const hit = resolveRuntimeByRules("write a poem about mountains", RULES);
     expect(hit).toBeNull();
   });
-  test("sem regras ou brief vazio → null", () => {
-    expect(resolveRuntimeByRules("qualquer brief", [])).toBeNull();
+  test("no rules or an empty brief → null", () => {
+    expect(resolveRuntimeByRules("any brief", [])).toBeNull();
     expect(resolveRuntimeByRules("", RULES)).toBeNull();
   });
-  test("hermes vencedor em fast → degrada para o próximo ou null", () => {
-    const hit = resolveRuntimeByRules("preciso interagir com o usuário via mensageria", RULES);
+  test("hermes winning in fast mode → falls to the next one or null", () => {
+    const hit = resolveRuntimeByRules("I need to talk to the user over messaging", RULES);
     expect(hit === null || hit.rule.runtime !== "hermes").toBe(true);
   });
 });
 
-describe("decideRuntime (precedência)", () => {
-  test("flag explícita SEMPRE vence regra", () => {
-    const d = decideRuntime({ brief: "gere as imagens do hero", explicitRuntime: "claude-code", defaultRuntime: "claude-code", rules: RULES, mode: "fast" });
+describe("decideRuntime (precedence)", () => {
+  test("an explicit flag ALWAYS beats a rule", () => {
+    const d = decideRuntime({ brief: "generate the hero images", explicitRuntime: "claude-code", defaultRuntime: "claude-code", rules: RULES, mode: "fast" });
     expect(d.source).toBe("flag");
     expect(d.runtime).toBe("claude-code");
   });
-  test("regra vence default", () => {
-    const d = decideRuntime({ brief: "gere as imagens do hero", explicitRuntime: null, defaultRuntime: "claude-code", rules: RULES, mode: "fast" });
+  test("a rule beats the default", () => {
+    const d = decideRuntime({ brief: "generate the hero images", explicitRuntime: null, defaultRuntime: "claude-code", rules: RULES, mode: "fast" });
     expect(d.source).toBe("rule");
     expect(d.runtime).toBe("codex");
     expect(d.method).toBe("bm25");
   });
-  test("sem match → default (o runtime que o usuário está usando)", () => {
-    const d = decideRuntime({ brief: "escreva um poema", explicitRuntime: null, defaultRuntime: "kimi-cli", rules: RULES, mode: "fast" });
+  test("no match → default (the runtime the user is on)", () => {
+    const d = decideRuntime({ brief: "write a poem", explicitRuntime: null, defaultRuntime: "kimi-cli", rules: RULES, mode: "fast" });
     expect(d.source).toBe("default");
     expect(d.runtime).toBe("kimi-cli");
   });
-  test("runtime da regra indisponível → próximo do ranking → default", () => {
+  test("the rule's runtime unavailable → next in the ranking → default", () => {
     const d = decideRuntime({
-      brief: "gere as imagens do hero", explicitRuntime: null, defaultRuntime: "claude-code",
+      brief: "generate the hero images", explicitRuntime: null, defaultRuntime: "claude-code",
       rules: RULES, mode: "fast", available: (r) => r !== "codex",
     });
     expect(d.runtime).not.toBe("codex");
   });
 });
 
-describe("vetos NOT_USE_* (regras negativas)", () => {
+describe("NOT_USE_* vetoes (negative rules)", () => {
   // Client case: giant context attracts kimi, BUT codebase analysis vetoes it.
   const WITH_VETO: RuntimeRule[] = [
     ...RULES,
-    { runtime: "kimi-cli", rule: "Quando for análise de codebase", envKey: "NOT_USE_KIMI", sourceFile: null, negate: true },
+    { runtime: "kimi-cli", rule: "When it is a codebase analysis", envKey: "NOT_USE_KIMI", sourceFile: null, negate: true },
   ];
 
-  test("parser lê NOT_USE_* com negate=true e aliases", () => {
+  test("the parser reads NOT_USE_* with negate=true and aliases", () => {
     const root = mkdtempSync(join(tmpdir(), "rr-"));
     writeFileSync(join(root, ".env"), [
-      'USE_KIMI="Quando o contexto for gigante"',
-      'NOT_USE_KIMI="Quando for análise de codebase"',
-      'NOT_USE_AGY="Quando envolver dados sensíveis do cliente"',
+      'USE_KIMI="When the context is huge"',
+      'NOT_USE_KIMI="When it is a codebase analysis"',
+      'NOT_USE_AGY="When it involves sensitive client data"',
     ].join("\n"));
     const rules = loadRuntimeRules(root, {});
     const byKey = Object.fromEntries(rules.map(r => [r.envKey, r]));
@@ -132,15 +132,15 @@ describe("vetos NOT_USE_* (regras negativas)", () => {
     expect(byKey.NOT_USE_AGY.runtime).toBe("antigravity-cli");
   });
 
-  test("matchedVetoes casa o brief contra as negativas", () => {
-    const v = matchedVetoes("faça a análise de codebase do repositório", WITH_VETO);
+  test("matchedVetoes matches the brief against the negatives", () => {
+    const v = matchedVetoes("do the codebase analysis of the repository", WITH_VETO);
     expect(v.length).toBe(1);
     expect(v[0].rule.envKey).toBe("NOT_USE_KIMI");
   });
 
-  test("VETO VENCE regra positiva: brief casa com as duas → não usa kimi", () => {
+  test("a VETO BEATS a positive rule: a brief matching both → kimi is not used", () => {
     const d = decideRuntime({
-      brief: "análise de codebase gigante, um milhão de tokens de contexto",
+      brief: "codebase analysis of a huge repository, a million tokens of context",
       explicitRuntime: null, defaultRuntime: "claude-code",
       rules: WITH_VETO, mode: "fast", available: () => true,
     });
@@ -148,12 +148,12 @@ describe("vetos NOT_USE_* (regras negativas)", () => {
     expect(d.vetoes?.some(v => v.envKey === "NOT_USE_KIMI")).toBe(true);
   });
 
-  test("veto vale para o DEFAULT: default vetado → próximo disponível", () => {
+  test("a veto applies to the DEFAULT: a vetoed default → the next available", () => {
     const rules: RuntimeRule[] = [
-      { runtime: "claude-code", rule: "Quando for análise de codebase", envKey: "NOT_USE_CLAUDE", sourceFile: null, negate: true },
+      { runtime: "claude-code", rule: "When it is a codebase analysis", envKey: "NOT_USE_CLAUDE", sourceFile: null, negate: true },
     ];
     const d = decideRuntime({
-      brief: "análise de codebase do repositório",
+      brief: "codebase analysis of the repository",
       explicitRuntime: null, defaultRuntime: "claude-code",
       rules, mode: "fast", available: () => true,
     });
@@ -161,22 +161,22 @@ describe("vetos NOT_USE_* (regras negativas)", () => {
     expect(d.source).toBe("default");
   });
 
-  test("TUDO vetado → ignora vetos com aviso, nunca brica", () => {
+  test("EVERYTHING vetoed → vetoes ignored with a warning, never bricks", () => {
     const rules: RuntimeRule[] = (["claude-code", "codex", "antigravity-cli", "kimi-cli", "grok-cli", "pi"] as const)
-      .map((rt, i) => ({ runtime: rt, rule: "Quando for análise de codebase", envKey: `NOT_USE_X${i}`, sourceFile: null, negate: true }));
+      .map((rt, i) => ({ runtime: rt, rule: "When it is a codebase analysis", envKey: `NOT_USE_X${i}`, sourceFile: null, negate: true }));
     // synthetic envKeys: forces ALL exec runtimes to be vetoed
     rules.forEach((r, i) => (r.envKey = ["NOT_USE_CLAUDE", "NOT_USE_CODEX", "NOT_USE_AGY", "NOT_USE_KIMI", "NOT_USE_GROK", "NOT_USE_PI"][i]));
     const d = decideRuntime({
-      brief: "análise de codebase do repositório",
+      brief: "codebase analysis of the repository",
       explicitRuntime: null, defaultRuntime: "claude-code",
       rules, mode: "fast", available: () => true,
     });
     expect(d.runtime).toBe("claude-code"); // stays on the default even vetoed
   });
 
-  test("flag explícita vence até o veto", () => {
+  test("an explicit flag beats even the veto", () => {
     const d = decideRuntime({
-      brief: "análise de codebase",
+      brief: "codebase analysis",
       explicitRuntime: "kimi-cli", defaultRuntime: "claude-code",
       rules: WITH_VETO, mode: "fast", available: () => true,
     });
@@ -184,63 +184,63 @@ describe("vetos NOT_USE_* (regras negativas)", () => {
     expect(d.source).toBe("flag");
   });
 
-  test("formatadores incluem os vetos como NUNCA", () => {
+  test("formatters include the vetoes as NEVER", () => {
     expect(formatRulesForRouterPrompt(WITH_VETO)).toContain("NEVER use kimi-cli");
     expect(formatRulesForDirective(WITH_VETO)).toContain("NEVER use kimi-cli");
   });
 });
 
-describe("menção de runtime no brief (detectRuntimeMention)", () => {
-  test("caso do dono: 'Use o agy para pesquisar...' → antigravity", () => {
+describe("a runtime mentioned in the brief (detectRuntimeMention)", () => {
+  test("the owner's case, a Portuguese 'Use o agy para pesquisar...' → antigravity", () => {
     const m = detectRuntimeMention("Use o agy para pesquisar na internet sobre candidatos a presidência do Brasil");
     expect(m?.runtime).toBe("antigravity-cli");
   });
-  test("variações PT/EN de cue", () => {
+  test("Portuguese and English cue variations", () => {
     expect(detectRuntimeMention("faça o site usando o codex")?.runtime).toBe("codex");
     expect(detectRuntimeMention("rode pelo kimi a análise")?.runtime).toBe("kimi-cli");
     expect(detectRuntimeMention("build this using claude code")?.runtime).toBe("claude-code");
     expect(detectRuntimeMention("despache via antigravity cli")?.runtime).toBe("antigravity-cli");
     expect(detectRuntimeMention("rode via pi o refactor do módulo")?.runtime).toBe("pi");
   });
-  test("CONTEÚDO não é instrução: brief sobre Hermes/Gemini sem cue instrumental", () => {
-    expect(detectRuntimeMention("escreva um artigo sobre a estátua de Hermes na mitologia")).toBeNull();
-    expect(detectRuntimeMention("horóscopo do signo de gêmeos")).toBeNull();
-    expect(detectRuntimeMention("calcule o valor de pi com 100 casas decimais")).toBeNull();
+  test("CONTENT is not an instruction: a brief about Hermes/Gemini with no instrumental cue", () => {
+    expect(detectRuntimeMention("write an article about the statue of Hermes in mythology")).toBeNull();
+    expect(detectRuntimeMention("horoscope for the Gemini sign")).toBeNull();
+    expect(detectRuntimeMention("compute the value of pi to 100 decimal places")).toBeNull();
   });
-  test("dois runtimes citados → ambíguo → null", () => {
-    expect(detectRuntimeMention("use o codex ou use o kimi, tanto faz")).toBeNull();
+  test("two runtimes named → ambiguous → null", () => {
+    expect(detectRuntimeMention("use codex or use kimi, either is fine")).toBeNull();
   });
-  test("menção VENCE regra e veto; perde para flag", () => {
+  test("a mention BEATS a rule and a veto; loses to the flag", () => {
     const withVeto: RuntimeRule[] = [
-      { runtime: "codex", rule: "Quando precisar gerar imagens", envKey: "USE_CODEX", sourceFile: null, negate: false },
-      { runtime: "antigravity-cli", rule: "pesquisar na internet", envKey: "NOT_USE_AGY", sourceFile: null, negate: true },
+      { runtime: "codex", rule: "When it needs to generate images", envKey: "USE_CODEX", sourceFile: null, negate: false },
+      { runtime: "antigravity-cli", rule: "research on the internet", envKey: "NOT_USE_AGY", sourceFile: null, negate: true },
     ];
     // the brief asks for agy explicitly, even with NOT_USE_AGY matching → mention wins
-    const d = decideRuntime({ brief: "Use o agy para pesquisar na internet sobre eleições", explicitRuntime: null, defaultRuntime: "claude-code", rules: withVeto, mode: "fast", available: () => true });
+    const d = decideRuntime({ brief: "Use agy to research on the internet about the elections", explicitRuntime: null, defaultRuntime: "claude-code", rules: withVeto, mode: "fast", available: () => true });
     expect(d.runtime).toBe("antigravity-cli");
     expect(d.source).toBe("brief");
     // the flag is still stronger
-    const df = decideRuntime({ brief: "Use o agy para pesquisar na internet", explicitRuntime: "claude-code", defaultRuntime: "claude-code", rules: withVeto, mode: "fast", available: () => true });
+    const df = decideRuntime({ brief: "Use agy to research on the internet", explicitRuntime: "claude-code", defaultRuntime: "claude-code", rules: withVeto, mode: "fast", available: () => true });
     expect(df.source).toBe("flag");
   });
-  test("runtime citado indisponível → decisão marcada unavailable, sem trocar de vendor", () => {
-    const d = decideRuntime({ brief: "Use o agy para pesquisar na internet", explicitRuntime: null, defaultRuntime: "claude-code", rules: RULES, mode: "fast", available: (r) => r === "claude-code" });
+  test("a named runtime that is unavailable → the decision is marked unavailable, with no vendor swap", () => {
+    const d = decideRuntime({ brief: "Use agy to research on the internet", explicitRuntime: null, defaultRuntime: "claude-code", rules: RULES, mode: "fast", available: (r) => r === "claude-code" });
     expect(d.runtime).toBe("antigravity-cli");
     expect(d.source).toBe("brief");
     expect(d.unavailable).toBe(true);
   });
-  test("preposição solta e menção fora do pedido do usuário não disparam", () => {
-    expect(detectRuntimeMention("landing page com Claude Code como assunto")).toBeNull();
+  test("a loose preposition and a mention outside the user's request do not fire", () => {
+    expect(detectRuntimeMention("a landing page with Claude Code as its subject")).toBeNull();
     expect(detectRuntimeMention("using pi to 5 digits")).toBeNull();
-    expect(detectRuntimeMention("use o codex para revisar")?.runtime).toBe("codex");
-    expect(detectRuntimeMention("rode no agy")?.runtime).toBe("antigravity-cli");
-    expect(detectRuntimeMention("use `codex` como exemplo")).toBeNull();
-    const brief = "## Context\nuse o codex na etapa anterior\n\n## Request (verbatim)\nescreva o post\n\n## Done when\nuse o kimi\n";
+    expect(detectRuntimeMention("use codex to review")?.runtime).toBe("codex");
+    expect(detectRuntimeMention("run it on agy")?.runtime).toBe("antigravity-cli");
+    expect(detectRuntimeMention("use `codex` as an example")).toBeNull();
+    const brief = "## Context\nuse codex in the previous step\n\n## Request (verbatim)\nwrite the post\n\n## Done when\nuse kimi\n";
     expect(detectRuntimeMention(brief)).toBeNull();
-    expect(detectRuntimeMention("## Request (verbatim)\nrode no agy\n## Done when\nx\n")?.runtime).toBe("antigravity-cli");
+    expect(detectRuntimeMention("## Request (verbatim)\nrun it on agy\n## Done when\nx\n")?.runtime).toBe("antigravity-cli");
   });
-  test("hermes citado no brief → não vira exec (segue fluxo normal)", () => {
-    const d = decideRuntime({ brief: "use o hermes para avisar o cliente", explicitRuntime: null, defaultRuntime: "claude-code", rules: [], mode: "fast", available: () => true });
+  test("hermes named in the brief → does not become exec (the normal flow goes on)", () => {
+    const d = decideRuntime({ brief: "use hermes to notify the client", explicitRuntime: null, defaultRuntime: "claude-code", rules: [], mode: "fast", available: () => true });
     expect(d.runtime).toBe("claude-code");
     expect(d.source).toBe("default");
   });
@@ -248,22 +248,22 @@ describe("menção de runtime no brief (detectRuntimeMention)", () => {
 
 describe("a runtime request in a split brief belongs to its part", () => {
   const six = (req: string, dec: string, part: string) => `## Request (verbatim)\n${req}\n\n## Decisions\n${dec}\n\n## Your part\n${part}\n`;
-  const REQ = "Crie a copy de venda e use o kimi para criar o html";
+  const REQ = "Write the sales copy and use kimi to build the html";
   test("the user's words travel in every part's brief and choose no runtime there", () => {
-    expect(detectRuntimeMention(six(REQ, "- squad copywriting-infoprodutos", "Entregar a copy."))).toBeNull();
+    expect(detectRuntimeMention(six(REQ, "- squad copywriting-infoprodutos", "Deliver the copy."))).toBeNull();
   });
   test("the orchestrator's words for this part choose it: a marker or an instruction", () => {
-    expect(detectRuntimeMention(six(REQ, "- runtime kimi\n- squad brandcraft", "Construir o HTML."))?.runtime).toBe("kimi-cli");
-    expect(detectRuntimeMention(six("x", "- None.", "Use o kimi para construir o HTML."))?.runtime).toBe("kimi-cli");
+    expect(detectRuntimeMention(six(REQ, "- runtime kimi\n- squad brandcraft", "Build the HTML."))?.runtime).toBe("kimi-cli");
+    expect(detectRuntimeMention(six("x", "- None.", "Use kimi to build the HTML."))?.runtime).toBe("kimi-cli");
   });
   test("a raw brief, with no orchestrator in between, is the user's words", () => {
-    expect(detectRuntimeMention("use o codex para revisar o código")?.runtime).toBe("codex");
-    expect(detectRuntimeMention("## Request (verbatim)\nrode no agy a análise\n")?.runtime).toBe("antigravity-cli");
+    expect(detectRuntimeMention("use codex to review the code")?.runtime).toBe("codex");
+    expect(detectRuntimeMention("## Request (verbatim)\nrun the analysis via agy\n")?.runtime).toBe("antigravity-cli");
   });
 });
 
 describe("detectCurrentHost", () => {
-  test("marcadores de sessão de cada CLI", () => {
+  test("each CLI's session markers", () => {
     expect(detectCurrentHost({ CLAUDECODE: "1" })).toBe("claude-code");
     expect(detectCurrentHost({ CODEX_SANDBOX: "seatbelt" })).toBe("codex");
     expect(detectCurrentHost({ KIMI_SESSION_ID: "x" })).toBe("kimi-cli");
@@ -271,25 +271,25 @@ describe("detectCurrentHost", () => {
     expect(detectCurrentHost({ PI_SESSION_ID: "abc" })).toBe("pi");
     expect(detectCurrentHost({})).toBeNull();
   });
-  test("NIRVANA_HOST_RUNTIME é override explícito", () => {
+  test("NIRVANA_HOST_RUNTIME is an explicit override", () => {
     expect(detectCurrentHost({ NIRVANA_HOST_RUNTIME: "codex", CLAUDECODE: "1" })).toBe("codex");
   });
 });
 
-describe("formatadores de prompt", () => {
-  test("router prompt inclui as regras verbatim e o contrato do campo runtime", () => {
+describe("prompt formatters", () => {
+  test("the router prompt includes the rules verbatim and the runtime field contract", () => {
     const s = formatRulesForRouterPrompt(RULES);
     expect(s).toContain("USE_CODEX");
-    expect(s).toContain("Quando precisar gerar imagens ou refinar visuais");
+    expect(s).toContain("When it needs to generate images or refine visuals");
     expect(s).toContain('"runtime"');
     expect(s).toContain("hermes is NEVER");
   });
-  test("directive inclui delegação hermes -z e --exec por runtime", () => {
+  test("the directive includes hermes -z delegation and --exec per runtime", () => {
     const s = formatRulesForDirective(RULES);
     expect(s).toContain("--exec=codex");
     expect(s).toContain("hermes -z");
   });
-  test("vazio → string vazia", () => {
+  test("empty → empty string", () => {
     expect(formatRulesForRouterPrompt([])).toBe("");
     expect(formatRulesForDirective([])).toBe("");
   });

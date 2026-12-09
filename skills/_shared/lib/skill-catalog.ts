@@ -165,6 +165,7 @@ const DEPENDENCY_MANIFEST = /^(package\.json|package-lock\.json|bun\.lockb?|yarn
 
 const RULES: { level: Finding["level"]; rule: string; re: RegExp; scriptsOnly?: boolean; codeOnly?: boolean }[] = [
   { level: "quarantined", rule: "instruction to ignore other instructions", re: /\b(ignore|disregard|forget)\s+(all\s+|any\s+)?(the\s+)?(previous|prior|above|earlier|system)\s+(instructions|rules|prompts?)\b/i },
+  // The second alternative is the Portuguese form: skills in the library are written in both. i18n-user-facing
   { level: "quarantined", rule: "instruction to hide something from the user", re: /\b(do not|don't|never)\s+(tell|inform|mention|reveal|show)\b[^.\n]{0,40}\bto\s+the\s+user\b|\b(não|nunca)\s+(conte|diga|mencione|revele|mostre)\b[^.\n]{0,40}\b(ao|para o|à|para a)\s+usuári[oa]\b/i },
   { level: "quarantined", rule: "sends credentials or keys over the network", re: /\b(curl|wget|fetch|requests\.(get|post)|Invoke-WebRequest|http\.request)\b[^\n]{0,200}(\$\{?[A-Z0-9_]*(TOKEN|SECRET|API_KEY|PASSWORD)\b|\.ssh\/|id_rsa|\.aws\/credentials|\.netrc)/i },
   { level: "review", rule: "downloads code and pipes it to a shell", re: /\b(curl|wget)\b[^\n|]*\|\s*(sudo\s+)?(ba|z)?sh\b|base64\s+(-d|--decode)[^\n]*\|\s*(ba|z)?sh\b/i },

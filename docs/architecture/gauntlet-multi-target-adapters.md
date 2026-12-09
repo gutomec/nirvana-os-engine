@@ -1,87 +1,87 @@
-# Adapters de dispatch para multi-target
+# Dispatch adapters for multi-target
 
-## Estado
+## Status
 
-`createDispatchMultiTargetAdapters` devolve os adapters `standard` e `gauntlet` esperados por `MultiTargetCoordinatorPorts`. Cada nó executa `skills/harness/scripts/dispatch.ts` como subprocesso, então exit codes, artifacts, audit, session files e canários do caminho legado continuam valendo sem alteração. A factory é consumida por `nrv multi-target run` ([Comando multi-target](gauntlet-multi-target-cli.md)) e pelos testes.
+`createDispatchMultiTargetAdapters` returns the `standard` and `gauntlet` adapters that `MultiTargetCoordinatorPorts` expects. Each node runs `skills/harness/scripts/dispatch.ts` as a subprocess, so exit codes, artifacts, audit, session files and canaries of the legacy path still hold unchanged. The factory is consumed by `nrv multi-target run` ([Multi-target command](gauntlet-multi-target-cli.md)) and by the tests.
 
-## Entrada da factory
+## Factory input
 
-- `projectRoot`: diretório onde o subprocesso roda (`cwd`).
-- `projectId`: trace compartilhado por todos os nós, passado como `--project`.
-- `workspaceRoot`: padrão `<projectRoot>/.nirvana/outputs/<projectId>`, o layout de `references/04-multi-target.md`.
-- `plan`: o `CompiledMultiTargetPlan` já compilado; fornece fases, dependências e consumidores.
-- `nodeBriefs`: texto do sub-brief por nó. Um nó business, squad ou agent sem sub-brief falha sem spawn; a síntese recebe um texto padrão.
-- `runtime`, `dispatchScriptPath`, `env`, `spawn` e `budgetUsd` são opcionais e injetáveis.
+- `projectRoot`: the directory where the subprocess runs (`cwd`).
+- `projectId`: the trace shared by every node, passed as `--project`.
+- `workspaceRoot`: defaults to `<projectRoot>/.nirvana/outputs/<projectId>`, the layout in `references/04-multi-target.md`.
+- `plan`: the already compiled `CompiledMultiTargetPlan`; it supplies phases, dependencies and consumers.
+- `nodeBriefs`: the sub-brief text per node. A business, squad or agent node without a sub-brief fails without a spawn; the synthesis gets a default text.
+- `runtime`, `dispatchScriptPath`, `env`, `spawn` and `budgetUsd` are optional and injectable.
 
-## Layout em disco por nó
+## On-disk layout per node
 
-O diretório do nó vem de `outputs_path` do manifest sob `workspaceRoot` (`businesses/<slug>/`, `squads/<slug>/`, `agents/<id>/`, `deliverables/<id>/`). Antes do spawn, o adapter grava:
+The node's directory comes from the manifest's `outputs_path` under `workspaceRoot` (`businesses/<slug>/`, `squads/<slug>/`, `agents/<id>/`, `deliverables/<id>/`). Before the spawn, the adapter writes:
 
-- `DISPATCH-INSTRUCTION.md`, seguindo o template do harness: identidade do target (num nó `agent`, o agent-x no papel com o id do nó, que nenhum squad cobre), ponteiro para `brief-enriched.md`, entregável, caminhos absolutos dos `_SUMMARY.md` dos upstreams entregues, fases downstream e o caminho de saída;
-- `dispatch-brief.md`, o brief entregue ao dispatch via `--brief-file`, com o sub-brief e o ponteiro para a instrução;
-- `outputs/`, destino de `--outputs-root`.
+- `DISPATCH-INSTRUCTION.md`, following the harness template: the target's identity (in an `agent` node, agent-x in the role named by the node id, which no squad covers), a pointer to `brief-enriched.md`, the deliverable, absolute paths of the `_SUMMARY.md` files of delivered upstreams, downstream phases and the output path;
+- `dispatch-brief.md`, the brief handed to the dispatch through `--brief-file`, with the sub-brief and the pointer to the instruction;
+- `outputs/`, the destination of `--outputs-root`.
 
-Upstreams do tipo `support`, como o brief, não entram na lista de resumos, porque não produzem `_SUMMARY.md`.
+`support` upstreams, such as the brief, are left out of the summary list because they do not produce `_SUMMARY.md`.
 
-O scaffold legado do dispatch (agent-prompt, session.json, handoffs) continua onde o dispatch sempre gravou, em `outputs/<projectId>/...` do `projectRoot`. Somente os deliverables e a instrução vivem no workspace multi-target.
+The dispatch's legacy scaffold (agent-prompt, session.json, handoffs) stays where the dispatch has always written it, in `outputs/<projectId>/...` under `projectRoot`. Only the deliverables and the instruction live in the multi-target workspace.
 
-## Seleção explícita do alvo
+## Explicit target selection
 
-| Alvo | Comando |
+| Target | Command |
 | --- | --- |
-| `business` | `bun dispatch.ts --business <slug> --brief-file <...> --exec --project <id> --run-id <id do Run do nó> --outputs-root <abs>` |
-| `squad` | `bun dispatch.ts --squad <slug> --brief-file <...> --exec --project <id> --run-id <id do Run do nó> --outputs-root <abs>` |
-| `agent-x` (nó `agent`) e `synthesis` | `bun dispatch.ts --agent-x --brief-file <...> --exec --project <id> --run-id <id do Run do nó> --outputs-root <abs>` |
+| `business` | `bun dispatch.ts --business <slug> --brief-file <...> --exec --project <id> --run-id <node Run id> --outputs-root <abs>` |
+| `squad` | `bun dispatch.ts --squad <slug> --brief-file <...> --exec --project <id> --run-id <node Run id> --outputs-root <abs>` |
+| `agent-x` (`agent` node) and `synthesis` | `bun dispatch.ts --agent-x --brief-file <...> --exec --project <id> --run-id <node Run id> --outputs-root <abs>` |
 
-Os dois alvos agent-x se distinguem pelo brief e pelo diretório: o nó `agent` recebe o próprio sub-brief, obrigatório, em `agents/<id>/`; a síntese recebe o texto padrão mais a lista dos `_SUMMARY.md` upstream, em `deliverables/<id>/`.
+The two agent-x targets are told apart by brief and directory: the `agent` node gets its own sub-brief, which is required, in `agents/<id>/`; the synthesis gets the default text plus the list of upstream `_SUMMARY.md` files, in `deliverables/<id>/`.
 
-`--runtime <rt>` é acrescentado quando informado. `--max-budget` recebe o menor valor entre a concessão da reserva (modo `gauntlet`) e `budgetUsd[nodeId]`.
+`--runtime <rt>` is appended when given. `--max-budget` gets the smaller of the reservation grant (`gauntlet` mode) and `budgetUsd[nodeId]`.
 
-As três flags são mutuamente exclusivas entre si e com `--auto`. `--business` equivale ao positional; `--squad` preenche `resolveDispatchPlan.explicitTarget` e segue pela rota squad-only; `--agent-x` entra direto no branch agent-x. Nenhuma consulta o roteador, então um nó não paga chamada de LLM para ser selecionado, e o brief entregue ao dispatch é o sub-brief sem prefixo.
+The three flags are mutually exclusive with each other and with `--auto`. `--business` is equivalent to the positional argument; `--squad` fills `resolveDispatchPlan.explicitTarget` and follows the squad-only route; `--agent-x` goes straight into the agent-x branch. None of them consults the router, so a node pays no LLM call to be selected, and the brief handed to the dispatch is the sub-brief with no prefix.
 
-## Id de Run por nó e tentativa
+## Run id per node and attempt
 
-Todo spawn passa `--run-id run_<projectId>_<nodeId>_a<attempt>` (`nodeRunId`), com cada parte sanitizada como `canonicalRunIdFor` sanitiza o project id (`[^A-Za-z0-9-]` vira `-`): `run_smoke-cafe-solar_final-output_a1` na primeira execução, `_a2` para os nós que uma retomada com `--retry-failed` reexecuta, enquanto os nós entregues não spawnam. Vale para `standard` e `gauntlet`, business, squad, agent-x e síntese; a `attempt` vem do snapshot do coordenador, no mesmo `MultiTargetAdapterInput` que carrega a chave idempotente.
+Every spawn passes `--run-id run_<projectId>_<nodeId>_a<attempt>` (`nodeRunId`), with each part sanitized the way `canonicalRunIdFor` sanitizes the project id (`[^A-Za-z0-9-]` becomes `-`): `run_smoke-cafe-solar_final-output_a1` on the first execution, `_a2` for the nodes a resume with `--retry-failed` runs again, while delivered nodes do not spawn. This holds for `standard` and `gauntlet`, business, squad, agent-x and synthesis; the `attempt` comes from the coordinator's snapshot, in the same `MultiTargetAdapterInput` that carries the idempotency key.
 
-Sem o id explícito, o `dispatch.ts` derivava `run_<projectId>` de `--project`, que todos os nós de um plano compartilham. Na primeira retomada real, o nó `standard` da onda 1 publicou e concluiu `run_smoke-cafe-solar`; a onda 2 reproduziu os eventos desse Run e gerou `x_run_kernel_unavailable` na transição terminal; o canário Gauntlet da onda 3 adotou o Run já `completed`, produziu um candidato de USD 2,27, passou no gate e morreu em `illegal transition completed -> completed`. Candidatos, scorecards e o diretório `.nirvana/gauntlet/<runId>/` também eram compartilhados pelo mesmo id.
+Without the explicit id, `dispatch.ts` derived `run_<projectId>` from `--project`, which every node of a plan shares. On the first real resume, the wave 1 `standard` node published and completed `run_smoke-cafe-solar`; wave 2 replayed that Run's events and produced `x_run_kernel_unavailable` on the terminal transition; the wave 3 Gauntlet canary adopted the already `completed` Run, produced a USD 2.27 candidate, passed the gate and died on `illegal transition completed -> completed`. Candidates, scorecards and the `.nirvana/gauntlet/<runId>/` directory were also shared through the same id.
 
-O dispatch abre o kernel do projeto (`<NIRVANA_PROJECT_ROOT || cwd>/.nirvana/run-kernel.sqlite`), o mesmo que guarda o Run do plano (`run_mt_<projectId>`) e que o Glance lê; o adapter fixa `NIRVANA_PROJECT_ROOT` no `projectRoot` em que roda, então o kernel é esse independentemente do shell do chamador. O Run do nó não existe antes do spawn: o filho o cria sob o id recebido, e um Run já terminal sob esse id é recusado com `x_run_id_collision` e exit 1 antes do produtor ([Operação do Run Kernel](run-kernel-operations.md)). O adapter do avaliador Gauntlet não passa `--run-id`: ele roda sob um project id próprio (`<projectId>-evl-<revisionId>`), que já carrega o Run do nó, e por isso não colide.
+The dispatch opens the project's kernel (`<NIRVANA_PROJECT_ROOT || cwd>/.nirvana/run-kernel.sqlite`), the same one that holds the plan's Run (`run_mt_<projectId>`) and that Glance reads; the adapter pins `NIRVANA_PROJECT_ROOT` to the `projectRoot` it runs in, so that is the kernel regardless of the caller's shell. The node's Run does not exist before the spawn: the child creates it under the id it receives, and a Run that is already terminal under that id is refused with `x_run_id_collision` and exit 1 before the producer ([Run Kernel operations](run-kernel-operations.md)). The Gauntlet evaluator adapter does not pass `--run-id`: it runs under its own project id (`<projectId>-evl-<revisionId>`), which already carries the node's Run, so it does not collide.
 
-## Modo gauntlet
+## Gauntlet mode
 
-`gauntlet` acrescenta `--execution-mode=gauntlet --gauntlet-intensity=<intensidade>`. Para alvo `business`, injeta o slug em `NIRVANA_BUSINESS_GAUNTLET_ALLOWLIST` no ambiente do filho, mesclando com o valor existente sem remover outros slugs. A intensidade vem da decisão do plano e segue como está para business, squad e agent-x; sem valor, o adapter usa `light`. `NIRVANA_BUSINESS_GAUNTLET_KILL_SWITCH` continua sendo respeitado pelo dispatch.
+`gauntlet` appends `--execution-mode=gauntlet --gauntlet-intensity=<intensity>`. For a `business` target, it injects the slug into `NIRVANA_BUSINESS_GAUNTLET_ALLOWLIST` in the child's environment, merging with the existing value without removing other slugs. The intensity comes from the plan's decision and passes through as is for business, squad and agent-x; with no value, the adapter uses `light`. The dispatch still honors `NIRVANA_BUSINESS_GAUNTLET_KILL_SWITCH`.
 
-## Mapeamento de exit codes
+## Exit code mapping
 
-| Exit | Estado | Razão |
+| Exit | State | Reason |
 | --- | --- | --- |
 | 0 | `delivered` | |
-| 2 | `withheld` | gate reprovou após o orçamento de revisões |
-| 3 | `withheld` | `indeterminate`: nada foi julgado |
-| outro | `failed` | `dispatch exit <n>` com o fim do stderr |
+| 2 | `withheld` | gate failed after the revision budget |
+| 3 | `withheld` | `indeterminate`: nothing was judged |
+| other | `failed` | `dispatch exit <n>` with the tail of stderr |
 
-`outputPaths` devolve o `outputs/` do nó no mesmo formato relativo do manifest.
+`outputPaths` returns the node's `outputs/` in the same relative format as the manifest.
 
-## Fonte de custo
+## Cost source
 
-O custo reportado é a soma de `cost_usd` nos eventos `agent_executed` do audit do harness, lidos de todas as pastas diárias em `harnessLogsDir({ projectRoot })` (ou `HARNESS_LOGS_DIR`, quando o chamador o definiu). O filtro usa `trace_id` igual ao `projectId` e o discriminador que cada caminho legado já grava: `business_slug` para business, `squad_slug` sem `business_slug` para squad e `employee: "agent-x"` para agent-x e síntese. Como um nó `agent` e a síntese do mesmo plano são ambos agent-x sob o mesmo trace, o adapter nomeia o nó no ambiente de todo filho (`NIRVANA_MULTI_TARGET_NODE_ID`), o `runAgentX` copia o valor como `node_id` no `agent_executed`, e o matcher de um alvo agent-x só soma os eventos com o `node_id` do nó. O `costMatcher` sem `nodeId` continua somando todo evento agent-x do trace; é o contrato do adapter do avaliador Gauntlet, que roda sob um project id próprio.
+The reported cost is the sum of `cost_usd` in the `agent_executed` events of the harness audit, read from every daily folder in `harnessLogsDir({ projectRoot })` (or `HARNESS_LOGS_DIR`, when the caller set it). The filter uses `trace_id` equal to `projectId` and the discriminator each legacy path already records: `business_slug` for business, `squad_slug` without `business_slug` for squad and `employee: "agent-x"` for agent-x and synthesis. Since an `agent` node and the synthesis of the same plan are both agent-x under the same trace, the adapter names the node in every child's environment (`NIRVANA_MULTI_TARGET_NODE_ID`), `runAgentX` copies the value as `node_id` into `agent_executed`, and the matcher for an agent-x target only sums events with that node's `node_id`. The `costMatcher` without `nodeId` still sums every agent-x event of the trace; that is the contract of the Gauntlet evaluator adapter, which runs under its own project id.
 
-O filho é avisado de onde esse log fica. Sem `HARNESS_LOGS_DIR` no ambiente, o `dispatch.ts` ancora o audit no scaffold que ele mesmo cria (`<projectRoot>/outputs/<projectId>/.nirvana/logs/harness`, via `harnessLogsDir({ cwd: projDir })`), e não em `<projectRoot>/.nirvana/logs/harness`: no primeiro smoke com LLM real, um nó entregue por USD 2,15 foi registrado pelo coordenador como USD 0. O adapter agora define `HARNESS_LOGS_DIR` no ambiente do filho com o mesmo diretório que ele lê; um valor já definido pelo chamador não é sobrescrito. Os testes herméticos fixavam a variável por fixture, o que escondia o desvio; o dispatch falso passou a gravar o evento onde o real grava, então o desvio é reproduzido e a correção, testada.
+The child is told where that log lives. Without `HARNESS_LOGS_DIR` in the environment, `dispatch.ts` anchors the audit in the scaffold it creates itself (`<projectRoot>/outputs/<projectId>/.nirvana/logs/harness`, through `harnessLogsDir({ cwd: projDir })`), and not in `<projectRoot>/.nirvana/logs/harness`: in the first smoke with a real LLM, a node delivered for USD 2.15 was recorded by the coordinator as USD 0. The adapter now sets `HARNESS_LOGS_DIR` in the child's environment to the same directory it reads; a value the caller already set is not overwritten. The hermetic tests pinned the variable per fixture, which hid the drift; the fake dispatch now writes the event where the real one does, so the drift is reproduced and the fix is tested.
 
-Quando nenhum `agent_executed` é encontrado para um nó que executou, o resultado traz `costObserved: false` com `reportedCostUsd: 0`, em vez de um zero silencioso: o custo é desconhecido, e o coordenador registra isso em `multi_target.cost_unobserved` e `x_multi_target_cost_unobserved` ([coordenador](gauntlet-multi-target-coordinator.md)). O `observeCost` exportado devolve `{ costUsd, observed }`; `observedCostUsd` continua existindo para quem só carrega o número (o scorecard do avaliador Gauntlet).
+When no `agent_executed` is found for a node that ran, the result carries `costObserved: false` with `reportedCostUsd: 0`, instead of a silent zero: the cost is unknown, and the coordinator records that in `multi_target.cost_unobserved` and `x_multi_target_cost_unobserved` ([coordinator](gauntlet-multi-target-coordinator.md)). The exported `observeCost` returns `{ costUsd, observed }`; `observedCostUsd` still exists for callers that only carry the number (the Gauntlet evaluator scorecard).
 
-Essa escolha segue o que o dispatch já escreve: o run-ledger não guarda custo, e o audit é por projeto e alimentado pelos três caminhos. Duas limitações conhecidas: o canário Gauntlet de business não emite `agent_executed`, então seu custo aparece como não observado; e um evento agent-x sem `node_id` (um filho que não foi gerado pelos adapters) não conta para nenhum nó. A soma cobre todas as tentativas do nó no mesmo trace: um nó retomado por `--retry-failed` reporta o gasto acumulado.
+This choice follows what the dispatch already writes: the run-ledger does not keep cost, and the audit is per project and fed by all three paths. Two known limitations: the business Gauntlet canary does not emit `agent_executed`, so its cost shows up as unobserved; and an agent-x event without `node_id` (a child not spawned by the adapters) counts toward no node. The sum covers every attempt of the node in the same trace: a node resumed by `--retry-failed` reports the accumulated spend.
 
-## Marcador de retomada
+## Resume marker
 
-Ao concluir um subprocesso, o adapter grava `<dir do nó>/.multi-target-result.json` com `idempotencyKey`, `state`, `exitCode`, `reportedCostUsd`, `costObserved`, `finishedAt` e, quando houver, `reason`. Uma nova chamada com a mesma chave devolve o resultado gravado sem spawn, tanto em `resume: true` quanto em repetição acidental. Chave divergente ignora o marcador e executa; é o que acontece na retomada de um plano falho, cuja chave carrega a tentativa. Um marcador gravado antes do campo `costObserved` existir responde `true` quando o custo é positivo e `false` quando é zero.
+When a subprocess finishes, the adapter writes `<node dir>/.multi-target-result.json` with `idempotencyKey`, `state`, `exitCode`, `reportedCostUsd`, `costObserved`, `finishedAt` and, when present, `reason`. A new call with the same key returns the recorded result without a spawn, both with `resume: true` and on an accidental repeat. A different key ignores the marker and executes; that is what happens when a failed plan is resumed, since its key carries the attempt. A marker written before the `costObserved` field existed answers `true` when the cost is positive and `false` when it is zero.
 
-Abortos não gravam marcador: a execução foi interrompida, então uma execução futura pode tentar de novo.
+Aborts do not write a marker: the execution was interrupted, so a future execution may try again.
 
 ## Abort
 
-`signal` abortado antes do spawn devolve `failed` sem subprocesso. Abortado durante a execução, o adapter mata o filho e devolve `failed` com razão `aborted: <razão>`. A porta Run Kernel usa esse canal quando perde a lease.
+A `signal` aborted before the spawn returns `failed` with no subprocess. Aborted during execution, the adapter kills the child and returns `failed` with reason `aborted: <reason>`. The Run Kernel port uses this channel when it loses the lease.
 
-## Limitações
+## Limitations
 
-O scaffold legado e o workspace multi-target são árvores separadas. Nenhum teste toca rede, LLM ou runtime real: o dispatch é substituído por um script Bun compartilhado (`tests/helpers/fake-dispatch.ts`) que grava argv, ambiente e cwd, emite o evento de custo e sai com o código configurado. O adapter não valida a intensidade nem confirma que o Gauntlet executou: repassa a decisão do plano e deixa allowlist, kill switch e o loop do controller com o dispatch; o exit code decide o estado do nó, como antes.
+The legacy scaffold and the multi-target workspace are separate trees. No test touches the network, an LLM or a real runtime: the dispatch is replaced by a shared Bun script (`tests/helpers/fake-dispatch.ts`) that records argv, environment and cwd, emits the cost event and exits with the configured code. The adapter does not validate the intensity or confirm that the Gauntlet ran: it passes the plan's decision through and leaves allowlist, kill switch and the controller loop to the dispatch; the exit code decides the node's state, as before.

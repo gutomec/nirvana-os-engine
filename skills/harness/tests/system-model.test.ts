@@ -1,4 +1,4 @@
-// system-model.test.ts — resolvedor do model do sistema + saneamento.
+// system-model.test.ts — system model resolver + sanitising.
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,36 +8,36 @@ import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { restoreEnv } from "./helpers/env.ts";
 
-describe("toAlias (sempre o alias para família Claude)", () => {
-  test("ids completos → alias", () => {
+describe("toAlias (always the alias for the Claude family)", () => {
+  test("full ids → alias", () => {
     expect(toAlias("claude-fable-5")).toBe("fable");
     expect(toAlias("claude-opus-4-8")).toBe("opus");
     expect(toAlias("claude-sonnet-5")).toBe("sonnet");
     expect(toAlias("claude-haiku-4-5-20251001")).toBe("haiku");
   });
-  test("aliases passam intactos", () => {
+  test("aliases pass through untouched", () => {
     expect(toAlias("opus")).toBe("opus");
     expect(toAlias("fable")).toBe("fable");
   });
-  test("models não-Claude passam intactos", () => {
+  test("non-Claude models pass through untouched", () => {
     expect(toAlias("gpt-5.3-codex")).toBe("gpt-5.3-codex");
     expect(toAlias("gemini-3-pro")).toBe("gemini-3-pro");
   });
 });
 
 describe("sanitizeModelId", () => {
-  test("caso REAL do usuário: corrupção ANSI '[1m]' vazada pelo /model", () => {
+  test("a REAL user case: ANSI '[1m]' corruption leaked by /model", () => {
     expect(sanitizeModelId("claude-fable-5[1m]")).toBe("claude-fable-5");
   });
-  test("escape ANSI real (ESC [1m)", () => {
+  test("a real ANSI escape (ESC [1m)", () => {
     expect(sanitizeModelId("\x1b[1mclaude-opus-4-8\x1b[22m")).toBe("claude-opus-4-8");
   });
-  test("ids limpos passam intactos", () => {
+  test("clean ids pass through untouched", () => {
     expect(sanitizeModelId("claude-fable-5")).toBe("claude-fable-5");
     expect(sanitizeModelId("opus")).toBe("opus");
     expect(sanitizeModelId("gpt-5.3-codex")).toBe("gpt-5.3-codex");
   });
-  test("vazio/nulo → string vazia", () => {
+  test("empty/null → empty string", () => {
     expect(sanitizeModelId("")).toBe("");
     expect(sanitizeModelId(null)).toBe("");
     expect(sanitizeModelId(undefined)).toBe("");

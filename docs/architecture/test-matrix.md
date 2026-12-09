@@ -1,88 +1,88 @@
-# Matriz completa de testes
+# Full test matrix
 
 ## 1. Run Kernel
 
-| ID | Nível | Cenário | Resultado esperado |
+| ID | Level | Scenario | Expected result |
 |---|---|---|---|
-| TK-001 | unit | Transição legal e ilegal | Mesma state machine em todos os consumers |
-| TK-002 | contract | Business, squad e `agent-x` | Cadeia própria aceita; cadeia incompleta rejeitada |
-| TK-003 | replay | Event duplicado | Um efeito e uma projection |
-| TK-004 | replay | Mesmo ID, payload diferente | Conflito crítico |
-| TK-005 | crash | Falha antes e depois de commit | Rollback antes; terminal compensatório depois |
-| TK-006 | artifact | Arquivo trocado após gate | Delivery bloqueada |
-| TK-007 | artifact | Symlink, traversal e Unicode | Confinamento e digest corretos |
-| TK-008 | projection | Rebuild total e snapshot | Mesmo hash final |
-| TK-009 | outbox | Crash entre DB e publicação | Evento crítico publicado uma vez |
-| TK-010 | scope | Child tenta ampliar deny | Negado e auditado |
+| TK-001 | unit | Legal and illegal transition | Same state machine in every consumer |
+| TK-002 | contract | Business, squad and `agent-x` | Own chain accepted; incomplete chain rejected |
+| TK-003 | replay | Duplicate event | One effect and one projection |
+| TK-004 | replay | Same ID, different payload | Critical conflict |
+| TK-005 | crash | Failure before and after commit | Rollback before; compensating terminal after |
+| TK-006 | artifact | File swapped after gate | Delivery blocked |
+| TK-007 | artifact | Symlink, traversal and Unicode | Correct confinement and digest |
+| TK-008 | projection | Full rebuild and snapshot | Same final hash |
+| TK-009 | outbox | Crash between DB and publication | Critical event published once |
+| TK-010 | scope | Child tries to widen deny | Denied and audited |
 
-## 2. Runtime universal
+## 2. Universal runtime
 
-| ID | Nível | Cenário | Resultado esperado |
+| ID | Level | Scenario | Expected result |
 |---|---|---|---|
-| TR-001 | compatibility | Manifest sem requirements | Runtime ativo e comportamento histórico |
-| TR-002 | compatibility | `policy: active`, runtime conhecido | Executa se features atendidas |
-| TR-003 | compatibility | `policy: active`, runtime desconhecido | Executa por descriptor, sem core edit |
-| TR-004 | compatibility | Declarados indisponíveis | Avalia ativo quando policy permite |
-| TR-005 | unit | Required native, candidate advisory | Candidate eliminado |
-| TR-006 | integration | Runtime compatível, modelo incompatível | Falha explicada |
-| TR-007 | integration | Model switch no mesmo provider | Policy respeitada e snapshot congelado |
-| TR-008 | security | Provider switch não autorizado | Aprovação ou bloqueio |
-| TR-009 | conformance | Novo adapter fixture | Discovery, probe, cancel, tool, handoff e audit |
-| TR-010 | chaos | Alias muda após plan | Versão congelada ou renegociação |
-| TR-011 | offline | Catalog stale | Uso marcado ou decisão bloqueada |
-| TR-012 | regression | Corpus completo de manifests | Parse e routing sem alteração |
+| TR-001 | compatibility | Manifest without requirements | Active runtime and historical behavior |
+| TR-002 | compatibility | `policy: active`, known runtime | Runs if features are met |
+| TR-003 | compatibility | `policy: active`, unknown runtime | Runs through descriptor, with no core edit |
+| TR-004 | compatibility | Declared runtimes unavailable | Evaluates the active one when policy allows |
+| TR-005 | unit | Required native, advisory candidate | Candidate eliminated |
+| TR-006 | integration | Compatible runtime, incompatible model | Explained failure |
+| TR-007 | integration | Model switch on the same provider | Policy respected and snapshot frozen |
+| TR-008 | security | Unauthorized provider switch | Approval or block |
+| TR-009 | conformance | New fixture adapter | Discovery, probe, cancel, tool, handoff and audit |
+| TR-010 | chaos | Alias changes after plan | Frozen version or renegotiation |
+| TR-011 | offline | Stale catalog | Marked use or blocked decision |
+| TR-012 | regression | Full manifest corpus | Parse and routing unchanged |
 
 ## 3. Gauntlet Engine
 
-| ID | Nível | Cenário | Resultado esperado |
+| ID | Level | Scenario | Expected result |
 |---|---|---|---|
-| TG-001 | contract | Brief verificável | Success contract e plan completos |
-| TG-002 | contract | Brief ambíguo crítico | `human_required`, sem produção |
-| TG-003 | policy | Producer tenta julgar final | Rejeitado ou waiver explícito |
-| TG-004 | unit | `max_rounds` atingido | Stop reason correto |
-| TG-005 | unit | `max_cost` sem saldo | Sem novo dispatch |
-| TG-006 | unit | Duas rounds sem delta | `no_progress` |
-| TG-007 | regression | Revision quebra gate aprovado | Candidate não selecionado |
-| TG-008 | integration | Candidates paralelos | Artifacts isolados e lineage preservada |
-| TG-009 | integration | Judge disagreement | Regra de arbitragem ou parada |
-| TG-010 | E2E | Light, balanced, exhaustive | Limites e DAG correspondentes |
-| TG-011 | E2E | Business → squads → judges | Accountability organizacional visível |
-| TG-012 | experiment | Direct versus compute-matched | Métricas de qualidade, custo e latência registradas |
+| TG-001 | contract | Verifiable brief | Complete success contract and plan |
+| TG-002 | contract | Critically ambiguous brief | `human_required`, no production |
+| TG-003 | policy | Producer tries to be the final judge | Rejected or explicit waiver |
+| TG-004 | unit | `max_rounds` reached | Correct stop reason |
+| TG-005 | unit | `max_cost` with no balance | No new dispatch |
+| TG-006 | unit | Two rounds with no delta | `no_progress` |
+| TG-007 | regression | Revision breaks an approved gate | Candidate not selected |
+| TG-008 | integration | Parallel candidates | Isolated artifacts and preserved lineage |
+| TG-009 | integration | Judge disagreement | Arbitration rule or stop |
+| TG-010 | E2E | Light, balanced, exhaustive | Matching limits and DAG |
+| TG-011 | E2E | Business → squads → judges | Visible organizational accountability |
+| TG-012 | experiment | Direct versus compute-matched | Quality, cost and latency metrics recorded |
 
-## 4. Glance e Projects
+## 4. Glance and Projects
 
-| ID | Nível | Cenário | Resultado esperado |
+| ID | Level | Scenario | Expected result |
 |---|---|---|---|
-| TL-001 | golden | CLI e web criam mesmo plano | Manifesto e scaffold equivalentes |
-| TL-002 | migration | Adotar Project com arquivos customizados | Nenhuma sobrescrita |
-| TL-003 | persistence | Reiniciar Glance durante chat | Conversation e Run preservados |
-| TL-004 | stream | Queda e reconnect | Retoma após último sequence sem lacuna |
-| TL-005 | projection | Chat, timeline, DAG e cost | Mesmos event IDs e totals |
-| TL-006 | command | Retry de command | Um side effect |
-| TL-007 | runtime | Steer unsupported | UI explica, não emula |
-| TL-008 | security | CSRF, Origin, IDOR e traversal | Bloqueados |
-| TL-009 | security | Shell arbitrário do browser | Não existe rota |
-| TL-010 | accessibility | Teclado, screen reader, 400%, motion | WCAG 2.2 AA |
-| TL-011 | recovery | Run ativo no restart | Reattach, resume ou stalled; não failure automático |
-| TL-012 | Gauntlet UI | Expandir round e scorecard | Candidate, crítica, revision, custo e stop reason ligados |
+| TL-001 | golden | CLI and web create the same plan | Equivalent manifest and scaffold |
+| TL-002 | migration | Adopt a Project with custom files | Nothing overwritten |
+| TL-003 | persistence | Restart Glance during chat | Conversation and Run preserved |
+| TL-004 | stream | Drop and reconnect | Resumes after last sequence with no gap |
+| TL-005 | projection | Chat, timeline, DAG and cost | Same event IDs and totals |
+| TL-006 | command | Command retry | One side effect |
+| TL-007 | runtime | Steer unsupported | UI explains, does not emulate |
+| TL-008 | security | CSRF, Origin, IDOR and traversal | Blocked |
+| TL-009 | security | Arbitrary shell from the browser | No such route |
+| TL-010 | accessibility | Keyboard, screen reader, 400%, motion | WCAG 2.2 AA |
+| TL-011 | recovery | Active Run on restart | Reattach, resume or stalled; no automatic failure |
+| TL-012 | Gauntlet UI | Expand round and scorecard | Candidate, critique, revision, cost and stop reason linked |
 
-## 5. Não regressão organizacional
+## 5. Organizational non-regression
 
-- Golden corpus de todos os `business.yaml`, `squad.yaml`, agents, tasks e workflows.
-- Snapshot de routing antes e depois.
-- Symlinks de DNA preservados.
-- Nenhum write em businesses, squads ou mind-clones durante negotiation.
-- HANDOFF e summaries continuam legíveis.
-- Base packs permanecem limpos de state, provenance per-user e watermark de comprador.
-- Install, update e uninstall passam em macOS, Linux e Windows suportados.
+- Golden corpus of every `business.yaml`, `squad.yaml`, agent, task and workflow.
+- Routing snapshot before and after.
+- DNA symlinks preserved.
+- No writes to businesses, squads or mind-clones during negotiation.
+- HANDOFF and summaries stay readable.
+- Base packs stay clean of state, per-user provenance and buyer watermark.
+- Install, update and uninstall pass on supported macOS, Linux and Windows.
 
-## 6. Gates de release
+## 6. Release gates
 
 1. `terminal_state_disagreement_total = 0`.
 2. `gate_without_artifact_total = 0`.
-3. `legacy_projection_parity_rate = 100%` durante a janela canário.
-4. Nenhuma vulnerabilidade high ou critical aberta.
-5. Nenhuma regressão de routing no corpus.
-6. Replay e restore ensaiados.
-7. Glance passa WCAG 2.2 AA.
-8. Gauntlet demonstra parada finita em fault injection.
+3. `legacy_projection_parity_rate = 100%` during the canary window.
+4. No open high or critical vulnerability.
+5. No routing regression in the corpus.
+6. Replay and restore rehearsed.
+7. Glance passes WCAG 2.2 AA.
+8. Gauntlet shows a finite stop under fault injection.

@@ -1,28 +1,32 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Nirvana-OS — você fala, sua equipe trabalha</title>
-<meta name="description" content="Nirvana-OS transforma o agente que você já usa num maestro que comanda empresas inteiras. A mesma frase funciona no Claude Code, Codex, Antigravity, Grok, Kimi e Hermes.">
+<title>Nirvana-OS — you talk, your team does the work</title>
+<meta name="description" content="Nirvana-OS turns the agent you already use into a conductor that runs entire businesses. The same sentence works in Claude Code, Codex, Antigravity, Grok, Kimi and Hermes.">
 <link rel="canonical" href="https://gutomec.github.io/nirvana-os-engine/">
+<link rel="alternate" hreflang="en" href="https://gutomec.github.io/nirvana-os-engine/">
+<link rel="alternate" hreflang="pt-BR" href="https://gutomec.github.io/nirvana-os-engine/index.pt-BR.html">
+<link rel="alternate" hreflang="x-default" href="https://gutomec.github.io/nirvana-os-engine/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Nirvana-OS">
-<meta property="og:locale" content="pt_BR">
-<meta property="og:title" content="Nirvana-OS — você fala, sua equipe trabalha">
-<meta property="og:description" content="Nirvana-OS transforma o agente que você já usa num maestro que comanda empresas inteiras. A mesma frase funciona no Claude Code, Codex, Antigravity, Grok, Kimi e Hermes.">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="pt_BR">
+<meta property="og:title" content="Nirvana-OS — you talk, your team does the work">
+<meta property="og:description" content="Nirvana-OS turns the agent you already use into a conductor that runs entire businesses. The same sentence works in Claude Code, Codex, Antigravity, Grok, Kimi and Hermes.">
 <meta property="og:url" content="https://gutomec.github.io/nirvana-os-engine/">
 <meta property="og:image" content="https://gutomec.github.io/nirvana-os-engine/assets/og/og-home.jpg">
 <meta property="og:image:secure_url" content="https://gutomec.github.io/nirvana-os-engine/assets/og/og-home.jpg">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Nirvana-OS — você fala, sua equipe trabalha">
+<meta property="og:image:alt" content="Nirvana-OS — you talk, your team does the work">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Nirvana-OS — você fala, sua equipe trabalha">
-<meta name="twitter:description" content="Nirvana-OS transforma o agente que você já usa num maestro que comanda empresas inteiras. A mesma frase funciona no Claude Code, Codex, Antigravity, Grok, Kimi e Hermes.">
+<meta name="twitter:title" content="Nirvana-OS — you talk, your team does the work">
+<meta name="twitter:description" content="Nirvana-OS turns the agent you already use into a conductor that runs entire businesses. The same sentence works in Claude Code, Codex, Antigravity, Grok, Kimi and Hermes.">
 <meta name="twitter:image" content="https://gutomec.github.io/nirvana-os-engine/assets/og/og-home.jpg">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Nirvana-OS", "applicationCategory": "DeveloperApplication", "operatingSystem": "macOS, Windows, Linux", "url": "https://gutomec.github.io/nirvana-os-engine/", "downloadUrl": "https://gutomec.github.io/nirvana-os-engine/install.html", "inLanguage": "pt-BR", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Nirvana-OS", "applicationCategory": "DeveloperApplication", "operatingSystem": "macOS, Windows, Linux", "url": "https://gutomec.github.io/nirvana-os-engine/", "downloadUrl": "https://gutomec.github.io/nirvana-os-engine/install.html", "inLanguage": "en", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
 <link rel="preload" href="./assets/fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="./assets/fonts/geist-mono.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="./assets/site.css">
@@ -31,7 +35,7 @@
 /* Home only. The shared base (tokens, fonts, header, container, footer,
    command blocks, tables, theme) is assets/site.css. */
 
-/* ─── Alternador de runtime ──────────────────────────────────────── */
+/* ─── Runtime switcher ──────────────────────────────────────────── */
 .rt-tabs{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:20px}
 .rt-tab{display:inline-flex; align-items:center; gap:8px; background:var(--surface);
         border:1px solid var(--border); border-radius:999px; padding:8px 15px; cursor:pointer;
@@ -42,7 +46,7 @@
 .rt-tab .g{width:15px; text-align:center; font-size:14px; line-height:1}
 .rt-tab:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
 
-/* Chrome genérico de app (cada runtime pinta o seu por cima) */
+/* Generic app chrome (each runtime paints its own on top) */
 .app{border-radius:12px; overflow:hidden; border:1px solid var(--ch-border,#232326);
      background:var(--ch-bg,#0b0b0c); box-shadow:0 18px 46px -22px rgba(0,0,0,.55)}
 .app-bar{display:flex; align-items:center; gap:10px; padding:9px 13px;
@@ -57,9 +61,9 @@
         border-radius:7px; font-family:var(--mono); font-size:11px; padding:3px 8px; cursor:pointer}
 .replay:hover{color:var(--ch-text,#f2f2ef)}
 .replay:focus-visible{outline:2px solid var(--ch-accent,#EB3514); outline-offset:2px}
-/* O terminal rola DENTRO da própria caixa. A página nunca rola na horizontal:
-   linhas longas de mono (as árvores, os caminhos) empurravam o body inteiro e
-   cortavam o h1 no celular. */
+/* The terminal scrolls INSIDE its own box. The page never scrolls sideways:
+   long mono lines (the trees, the paths) used to push the whole body and
+   clip the h1 on phones. */
 .app-body{padding:16px 15px 18px; font-family:var(--mono); font-size:13.2px; line-height:1.75;
           color:var(--ch-text,#e9e9e6); min-height:330px; white-space:pre-wrap;
           overflow-wrap:anywhere; overflow-x:auto}
@@ -74,14 +78,14 @@
 .rt-note .i{flex:none; width:18px; height:18px; border-radius:50%; border:1px solid var(--border);
             font-family:var(--mono); font-size:11px; display:grid; place-items:center; color:var(--faint); margin-top:3px}
 
-/* ─── Fluxo ──────────────────────────────────────────────────────── */
+/* ─── Flow ──────────────────────────────────────────────────────── */
 .flow{display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); margin-top:8px}
 .fc{background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:17px}
 .fc .n{font-family:var(--mono); font-size:11px; color:var(--accent-ink); letter-spacing:.1em; margin-bottom:9px}
 .fc h3{font-size:1rem; font-weight:600; margin-bottom:6px}
 .fc p{margin:0; font-size:14px; color:var(--muted); line-height:1.55}
 
-/* ─── Materiais ──────────────────────────────────────────────────── */
+/* ─── Materials ─────────────────────────────────────────────────── */
 .mats{display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(255px,1fr))}
 .mat{background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:20px}
 .mat .sym{font-family:var(--mono); color:var(--accent); font-size:15px; margin-bottom:11px}
@@ -89,11 +93,11 @@
 .mat p{margin:0 0 12px; font-size:14.5px; color:var(--muted)}
 .mat .path{font-family:var(--mono); font-size:12px; color:var(--faint)}
 
-/* ─── Frases ─────────────────────────────────────────────────────── */
+/* ─── Phrases ───────────────────────────────────────────────────── */
 .says{display:grid; gap:12px}
 .say .what{display:block; font-family:var(--sans); font-size:13.5px; color:var(--faint); margin-top:9px}
 
-/* ─── Aviso de cópia ─────────────────────────────────────────────── */
+/* ─── Copy notice ───────────────────────────────────────────────── */
 .toast{position:fixed; left:50%; bottom:26px; transform:translateX(-50%) translateY(14px);
        background:var(--text); color:var(--bg); font-family:var(--mono); font-size:12.5px;
        padding:9px 15px; border-radius:9px; opacity:0; pointer-events:none; transition:.2s; z-index:60}
@@ -106,124 +110,125 @@
 </head>
 <body>
 
-<a class="skip" href="#conteudo">Pular para o conteúdo</a>
+<a class="skip" href="#content">Skip to content</a>
 
 <header class="top">
   <div class="wrap">
     <a class="logo" href="#" aria-current="page"><span class="dot" aria-hidden="true"></span>Nirvana-OS</a>
     <nav aria-label="Site">
       <a class="sec" href="#runtimes">Runtimes</a>
-      <a class="sec" href="#fluxo">Como funciona</a>
-      <a class="sec" href="#materiais">Materiais</a>
-      <a class="sec" href="#comecar">Começar</a>
-      <a href="./install.html">Instalação</a>
+      <a class="sec" href="#how-it-works">How it works</a>
+      <a class="sec" href="#materials">Materials</a>
+      <a class="sec" href="#get-started">Get started</a>
+      <a href="./install.html">Install</a>
       <a href="./beta.html">Beta</a>
     </nav>
-    <button class="tt" id="tt" type="button" aria-label="Mudar o tema">tema</button>
+    <a class="lang" href="./index.pt-BR.html" hreflang="pt-BR" lang="pt-BR"><span class="lang-full">Português</span><span class="lang-short">PT</span></a>
+    <button class="tt" id="tt" type="button" aria-label="Change the theme">theme</button>
   </div>
 </header>
 
-<main class="wrap" id="conteudo">
+<main class="wrap" id="content">
 
   <section class="hero">
-    <div class="eyebrow">Camada de orquestração · open core</div>
-    <h1>Você fala.<br>Uma <em>organização inteira</em> trabalha.</h1>
-    <p class="lede">Você já tem um agente de terminal. Ele é afiado, e está sozinho. O Nirvana-OS o promove a maestro: você descreve o resultado em prosa e o sistema levanta as empresas, as equipes e os especialistas que entregam, vários ao mesmo tempo, com recibo de cada passo.</p>
+    <div class="eyebrow">Orchestration layer · open core</div>
+    <h1>You talk.<br>An <em>entire organization</em> gets to work.</h1>
+    <p class="lede">You already have a terminal agent. It's sharp, and it works alone. Nirvana-OS promotes it to conductor: you describe the outcome in plain prose, and the system brings in the businesses, teams and specialists that deliver it, several at once, with a receipt for every step.</p>
     <div class="cta">
-      <span class="cmd"><span class="p">$</span><span id="cmd">curl -fsSL https://gutomec.github.io/nirvana-os-engine/install.sh | bash</span><button id="cp" type="button">copiar</button></span>
-      <a class="ghost" href="#runtimes">Ver funcionando</a>
+      <span class="cmd"><span class="p">$</span><span id="cmd">curl -fsSL https://gutomec.github.io/nirvana-os-engine/install.sh | bash</span><button id="cp" type="button">copy</button></span>
+      <a class="ghost" href="#runtimes">See it in action</a>
     </div>
-    <p class="sub">macOS, Linux e WSL. No Windows, no PowerShell: <code>irm https://gutomec.github.io/nirvana-os-engine/install.ps1 | iex</code>. Um comando instala o Bun se faltar, instala o motor, se conecta aos runtimes que encontrar e pode rodar de novo quando quiser. O passo a passo de cada sistema está no <a href="./install.html">guia de instalação</a>.</p>
+    <p class="sub">macOS, Linux and WSL. On Windows, in PowerShell: <code>irm https://gutomec.github.io/nirvana-os-engine/install.ps1 | iex</code>. One command installs Bun if it's missing, installs the engine and connects to every runtime it finds, and you can run it again whenever you like. The step-by-step for each system is in the <a href="./install.html">install guide</a>.</p>
   </section>
 
   <section class="blk" id="runtimes">
-    <div class="kicker">A mesma frase, qualquer agente</div>
-    <h2 class="big">Você não aprende uma interface nova</h2>
-    <p class="intro">O Nirvana-OS não tem tela própria e não pede que você troque de ferramenta. Ele vive dentro do agente que você já abre todo dia: você conversa com o agente, e o agente usa o Nirvana. A frase abaixo é <strong>exatamente a mesma</strong> nos sete runtimes. Escolha o seu e veja acontecer.</p>
+    <div class="kicker">Same sentence, any agent</div>
+    <h2 class="big">No new interface to learn</h2>
+    <p class="intro">Nirvana-OS has no screen of its own and doesn't ask you to switch tools. It lives inside the agent you already open every day: you talk to the agent, and the agent uses Nirvana. The sentence below is <strong>exactly the same</strong> in all seven runtimes. Pick yours and watch it run.</p>
 
-    <div class="rt-tabs" role="tablist" aria-label="Escolha o runtime"></div>
+    <div class="rt-tabs" role="tablist" aria-label="Choose a runtime"></div>
     <div class="app" id="stage">
       <div class="app-bar">
         <span class="dots"><i></i><i></i><i></i></span>
         <span class="app-name"><span class="badge" id="ch-glyph">✳</span><span id="ch-name">Claude Code</span></span>
         <span class="app-ver" id="ch-ver">v2.1.220</span>
-        <button class="replay" id="replay" type="button" aria-label="Repetir animação">↻ replay</button>
+        <button class="replay" id="replay" type="button" aria-label="Replay the animation">↻ replay</button>
       </div>
       <div class="app-body" id="screen"></div>
     </div>
-    <p class="rt-note"><span class="i">i</span><span>O motor é o mesmo em todos. Muda só a aparência do runtime: o Nirvana-OS se liga a cada um que encontra na sua máquina e responde ao ser chamado pelo nome.</span></p>
+    <p class="rt-note"><span class="i">i</span><span>The engine is the same in all of them. Only the runtime's look changes: Nirvana-OS hooks into every runtime it finds on your machine and answers when you call it by name.</span></p>
   </section>
 
-  <section class="blk" id="fluxo">
-    <div class="kicker">O que acontece quando você fala</div>
-    <h2 class="big">De uma frase a um entregável com recibo</h2>
-    <p class="intro">Um agente sozinho responde a um prompt. Trabalho de verdade não é um prompt: é pesquisador, redator, revisor e operador puxando em direções diferentes, coordenados, com rastro. Hoje a cola é você. O Nirvana-OS tira você da cola.</p>
+  <section class="blk" id="how-it-works">
+    <div class="kicker">What happens when you talk</div>
+    <h2 class="big">From one sentence to a deliverable with a receipt</h2>
+    <p class="intro">A lone agent answers a prompt. Real work isn't a prompt: it's a researcher, a writer, a reviewer and an operator pulling in different directions, coordinated, leaving a trail. Today you are the glue holding them together. Nirvana-OS takes that job off your hands.</p>
     <div class="flow">
-      <div class="fc"><div class="n">01</div><h3>Você descreve</h3><p>Em prosa, o resultado que quer. Sem formulário, sem YAML, sem configuração.</p></div>
-      <div class="fc"><div class="n">02</div><h3>O maestro escolhe</h3><p>O orquestrador lê o brief e consulta os três registros: empresas, squads e mind-clones.</p></div>
-      <div class="fc"><div class="n">03</div><h3>Despacha em paralelo</h3><p>Convoca a combinação certa e roda tudo ao mesmo tempo, não um prompt de cada vez.</p></div>
-      <div class="fc"><div class="n">04</div><h3>Passa no portão</h3><p>Reconcilia o resultado atrás de um quality gate. O que não passa volta para revisão.</p></div>
-      <div class="fc"><div class="n">05</div><h3>Deixa o recibo</h3><p>Cada despacho fica registrado. Você audita quem fez o quê, quando e com qual custo.</p></div>
+      <div class="fc"><div class="n">01</div><h3>You describe it</h3><p>The outcome you want, in prose. No forms, no YAML, no configuration.</p></div>
+      <div class="fc"><div class="n">02</div><h3>The conductor chooses</h3><p>The orchestrator reads the brief and checks the three registries: businesses, squads and mind-clones.</p></div>
+      <div class="fc"><div class="n">03</div><h3>It dispatches in parallel</h3><p>It calls in the right combination and runs everything at once, not one prompt at a time.</p></div>
+      <div class="fc"><div class="n">04</div><h3>It clears the gate</h3><p>It reconciles the result behind a quality gate. Anything that fails goes back for revision.</p></div>
+      <div class="fc"><div class="n">05</div><h3>It leaves a receipt</h3><p>Every dispatch is logged. You can audit who did what, when and at what cost.</p></div>
     </div>
   </section>
 
-  <section class="blk" id="materiais">
-    <div class="kicker">Os três materiais</div>
-    <h2 class="big">Tudo é moldado por linguagem natural</h2>
-    <p class="intro">Não são conceitos abstratos: são diretórios na sua máquina, que você lê, versiona e edita. Uma única frase pode mobilizar muitos deles ao mesmo tempo.</p>
+  <section class="blk" id="materials">
+    <div class="kicker">The three materials</div>
+    <h2 class="big">Everything is shaped by natural language</h2>
+    <p class="intro">These aren't abstract concepts. They're directories on your machine that you can read, version and edit, and a single sentence can put many of them to work at once.</p>
     <div class="mats">
       <div class="mat">
         <div class="sym">▨</div>
-        <h3>Empresas</h3>
-        <p>Organizações autônomas com organograma. Cada funcionário chama squads para executar. Você descreve a empresa; o sistema escreve o organograma, os funcionários e os fluxos.</p>
+        <h3>Businesses</h3>
+        <p>Autonomous organizations with an org chart. Each employee calls on squads to get the work done. You describe the business; the system writes the org chart, the employees and the workflows.</p>
         <div class="path">~/businesses/</div>
       </div>
       <div class="mat">
         <div class="sym">◈</div>
         <h3>Squads</h3>
-        <p>Equipes portáteis de agentes, com tarefas e workflows que o agente despachado segue como método, e entregam artefato pronto. Validados contra o Squad Protocol v6.</p>
+        <p>Portable teams of agents, with tasks and workflows the dispatched agent follows as its method, that hand back a finished artifact. Validated against Squad Protocol v6.</p>
         <div class="path">~/squads/</div>
       </div>
       <div class="mat">
         <div class="sym">◉</div>
         <h3>Mind-clones</h3>
-        <p>DNA de persona em cinco camadas, injetado nos funcionários para que pensem e falem com o método de um mestre. Um especialista que você contrata para o assento certo.</p>
+        <p>Five-layer persona DNA, injected into employees so they think and speak with a master's method. A specialist you hire for the right seat.</p>
         <div class="path">~/businesses/_library/dna/</div>
       </div>
     </div>
   </section>
 
-  <section class="blk" id="frases">
-    <div class="kicker">Tudo é uma frase</div>
-    <h2 class="big">O que dizer no primeiro dia</h2>
-    <p class="intro">Você não escreve código, não preenche formulário e não edita configuração. Você conversa, dentro do runtime que já usa, chamando o sistema pelo nome.</p>
+  <section class="blk" id="phrases">
+    <div class="kicker">Everything is a sentence</div>
+    <h2 class="big">What to say on day one</h2>
+    <p class="intro">You don't write code, fill out forms or edit configuration. You talk, inside the runtime you already use, and call the system by name.</p>
     <div class="says">
-      <div class="say"><b>Use o Nirvana-OS para</b> criar uma empresa chamada podcast-empire que produz, publica e monetiza 3 podcasts ao mesmo tempo. Cada programa com nicho próprio, apresentador de IA, calendário editorial e funil de monetização independente. Uns 7 funcionários.<span class="what">Roda a fábrica de empresas e entrega o organograma staffado, validado contra o Business Protocol.</span></div>
-      <div class="say"><b>Use o Nirvana-OS:</b> como se estrutura uma agência de marketing moderna e completa? Me dê a hierarquia, os cargos-chave e quem são os melhores especialistas do mundo para cada assento.<span class="what">Responde com organograma real e os nomes dos operadores cujo método cada assento deveria encarnar. Depois é só pedir para clonar e montar.</span></div>
-      <div class="say"><b>Use o Nirvana-OS para</b> gerar um squad de automação de e-commerce headless, com agentes para catálogo, checkout, estoque e suporte. Valide contra o Squad Protocol.<span class="what">Sai um squad completo com agentes, tarefas, workflows, schemas e README, tudo validado.</span></div>
-      <div class="say"><b>Use o Nirvana-OS para</b> transformar a obra pública de &lt;autor&gt; num mind-clone completo pela fábrica de gênios.<span class="what">Converte um corpo de trabalho público em DNA de persona que seus funcionários passam a usar como conselheiro.</span></div>
+      <div class="say"><b>Use Nirvana-OS to</b> create a business called podcast-empire that produces, publishes and monetizes 3 podcasts at the same time. Each show gets its own niche, AI host, editorial calendar and independent monetization funnel. About 7 employees.<span class="what">Runs the business factory and delivers a fully staffed org chart, validated against the Business Protocol.</span></div>
+      <div class="say"><b>Use Nirvana-OS:</b> how is a modern, full-service marketing agency structured? Give me the hierarchy, the key roles and the best specialists in the world for each seat.<span class="what">Answers with a real org chart and the names of the operators whose method each seat should embody. From there, just ask it to clone them and build the team.</span></div>
+      <div class="say"><b>Use Nirvana-OS to</b> generate a headless e-commerce automation squad, with agents for catalog, checkout, inventory and support. Validate it against the Squad Protocol.<span class="what">Out comes a complete squad with agents, tasks, workflows, schemas and a README, all validated.</span></div>
+      <div class="say"><b>Use Nirvana-OS to</b> turn the public work of &lt;author&gt; into a complete mind-clone through the genius factory.<span class="what">Converts a public body of work into persona DNA that your employees then consult as an advisor.</span></div>
     </div>
   </section>
 
-  <section class="blk" id="comecar">
-    <div class="kicker">Começar</div>
-    <h2 class="big">Instale em um comando</h2>
-    <p class="intro">O motor é grátis e público. Ele não embarca conteúdo: cria as bibliotecas vazias e você preenche, conversando. Se quiser conteúdo curado e pronto, os pacotes são o atalho.</p>
+  <section class="blk" id="get-started">
+    <div class="kicker">Get started</div>
+    <h2 class="big">Install with one command</h2>
+    <p class="intro">The engine is free and public. It ships with no content: it creates empty libraries, and you fill them by talking. If you want curated, ready-made content, packs are the shortcut.</p>
     <div class="cta">
       <span class="cmd"><span class="p">$</span><span>curl -fsSL https://gutomec.github.io/nirvana-os-engine/install.sh | bash</span></span>
-      <a class="ghost" href="./install.html">Guia ilustrado, passo a passo</a>
+      <a class="ghost" href="./install.html">Illustrated step-by-step guide</a>
     </div>
-    <p class="sub">Windows (PowerShell): <code>irm https://gutomec.github.io/nirvana-os-engine/install.ps1 | iex</code>. No Ubuntu e no WSL, instale antes o <code>curl</code> e o <code>unzip</code>; o <a href="./install.html">guia</a> tem cada sistema.</p>
+    <p class="sub">Windows (PowerShell): <code>irm https://gutomec.github.io/nirvana-os-engine/install.ps1 | iex</code>. On Ubuntu and WSL, install <code>curl</code> and <code>unzip</code> first; the <a href="./install.html">guide</a> covers every system.</p>
     <table class="tbl">
-      <thead><tr><th>Você diz ao agente</th><th>Ele roda</th></tr></thead>
+      <thead><tr><th>You tell the agent</th><th>It runs</th></tr></thead>
       <tbody>
-        <tr><td>"Confira se o Nirvana-OS está instalado corretamente."</td><td><code>nrv doctor</code></td></tr>
-        <tr><td>"Prepare esta pasta como um projeto do Nirvana-OS."</td><td><code>nrv init .</code></td></tr>
-        <tr><td>"Quais empresas e squads eu tenho?"</td><td><code>nrv list-businesses</code>, <code>nrv list-squads</code></td></tr>
-        <tr><td>"Atualize o Nirvana-OS."</td><td><code>nrv update</code></td></tr>
+        <tr><td>"Check that Nirvana-OS is installed correctly."</td><td><code>nrv doctor</code></td></tr>
+        <tr><td>"Set up this folder as a Nirvana-OS project."</td><td><code>nrv init .</code></td></tr>
+        <tr><td>"Which businesses and squads do I have?"</td><td><code>nrv list-businesses</code>, <code>nrv list-squads</code></td></tr>
+        <tr><td>"Update Nirvana-OS."</td><td><code>nrv update</code></td></tr>
       </tbody>
     </table>
-    <p class="sub" style="margin-top:16px">Os comandos são do seu agente. Essa é a regra que a página inteira prova: <strong>você fala, o agente executa</strong>. Para instalar o beta ou voltar à versão estável, veja a <a href="./beta.html">página do beta</a>.</p>
+    <p class="sub" style="margin-top:16px">The commands belong to your agent. That's the rule this whole page proves: <strong>you talk, the agent executes</strong>. To install the beta or go back to the stable release, see the <a href="./beta.html">beta page</a>.</p>
   </section>
 
 </main>
@@ -231,26 +236,27 @@
 <footer>
   <div class="wrap">
     <div class="links">
-      <a href="./install.html">Instalação</a>
+      <a href="./install.html">Install</a>
       <a href="./beta.html">Beta</a>
-      <a href="./install.html#problemas">Solução de problemas</a>
-      <a href="https://github.com/gutomec/nirvana-os-engine">Código no GitHub</a>
-      <a href="https://github.com/gutomec/nirvana-os-engine/blob/main/docs/CLI.md">Referência do nrv</a>
+      <a href="./install.html#troubleshooting">Troubleshooting</a>
+      <a href="https://github.com/gutomec/nirvana-os-engine">Source on GitHub</a>
+      <a href="https://github.com/gutomec/nirvana-os-engine/blob/main/docs/CLI.md">nrv reference</a>
       <a href="https://github.com/gutomec/nirvana-os-engine/blob/main/CHANGELOG.md">Changelog</a>
-      <a href="https://squads.sh/pt/packs">Pacotes</a>
+      <a href="https://squads.sh/en/packs">Packs</a>
     </div>
-    <div>Nirvana-OS · motor open source sob licença MIT · autoria de Luiz Gustavo Vieira Rodrigues.</div>
+    <nav class="langs" aria-label="Language"><a href="./index.html" hreflang="en" lang="en" aria-current="page">English</a><a href="./index.pt-BR.html" hreflang="pt-BR" lang="pt-BR">Português</a></nav>
+    <div>Nirvana-OS · open source engine under the MIT license · created by Luiz Gustavo Vieira Rodrigues.</div>
   </div>
 </footer>
 
-<div class="toast" id="toast">copiado</div>
+<div class="toast" id="toast">copied</div>
 
 <script>
 (function(){
   "use strict";
   var reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  /* ── Copiar ───────────────────────────────────────────────────── */
+  /* ── Copy ─────────────────────────────────────────────────────── */
   var toast = document.getElementById("toast");
   function flash(){ toast.classList.add("on"); setTimeout(function(){ toast.classList.remove("on"); }, 1250); }
   document.getElementById("cp").addEventListener("click", function(){
@@ -259,11 +265,11 @@
   });
 
   /* ── Runtimes ─────────────────────────────────────────────────────
-     Cada entrada carrega o chrome do runtime (paleta + glifo + prompt)
-     e o roteiro da cena. O BRIEF é literalmente o mesmo em todos: é a
-     tese da seção. Só muda a moldura.
+     Each entry carries the runtime's chrome (palette + glyph + prompt)
+     and the scene script. The BRIEF is literally the same in all of them:
+     that is the section's point. Only the frame changes.
   ─────────────────────────────────────────────────────────────────── */
-  var BRIEF = "Use o Nirvana-OS para produzir o relatório trimestral da minha marca: pesquisa de concorrência, análise dos números e um PDF final pronto para o board.";
+  var BRIEF = "Use Nirvana-OS to produce my brand's quarterly report: competitor research, analysis of the numbers and a final PDF ready for the board.";
 
   function scene(r){
     return [
@@ -273,23 +279,23 @@
       {t:"line", s:""},
       {t:"line", s:r.think, c:"dim"},
       {t:"pause", ms:260},
-      {t:"line", s:"  harness · lendo o brief e consultando os três registros", c:"dim"},
-      {t:"line", s:"  ├─ empresas .......... 1 selecionada   " + r.mark + " brand-intelligence", c:"dim"},
-      {t:"line", s:"  ├─ squads ............ 3 convocados    " + r.mark + " niche-radar · data-forge · brandcraft", c:"dim"},
-      {t:"line", s:"  └─ mind-clones ....... 4 injetados     " + r.mark + " nos assentos correspondentes", c:"dim"},
+      {t:"line", s:"  harness · reading the brief and checking the three registries", c:"dim"},
+      {t:"line", s:"  ├─ businesses ........ 1 selected      " + r.mark + " brand-intelligence", c:"dim"},
+      {t:"line", s:"  ├─ squads ............ 3 called in     " + r.mark + " niche-radar · data-forge · brandcraft", c:"dim"},
+      {t:"line", s:"  └─ mind-clones ....... 4 injected      " + r.mark + " into the matching seats", c:"dim"},
       {t:"pause", ms:300},
       {t:"line", s:""},
-      {t:"line", s:r.run + " despachando 3 squads em paralelo"},
-      {t:"line", s:"   " + r.ok + " niche-radar      concorrência mapeada        18 fontes"},
-      {t:"line", s:"   " + r.ok + " data-forge       números consolidados        7 planilhas"},
-      {t:"line", s:"   " + r.ok + " brandcraft       relatório diagramado        24 páginas"},
+      {t:"line", s:r.run + " dispatching 3 squads in parallel"},
+      {t:"line", s:"   " + r.ok + " niche-radar      competitors mapped          18 sources"},
+      {t:"line", s:"   " + r.ok + " data-forge       numbers consolidated        7 spreadsheets"},
+      {t:"line", s:"   " + r.ok + " brandcraft       report laid out             24 pages"},
       {t:"pause", ms:240},
       {t:"line", s:""},
-      {t:"line", s:"   " + r.ok + " quality gate     aprovado", c:"ok"},
-      {t:"line", s:"   " + r.ok + " recibo           .harness-logs/audit.jsonl", c:"ok"},
+      {t:"line", s:"   " + r.ok + " quality gate     passed", c:"ok"},
+      {t:"line", s:"   " + r.ok + " receipt          .harness-logs/audit.jsonl", c:"ok"},
       {t:"line", s:""},
-      {t:"line", s:"Pronto: outputs/relatorio-trimestral.pdf", c:"you"},
-      {t:"line", s:"3 squads · 4 mind-clones · 1 empresa · tudo auditável", c:"dim"}
+      {t:"line", s:"Done: outputs/quarterly-report.pdf", c:"you"},
+      {t:"line", s:"3 squads · 4 mind-clones · 1 business · all auditable", c:"dim"}
     ];
   }
 
@@ -297,32 +303,32 @@
     { id:"claude", name:"Claude Code", ver:"v2.1.220", glyph:"✳",
       css:{ "--ch-bg":"#1f1e1c", "--ch-bar":"#2a2825", "--ch-border":"#3a3733", "--ch-text":"#f0eee6",
             "--ch-dim":"#9a958a", "--ch-accent":"#d97757", "--ch-ok":"#7fb37f" },
-      prompt:"> ", think:"✳ Pensando…", mark:"✓", run:"⏺", ok:"⎿" },
+      prompt:"> ", think:"✳ Thinking…", mark:"✓", run:"⏺", ok:"⎿" },
 
     { id:"codex", name:"Codex CLI", ver:"v0.139.0", glyph:"▌",
       css:{ "--ch-bg":"#0d0d0d", "--ch-bar":"#161616", "--ch-border":"#262626", "--ch-text":"#ededed",
             "--ch-dim":"#8e8e8e", "--ch-accent":"#10a37f", "--ch-ok":"#10a37f" },
-      prompt:"› ", think:"• Trabalhando…", mark:"·", run:"›", ok:"·" },
+      prompt:"› ", think:"• Working…", mark:"·", run:"›", ok:"·" },
 
     { id:"antigravity", name:"Antigravity", ver:"agy v1.0.16", glyph:"◭",
       css:{ "--ch-bg":"#0f1115", "--ch-bar":"#171a20", "--ch-border":"#242830", "--ch-text":"#e6e8ec",
             "--ch-dim":"#8f95a1", "--ch-accent":"#a78bfa", "--ch-ok":"#6ee7b7" },
-      prompt:"◭ ", think:"◭ Planejando…", mark:"›", run:"◭", ok:"✓" },
+      prompt:"◭ ", think:"◭ Planning…", mark:"›", run:"◭", ok:"✓" },
 
     { id:"grok", name:"Grok", ver:"v0.2.103", glyph:"✕",
       css:{ "--ch-bg":"#000000", "--ch-bar":"#0c0c0c", "--ch-border":"#1f1f1f", "--ch-text":"#f5f5f5",
             "--ch-dim":"#8b8b8b", "--ch-accent":"#ffffff", "--ch-ok":"#c9c9c9" },
-      prompt:"✕ ", think:"✕ Raciocinando…", mark:"—", run:"▸", ok:"·" },
+      prompt:"✕ ", think:"✕ Reasoning…", mark:"—", run:"▸", ok:"·" },
 
     { id:"kimi", name:"Kimi Code", ver:"kimi-cli", glyph:"◐",
       css:{ "--ch-bg":"#101010", "--ch-bar":"#181818", "--ch-border":"#272727", "--ch-text":"#ececec",
             "--ch-dim":"#8d8d8d", "--ch-accent":"#7c9cff", "--ch-ok":"#79d17a" },
-      prompt:"◐ ", think:"◐ Pensando…", mark:"·", run:"◐", ok:"✓" },
+      prompt:"◐ ", think:"◐ Thinking…", mark:"·", run:"◐", ok:"✓" },
 
     { id:"hermes", name:"Hermes", ver:"nrv-hermes", glyph:"⌁",
       css:{ "--ch-bg":"#0b0c10", "--ch-bar":"#131520", "--ch-border":"#212436", "--ch-text":"#e9eaf0",
             "--ch-dim":"#8c90a4", "--ch-accent":"#ffb454", "--ch-ok":"#7ee787" },
-      prompt:"⌁ ", think:"⌁ Orquestrando…", mark:"·", run:"⌁", ok:"✓" }
+      prompt:"⌁ ", think:"⌁ Orchestrating…", mark:"·", run:"⌁", ok:"✓" }
   ];
 
   var stage  = document.getElementById("stage");
@@ -381,7 +387,7 @@
         return;
       }
 
-      /* linha */
+      /* line */
       at(t, function(){
         var d = document.createElement("div");
         if(st.c) d.className = st.c;
@@ -407,10 +413,10 @@
 
   document.getElementById("replay").addEventListener("click", function(){ play(current); });
 
-  /* Pinta o estado FINAL na hora, sem animação. Se o JS falhar depois, se a
-     aba abrir fora da viewport ou se o observer nunca disparar, o leitor ainda
-     vê a cena inteira — nunca uma caixa preta vazia. A animação só reescreve
-     por cima quando o bloco entra em tela. */
+  /* Paint the FINAL state at once, without animation. If the JS fails later,
+     the tab opens outside the viewport or the observer never fires, the
+     reader still sees the whole scene, never an empty black box. The
+     animation only repaints over it once the block is on screen. */
   function paintStatic(r){
     clearTimers();
     screen.innerHTML = "";
@@ -438,8 +444,8 @@
       en.forEach(function(e){ if(e.isIntersecting) kick(); });
     }, { threshold:.2 });
     io.observe(stage);
-    /* rede de segurança: se o observer não disparar (headless, viewport
-       estranha), anima assim que a página assenta. */
+    /* safety net: if the observer never fires (headless, odd viewport),
+       animate once the page settles. */
     setTimeout(kick, 1200);
   } else {
     kick();

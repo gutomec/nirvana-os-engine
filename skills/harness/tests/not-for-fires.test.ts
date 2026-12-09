@@ -109,14 +109,14 @@ describe("the gate runs and reports", () => {
         squad: "one-squad",
         not_for: [
           "live streaming",                                                     // fires: substring
-          "auditar um artefato pronto e emitir laudo completo com correções",   // dead: too long
+          "audit a finished artifact and issue a complete report with corrections", // dead: too long
         ],
       }],
     })]);
     expect(r.code).toBe(0);
     expect(r.out).toContain("one-squad");
     expect(r.out).toMatch(/1\/2 dead/);
-    expect(r.out).toContain("auditar um artefato pronto");
+    expect(r.out).toContain("audit a finished artifact");
   }, 60_000);
 
   test("the firing rule is length, and the report shows it", () => {

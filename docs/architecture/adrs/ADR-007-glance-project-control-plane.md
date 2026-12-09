@@ -1,20 +1,20 @@
-# ADR-007: Glance como control plane de Projects
+# ADR-007: Glance as the Projects control plane
 
-**Status:** proposto
-**Requisitos:** GL-001 a GL-007
+**Status:** proposed
+**Requirements:** GL-001 to GL-007
 
-## Contexto
+## Context
 
-Glance já observa e aciona o engine, mas Projects são descobertos heuristicamente, chat e jobs são efêmeros e `nrv serve` mantém outro modelo operacional.
+Glance already observes and drives the engine, but Projects are discovered heuristically, chat and jobs are ephemeral, and `nrv serve` keeps a different operational model.
 
-## Decisão
+## Decision
 
-Glance, CLI e `nrv serve` chamam os mesmos application services. `nrv init` continua contrato público e delega ao `ProjectService`. Project recebe ID estável e manifesto `.nirvana/project.yaml`. Conversation e Message são persistentes. Chat, timeline, DAG, lineage, costs e gates são projections do journal e transcript vinculados.
+Glance, CLI and `nrv serve` call the same application services. `nrv init` remains a public contract and delegates to `ProjectService`. A Project gets a stable ID and a `.nirvana/project.yaml` manifest. Conversation and Message are persistent. Chat, timeline, DAG, lineage, costs and gates are projections of the linked journal and transcript.
 
-## Consequências
+## Consequences
 
-Glance deixa de ser fonte ou parser heurístico. Commands são tipados e idempotentes. A UI representa business, squad e mind-clone antes de runtime e model. WCAG 2.2 AA é gate.
+Glance stops being a source or a heuristic parser. Commands are typed and idempotent. The UI represents business, squad and mind-clone before runtime and model. WCAG 2.2 AA is a gate.
 
-## Alternativas rejeitadas
+## Rejected alternatives
 
-Projeto exclusivo do Glance; `localStorage` como histórico; executar shell do browser; interpretar stdout do `nrv init` como API permanente.
+A Glance-only project; `localStorage` as history; running shell from the browser; interpreting the stdout of `nrv init` as a permanent API.

@@ -9,6 +9,10 @@
 // becomes "blcp" and `.{0,24}` contributes "0" and "24". The route could not
 // win a natural-language brief, so `routeFires` at stage3Decide (correct, and
 // deliberately untouched here) never had a route leader to filter for.
+//
+// The Portuguese literals in these patterns (`seguran[çc]a`, `cap[ií]tulo`,
+// `conciliacao_bancaria`) are library data: many live routes are written in
+// Portuguese, and their accented character classes are what is under test.
 import { describe, expect, test, afterAll } from "bun:test";
 import { createRequire } from "node:module";
 
@@ -121,7 +125,7 @@ describe("business_route documents index pattern literals", () => {
     const docs = router.buildMatchDocs(
       {
         schema_version: "1.0.0",
-        squads: { "generic-writer": { description: "Escreve textos e revisões para o meu time", domains: ["writing"] } },
+        squads: { "generic-writer": { description: "Writes texts and reviews for my team", domains: ["writing"] } },
         capabilities: {},
       },
       {
@@ -133,7 +137,7 @@ describe("business_route documents index pattern literals", () => {
       },
     );
     const index = bm25.buildIndex(docs);
-    const ranked = bm25.query(index, "preciso de uma revisão de segurança no meu monorepo", { topK: 5 });
+    const ranked = bm25.query(index, "I need a security review of my monorepo", { topK: 5 });
     expect(ranked.length).toBeGreaterThan(0);
     expect(ranked[0].doc?.meta?.type).toBe("business_route");
     expect(ranked[0].doc?.meta?.route_to).toBe("sf-security-engineer");

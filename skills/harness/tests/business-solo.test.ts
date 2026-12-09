@@ -73,10 +73,10 @@ describe("voices for the request", () => {
   });
 
   test("with the Jev on, it picks among the search's hits and the seats' assigned voices", () => {
-    // A person the request only describes ("o autor de Rápido e Devagar") is often a seat's voice the words never reach.
+    // A person the request only describes ("the author of Thinking, Fast and Slow") is often a seat's voice the words never reach.
     const seen: string[][] = [];
     const rerank = (cands: string[]) => { seen.push(cands); return { ok: true, slug: "copy-legend", confidence: 0.97 }; };
-    const r = requestVoices("## Request (verbatim)\nUm livro na linha do autor de Rápido e Devagar\n", seats as any, library, [], () => [hit("off-topic", true)], 3, { rerank });
+    const r = requestVoices("## Request (verbatim)\nA book in the vein of the author of Thinking, Fast and Slow\n", seats as any, library, [], () => [hit("off-topic", true)], 3, { rerank });
     expect(seen).toEqual([["off-topic", "copy-legend"]]);
     expect(r.voices.map((v) => v.slug)).toEqual(["copy-legend"]);
     expect(r.voices[0].why).toContain("Jev");
@@ -265,7 +265,7 @@ describe("the prompt", () => {
 
   test("small: the prompt stays well under the ~10k-token seat prompts it replaces", () => {
     const prompt = buildSoloPrompt({ ...baseArgs(), briefFile: "/b/brief.md" }, seats(), [], {});
-    expect(prompt.length).toBeLessThan(4500);
+    expect(prompt.length).toBeLessThan(4600);
   });
 
   test("no squad picked: the prompt says how to find one without dispatching", () => {

@@ -37,6 +37,9 @@ const { sufficiencyOfFile } = require_("../lib/seat-sufficiency.js");
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "nrv-enrich-seat-"));
 
+// The seat fixtures are Portuguese on purpose: the enricher writes in the
+// seat's own language, and most library seats are written in Portuguese.
+
 /** A real-shaped thin seat: rich frontmatter, 2-line body — the exact profile
  *  measured in the live library (ceo.md of atlas-eleitoral-brasil: h=0 d=1). */
 const THIN_SEAT = `---

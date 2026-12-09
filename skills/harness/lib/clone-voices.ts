@@ -77,7 +77,7 @@ export function voiceQuery(brief: string, extra = ""): string {
   const s = parseWorkBrief(brief).sections;
   const part = (s.Goal ?? "").trim();
   const request = requestWords(brief) ?? "";
-  // A part of a few words ("O roteiro.", "O plano da mudança.") says too little
+  // A part of a few words ("The script.", "The moving plan.") says too little
   // to search on: one generic word carried clones over the gate. Then the
   // request joins it.
   const informative = (part.match(/\p{L}{4,}/gu) ?? []).length >= 6;
@@ -178,7 +178,7 @@ export function selectVoices(input: VoiceSelectionInput): VoiceSelection {
   const hits = input.search(voiceQuery(input.brief, input.extraQuery), own);
   // The classifier reads what each candidate declares and refuses, so it sees
   // the search's hits whatever their coverage, plus the extra candidates (the
-  // seat voices, which a described person like "o autor de Rápido e Devagar"
+  // seat voices, which a described person like "the author of Thinking, Fast and Slow"
   // reaches when the words do not).
   if (input.rerank) {
     const pool: string[] = [];

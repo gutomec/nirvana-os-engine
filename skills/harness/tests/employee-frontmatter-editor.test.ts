@@ -21,7 +21,7 @@ import {
 
 function fixture(opts: { squadsFlush?: boolean; dnaIndented?: boolean } = {}): string {
   const squadsBlock = opts.squadsFlush
-    ? "squads_authorized:\n- nirvana-contabilidade\n"
+    ? "squads_authorized:\n- nirvana-accounting\n"
     : "";
   const dnaBlock = opts.dnaIndented
     ? "assigned_mind_clones:\n  - 21-media-moguls/jane-friedman\n"
@@ -29,13 +29,13 @@ function fixture(opts: { squadsFlush?: boolean; dnaIndented?: boolean } = {}): s
   return `---
 name: ac-example
 role: bookkeeping_coordinator
-description: "Sou o Coordenador de Escrituração Contábil."
+description: "I am the Bookkeeping Coordinator."
 reports_to: ac-tech-director
 self_score_contract:
   required_before_handoff: true
   criteria:
   - id: reconciliation_complete
-    description: Todas as contas conciliadas no prazo, com divergência acima de 0,5% do ativo sinalizada e explicada
+    description: Every account reconciled on time, with any gap above 0.5% of assets flagged and explained
     threshold: 0.9
 tools:
 - Read
@@ -56,9 +56,9 @@ describe("readEmployeeEditable", () => {
   test("reads role/description/reportsTo and both list fields", () => {
     const r = readEmployeeEditable(fixture({ squadsFlush: true, dnaIndented: true }));
     expect(r.role).toBe("bookkeeping_coordinator");
-    expect(r.description).toBe("Sou o Coordenador de Escrituração Contábil.");
+    expect(r.description).toBe("I am the Bookkeeping Coordinator.");
     expect(r.reportsTo).toBe("ac-tech-director");
-    expect(r.squadsAuthorized).toEqual(["nirvana-contabilidade"]);
+    expect(r.squadsAuthorized).toEqual(["nirvana-accounting"]);
     expect(r.assignedMindClones).toEqual(["21-media-moguls/jane-friedman"]);
   });
 
@@ -76,16 +76,16 @@ describe("readEmployeeEditable", () => {
 describe("applyEmployeePatch — the flush-list corruption regression", () => {
   test("writing the SAME flush squads_authorized value is a true byte-identical no-op", () => {
     const src = fixture({ squadsFlush: true });
-    const out = applyEmployeePatch(src, { squadsAuthorized: ["nirvana-contabilidade"] });
+    const out = applyEmployeePatch(src, { squadsAuthorized: ["nirvana-accounting"] });
     expect(out).toBe(src);
   });
 
   test("changing a flush squads_authorized list doesn't duplicate or orphan the old item", () => {
     const src = fixture({ squadsFlush: true });
     const out = applyEmployeePatch(src, { squadsAuthorized: ["a", "b"] });
-    // The exact bug: old code left "- nirvana-contabilidade" behind as an
+    // The exact bug: old code left "- nirvana-accounting" behind as an
     // orphan line while also writing the new items above it.
-    expect(out).not.toContain("nirvana-contabilidade");
+    expect(out).not.toContain("nirvana-accounting");
     expect((out.match(/squads_authorized:/g) || []).length).toBe(1);
     const lines = out.split("\n");
     const idx = lines.indexOf("squads_authorized:");

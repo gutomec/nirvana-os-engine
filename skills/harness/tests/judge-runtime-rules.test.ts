@@ -42,8 +42,8 @@ describe("judge — runtime-rules consultation", () => {
   test("decideRuntime's pick flows into callHostAgentAsync as preferredHost", async () => {
     const captured: Array<Record<string, unknown>> = [];
     const decideCalls: Array<Record<string, unknown>> = [];
-    const rules = [{ runtime: "codex", rule: "sempre que for julgar artefatos", envKey: "USE_CODEX", sourceFile: null, negate: false }];
-    const out = await judge(input("julgue este relatório"), {
+    const rules = [{ runtime: "codex", rule: "whenever artifacts are judged", envKey: "USE_CODEX", sourceFile: null, negate: false }];
+    const out = await judge(input("judge this report"), {
       __testDriver: fakeDriver(captured),
       __testRuntimeRules: {
         loadRuntimeRules: () => rules,
@@ -57,14 +57,14 @@ describe("judge — runtime-rules consultation", () => {
     // The consultation ran in fast mode with the judge's brief and an
     // availability probe wired to the driver.
     expect(decideCalls[0].mode).toBe("fast");
-    expect(decideCalls[0].brief).toBe("julgue este relatório");
+    expect(decideCalls[0].brief).toBe("judge this report");
     expect(decideCalls[0].defaultRuntime).toBe("claude-code");
     expect(typeof decideCalls[0].available).toBe("function");
   });
 
   test("no rules AND no detectable session host → PATH-scan fallback (no preferredHost)", async () => {
     const captured: Array<Record<string, unknown>> = [];
-    const out = await judge(input("qualquer brief"), {
+    const out = await judge(input("any brief"), {
       __testDriver: fakeDriver(captured),
       __testRuntimeRules: {
         loadRuntimeRules: () => [],
@@ -79,10 +79,10 @@ describe("judge — runtime-rules consultation", () => {
 
   test("synthetic default (source=default with no session host) → PATH-scan fallback", async () => {
     const captured: Array<Record<string, unknown>> = [];
-    await judge(input("brief sem match"), {
+    await judge(input("brief with no match"), {
       __testDriver: fakeDriver(captured),
       __testRuntimeRules: {
-        loadRuntimeRules: () => [{ runtime: "codex", rule: "algo sem relação", envKey: "USE_CODEX", sourceFile: null, negate: false }],
+        loadRuntimeRules: () => [{ runtime: "codex", rule: "something unrelated", envKey: "USE_CODEX", sourceFile: null, negate: false }],
         detectCurrentHost: () => null,
         decideRuntime: () => ({ runtime: "claude-code", source: "default" }),
       },
@@ -92,7 +92,7 @@ describe("judge — runtime-rules consultation", () => {
 
   test("session host with no rules is still a signal (judge follows the host)", async () => {
     const captured: Array<Record<string, unknown>> = [];
-    await judge(input("qualquer brief"), {
+    await judge(input("any brief"), {
       __testDriver: fakeDriver(captured),
       __testRuntimeRules: {
         loadRuntimeRules: () => [],
@@ -105,7 +105,7 @@ describe("judge — runtime-rules consultation", () => {
 
   test("the session's runtime is found by detectSessionHost (the process tree too), not only by env markers", async () => {
     const captured: Array<Record<string, unknown>> = [];
-    await judge(input("qualquer brief"), {
+    await judge(input("any brief"), {
       __testDriver: fakeDriver(captured),
       __testRuntimeRules: {
         loadRuntimeRules: () => [],

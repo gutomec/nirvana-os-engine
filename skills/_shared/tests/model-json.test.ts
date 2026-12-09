@@ -20,8 +20,8 @@ import { extractJsonObject, extractJsonWithKeys, jsonObjectsIn } from "../lib/mo
 /** What Codex puts around a final message. */
 const withTelemetry = (answer: string) => [
   `{"type":"turn.started","id":"t1"}`,
-  `{"type":"item.completed","item":{"type":"reasoning","summary":{"text":"pensei"}}}`,
-  `Segue o resultado:`,
+  `{"type":"item.completed","item":{"type":"reasoning","summary":{"text":"thinking"}}}`,
+  `Here is the result:`,
   answer,
   `{"type":"turn.completed","usage":{"input_tokens":10}}`,
 ].join("\n");
@@ -37,7 +37,7 @@ describe("the failure this replaces", () => {
 
 describe("jsonObjectsIn", () => {
   test("finds every balanced object and skips what does not parse", () => {
-    const found = jsonObjectsIn(`{"a":1} lixo {não json} {"b":{"c":2}}`);
+    const found = jsonObjectsIn(`{"a":1} junk {not json} {"b":{"c":2}}`);
     expect(found).toEqual([{ a: 1 }, { b: { c: 2 } }]);
   });
 
@@ -55,7 +55,7 @@ describe("jsonObjectsIn", () => {
   });
 
   test("no object at all is an empty list, never a throw", () => {
-    expect(jsonObjectsIn("prosa sem chaves")).toEqual([]);
+    expect(jsonObjectsIn("prose without braces")).toEqual([]);
     expect(jsonObjectsIn("")).toEqual([]);
     expect(jsonObjectsIn(undefined as unknown as string)).toEqual([]);
   });
@@ -68,12 +68,12 @@ describe("extractJsonObject", () => {
   });
 
   test("a model that corrects itself is taken at its latest word", () => {
-    const text = `{"verdict":"fail"}\nme enganei, na verdade:\n{"verdict":"pass"}`;
+    const text = `{"verdict":"fail"}\nI was wrong, actually:\n{"verdict":"pass"}`;
     expect(extractJsonWithKeys(text, "verdict")).toEqual({ verdict: "pass" });
   });
 
   test("a fenced block is ordinary and reads fine", () => {
-    expect(extractJsonWithKeys("Segue:\n```json\n{\"verdict\":\"pass\"}\n```\npronto.", "verdict")).toEqual({ verdict: "pass" });
+    expect(extractJsonWithKeys("Here it is:\n```json\n{\"verdict\":\"pass\"}\n```\ndone.", "verdict")).toEqual({ verdict: "pass" });
   });
 
   test("telemetry never qualifies as the answer", () => {
@@ -82,8 +82,8 @@ describe("extractJsonObject", () => {
   });
 
   test("nothing readable is null — the caller must not read that as an empty answer", () => {
-    expect(extractJsonObject("sem nada aqui")).toBeNull();
-    expect(extractJsonWithKeys("sem nada aqui", "verdict")).toBeNull();
+    expect(extractJsonObject("nothing here")).toBeNull();
+    expect(extractJsonWithKeys("nothing here", "verdict")).toBeNull();
   });
 
   test("several required keys must all be present", () => {
@@ -96,7 +96,7 @@ describe("extractJsonObject", () => {
 describe("the shapes each caller actually reads", () => {
   test("the director's plan survives the stream", () => {
     const plan = extractJsonObject<{ chain: any[] }>(
-      withTelemetry(`{"chain":[{"employee":"backend","task":"api"},{"employee":"cto","task":"sintetizar"}],"reason":"seis cadeiras"}`),
+      withTelemetry(`{"chain":[{"employee":"backend","task":"api"},{"employee":"cto","task":"synthesize"}],"reason":"six seats"}`),
       (v) => v && Array.isArray(v.chain),
     );
     expect(plan?.chain).toHaveLength(2);

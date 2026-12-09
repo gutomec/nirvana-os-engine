@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
-// find-clone.ts — `nrv find-clone "<tarefa>"`: rank mind-clones for a task.
+// find-clone.ts — `nrv find-clone "<task>"`: rank mind-clones for a task.
 //
 // The agent-facing search tool the employee/squad prompt points to for the
-// "se não solicitado, pesquise um clone útil" step. Thin CLI over
+// "if nobody asked for one, search for a useful clone" step. Thin CLI over
 // findCloneForTask (BM25 over the clone registry).
 
 import * as path from "node:path";

@@ -352,11 +352,13 @@ describe("warnings", () => {
     expect(hit.message).toMatch(/§6\.9/);
   }, spawnBudgetMs(2));
 
-  test("routing_metadata_incomplete: three briefs in one language only", () => {
+  test("routing_metadata_incomplete: three briefs and no English one", () => {
     const r = root();
     const dir = businessFixture(r, "one-language");
+    // Portuguese-only briefs: English is the one language the set must carry.
     const manifest = fs.readFileSync(path.join(dir, "business.yaml"), "utf8")
-      .replace('  - "preciso do relatório de fixture a partir deste brief"', '  - "produce the fixture report for the team that asked"');
+      .replace('  - "turn this brief into the fixture report our team can read"', '  - "transforme este brief no relatório de fixture do time"')
+      .replace('  - "write the fixture report and review it before delivery"', '  - "escreva o relatório de fixture e revise antes da entrega"');
     fs.writeFileSync(path.join(dir, "business.yaml"), manifest, "utf8");
     writeSurfaceFor(dir, "business");
     expect(idsOf(findings(r, "one-language"))).toContain("routing_metadata_incomplete");
@@ -368,7 +370,7 @@ describe("warnings", () => {
       "description: Does things for people sometimes.",
       "domains: [fixture_domain]", "produces: [fixture-report]", "keywords: [fixture, relatorio]",
       "example_briefs:", '  - "turn this brief into the fixture report our team can read"',
-      '  - "preciso do relatório de fixture a partir deste brief"', '  - "write the fixture report and review it"',
+      '  - "produce the fixture report from this brief"', '  - "write the fixture report and review it"',
       'not_for: ["logo design"]', "runtime_requirements:", "  policy: active", "",
     ].join("\n");
     expect(idsOf(check("terse-biz", { manifest }).findings)).toContain("description_short");
@@ -390,7 +392,7 @@ describe("warnings", () => {
       "description: Writes and reviews the fixture report for a team, from the brief to a document they can read.",
       "domains: [fixture_domain]", "produces: [fixture-report]", "keywords: [fixture, relatorio]",
       "example_briefs:", '  - "Revise the fixture report before the team reads it"',
-      '  - "preciso do relatório de fixture a partir deste brief"', '  - "write the fixture report and review it"',
+      '  - "produce the fixture report from this brief"', '  - "write the fixture report and review it"',
       'not_for: ["logo design"]', "runtime_requirements:", "  policy: active", "",
     ].join("\n");
     const lower = check("case-biz", { manifest, routing: 'auto_routes:\n  - pattern: "\\\\brevise\\\\b"\n    route_to: ceo\n' }).findings;
@@ -424,7 +426,7 @@ describe("warnings", () => {
     const r = root();
     const dir = businessFixture(r, "stray-memory", {});
     fs.mkdirSync(path.join(dir, "memory"), { recursive: true });
-    fs.writeFileSync(path.join(dir, "memory", "learned.md"), "- promovido numa execução anterior\n");
+    fs.writeFileSync(path.join(dir, "memory", "learned.md"), "- promoted in an earlier run\n");
     expect(idsOf(findings(r, "stray-memory"))).toContain("memory_inside_entity");
   }, spawnBudgetMs(2));
 
@@ -434,7 +436,7 @@ describe("warnings", () => {
       "description: Fixture business that turns a written brief into one artifact and hands it back reviewed, twice over.",
       "domains: [fixture_domain]", "produces: [fixture-report]", "keywords: [fixture, relatorio]",
       "example_briefs:", '  - "turn this brief into the fixture report our team can read"',
-      '  - "preciso do relatório de fixture a partir deste brief"', '  - "write the fixture report and review it"',
+      '  - "produce the fixture report from this brief"', '  - "write the fixture report and review it"',
       'not_for: ["logo design"]', "runtime_requirements:", "  policy: declared", "",
     ].join("\n");
     expect(idsOf(check("skeleton-biz", { manifest }).findings)).toContain("runtime_requirements_default");
@@ -491,10 +493,10 @@ describe("the self-retrieval axis", () => {
       manifest: [
         "name: misdeclared-biz", "version: 1.0.0", 'protocol: "2.0"',
         "description: Bookkeeping, tax filing and payroll reconciliation for small companies, month after month.",
-        "domains: [accounting]", "produces: [tax-return]", "keywords: [bookkeeping, tax, payroll, contabilidade]",
+        "domains: [accounting]", "produces: [tax-return]", "keywords: [bookkeeping, tax, payroll, accounting]",
         "example_briefs:",
         '  - "design a new logo and a full brand book for our company"',
-        '  - "preciso de um logotipo novo e de um manual de marca completo"',
+        '  - "I need a new logo and a complete brand manual"',
         '  - "create the brand identity, logo and visual system"',
         'not_for: ["logo design"]', "runtime_requirements:", "  policy: active", "",
       ].join("\n"),

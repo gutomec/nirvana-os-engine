@@ -1,8 +1,7 @@
 // glance-run-card-brief.test.ts — the run card has to be able to say what the run is.
 //
-// The owner, looking at his own cockpit on 2026-08-28: "não temos nem brief sendo
-// coletado pelo glance". Measured the same day, over the two audit roots this machine
-// writes to (`~/.harness-logs/2026-08-28`, 5250 events; `<project>/.nirvana/logs/harness/
+// On 2026-08-28 the cockpit showed no brief on any run card. Measured the
+// same day, over the two audit roots this machine writes to (`~/.harness-logs/2026-08-28`, 5250 events; `<project>/.nirvana/logs/harness/
 // 2026-08-28`, 1940 events), `brief_received` came out of three emitters in three shapes:
 //
 //   ['brief','command','event','ts']                              49×  router.js CLI
@@ -41,8 +40,8 @@ afterAll(() => {
 
 describe("briefExcerpt bounds what travels on an event", () => {
   test("a brief shorter than the cap travels whole, on one line", () => {
-    expect(briefExcerpt("Uma landing page\npara uma clínica veterinária"))
-      .toBe("Uma landing page para uma clínica veterinária");
+    expect(briefExcerpt("A landing page\nfor a veterinary clinic"))
+      .toBe("A landing page for a veterinary clinic");
   });
 
   test("a long brief is cut to the cap, ellipsis included — the field never grows past it", () => {
@@ -63,7 +62,7 @@ describe("a squad dispatch carries its trace AND its brief", () => {
   const home = path.join(TMP, "squad-home");
   const projectRoot = path.join(TMP, "squad-project");
   const logs = path.join(TMP, "squad-logs");
-  const BRIEF = "Auditar a visibilidade em busca de uma clínica veterinária, com plano de 90 dias";
+  const BRIEF = "Audit the search visibility of a veterinary clinic, with a 90-day plan";
   let events: any[] = [];
 
   beforeAll(() => {
@@ -95,7 +94,7 @@ describe("a squad dispatch carries its trace AND its brief", () => {
 
     const r = spawnSync(process.execPath, [
       path.join(SKILLS, "squads", "scripts", "brief-squad.ts"),
-      "fixture-squad", BRIEF, "--project", "projeto-do-card",
+      "fixture-squad", BRIEF, "--project", "card-project",
     ], {
       encoding: "utf8", cwd: projectRoot,
       env: {
@@ -118,14 +117,14 @@ describe("a squad dispatch carries its trace AND its brief", () => {
   test("dispatch_squad names the squad and carries the trace", () => {
     const dispatched = events.filter(e => e.event === "dispatch_squad");
     expect(dispatched.length).toBe(1);
-    expect(dispatched[0].trace_id).toBe("projeto-do-card");
+    expect(dispatched[0].trace_id).toBe("card-project");
     expect(dispatched[0].squad_name).toBe("fixture-squad");
   });
 
   test("brief_received carries the trace, so it reaches the run that asked for it", () => {
     const received = events.filter(e => e.event === "brief_received");
     expect(received.length).toBe(1);
-    expect(received[0].trace_id).toBe("projeto-do-card");
+    expect(received[0].trace_id).toBe("card-project");
   });
 
   test("both events carry the excerpt AND the true length — the card shows one, the reader can tell it was cut", () => {
@@ -140,7 +139,7 @@ describe("a squad dispatch carries its trace AND its brief", () => {
 describe("a run built from a real-shaped log says what it is", () => {
   const logs = path.join(TMP, "reader-logs");
   const TRACE = "e26355f1-74e7-4394-a2e2-9bca5f83984e";
-  const BRIEF = "Auditar a visibilidade em busca de uma clínica veterinária";
+  const BRIEF = "Audit the search visibility of a veterinary clinic";
   let run: any;
 
   beforeAll(async () => {
@@ -155,9 +154,9 @@ describe("a run built from a real-shaped log says what it is", () => {
       ...Array.from({ length: 40 }, (_, i) => ({ ts: at(2), event: "tool_invoked", trace_id: TRACE, tool_name: "Bash", action: "run", command: `echo ${i}` })),
       ...Array.from({ length: 40 }, (_, i) => ({ ts: at(3), event: "bash_completed", trace_id: TRACE, command: `echo ${i}`, success: true })),
       ...Array.from({ length: 5 }, () => ({ ts: at(4), event: "x_ledger_lease_renewed", trace_id: TRACE })),
-      { ts: at(5), event: "artifact_touched", trace_id: TRACE, file_path: "/tmp/out/relatorio.md" },
+      { ts: at(5), event: "artifact_touched", trace_id: TRACE, file_path: "/tmp/out/report.md" },
       { ts: at(6), event: "gate_passed", trace_id: TRACE, rubric: "wiki-lint", score: 0.94 },
-      { ts: at(7), event: "delivered", trace_id: TRACE, artifact_path: "/tmp/out/relatorio.md" },
+      { ts: at(7), event: "delivered", trace_id: TRACE, artifact_path: "/tmp/out/report.md" },
     ];
     fs.writeFileSync(path.join(dir, "audit.jsonl"), lines.map(l => JSON.stringify(l)).join("\n") + "\n");
     process.env.HARNESS_LOGS_DIR = logs;

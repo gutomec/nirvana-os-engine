@@ -120,7 +120,7 @@ export function squadCloneInjection(brief: string, cwd?: string, opts: { suggest
     installed: () => true,
     // Coverage gate (routing-360 Phase 3.3), not normalized>=0.5: normalized
     // is max-normalized, so the top hit is 1.0 by construction even for an
-    // out-of-domain brief ("consertar a bomba hidráulica do trator") — a
+    // out-of-domain brief ("fix the tractor's hydraulic pump") — a
     // vacuous gate. `below_gate` mirrors the router's Stage 3 coverage bands.
     search: (query, gateQuery) => { try { return findCloneForTask(query, { limit: 6, cwd, gateQuery }); } catch { return []; } },
     suggested: opts.suggested, extraQuery: opts.extraQuery,
@@ -504,7 +504,7 @@ ${cloneInj.block || "(no clone for this task: operate with the squad's default s
 ${brief}
 
 ## YOUR SUB-TASK
-Run YOUR specialty applied to the brief above. Write your deliverables under \`${outDir}\`, in the format your specialty calls for. When the brief's work lives in another folder (a project to review or fix, a new project to create), do that work there and list every path you created or changed. If the deliverable includes images, they are really generated images, never a placeholder or a generic SVG. ${altitudeMethodSentence(args.altitude ?? "outcome")} Deliverables follow the language of the request. Do not invoke the harness skill, and do not run \`nrv run\`/\`nrv dispatch\` for this same brief (anti-loop).
+Run YOUR specialty applied to the brief above. Write your deliverables under \`${outDir}\`, in the format your specialty calls for. When the brief's work lives in another folder (a project to review or fix, a new project to create), do that work there and list every path you created or changed. If the deliverable includes images, they are really generated images, never a placeholder or a generic SVG. ${altitudeMethodSentence(args.altitude ?? "outcome")} Deliverables follow the language of the request. A document governed by local law (a contract, a filing, a public bid) is in that jurisdiction's language; code, identifiers and file names are in English. Do not invoke the harness skill, and do not run \`nrv run\`/\`nrv dispatch\` for this same brief (anti-loop).
 ${args.envLines?.length ? `\n${args.envLines.join("\n")}\n` : ""}
 If the brief mentions you by name (e.g. "use the ${squadSlug} squad"), prioritize doing EXACTLY what the user asked in that paragraph. The user decides.
 

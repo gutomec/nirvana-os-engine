@@ -130,17 +130,17 @@ describe("one list, every consumer", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-report-"));
     try {
       const put = (rel: string, body: string) => { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), body); };
-      put("relatorio.md", "# Relatório\n\nO TRABALHO REAL.\n");
-      put("_SUMMARY.md", "# Resumo\n\nRESUMO DO WORKER.\n");
-      put("_QA-RESERVATIONS.md", "# Ressalvas\n\nRESSALVA DO GATE.\n");
-      put("_work/PROGRESS.md", "# Progresso\n\nRASCUNHO DO WORKER.\n");
-      put("solo-prompt.md", "# Prompt\n\nPERSONA E MEMÓRIA.\n");
+      put("report.md", "# Report\n\nTHE REAL WORK.\n");
+      put("_SUMMARY.md", "# Summary\n\nWORKER SUMMARY.\n");
+      put("_QA-RESERVATIONS.md", "# Reservations\n\nGATE RESERVATION.\n");
+      put("_work/PROGRESS.md", "# Progress\n\nWORKER DRAFT.\n");
+      put("solo-prompt.md", "# Prompt\n\nPERSONA AND MEMORY.\n");
       const out = path.join(root, "final-report.html");
       const r = spawnSync(process.execPath, [path.join(ROOT, "skills", "harness", "scripts", "build-report-html.ts"), "--project", root, "--output", out], { encoding: "utf8" });
       expect(r.status, r.stderr).toBe(0);
       const html = fs.readFileSync(out, "utf8");
-      expect(html).toContain("O TRABALHO REAL.");
-      for (const leak of ["RESUMO DO WORKER", "RESSALVA DO GATE", "RASCUNHO DO WORKER", "PERSONA E MEMÓRIA"]) expect(html).not.toContain(leak);
+      expect(html).toContain("THE REAL WORK.");
+      for (const leak of ["WORKER SUMMARY", "GATE RESERVATION", "WORKER DRAFT", "PERSONA AND MEMORY"]) expect(html).not.toContain(leak);
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
   });
 

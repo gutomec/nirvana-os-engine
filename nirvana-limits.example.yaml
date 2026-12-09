@@ -1,104 +1,104 @@
 # ══════════════════════════════════════════════════════════════════════
-# Nirvana — Limites configuráveis (nível USUÁRIO)
+# Nirvana: configurable limits (USER level)
 # ══════════════════════════════════════════════════════════════════════
 #
-# Este arquivo sobrescreve os limites DEFAULT de tamanho/contagem dos
-# validators do sistema Nirvana (business.yaml, squad.yaml, capability,
-# employee, handoff, harness budget).
+# This file overrides the DEFAULT size/count limits of the Nirvana
+# validators (business.yaml, squad.yaml, capability, employee, handoff,
+# harness budget).
 #
-# CASCATA DE PRECEDÊNCIA (maior vence):
+# PRECEDENCE CASCADE (highest wins):
 #   1. NIRVANA_LIMIT_<KEY> env var
-#   2. <projeto>/.nirvana-limits.yaml   (override por projeto)
-#   3. ESTE arquivo (~/.claude/nirvana-limits.yaml)
-#   4. DEFAULTS hard-coded (valores históricos)
+#   2. <project>/.nirvana-limits.yaml   (per-project override)
+#   3. THIS file (~/.claude/nirvana-limits.yaml)
+#   4. hard-coded DEFAULTS (historical values)
 #
-# Formato: chave: valor — FLAT, sem aninhamento. Comentários com '#'.
-# Toda chave passa por SAFETY_BOUNDS (piso/teto) — valores absurdos são
-# clampados automaticamente com aviso no stderr.
+# Format: key: value, FLAT, no nesting. Comments start with '#'.
+# Every key goes through SAFETY_BOUNDS (floor/ceiling): absurd values are
+# clamped automatically, with a warning on stderr.
 #
-# Debug: exporte NIRVANA_LIMITS_DEBUG=1 para ver limites efetivos + fonte.
-# Inspecionar: python3 ~/.claude/skills/_shared/validators/limits.py
+# Debug: export NIRVANA_LIMITS_DEBUG=1 to see the effective limits and their source.
+# Inspect: python3 ~/.claude/skills/_shared/validators/limits.py
 #
-# Doc completa: ~/.claude/skills/_shared/CONFIGURATION.md §Limites configuráveis
+# Full docs: ~/.claude/skills/_shared/CONFIGURATION.md §Configurable limits
 # ══════════════════════════════════════════════════════════════════════
 
 
-# ── PAYLOAD SIZE — Bucket A (baixo risco) ─────────────────────────────
-# Aumentar campos de texto/listas de discovery. Não afeta segurança nem
-# custo. Recomendado para businesses/squads multi-dimensionais.
+# ── PAYLOAD SIZE: Bucket A (low risk) ─────────────────────────────────
+# Larger text fields and discovery lists. No effect on safety or cost.
+# Recommended for multi-dimensional businesses/squads.
 
-# Descrição de business — era 500 (≈1 parágrafo). 2000 ≈ 4-5 parágrafos,
-# espaço para explicar uma empresa complexa SEM degradar o ranking BM25
-# (acima de ~5000 a descrição vira ruído no discovery — por isso o teto).
+# Business description: was 500 (about 1 paragraph). 2000 is 4-5 paragraphs,
+# room to explain a complex business WITHOUT degrading the BM25 ranking
+# (above ~5000 the description becomes noise in discovery, hence the ceiling).
 business_description_max: 2000
 
-# Tipos de entregável que a empresa produz — conglomerates com 6+
-# dimensões facilmente passam de 30.
+# Deliverable types the business produces: conglomerates with 6+
+# dimensions easily pass 30.
 business_produces_max: 60
 
-# Exemplos de brief que a empresa resolve — mais few-shot = melhor
-# discovery semântico.
+# Example briefs the business handles: more few-shot examples mean
+# better semantic discovery.
 business_example_briefs_max: 30
 business_example_briefs_item_max: 1000
 
-# Sinônimos/keywords de discovery — empresas multi-dimensão precisam
-# de ~15 keywords por dimensão.
+# Discovery synonyms/keywords: multi-dimensional businesses need
+# about 15 keywords per dimension.
 business_keywords_max: 100
 
-# Capability — pipelines complexos (ex.: ISO 42001 com 16 fases)
-# merecem descrição mais rica.
+# Capability: complex pipelines (e.g. ISO 42001 with 16 phases)
+# deserve a richer description.
 capability_description_max: 1500
 capability_produces_max: 40
 capability_example_briefs_max: 20
 capability_example_briefs_item_max: 1000
 capability_keywords_max: 60
 
-# Handoff entre agentes — preservar mais contexto cross-session.
+# Handoff between agents: keep more cross-session context.
 handoff_summary_max: 3000
 handoff_files_modified_max: 30
 
-# Employee description — historicamente SEM teto. Adicionar um teto
-# sanitário evita frontmatter gigante por engano.
+# Employee description: historically had NO ceiling. A sanity ceiling
+# prevents a giant frontmatter by mistake.
 employee_description_max: 3000
 
 
 # ── EXECUTION CONTROL — Bucket B (MAX POWER v2) ───────────────────────
-# Pós NIRVANA-OS-CORRECTION-REPORT: o cap silencioso de maxTurns 50-100
-# matava pipelines complexos. Subido para 1000 (teto) e 400 (default
-# padronizado em todos os employees via normalize-employee-maxturns.ts).
+# After NIRVANA-OS-CORRECTION-REPORT: the silent maxTurns cap of 50-100
+# killed complex pipelines. Raised to 1000 (ceiling) and 400 (default,
+# standardized across all employees by normalize-employee-maxturns.ts).
 
-# maxTurns de employee — teto 1000. Default por employee = 15 (desceu de 400
-# em 12/09/2026: quinze turnos sem terminar é loop, não trabalho).
+# Employee maxTurns: ceiling 1000. Per-employee default = 15 (down from 400
+# on 2026-09-12: fifteen turns without finishing is a loop, not work).
 employee_max_turns_max: 1000
 
-# maxTurns de mind-clone DNA — alinhado.
+# Mind-clone DNA maxTurns: aligned.
 dna_max_turns_max: 1000
 
-# Harness — context window 10M tokens (Opus 4.7 com 1M nativo cobre,
-# subagents podem encadear handoffs até atingir esse cap).
+# Harness: 10M-token context window (a 1M native window covers it, and
+# subagents can chain handoffs until they reach this cap).
 harness_default_max_tokens: 10000000
 
-# Duração — pipelines longos (lançamentos 360°) demoram horas legítimas.
+# Duration: long pipelines (360° launches) legitimately take hours.
 harness_default_max_duration_seconds: 86400          # 24h
 
-# Custo — Nirvana fica fora do caminho. Limite em $1M.
+# Cost: Nirvana stays out of the way. Limit at $1M.
 harness_default_max_cost_usd: 1000000
 
-# Handoffs — chains profundos para projetos multi-pillar.
+# Handoffs: deep chains for multi-pillar projects.
 harness_default_max_handoffs: 1000
 
 
-# ── NÃO sobrescrito de propósito (Bucket C — features de design) ──────
-# Os limites abaixo NÃO são expostos como configuráveis porque o limite
-# é uma FEATURE, não um bug. Documentado aqui para transparência:
+# ── NOT overridable on purpose (Bucket C: design features) ────────────
+# The limits below are NOT exposed as configurable because the limit
+# is a FEATURE, not a bug. Documented here for transparency:
 #
-#   handoff.blockers (max 3)      — força priorização de bloqueios
-#   handoff.key_decisions (max 5) — força síntese de decisões
-#   orgchart.reports (max 1)      — accountability clara (1 gestor)
+#   handoff.blockers (max 3)      — forces blockers to be prioritized
+#   handoff.key_decisions (max 5) — forces decisions to be synthesized
+#   orgchart.reports (max 1)      — clear accountability (1 manager)
 #   business.domains (max 10)     — anti brand-dilution
-#   capability.domains (max 5)    — capability deve ser focada
-#   selfscore.criteria (min 1)    — accountability obrigatória
-#   selfscore.max_revise (max 5)  — anti loop de revisão infinito
+#   capability.domains (max 5)    — a capability must stay focused
+#   selfscore.criteria (min 1)    — accountability is mandatory
+#   selfscore.max_revise (max 5)  — prevents an endless revision loop
 #
-# Se você REALMENTE precisa mudar um destes, edite o DEFAULTS em
-# limits.py diretamente — e documente o porquê.
+# If you REALLY need to change one of these, edit DEFAULTS in
+# limits.py directly, and document why.

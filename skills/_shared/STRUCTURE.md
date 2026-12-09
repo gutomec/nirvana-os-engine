@@ -121,7 +121,7 @@ Each mind-clone is a **single, self-contained `.md` file**, valid on any machine
 **Location (global):** `~/businesses/_library/dna/<category>/<slug>.md`
 The category follows the pattern `^[0-9]{2}-[a-z][a-z0-9-]+$` (e.g. `01-marketing-copy-vendas`).
 
-**Locale variants:** parallel files `<slug>.<locale>.md` (e.g. `alex-hormozi.en.md`, `alex-hormozi.pt.md`). The resolver (`locale-resolver.ts`) picks the appropriate one by preference.
+**Locale variants:** parallel files `<slug>.<locale>.md` (e.g. `alex-hormozi.es.md`). The caller asks for a locale; with none, the canonical `<slug>.md` is read ([`MIND_CLONE_LOCALE_CONTRACT.md`](./MIND_CLONE_LOCALE_CONTRACT.md)).
 
 **Required frontmatter** (validated against [`schemas/dna.schema.json`](./schemas/dna.schema.json)):
 
@@ -228,6 +228,5 @@ Full details in [`SCOPE_CONTRACT.md`](./SCOPE_CONTRACT.md).
 - [`templates/MIND_CLONE_TEMPLATE.md`](./templates/MIND_CLONE_TEMPLATE.md): template for creating a new mind-clone
 - [`schemas/dna.schema.json`](./schemas/dna.schema.json): canonical frontmatter schema
 - [`lib/scope.ts`](./lib/scope.ts): resolver implementation
-- [`lib/locale-resolver.ts`](./lib/locale-resolver.ts): locale variant choice
 - [`lib/mindclone-validator.ts`](./lib/mindclone-validator.ts): validator (frontmatter + 10 sections)
 - [`scripts/init-project.ts`](./scripts/init-project.ts): bootstrap of a new project

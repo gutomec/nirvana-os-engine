@@ -74,7 +74,7 @@ function fixture() {
   writeFakeCli(bin, "claude", FAKE_CLAUDE);
   writeSquad(path.join(home, "squads", "fixture-squad"));
   const briefFile = path.join(root, "brief.md");
-  fs.writeFileSync(briefFile, "Produza o relatório final em report.html", "utf8");
+  fs.writeFileSync(briefFile, "Produce the final report in report.html", "utf8");
   const db = path.join(root, "ledger.sqlite");
   const ledger = runLedger.openLedger(db);
   handles.push(ledger);
@@ -94,7 +94,7 @@ function fixture() {
   const dispatch = (target: string[], projectId: string, extra: string[] = []) => spawnSync(process.execPath,
     [DISPATCH, ...target, "--brief-file", briefFile, "--exec", "--project", projectId, "--outputs-root", outputsFor(projectId), "--max-revisions", "0", ...extra],
     { cwd: projectRoot, encoding: "utf8", env: { ...env, FAKE_CLAUDE_OUTPUTS_ROOT: outputsFor(projectId) } });
-  const revise = (projectId: string) => spawnSync(process.execPath, [REVISE, projectId, "encurte o relatório", "--no-color"],
+  const revise = (projectId: string) => spawnSync(process.execPath, [REVISE, projectId, "shorten the report", "--no-color"],
     { cwd: projectRoot, encoding: "utf8", env: { ...env, FAKE_CLAUDE_OUTPUTS_ROOT: outputsFor(projectId) } });
   /** A row of `projectId` in this project, walked to `state` legally. */
   const row = (projectId: string, state: runLedger.RunState, opts: Partial<runLedger.OpenRunOpts> = {}): string => {

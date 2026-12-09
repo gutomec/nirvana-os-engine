@@ -86,7 +86,7 @@ function fixture(installed: Record<string, string[]>) {
   const registry = path.join(home, ".squads-registry.json");
   fs.writeFileSync(registry, JSON.stringify({ schema_version: 1, squads: Object.fromEntries(Object.entries(installed).map(([slug, capabilities]) => [slug, { capabilities }])) }), "utf8");
   const briefFile = path.join(root, "brief.md");
-  fs.writeFileSync(briefFile, "Produza o relatório final em report.html", "utf8");
+  fs.writeFileSync(briefFile, "Produce the final report in report.html", "utf8");
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (value === undefined || /^(NIRVANA_|HARNESS_|FAKE_|NRV_|LLM_CASCADE|SQUADS_DIR|SQUADS_REGISTRY_PATH|BUSINESSES_DIR)/.test(key)) continue;
@@ -142,7 +142,7 @@ describe("dispatch.ts selects and runs the Gauntlet evaluator", () => {
     const workspaceRoot = path.join(fx.projectRoot, "outputs", "proj-env");
     const evaluationDir = evaluationDirFor(workspaceRoot, canonicalRunIdFor("proj-env"), "crv_run_proj-env_can_1_1");
     expect(fs.existsSync(path.join(evaluationDir, EVALUATION_OUTPUTS_DIR, "scorecard.json"))).toBeTrue();
-    expect(fs.readFileSync(path.join(evaluationDir, "evaluation-brief.md"), "utf8")).toContain("Produza o relatório final em report.html");
+    expect(fs.readFileSync(path.join(evaluationDir, "evaluation-brief.md"), "utf8")).toContain("Produce the final report in report.html");
     const captured = JSON.parse(fs.readFileSync(path.join(evaluationDir, EVALUATION_OUTPUTS_DIR, "dispatch-capture.json"), "utf8")) as { argv: string[]; cwd: string };
     expect(captured.argv.slice(0, 2)).toEqual(["--squad", "fixture-evaluator"]);
     expect(captured.argv).toContain("--execution-mode=standard");
@@ -186,7 +186,7 @@ describe("dispatch.ts selects and runs the Gauntlet evaluator", () => {
     expect(bare.audit().some(entry => entry.event === "x_gauntlet_evaluator_heuristic_opt_in")).toBeFalse();
     const judgePrompt = fs.readFileSync(path.join(bare.capture, "judge-prompt.md"), "utf8");
     expect(judgePrompt).toContain("# Judge-X — Claude Code independent judge");
-    expect(judgePrompt).toContain("Produza o relatório final em report.html");
+    expect(judgePrompt).toContain("Produce the final report in report.html");
     expect(judgePrompt).not.toContain("AUTONOMOUS MODE");
     const evaluationDir = evaluationDirFor(path.join(bare.projectRoot, "outputs", "proj-judge"), canonicalRunIdFor("proj-judge"), "crv_run_proj-judge_can_1_1");
     expect(fs.readdirSync(path.join(evaluationDir, EVALUATION_OUTPUTS_DIR))).toEqual(["scorecard.json"]);
@@ -281,7 +281,7 @@ console.log(JSON.stringify({ type: "result", subtype, is_error: subtype !== "suc
 `;
 
 describe("a real dispatch.ts as the evaluator child", () => {
-  const BRIEF = "Produza o relatório final em report.html";
+  const BRIEF = "Produce the final report in report.html";
   const PROJECT = "proj-child";
   const RUN = "run_proj-child";
   const REVISION = "crv_run_proj-child_can_1_1";

@@ -1,10 +1,10 @@
-# API do control plane
+# Control plane API
 
-## 1. Princípios
+## 1. Principles
 
-CLI, Glance e `nrv serve` são adapters dos mesmos application services. O que um agente despachado pelo `nrv serve` alcança do ambiente e dos arquivos do servidor, e o que nunca sai numa resposta, está em [Operação do `nrv serve` com segredos](serve-hardening.md). Uma execução em curso é encerrada com `DELETE /v1/jobs/<trace>`, que manda SIGTERM e devolve o envelope no estado `cancelled` com `signalled` dizendo se um processo foi de fato alcançado; cancelar execução terminada é no-op. Base HTTP proposta: `/api/v1`. Toda escrita exige `Idempotency-Key`; atualização concorrente usa `If-Match`; erro usa `application/problem+json` e inclui `correlation_id`.
+CLI, Glance and `nrv serve` are adapters of the same application services. What an agent dispatched by `nrv serve` can reach of the server's environment and files, and what never leaves in a response, is in [Running `nrv serve` with secrets](serve-hardening.md). A run in progress is ended with `DELETE /v1/jobs/<trace>`, which sends SIGTERM and returns the envelope in the `cancelled` state, with `signalled` saying whether a process was actually reached; cancelling a finished run is a no-op. Proposed HTTP base: `/api/v1`. Every write requires `Idempotency-Key`; a concurrent update uses `If-Match`; an error uses `application/problem+json` and includes `correlation_id`.
 
-## 2. Services internos
+## 2. Internal services
 
 ```ts
 interface ProjectService {
@@ -31,93 +31,93 @@ interface RuntimeProvider {
 }
 ```
 
-## 3. Rotas
+## 3. Routes
 
-| Método e rota | Resultado |
+| Method and route | Result |
 |---|---|
-| `POST /projects/plan` | Preview sem side effect |
-| `POST /projects` | Project criado pelo ProjectService |
-| `POST /projects:adopt` | Project legado adotado |
+| `POST /projects/plan` | Preview without side effects |
+| `POST /projects` | Project created by the ProjectService |
+| `POST /projects:adopt` | Legacy project adopted |
 | `GET /projects/{id}` | Project projection |
-| `POST /projects/{id}:inspect` | Diagnóstico sem mutação |
-| `POST /projects/{id}:archive` | Arquivamento lógico |
-| `POST /projects/{id}/conversations` | Conversation persistente |
-| `GET /conversations/{id}` | Conversation com `messages`, `session` (`session_id`, `session_runtime`, `resume_command`) e `active_turn` |
-| `POST /conversations/{id}/messages` | Message e, por padrão (`mode: "turn"`), um turno do maestro (`202` com `turn`, `session` e `events_url`; `200` com `turn.state: "unavailable"` sem execução); com `mode: "run"`, o eventual Run (`202` quando o Run entrou na fila de execução) |
-| `GET /conversations/{id}/turns/{turn}` | Turno do maestro (`state`, `session_id`, `cost_usd`, `result_message_id`, `runs`) |
-| `GET /conversations/{id}/turns/{turn}/events` | SSE do turno (`tok`, `tool`, `run`, `done`), retomável por `Last-Event-ID` |
-| `POST /conversations/{id}/turns/{turn}:cancel` | `SIGTERM` no grupo de processos do turno; `202` com `cancelling` ou `cancelled` |
-| `POST /conversations/{id}:fork` | Conversation com ancestry |
-| `GET /runs/{id}` | Run projection, com `route` (origem e razão do alvo); uma Message roteada pela fila recebe `target` e `route` em `x_run_route_resolved`, e não tem `route` enquanto o roteador decide |
-| `GET /runs/{id}/gauntlet` | Projeção do Gauntlet, candidates e scorecards do Run |
-| `GET /runs/{id}/multi-target` | Projeção do coordenador multi-target reconstruída do journal (`projection: null` sem snapshot) |
-| `POST /runs/{id}:followup` | Próxima interação |
-| `POST /runs/{id}:steer` | Intervenção no ponto seguro |
-| `POST /runs/{id}:cancel` | Cancelamento idempotente |
-| `POST /runs/{id}:retry` | Novo Run ligado ao anterior |
-| `POST /runs/{id}:revise` | Revision orientada por gate |
+| `POST /projects/{id}:inspect` | Diagnosis without mutation |
+| `POST /projects/{id}:archive` | Logical archiving |
+| `POST /projects/{id}/conversations` | Persistent Conversation |
+| `GET /conversations/{id}` | Conversation with `messages`, `session` (`session_id`, `session_runtime`, `resume_command`) and `active_turn` |
+| `POST /conversations/{id}/messages` | A Message and, by default (`mode: "turn"`), a maestro turn (`202` with `turn`, `session` and `events_url`; `200` with `turn.state: "unavailable"` when nothing runs); with `mode: "run"`, the eventual Run (`202` when the Run entered the execution queue) |
+| `GET /conversations/{id}/turns/{turn}` | Maestro turn (`state`, `session_id`, `cost_usd`, `result_message_id`, `runs`) |
+| `GET /conversations/{id}/turns/{turn}/events` | Turn SSE (`tok`, `tool`, `run`, `done`), resumable through `Last-Event-ID` |
+| `POST /conversations/{id}/turns/{turn}:cancel` | `SIGTERM` to the turn's process group; `202` with `cancelling` or `cancelled` |
+| `POST /conversations/{id}:fork` | Conversation with ancestry |
+| `GET /runs/{id}` | Run projection, with `route` (source and reason for the target); a Message routed through the queue gets `target` and `route` in `x_run_route_resolved`, and has no `route` while the router decides |
+| `GET /runs/{id}/gauntlet` | Projection of the Run's Gauntlet, candidates and scorecards |
+| `GET /runs/{id}/multi-target` | Projection of the multi-target coordinator rebuilt from the journal (`projection: null` without a snapshot) |
+| `POST /runs/{id}:followup` | Next interaction |
+| `POST /runs/{id}:steer` | Intervention at the safe point |
+| `POST /runs/{id}:cancel` | Idempotent cancellation |
+| `POST /runs/{id}:retry` | New Run linked to the previous one |
+| `POST /runs/{id}:revise` | Gate-driven revision |
 | `GET /runs/{id}/artifacts` | Artifact manifests |
-| `POST /approvals/{id}:decide` | Decisão autorizada |
-| `GET /projects/{id}/events` | Journal paginado |
-| `GET /projects/{id}/stream` | SSE retomável por sequence |
-| `GET /settings?project_id={id}` | Schema das configurações do engine com valor efetivo, origem e `locked` por chave |
-| `PUT /settings/{key}` | Grava `{ value, scope }` no arquivo do escopo (projeto ou global) |
-| `DELETE /settings/{key}?scope=` | Remove a chave do arquivo do escopo; a camada seguinte passa a valer |
-| `GET /verify/{kind}/{slug}` | Relatório de admissão da entidade (`nirvana.verify-report/v1`); leitura, em processo filho com teto de relógio |
+| `POST /approvals/{id}:decide` | Authorized decision |
+| `GET /projects/{id}/events` | Paginated journal |
+| `GET /projects/{id}/stream` | SSE resumable by sequence |
+| `GET /settings?project_id={id}` | Schema of the engine settings with effective value, source and `locked` per key |
+| `PUT /settings/{key}` | Writes `{ value, scope }` to the scope's file (project or global) |
+| `DELETE /settings/{key}?scope=` | Removes the key from the scope's file; the next layer takes effect |
+| `GET /verify/{kind}/{slug}` | The entity's admission report (`nirvana.verify-report/v1`); read-only, in a child process with a wall-clock ceiling |
 
 ## 4. Stream
 
-SSE usa `id: <sequence>`. O client envia `Last-Event-ID`. O servidor repete a partir da próxima sequence. Heartbeats não entram no journal. Se o cursor preceder a retenção, a API responde com checkpoint e cursor inicial verificável.
+SSE uses `id: <sequence>`. The client sends `Last-Event-ID`. The server replays from the next sequence. Heartbeats do not enter the journal. If the cursor precedes retention, the API answers with a checkpoint and a verifiable initial cursor.
 
-## 4.1. Execução de Messages
+## 4.1. Message execution
 
-Por padrão (`mode: "turn"`) uma Message de projeto adotado é um turno do maestro: o runtime do projeto roda headless na raiz do projeto com a sessão da conversa (`session_id` e `session_runtime` persistidos em `conversations`), os eventos chegam pelo SSE do turno, a resposta é gravada uma vez como `assistant` e o custo vai ao audit como `cost_emission`; uma segunda Message da mesma conversa espera na fila. Detalhes em [O turno do maestro](glance-execution.md#o-turno-do-maestro) e [Sessões do maestro](maestro-sessions.md). Com `mode: "run"`, vale o que segue.
+By default (`mode: "turn"`) a Message in an adopted project is a maestro turn. The project's runtime runs headless at the project root with the conversation's session (`session_id` and `session_runtime` persisted in `conversations`), events arrive through the turn's SSE, the answer is written once as `assistant`, and the cost goes to the audit as `cost_emission`. A second Message in the same conversation waits in the queue. Details in [The maestro turn](glance-execution.md#the-maestros-turn) and [Maestro sessions](maestro-sessions.md). With `mode: "run"`, what follows applies.
 
-Uma Message de projeto adotado prepara um Run com `policySnapshotRef: gauntlet-light-canary` e o entrega à fila do Glance; o recibo `202` é imediato e nunca espera o roteador. O texto pode nomear o alvo no início: `use business <slug>:` ou `use squad <slug>:`, e então o Run nasce tipado, com `route: { source: "explicit", rationale }` no payload de `run.prepared`, na projeção de `GET /runs/{id}` e no recibo. Sem isso o Run nasce em `agent-x` e sem `route`, e a fila consulta o roteador agêntico antes de iniciar o filho: o alvo é a empresa que ele aponta, senão o squad único que ele aponta, senão `agent-x`; a decisão entra no journal como `x_run_route_resolved` com `target` e `route: { source: "router" | "fallback", rationale }`, e `GET /runs/{id}` passa a mostrá-los. Quando o roteador devolve `no_match`, o Run termina `rolled_back` (`reason: no_dispatchable_target`) sem executar, e a conversa recebe uma mensagem `assistant` (com `run_id`) com a razão do roteador e como pedir trabalho ou nomear o alvo; quando o roteador falha e `routing.on_router_failure=fail`, o Run termina `rolled_back` (`reason: router_failed`), também depois do recibo. `POST /runs/{id}:cancel` durante a resolução interrompe o roteador e reverte o Run (`cancelled_before_execution`). Regra completa em [Roteamento da Message](glance-execution.md#roteamento-da-message). Com runner configurado, o Run roda em um processo filho do `dispatch.ts` com `--run-id`, e a timeline (`glance.child_started`, eventos do Gauntlet, `glance.child_exited`) chega pelo stream. `POST /runs/{id}:cancel` mata o filho e conclui `cancelling → cancelled`. Detalhes, recuperação após restart e variáveis de ambiente em [Execução no Glance](glance-execution.md).
+A Message in an adopted project prepares a Run with `policySnapshotRef: gauntlet-light-canary` and hands it to the Glance queue; the `202` receipt is immediate and never waits for the router. The text can name the target at the start, `use business <slug>:` or `use squad <slug>:`, and then the Run is born typed, with `route: { source: "explicit", rationale }` in the `run.prepared` payload, in the `GET /runs/{id}` projection and in the receipt. Without that, the Run is born as `agent-x` with no `route`, and the queue asks the agentic router before starting the child: the target is the business it points to, otherwise the single squad it points to, otherwise `agent-x`. The decision enters the journal as `x_run_route_resolved` with `target` and `route: { source: "router" | "fallback", rationale }`, and `GET /runs/{id}` starts showing them. When the router returns `no_match`, the Run ends `rolled_back` (`reason: no_dispatchable_target`) without executing, and the conversation receives an `assistant` message (with `run_id`) carrying the router's reason and how to request work or name the target. When the router fails and `routing.on_router_failure=fail`, the Run ends `rolled_back` (`reason: router_failed`), also after the receipt. `POST /runs/{id}:cancel` during resolution interrupts the router and reverts the Run (`cancelled_before_execution`). The full rule is in [Message routing](glance-execution.md#message-routing). With a runner configured, the Run runs in a `dispatch.ts` child process with `--run-id`, and the timeline (`glance.child_started`, Gauntlet events, `glance.child_exited`) arrives through the stream. `POST /runs/{id}:cancel` kills the child and completes `cancelling → cancelled`. Details, recovery after a restart and environment variables are in [Execution in Glance](glance-execution.md).
 
-## 4.2. Configuração
+## 4.2. Settings
 
-As três rotas de `settings` são adapters do núcleo de configuração (`skills/_shared/lib/settings.ts`), sem lógica própria de precedência. A camada de projeto é o root que o servidor serve, o mesmo que o runner de execução fixa nos filhos, então o que a API mostra é o que o próximo filho recebe. `GET` responde `{ schema, values, files, allow_actions }`: `schema` é `settingInfo` de cada chave, `values[key]` traz `value`, `source` (`env`, `project`, `global`, `engine-default`, `default`), `path`, `variable`, `raw` e `locked` (`true` quando a origem é uma variável). `project_id`, quando enviado, precisa nomear o projeto adotado que o servidor serve; outro id é `404`.
+The three `settings` routes are adapters of the configuration core (`skills/_shared/lib/settings.ts`), with no precedence logic of their own. The project layer is the root the server serves, the same one the execution runner pins in children, so what the API shows is what the next child receives. `GET` answers `{ schema, values, files, allow_actions }`: `schema` is `settingInfo` for each key, and `values[key]` carries `value`, `source` (`env`, `project`, `global`, `engine-default`, `default`), `path`, `variable`, `raw` and `locked` (`true` when the source is a variable). `project_id`, when sent, must name the adopted project the server serves; any other id is `404`.
 
-`PUT` e `DELETE` passam pela autorização de toda escrita de `/api/v1`: `403` sem ações (`--read-only`) ou com `Origin` estranho, `400` sem `Idempotency-Key`. Depois disso, os códigos seguem o `SettingsError` do núcleo:
+`PUT` and `DELETE` go through the authorization of every `/api/v1` write: `403` without actions (`--read-only`) or with a foreign `Origin`, `400` without `Idempotency-Key`. After that, the codes follow the core's `SettingsError`:
 
-| Situação | Código |
+| Situation | Code |
 |---|---|
-| chave fora do schema | `404` |
-| valor que o schema recusa, escopo que a chave não aceita, corpo sem `value` ou `scope` inválido | `400`, com a mensagem do schema no `detail` |
-| chave fixada por variável no ambiente do servidor (`locked`) | `409`, nomeando a variável e o valor |
-| arquivo de configuração que o resolvedor não consegue ler | `409`, nomeando o arquivo (também no `GET`) |
-| mesma `Idempotency-Key` com o mesmo corpo | a mesma resposta, sem segunda gravação nem segundo audit |
-| mesma `Idempotency-Key` com outro corpo | `409` |
+| key outside the schema | `404` |
+| value the schema refuses, scope the key does not accept, body without `value`, or invalid `scope` | `400`, with the schema's message in `detail` |
+| key pinned by a variable in the server's environment (`locked`) | `409`, naming the variable and the value |
+| configuration file the resolver cannot read | `409`, naming the file (also on `GET`) |
+| same `Idempotency-Key` with the same body | the same response, with no second write and no second audit |
+| same `Idempotency-Key` with a different body | `409` |
 
-Uma escrita bem-sucedida responde `{ key, scope, path, from, to, changed, effective }`, onde `effective` é a resolução da chave depois da gravação (o valor em vigor pode continuar vindo de uma camada acima). Cada gravação que muda um arquivo grava `x_settings_changed { key, scope, path, from, to, actor: "glance" }` no audit do projeto. O painel que consome estas rotas está em [Configuração pelo Glance](glance-settings.md).
+A successful write answers `{ key, scope, path, from, to, changed, effective }`, where `effective` is the key's resolution after the write (the value in force may still come from a higher layer). Each write that changes a file records `x_settings_changed { key, scope, path, from, to, actor: "glance" }` in the project audit. The panel that consumes these routes is in [Settings in Glance](glance-settings.md).
 
-## 4.3. Portão de admissão
+## 4.3. Admission gate
 
-`GET /api/v1/verify/{kind}/{slug}` responde o relatório de `nrv validate` para um squad, uma empresa ou um mind-clone. `kind` é `squad`, `business` ou `mind-clone`; qualquer outro valor não casa a rota e é `404`.
+`GET /api/v1/verify/{kind}/{slug}` answers with the `nrv validate` report for a squad, a business or a mind-clone. `kind` is `squad`, `business` or `mind-clone`; any other value does not match the route and is `404`.
 
-A rota **não roda no laço de eventos**. Ela inicia um processo filho (`nrv validate <kind> <slug> --json --no-retrieval`) com teto de relógio (`NIRVANA_GLANCE_VERIFY_TIMEOUT_MS`, padrão 20 s). O cockpit responde todo painel de uma thread só, e um verify é dezenas de milissegundos de I/O síncrono por entidade: sem o filho, uma entidade lenta congelaria todos os outros painéis enquanto rodasse.
+The route **does not run on the event loop**. It starts a child process (`nrv validate <kind> <slug> --json --no-retrieval`) with a wall-clock ceiling (`NIRVANA_GLANCE_VERIFY_TIMEOUT_MS`, default 20 s). The cockpit answers every panel from a single thread, and a verify is tens of milliseconds of synchronous I/O per entity: without the child, one slow entity would freeze every other panel while it ran.
 
-| Situação | Código |
+| Situation | Code |
 |---|---|
-| relatório pronto | `200` com `nirvana.verify-report/v1` |
-| entidade que o portão não encontra (exit 64) | `404` |
-| método diferente de `GET` | `405` |
-| o filho não terminou dentro do teto | `504`, nomeando o teto; o servidor continua respondendo |
-| o portão morreu sem relatório | `502`, com a saída de erro no `detail` |
+| report ready | `200` with `nirvana.verify-report/v1` |
+| entity the gate cannot find (exit 64) | `404` |
+| method other than `GET` | `405` |
+| the child did not finish within the ceiling | `504`, naming the ceiling; the server keeps answering |
+| the gate died without a report | `502`, with the error output in `detail` |
 
-É **leitura**: sem `--fix`, sem `--record`, e com o eixo de auto-recuperação desligado (é o único que precisa do índice BM25). O reparo é uma ação à parte, `POST /api/actions/verify-fix` com `{ kind, slug }`, declarada `mutating: true` e confirmada no painel antes de sair do navegador; ela roda `nrv validate <kind> <slug> --fix`, que tem backup e rollback automático. Um `kind` ou `slug` que a ação não reconhece é `400`, antes de qualquer spawn.
+It is **read-only**: no `--fix`, no `--record`, and with the self-recovery axis turned off (it is the only one that needs the BM25 index). Repair is a separate action, `POST /api/actions/verify-fix` with `{ kind, slug }`, declared `mutating: true` and confirmed in the panel before it leaves the browser; it runs `nrv validate <kind> <slug> --fix`, which has backup and automatic rollback. A `kind` or `slug` the action does not recognize is `400`, before any spawn.
 
-## 5. Segurança
+## 5. Security
 
-- Loopback usa token efêmero e cookie `HttpOnly`, `SameSite=Strict`.
-- Remoto exige TLS, autenticação revogável, CSRF e Origin estrito.
-- Browser nunca envia executable ou shell arbitrário.
-- Paths de API são IDs ou relativos, nunca absolutos.
-- Artifact HTML abre em origem isolada e sandbox.
-- Permissions são capabilities como `project.create`, `run.dispatch`, `run.cancel`, `tool.execute.shell` e `approval.decide.security`.
-- Toda autorização registra policy ID, version e decision.
+- Loopback uses an ephemeral token and an `HttpOnly`, `SameSite=Strict` cookie.
+- Remote access requires TLS, revocable authentication, CSRF protection and a strict Origin.
+- The browser never sends an executable or arbitrary shell.
+- API paths are IDs or relative, never absolute.
+- Artifact HTML opens in an isolated, sandboxed origin.
+- Permissions are capabilities such as `project.create`, `run.dispatch`, `run.cancel`, `tool.execute.shell` and `approval.decide.security`.
+- Every authorization records policy ID, version and decision.
 
 ## 6. Glance
 
-O cockpit usa três áreas: Projects e Conversations; chat e artifacts; Run inspector com timeline, DAG, lineage, agents, costs, approvals e gates. Todas são projections. O UI mostra organização antes da infraestrutura: business, employee, squad, capability, workflow, task, mind-clone, agent, runtime, model e tools.
+The cockpit has three areas: Projects and Conversations; chat and artifacts; and a Run inspector with timeline, DAG, lineage, agents, costs, approvals and gates. All of them are projections. The UI shows the organization before the infrastructure: business, employee, squad, capability, workflow, task, mind-clone, agent, runtime, model and tools.

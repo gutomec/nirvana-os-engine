@@ -22,6 +22,7 @@ const EN = [
   "",
   "- **A bullet.** Not the lead.",
 ].join("\n");
+// The localized (Portuguese) changelog: release notes carry both languages.
 const PT = [
   "## 0.19.20 — 2026-12-07",
   "",

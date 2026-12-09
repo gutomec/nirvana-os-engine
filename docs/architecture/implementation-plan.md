@@ -1,23 +1,23 @@
-# Plano incremental de branches e commits
+# Incremental branch and commit plan
 
-## 1. Regras de execução
+## 1. Execution rules
 
-Cada frente nasce da branch de integração `feat/universal-runtime-glance-gauntlet`. Nenhum commit mistura schema, storage, UI e migration sem necessidade. Cada branch passa testes próprios e corpus legado antes do merge. Commits e identificadores de código usam inglês.
+Each workstream starts from the integration branch `feat/universal-runtime-glance-gauntlet`. No commit mixes schema, storage, UI and migration without need. Each branch passes its own tests and the legacy corpus before merge. Commits and code identifiers are in English.
 
-## 2. Sequência
+## 2. Sequence
 
-### Marco 0, especificação
+### Milestone 0, specification
 
 **Branch:** `feat/universal-runtime-glance-gauntlet`
 **Commit:** `docs: define universal runtime glance and gauntlet program`
 
-Saídas: este pacote, ADRs, requisitos, contracts, states e test matrix. Nenhum código.
+Outputs: this package, ADRs, requirements, contracts, states and test matrix. No code.
 
-### Marco 1, fundação do Run Kernel
+### Milestone 1, Run Kernel foundation
 
 **Branch:** `feat/run-kernel-foundation`
 
-Commits previstos:
+Planned commits:
 
 1. `test: add canonical run lifecycle fixtures`
 2. `feat: add versioned run and event schemas`
@@ -26,13 +26,13 @@ Commits previstos:
 5. `feat: add execution scopes and transactional publication`
 6. `refactor: wrap legacy driver with runtime provider`
 
-Gate: corpus business, squad e `agent-x`; replay determinístico; crash recovery; zero orphan resources.
+Gate: business, squad and `agent-x` corpus; deterministic replay; crash recovery; zero orphan resources.
 
-### Marco 2, runtime universal
+### Milestone 2, universal runtime
 
 **Branch:** `feat/universal-runtime-negotiation`
 
-Commits previstos:
+Planned commits:
 
 1. `test: add runtime conformance fixtures`
 2. `feat: add runtime and model descriptors`
@@ -41,13 +41,13 @@ Commits previstos:
 5. `feat: add selection explanations and policy approvals`
 6. `feat: enable opt-in negotiated runtime policy`
 
-Gate: manifests legados sem mudança; runtime fixture entra sem editar core; seleção por snapshot é reproduzível.
+Gate: legacy manifests unchanged; a fixture runtime enters without editing the core; selection by snapshot is reproducible.
 
-### Marco 3, Gauntlet Engine
+### Milestone 3, Gauntlet Engine
 
 **Branch:** `feat/gauntlet-execution-engine`
 
-Commits previstos:
+Planned commits:
 
 1. `test: add gauntlet plan and stop policy fixtures`
 2. `feat: compile briefs into gauntlet plans`
@@ -56,13 +56,13 @@ Commits previstos:
 5. `feat: add independent evaluator selection`
 6. `feat: add light balanced and exhaustive modes`
 
-Gate: stop finito, cost reservation, no-progress, regressão, producer/evaluator separation e lineage organizacional.
+Gate: finite stop, cost reservation, no-progress, regression, producer/evaluator separation and organizational lineage.
 
-### Marco 4, ProjectService e API
+### Milestone 4, ProjectService and API
 
 **Branch:** `feat/project-control-plane`
 
-Commits previstos:
+Planned commits:
 
 1. `test: capture nrv init golden fixtures`
 2. `refactor: extract project planner and materializer`
@@ -70,13 +70,13 @@ Commits previstos:
 4. `feat: add conversation and command services`
 5. `feat: unify cli glance and serve application APIs`
 
-Gate: paridade de scaffold, adoção sem sobrescrita, history e commands sobrevivem a restart.
+Gate: scaffold parity, adoption without overwriting, history and commands survive a restart.
 
-### Marco 5, Glance cockpit
+### Milestone 5, Glance cockpit
 
 **Branch:** `feat/glance-project-cockpit`
 
-Commits previstos:
+Planned commits:
 
 1. `feat: add project and conversation navigation`
 2. `feat: add persistent operational chat`
@@ -87,18 +87,18 @@ Commits previstos:
 
 Gate: WCAG 2.2 AA, reconnection by cursor, no arbitrary shell, views share event IDs.
 
-### Marco 6, integração e canário
+### Milestone 6, integration and canary
 
 **Branch:** `feat/universal-runtime-glance-gauntlet`
 
-Commits previstos:
+Planned commits:
 
 1. `test: add end-to-end migration and recovery matrix`
 2. `chore: enable shadow projections in canary mode`
 3. `docs: publish operations rollback and recovery runbooks`
 
-Gate: parity 100%, zero critical security finding, rollback ensaiado, métricas e SLOs observáveis.
+Gate: 100% parity, zero critical security findings, rehearsed rollback, observable metrics and SLOs.
 
-## 3. Ordem proibida
+## 3. Forbidden order
 
-Não iniciar Model Broker, UI persistente ou fan-out Gauntlet antes de event identity, ArtifactRef e lifecycle único. Isso criaria novas decisões sobre uma trilha ainda inconsistente.
+Do not start the Model Broker, persistent UI or Gauntlet fan-out before event identity, ArtifactRef and a single lifecycle exist. Doing so would create new decisions on top of a trail that is still inconsistent.

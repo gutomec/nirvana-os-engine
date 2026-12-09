@@ -28,7 +28,7 @@ function parseValueAfter(argv: string[], flag: string): string | null {
 }
 
 async function cmdRun(argv: string[]): Promise<number> {
-  // E5a — `run --help` não pode minerar nem persistir proposals: intercepta cedo.
+  // E5a: `run --help` must not mine or persist proposals, so intercept it early.
   if (argv.includes("--help") || argv.includes("-h")) { help(); return 0; }
   const days = Number(parseValueAfter(argv, "--days") ?? 30) || 30;
   const dryRun = argv.includes("--dry-run");

@@ -38,6 +38,7 @@
  * Format (the contract with the amplification bridge): JSON array of string
  * arrays — each inner array is one alias set, e.g.
  *   [["ebook","e-book","livro digital"],["code review","revisão de código","revisao de codigo"]]
+ * (the non-English entries are the Portuguese aliases of the same concept)
  *
  * Usage:
  *   bun build-routing-digest.ts                 # build + write digest + cards + aliases
@@ -377,6 +378,8 @@ export function buildDigest(input: DigestInput, opts: { budgetTokens?: number; g
 export const foldKey = (s: string): string =>
   s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/-/g, "").replace(/\s+/g, " ").trim();
 
+// Portuguese detection data: the library and many users write in Portuguese.
+// i18n-user-facing: PT stopwords and hint words matched against aliases
 const PT_STOPWORDS = /(^|\s)(de|da|do|das|dos|para|por|com|sem|meu|minha|nosso|nossa|que|como|uma|um|não|nao|está|esta|são|sao|ção|preciso|quero)(\s|$)/i;
 
 // PT content words that carry no diacritics and no stopword — without this

@@ -24,7 +24,7 @@ curl -fsSL https://gutomec.github.io/nirvana-os-engine/install.sh | bash
 irm https://gutomec.github.io/nirvana-os-engine/install.ps1 | iex
 ```
 
-[文档](https://gutomec.github.io/nirvana-os-engine/) · [Packs](https://squads.sh/pt/packs) · [图解安装](https://gutomec.github.io/nirvana-os-engine/install.html) · [Beta 版](https://gutomec.github.io/nirvana-os-engine/beta.html) · [Changelog](./CHANGELOG.md)
+[文档](https://gutomec.github.io/nirvana-os-engine/) · [Packs](https://squads.sh/en/packs) · [图解安装](https://gutomec.github.io/nirvana-os-engine/install.html) · [Beta 版](https://gutomec.github.io/nirvana-os-engine/beta.html) · [Changelog](./CHANGELOG.md)
 
 **用你的语言阅读：** [English](./README.md) · [Português](./README.pt-BR.md) · [Español](./README.es.md) · [中文](./README.zh.md) · [हिन्दी](./README.hi.md) · [العربية](./README.ar.md)
 
@@ -48,11 +48,11 @@ Nirvana-OS 是一个 Bun 原生、与运行时无关的多 agent 系统。它运
 | **Squads** | 可移植的 agent 团队，包含 agent、task 和工作流，被派遣的 agent 把它们当作自己的方法来遵循 | `~/squads/` |
 | **Mind-clones** | 分为五层的人格 DNA，让 agent 以某位特定专家的方法思考和写作 | `~/businesses/_library/dna/` |
 
-引擎发布时不带任何内容。你可以让你的 agent 创建公司、squad 和 clone，也可以从 [squads.sh](https://squads.sh/pt/packs) 安装一个 pack。
+引擎发布时不带任何内容。你可以让你的 agent 创建公司、squad 和 clone，也可以从 [squads.sh](https://squads.sh/en/packs) 安装一个 pack。
 
 ## 安装
 
-本 README 描述的是 0.19.24，即当前的**稳定版**，本页顶部的一行命令安装的就是它。不需要 Node。如果缺少 [Bun](https://bun.sh)，两个安装器都会在不使用 sudo、也不需要管理员权限的情况下把它装进你的用户目录（`~/.bun`），然后继续。
+本 README 描述的是 0.19.25，即当前的**稳定版**，本页顶部的一行命令安装的就是它。不需要 Node。如果缺少 [Bun](https://bun.sh)，两个安装器都会在不使用 sudo、也不需要管理员权限的情况下把它装进你的用户目录（`~/.bun`），然后继续。
 
 运行之前：
 
@@ -69,11 +69,11 @@ Nirvana-OS 是一个 Bun 原生、与运行时无关的多 agent 系统。它运
 - Claude Code、Antigravity 和 Codex 中的审计 hook；
 - 空的内容文件夹 `~/squads`、`~/businesses` 和 `~/businesses/_library/dna`。
 
-再次运行是安全的。**关闭终端并打开一个新终端**，让 `nrv` 出现在你的 PATH 上，然后用 `nrv --version` 检查；它会显示 `0.19.24`。接着对你的 agent 说：*“检查 Nirvana-OS 是否安装正确。”* 它会运行 `nrv doctor`。退出码 1 表示只有警告；退出码 2 会列出失败的项目。
+再次运行是安全的。**关闭终端并打开一个新终端**，让 `nrv` 出现在你的 PATH 上，然后用 `nrv --version` 检查；它会显示 `0.19.25`。接着对你的 agent 说：*“检查 Nirvana-OS 是否安装正确。”* 它会运行 `nrv doctor`。退出码 1 表示只有警告；退出码 2 会列出失败的项目。
 
 通过 `curl | bash` 运行时，安装器不会提问。要在安装时选择性能档位，把它传进去：把末尾的 `bash` 换成 `bash -s -- --profile=balanced`。你也可以之后让你的 agent 来设置（见[设置](#设置)）。
 
-各个系统的分步指南在[文档网站](https://gutomec.github.io/nirvana-os-engine/install.html)（葡萄牙语）上，另有一个 [beta 页面](https://gutomec.github.io/nirvana-os-engine/beta.html)；[INSTALL.md](./INSTALL.md) 中也有，其他安装途径也在那里（通过 skills.sh 安装 `nirvana` skill、从克隆安装）。
+各个系统的分步指南在[文档网站](https://gutomec.github.io/nirvana-os-engine/install.html)上，另有一个 [beta 页面](https://gutomec.github.io/nirvana-os-engine/beta.html)；[INSTALL.md](./INSTALL.md) 中也有，其他安装途径也在那里（通过 skills.sh 安装 `nirvana` skill、从克隆安装）。
 
 ## 开始一个项目
 
@@ -149,13 +149,13 @@ agent 负责编排，从不亲自撰写交付物。它挑选的每一家公司�
 
 ## Packs
 
-Pack 是在 [squads.sh](https://squads.sh/pt/packs) 上出售的精选公司、squad 和 mind-clone。
+Pack 是在 [squads.sh](https://squads.sh/en/packs) 上出售的精选公司、squad 和 mind-clone。
 
 **创始套装 [Genesis Circle](https://squads.sh/pt/nirvana-os) 已售罄。** 已购买的用户可以继续下载和更新。在售的 pack：
 
-[Starter](https://squads.sh/pt/packs/starter) · [Marketing & Growth](https://squads.sh/pt/packs/marketing-growth) · [Creative Studio](https://squads.sh/pt/packs/creative-studio) · [Web Design](https://squads.sh/pt/packs/web-design) · [Motion Design Genius](https://squads.sh/pt/packs/motion-design-genius) · [Masterpiece](https://squads.sh/pt/packs/masterpiece) · [Creators](https://squads.sh/pt/packs/creators) · [Publishing & Knowledge](https://squads.sh/pt/packs/publishing-knowledge) · [Research & Intelligence](https://squads.sh/pt/packs/research-intelligence) · [Engineering & DevOps](https://squads.sh/pt/packs/engineering-devops) · [Game Development](https://squads.sh/pt/packs/game-development) · [Legal & Compliance](https://squads.sh/pt/packs/legal-compliance) · [Accounting & Consulting](https://squads.sh/pt/packs/accounting-consulting) · [Commerce & Backoffice](https://squads.sh/pt/packs/commerce-backoffice) · [Fintech & Crypto](https://squads.sh/pt/packs/fintech-crypto) · [Health Management](https://squads.sh/pt/packs/health-management) · [Education](https://squads.sh/pt/packs/education) · [Food & Hospitality](https://squads.sh/pt/packs/food-hospitality) · [Real Estate & Construction](https://squads.sh/pt/packs/realestate-construction)
+[Starter](https://squads.sh/en/packs/starter) · [Marketing & Growth](https://squads.sh/en/packs/marketing-growth) · [Creative Studio](https://squads.sh/en/packs/creative-studio) · [Web Design](https://squads.sh/en/packs/web-design) · [Motion Design Genius](https://squads.sh/en/packs/motion-design-genius) · [Masterpiece](https://squads.sh/en/packs/masterpiece) · [Creators](https://squads.sh/en/packs/creators) · [Publishing & Knowledge](https://squads.sh/en/packs/publishing-knowledge) · [Research & Intelligence](https://squads.sh/en/packs/research-intelligence) · [Engineering & DevOps](https://squads.sh/en/packs/engineering-devops) · [Game Development](https://squads.sh/en/packs/game-development) · [Legal & Compliance](https://squads.sh/en/packs/legal-compliance) · [Accounting & Consulting](https://squads.sh/en/packs/accounting-consulting) · [Commerce & Backoffice](https://squads.sh/en/packs/commerce-backoffice) · [Fintech & Crypto](https://squads.sh/en/packs/fintech-crypto) · [Health Management](https://squads.sh/en/packs/health-management) · [Education](https://squads.sh/en/packs/education) · [Food & Hospitality](https://squads.sh/en/packs/food-hospitality) · [Real Estate & Construction](https://squads.sh/en/packs/realestate-construction)
 
-商店里总有新东西：限时闪购经常出现，特别版 pack 只在限定时间内出售。[pack 页面](https://squads.sh/pt/packs) 显示当前开放的内容。
+商店里总有新东西：限时闪购经常出现，特别版 pack 只在限定时间内出售。[pack 页面](https://squads.sh/en/packs) 显示当前开放的内容。
 
 1. 在 squads.sh 购买 pack，并从你的控制台下载它的 zip。
 2. 解压整个压缩包，并在包含 `setup.sh` 的文件夹中打开终端：
@@ -177,7 +177,7 @@ Pack 是在 [squads.sh](https://squads.sh/pt/packs) 上出售的精选公司、s
 
 让你的 agent 更新 Nirvana-OS，或者运行 `nrv update`。它会先备份 `~/.nirvana/skills`，并保留你的设置和内容。`nrv update --check` 会说出它将安装哪个版本，但不做任何改动。
 
-更新永远不会把引擎降到更旧的版本。稳定版引擎只会升到更新的稳定版，所以 0.14 的引擎会升到 0.19.24。beta 版会升到最新的更高版本，无论是 beta 还是稳定版，所以 beta 会变成它之后发布的稳定版。引擎更新后，`nrv update` 还会检查每一个带许可的已安装 pack，并在有新版本时告诉你。
+更新永远不会把引擎降到更旧的版本。稳定版引擎只会升到更新的稳定版，所以 0.14 的引擎会升到 0.19.25。beta 版会升到最新的更高版本，无论是 beta 还是稳定版，所以 beta 会变成它之后发布的稳定版。引擎更新后，`nrv update` 还会检查每一个带许可的已安装 pack，并在有新版本时告诉你。
 
 ## Beta 版
 
@@ -277,4 +277,4 @@ $env:NIRVANA_ENGINE_URL='https://github.com/gutomec/nirvana-os-engine/releases/d
 
 许可：MIT。引擎是开源的：你可以使用、修改、分发和销售它，只需保留版权声明。0.19.18 及之前的版本以 Nirvana-OS Sustainable Use License (SUL) v1.0 发布。squads.sh 上出售的 pack 有各自的许可，Nirvana-OS 名称受 [TRADEMARK.md](./TRADEMARK.md) 保护。完整条款见 [LICENSE](./LICENSE)。
 
-状态：beta（0.x，当前为 0.19.24）。引擎今天就能用，几分钟内即可安装。在 1.0 之前，预计接口表面会持续变动。
+状态：beta（0.x，当前为 0.19.25）。引擎今天就能用，几分钟内即可安装。在 1.0 之前，预计接口表面会持续变动。

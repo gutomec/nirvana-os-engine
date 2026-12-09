@@ -6,6 +6,17 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.25 — 2026-12-09
+
+English is the engine's default language. Code, comments, prompts, agent instructions, protocols, examples, test names and the public site are English; the engine talks to each person in their own language, read from their messages (English when there is none), and never guesses it from a slug, a folder or the machine's locale.
+
+- **What workers are told.** Deliverables follow the language of the request. A document governed by local law (a contract, a petition, a public bid, a tax or labour form) is written in that jurisdiction's language. Code, identifiers and file names are English unless the person asks for another language.
+- **No Portuguese defaults.** The unused locale resolver that fell back to `pt-BR` is gone, and the locale contract now defaults to `en`. Routing metadata generated for a mind-clone (`one_liner`, `serves`, `not_for`) is English; a seat's method is written in the seat's own language, English by default. The squad activator and the Hermes adapter take the language from the user's messages.
+- **Routing metadata needs English.** `example_briefs`, `keywords` and clone `domains` require English; other languages are optional. A library entity written only in Portuguese still validates, with the same baselineable warning as before.
+- **Input in any language still works.** The Portuguese the engine matches against (stopwords, accent folding, the clone markers, approval words) stays, labelled as data, so the existing library and Portuguese requests route as before. English voice requests now name a person the way English writes them: "a Hormozi-style offer", "in the Hormozi style", "the Olivetto way".
+- **The site.** `index.html`, `install.html` and `beta.html` are English, with Portuguese copies (`*.pt-BR.html`) and a language switch; English is the default. The pages now state the current stable release.
+- **The English gate is stricter.** `check-english-source.ts` now also reads `docs/`, `examples/`, the root markdown files and test titles.
+
 ## 0.19.24 — 2026-12-09
 
 A delivery the judge could not assess is no longer reported as approved. When the judge fails, times out or answers with something that is not a verdict, the gate records `not_assessed` with the files and the reason; the run finishes, but it is never sealed or announced as approved, and the cockpit no longer shows a forced delivery as clean. When several verdicts apply, the most severe wins (`fail` over `not_assessed` over `pass`). The delivery status also carries `own_calls`: the choices the brief did not make and the worker made on its own, read from the deliverable's assumption sections, the brief's lines marked "(assumed)" and the assumptions a squad declares.

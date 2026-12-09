@@ -57,7 +57,7 @@ const seatSufficiency = require_(path.join(import.meta.dir, "..", "..", "seat-su
 const DESCRIPTION_MIN_CHARS = 100;
 /** A README under this many lines is the scaffold, not the document (audit c9). */
 const README_MIN_LINES = 40;
-/** §6.9: three example briefs, at least one EN and one PT. */
+/** §6.9: three example briefs, at least one in English. */
 const EXAMPLE_BRIEFS_MIN = 3;
 /** BP7: above this many seats a business needs an antagonist. */
 const ANTAGONIST_FLOOR = 5;
@@ -379,7 +379,7 @@ function routingMetadata(manifest: Record<string, unknown>): Finding[] {
   if (briefs.length < EXAMPLE_BRIEFS_MIN) missing.push(`example_briefs (${briefs.length}/${EXAMPLE_BRIEFS_MIN})`);
   else {
     const langs = new Set(briefs.map(classify));
-    if (!langs.has("en") || !langs.has("pt")) missing.push(`example_briefs in both EN and PT (found ${[...langs].sort().join("+") || "none"})`);
+    if (!langs.has("en")) missing.push(`an English example_brief (found ${[...langs].sort().join("+") || "none"}; other languages are optional)`);
   }
   if (strings(manifest.not_for).length === 0) missing.push("not_for");
   return missing.length ? [mk("routing_metadata_incomplete", "the business is missing routing metadata the router reads (§6.9)", missing.join(" · "))] : [];
@@ -613,6 +613,7 @@ function fileFindings(dir: string, b: BusinessRead): Finding[] {
     const text = fs.readFileSync(readme, "utf8");
     const lines = text.split("\n").length;
     const lower = text.toLowerCase();
+    // README keywords in English and Portuguese: the library writes in both. i18n-user-facing
     const groups = [["## "], ["employee", "funcionário", "cargo", "role"], ["usage", "uso", "como", "getting started"], ["domain", "domínio", "description", "descrição", "sobre"]];
     const covered = groups.filter((g) => g.some((kw) => lower.includes(kw))).length;
     if (lines < README_MIN_LINES || covered < 3) {

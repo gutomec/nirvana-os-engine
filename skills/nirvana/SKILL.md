@@ -1,6 +1,6 @@
 ---
 name: nirvana
-description: "Nirvana-OS entry point: the user's own system of businesses (empresas), squads and mind-clones. Use it ONLY when the request calls for it: it names Nirvana or nirvana-os ('use o nirvana-os', 'via nirvana', 'pelo nirvana'); names or points to one of the user's businesses, squads or mind-clones, by name, by kind, by pack name or as the model to follow ('use minhas empresas/squads', 'o squad de copy', 'com a voz do Hormozi', 'como a empresa X e seus squads e clones'); asks for the work, or a part of it, to run on another agent runtime ('use o codex para revisar'); asks what they have ('quais são minhas empresas', 'quais squads eu tenho', 'o que o nirvana pode fazer'); asks to change its settings ('modo economia', 'máxima qualidade'); or asks to create, validate or migrate a business or a squad. Otherwise do not use it: work as you normally would. Discovery runs the `nrv` CLI, production goes to the harness orchestrator, lifecycle to the protocols; a missing engine is installed first."
+description: "Nirvana-OS entry point: the user's own system of businesses, squads and mind-clones. Use it ONLY when the request, in any language, calls for it: it names Nirvana or nirvana-os ('use nirvana-os', 'via nirvana', 'through nirvana'); names or points to one of the user's businesses, squads or mind-clones, by name, by kind, by pack name or as the model to follow ('use my businesses/squads', 'the copy squad', 'in Hormozi's voice', 'like business X with its squads and clones'); asks for the work, or a part of it, to run on another agent runtime ('use codex to review it'); asks what they have ('what businesses do I have', 'which squads do I have', 'what can nirvana do'); asks to change its settings ('economy mode', 'max quality'); or asks to create, validate or migrate a business or a squad. Otherwise do not use it: work as you normally would. Discovery runs the `nrv` CLI, production goes to the harness orchestrator, lifecycle to the protocols; a missing engine is installed first."
 compatibility: "Needs Bun and the `nrv` CLI. If they are absent it installs them on first use with the user's go-ahead: Bun in user space, the engine into ~/.nirvana, `nrv` into ~/.local/bin. Runtime-agnostic, no dependency on any specific agent CLI. Network is required for that first install only; everything after it runs locally."
 tools: [Bash, Read]
 license: SUL-1.0
@@ -99,12 +99,12 @@ say exactly that and stop. A Nirvana answer with no engine behind it is fiction.
 
 | The user asks | Command |
 |---|---|
-| "quais são minhas empresas", "what businesses do I have" | `nrv list-businesses` |
-| "quais squads eu tenho", "liste meus squads" | `nrv list-squads` |
-| "quais mind-clones eu tenho", "minhas personas" | `nrv list-clones` |
+| "what businesses do I have", "list my businesses" | `nrv list-businesses` |
+| "which squads do I have", "list my squads" | `nrv list-squads` |
+| "which mind-clones do I have", "my personas" | `nrv list-clones` |
 | details of one mind-clone | `nrv inspect-clone <slug>` (add `--dna`) |
-| consult one mind-clone | `nrv ask <slug> "<pergunta>"` |
-| "o que o nirvana pode fazer sobre X" | `nrv search "<topic>"` |
+| consult one mind-clone | `nrv ask <slug> "<question>"` |
+| "what can nirvana do about X" | `nrv search "<topic>"` |
 | which entity fits a need | `nrv find "<need>"` |
 | decision models: what is configured, can this machine host JEV-27B | `nrv decide status` |
 | use a local JEV-27B the user already started | `nrv config set decision.local_url http://localhost:8000 --global` |
@@ -128,8 +128,8 @@ amplification and clarifying questions.
 
 A request that names or points to one of the user's businesses, squads or
 mind-clones is production too, whatever words it uses for them: a slug, a kind,
-a pack or product name, or the model to follow ("como a empresa Motion Design
-Genius e seus squads e clones"). Searching the library is not the work. When
+a pack or product name, or the model to follow ("like the Motion Design Genius
+business with its squads and clones"). Searching the library is not the work. When
 `nrv search` or `nrv find` shows no exact match for the name the user used,
 hand the brief over anyway: the harness reads the library and resolves the
 name, or asks. Never search and then build the deliverable yourself.
@@ -156,8 +156,8 @@ dispatch writes its audit chain to `~/.harness-logs/<date>/audit.jsonl`.
 
 A request that asks another agent runtime for a part of the work, and names
 neither Nirvana nor one of the user's businesses, squads or mind-clones, is not
-production: "peça ao muse uma imagem do polvo",
-"use o codex para revisar este arquivo". You keep the work and hand that part
+production: "ask muse for an image of the octopus",
+"use codex to review this file". You keep the work and hand that part
 over as it is, with no brief, persona or gate.
 
 ```bash
@@ -181,8 +181,8 @@ the runtime named, and the dispatch runs on it (`--runtime <name>`).
 The Muse app for macOS and muse.ai in the browser are Meta's agent in its own
 cloud, free, and they make what Muse Code cannot, a video above all. No program
 can send them a request, so the user sends it. Use it only when the request
-clearly asks for the Muse app or muse.ai ("faça o vídeo no app do Muse",
-"use o muse-app"), never on your own, and tell the user first:
+clearly asks for the Muse app or muse.ai ("make the video in the Muse app",
+"use muse-app"), never on your own, and tell the user first:
 
 1. the request opens in their browser, on muse.ai, with the text in the box;
 2. they press Send there;
@@ -203,7 +203,7 @@ ask whether to use it.
 
 ## 4. Lifecycle: create, validate, inspect, migrate
 
-"crie uma empresa de X", "valide o squad Y", "inspecione a empresa Z", "migre o
+"create a business for X", "validate squad Y", "inspect business Z", "migrate
 squad W": these are lifecycle operations, not production. Read
 `~/.nirvana/skills/businesses/SKILL.md` (businesses, the mind-clone library)
 or `~/.nirvana/skills/squads/SKILL.md` (squads) and follow it. Both are
@@ -211,8 +211,8 @@ engine-internal like the harness; neither is registered as a skill of its own.
 
 ### A team of agents
 
-"monte uma equipe para este projeto", "quero ver cada especialista trabalhando",
-"crie os agentes deste projeto": the roles of the user's businesses become
+"build a team for this project", "I want to see each specialist working",
+"create the agents for this project": the roles of the user's businesses become
 agents of the host, each with its mind-clone, and a role no business has
 becomes an expert-x. It is for a whole project across several areas, on a host
 that shows each agent (OpenBot, Hermes Bot Mode, Orca bots) or loads agents per project
@@ -283,8 +283,8 @@ server with each of those hosts installed on this machine, backs up what it
 edits and leaves the rest alone. OpenBot and Orca get the tools through the
 Claude Code or Codex they run. Reference: `_shared/adapters/mcp.md`.
 
-Work the user wants started **later, or again and again** ("amanhã às 8h",
-"toda segunda às 9h", "a cada 6 horas") is scheduled, not dispatched:
+Work the user wants started **later, or again and again** ("tomorrow at 8am",
+"every Monday at 9am", "every 6 hours") is scheduled, not dispatched:
 `nrv schedule add` with when (`--at "2026-12-24 09:00"`, `--in 2h`,
 `--every 6h`, `--cron "0 9 * * 1"`, in the computer's local time) and what, as
 a dispatch takes it (`--squad <slug>`, `--business <slug>`, `--auto` or
@@ -301,7 +301,7 @@ records it. OpenBot only; a squad the user just wants done is one dispatch.
 
 ### An agent the user keeps in OpenBot or in Hermes
 
-"use meu bot de imagem do OpenBot", "peça ao meu bot do Hermes": the user has
+"use my image bot in OpenBot", "ask my Hermes bot": the user has
 specialists configured in OpenBot (Nightly Labs) or as Bots of Hermes Agent's
 Bot Mode and wants one to do a part of the work, whatever runtime you are on.
 
@@ -331,14 +331,14 @@ forward:
 
 - **Dispatch anyway.** With an empty library the harness still executes: the
   cascade falls back to `agent-x`, the autonomous generalist. Nothing stalls.
-- **Create from prose.** A brief like "crie uma empresa de marketing digital" or
-  "crie um mind-clone de <autor>" routes to the business, squad and mind-clone
+- **Create from prose.** A brief like "create a digital marketing business" or
+  "create a mind-clone of <author>" routes to the business, squad and mind-clone
   creation pipelines, which are engine work and write into the content roots.
 - **Install packs.** Curated businesses, squads and mind-clones come from
   squads.sh and land in those same roots.
 
 A folder becomes a Nirvana project with `nrv init .`, run in its root when the
-user asks to set one up ("prepare esta pasta como projeto do Nirvana"). It
+user asks to set one up ("set this folder up as a Nirvana project"). It
 writes `.nirvana/project.yaml` and the on-demand note in `AGENTS.md`,
 `CLAUDE.md` and `GEMINI.md`. Nothing runs it on its own: a dispatch outside a
 project still works and delivers under `~/.nirvana/outputs`.
@@ -376,18 +376,18 @@ user's words.
 
 | The user says | Command |
 |---|---|
-| "deixe o Nirvana no modo economia" ("equilibrado", "máxima qualidade") | `nrv config set execution.profile economy --global` (`balanced`, `max`) |
-| "o que está configurado?" | `nrv config list` |
-| "o que faz essa configuração?" | `nrv config explain <key>` |
-| "volte ao padrão" | `nrv config unset <key> --global` |
-| "neste projeto, use o Nirvana só quando eu pedir" / "orquestre tudo neste projeto" | `nrv init . --orchestrators=on-demand` / `--orchestrators=always` |
-| "este projeto só com as empresas dele" / "as dele e as globais" / "a biblioteca toda" | `nrv init . --scope=project` / `merge` / `global` |
-| "decida tudo por mim neste projeto" / "pode me perguntar de novo" | `nrv config set orchestrator.decisions auto --project` / `ask` |
-| "limite cada execução a US$ 5" | `nrv config set budget.default_max_cost_usd 5 --global` |
-| "quero que todos os meus bots usem sempre o Nirvana" / "meus bots só usam o Nirvana quando eu pedir" | `nrv config set bots.use always --global` / `on-demand` (the default) |
-| "qual template de brief você está usando?" / "quais templates eu tenho?" | `nrv brief templates` (the active one has `*`, with its origin) |
-| "neste projeto use o template detailed" (`slim`, `standard`, `karpathy`, or one of the user's) | `nrv config set briefing.template detailed --project` |
-| "quero editar o slim neste projeto" / "crie um template juridico a partir do standard" | `nrv brief init slim --project` / `nrv brief init juridico --from standard --project`, then tell the user the file path it printed; a new name also needs `nrv config set briefing.template juridico --project` |
+| "put Nirvana in economy mode" ("balanced", "max quality") | `nrv config set execution.profile economy --global` (`balanced`, `max`) |
+| "what is configured?" | `nrv config list` |
+| "what does this setting do?" | `nrv config explain <key>` |
+| "go back to the default" | `nrv config unset <key> --global` |
+| "in this project, use Nirvana only when I ask" / "orchestrate everything in this project" | `nrv init . --orchestrators=on-demand` / `--orchestrators=always` |
+| "this project with its own businesses only" / "its own and the global ones" / "the whole library" | `nrv init . --scope=project` / `merge` / `global` |
+| "decide everything for me in this project" / "you can ask me again" | `nrv config set orchestrator.decisions auto --project` / `ask` |
+| "cap each run at $5" | `nrv config set budget.default_max_cost_usd 5 --global` |
+| "I want all my bots to always use Nirvana" / "my bots use Nirvana only when I ask" | `nrv config set bots.use always --global` / `on-demand` (the default) |
+| "which brief template are you using?" / "which templates do I have?" | `nrv brief templates` (the active one has `*`, with its origin) |
+| "use the detailed template in this project" (`slim`, `standard`, `karpathy`, or one of the user's) | `nrv config set briefing.template detailed --project` |
+| "I want to edit slim in this project" / "create a legal template from standard" | `nrv brief init slim --project` / `nrv brief init legal --from standard --project`, then tell the user the file path it printed; a new name also needs `nrv config set briefing.template legal --project` |
 
 - **Where it applies.** Always pass `--global` or `--project` to `nrv config`:
   without a flag it writes to the project when run inside one, which the user
@@ -396,7 +396,7 @@ user's words.
 - **A profile first, then exceptions.** A profile moves effort, the context
   ceiling, review, the judge and routing together; a key the user sets
   explicitly beats it. Change one key only when the user asked for that
-  behaviour ("sem revisão", "sem juiz de IA").
+  behaviour ("no review", "no AI judge").
 - **When it takes effect.** A setting applies from the next dispatch. A new
   orchestration mode rewrites `AGENTS.md`, `CLAUDE.md` and `GEMINI.md`: tell the
   user to open a new session for it to take hold.

@@ -2,7 +2,7 @@
 // request points to.
 //
 // The lexical search finds a clone by the words it declares, so a request that
-// describes a person ("o autor de Rápido e Devagar", "o criador da Ethereum")
+// describes a person ("the author of Thinking, Fast and Slow", "the creator of Ethereum")
 // or that never names one reaches the wrong clone or none. The Jev reads the
 // candidates' one_liner, domains and refusals and answers with a probability;
 // measured on 48 requests (2026-10-13): Vitalik at 0.99 for "o criador da

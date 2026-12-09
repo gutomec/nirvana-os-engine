@@ -33,6 +33,7 @@ const businesses = Object.keys(all.businesses.businesses || {}).length;
 const FULL = !!(all.squads.source_path && all.businesses.source_path) && providers >= 500 && businesses >= 40;
 const d = corpusGate("coverage-half-brief", FULL, { providers, businesses });
 
+// The briefs below are the Portuguese ones measured on the library, kept as found.
 d("the band itself", () => {
   test("a brief whose winner explains half of it is never dispatched", async () => {
     const r = await router.route("me empresta vinte reais até sexta-feira", { registries: all, amplify: false });

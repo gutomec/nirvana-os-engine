@@ -55,13 +55,14 @@ const flat = (s: unknown) => String(s ?? "").replace(/\s+/g, " ").trim();
 
 /**
  * The request split where a second deliverable usually starts: sentences, and
- * connectors like "ao mesmo tempo", "também", "depois disso", "and also", or a
- * comma or "e" before a delivery verb. The Jev classifies a text well and does
+ * connectors like "in parallel", "and also", "after that" (and their Portuguese
+ * forms), or a comma or "and" before a delivery verb. The Jev classifies a text well and does
  * not segment one, so code segments. Clauses under four words are dropped; at
  * most four are kept.
  */
 export function clauses(brief: string): string[] {
-  // A deliverable usually opens with a verb: "monte um curso", "montar o PGR", "e ter um calendário".
+  // A deliverable usually opens with a verb: "build a course", "set up the plan",
+  // "and have a calendar"; the list holds English and Portuguese forms.
   const VERB = "(?:monte|montar|crie|criar|fa[cç]a|fazer|escreva|escrever|implante|implantar|lance|lan[cç]ar|prepare|preparar|ter|quero|preciso|build|create|write|launch|set up)"; // i18n-user-facing: PT delivery verbs matched against user input
   const parts = brief
     .split(new RegExp([

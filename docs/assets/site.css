@@ -1,5 +1,5 @@
 /* Nirvana-OS site: the base every page shares (index.html, install.html,
-   beta.html). Tokens, fonts, reset, header, container, footer, typography,
+   beta.html and their .pt-BR.html twins). Tokens, fonts, reset, header, container, footer, typography,
    buttons, command blocks, tables, the quote card and the theme. Page-only styles stay
    in the page (the home) or in guide.css (the guide components).
 
@@ -86,6 +86,11 @@ strong{font-weight:600}
 .tt{background:none; border:1px solid var(--border); color:var(--muted); cursor:pointer; flex:none;
     font-family:var(--mono); font-size:12px; padding:5px 10px; border-radius:8px}
 .tt:hover{color:var(--text); border-color:var(--faint)}
+/* Language switch: the header links to the other language; the footer lists both. */
+.lang{color:var(--muted); border:1px solid var(--border); flex:none; font-size:13px;
+      padding:4px 10px; border-radius:8px; white-space:nowrap}
+.lang:hover{color:var(--text); border-color:var(--faint)}
+.lang .lang-short{display:none}
 
 /* ─── 5. Hero and sections ───────────────────────────────────────── */
 .hero{padding:74px 0 20px}
@@ -144,9 +149,12 @@ h2.big{font-size:clamp(1.7rem,3.6vw,2.35rem); font-weight:600; margin-bottom:16p
 /* ─── 9. Footer ──────────────────────────────────────────────────── */
 footer{border-top:1px solid var(--border); padding:36px 0 60px; color:var(--faint); font-size:14px}
 footer .links{display:flex; gap:8px 18px; flex-wrap:wrap; margin-bottom:14px}
+footer .langs{display:flex; gap:18px; margin-bottom:14px}
+footer .langs a[aria-current="page"]{color:var(--text); text-decoration:underline;
+  text-decoration-color:var(--accent); text-underline-offset:4px}
 
 /* ─── 10. Small screens and reduced motion ───────────────────────── */
-/* Under 720px the home's section links hide; Instalação and Beta stay, so
+/* Under 720px the home's section links hide; Install and Beta stay, so
    every page reaches the other two on a phone. */
 @media (max-width:720px){
   .top nav{gap:14px}
@@ -155,6 +163,12 @@ footer .links{display:flex; gap:8px 18px; flex-wrap:wrap; margin-bottom:14px}
 @media (max-width:560px){
   :root{--gutter:16px}
   .top .wrap{gap:12px}
+  .top nav{gap:12px}
+  /* Phones show the language code; the full name stays in the accessible name. */
+  .lang{border:0; padding:0}
+  .lang .lang-short{display:inline}
+  .lang .lang-full{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0);
+    clip-path:inset(50%); white-space:nowrap}
   .cmd,.code pre{font-size:13px}
   .say{font-size:12.8px}
   .tbl td code{white-space:normal}

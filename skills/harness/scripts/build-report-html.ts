@@ -67,7 +67,8 @@ function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-// Render summaries first, then the rest sorted by path.
+// Render summaries first, then the rest sorted by path. "resumo" is the
+// Portuguese file name for a summary. i18n-user-facing: PT file-name data
 const SUMMARY_HINTS = ["executive-summary", "_summary", "resumo-executivo", "resumo", "readme"];
 const files = walk(projectDir).sort((a, b) => {
   const ra = path.relative(projectDir, a).toLowerCase();

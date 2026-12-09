@@ -141,13 +141,13 @@ describe("the maestro directive", () => {
     // windows-spawn.test.ts. Faking the platform and shimming PATH made this assertion fail on the
     // Windows runner for a reason that was never about this function.
     const shellResolver: ExecutableResolver = cli => ({ command: `C:\\bin\\${cli}.cmd`, args: a => a.map(quoteForCmd), shell: true });
-    const command = claudeTurnCommand({ sessionId: null, directive: "linha 1\nlinha 2", skipPermissions: true, maxBudgetUsd: 5 }, shellResolver);
+    const command = claudeTurnCommand({ sessionId: null, directive: "line 1\nline 2", skipPermissions: true, maxBudgetUsd: 5 }, shellResolver);
     expect(command.shell).toBe(true);
     expect(command.args).not.toContain("--append-system-prompt");
     const flag = command.args.indexOf("--append-system-prompt-file");
     expect(flag).toBeGreaterThan(0);
     const file = command.args[flag + 1].replace(/^"|"$/g, "");
-    expect(fs.readFileSync(file, "utf8")).toBe("linha 1\nlinha 2");
+    expect(fs.readFileSync(file, "utf8")).toBe("line 1\nline 2");
     expect(command.tmpFiles).toEqual([file]);
     expect(command.args.indexOf("--dangerously-skip-permissions")).toBeGreaterThan(flag);
     expect(command.args[command.args.indexOf("--max-budget-usd") + 1]).toBe("5");
@@ -156,22 +156,22 @@ describe("the maestro directive", () => {
 
   test("the POSIX line keeps the directive inline, as it always did", () => {
     const posixResolver: ExecutableResolver = cli => ({ command: cli, args: a => a, shell: false });
-    const command = claudeTurnCommand({ sessionId: null, directive: "linha 1\nlinha 2", skipPermissions: true, maxBudgetUsd: 0 }, posixResolver);
+    const command = claudeTurnCommand({ sessionId: null, directive: "line 1\nline 2", skipPermissions: true, maxBudgetUsd: 0 }, posixResolver);
     expect(command.shell).toBe(false);
     expect(command.args).not.toContain("--append-system-prompt-file");
-    expect(command.args[command.args.indexOf("--append-system-prompt") + 1]).toBe("linha 1\nlinha 2");
+    expect(command.args[command.args.indexOf("--append-system-prompt") + 1]).toBe("line 1\nline 2");
     expect(command.tmpFiles).toBeUndefined();
   });
 
   test("the continuity recap carries the last visible messages, labelled, without the current one", () => {
     const recap = continuityRecap([
-      { message_id: "m1", role: "user", content: "Quais empresas eu tenho?" }, { message_id: "m2", role: "assistant", content: "Três: a, b e c." },
-      { message_id: "m3", role: "system", content: "infra" }, { message_id: "m4", role: "user", content: "E para jurídico?" },
+      { message_id: "m1", role: "user", content: "Which businesses do I have?" }, { message_id: "m2", role: "assistant", content: "Three: a, b and c." },
+      { message_id: "m3", role: "system", content: "infra" }, { message_id: "m4", role: "user", content: "And for legal?" },
     ], "m4");
     expect(recap).toStartWith("Conversation recap");
-    expect(recap).toContain("- user: Quais empresas eu tenho?");
-    expect(recap).toContain("- assistant: Três: a, b e c.");
-    expect(recap).not.toContain("jurídico");
+    expect(recap).toContain("- user: Which businesses do I have?");
+    expect(recap).toContain("- assistant: Three: a, b and c.");
+    expect(recap).not.toContain("for legal");
     expect(recap).not.toContain("infra");
   });
 });
@@ -179,7 +179,7 @@ describe("the maestro directive", () => {
 describe("a Message is a turn of the project's runtime session", () => {
   test("(a) the first turn creates the session, runs in the project root and persists session_id and session_runtime", async () => {
     const id = await newConversation();
-    const { status, receipt } = await send(id, "Quais empresas eu tenho para marketing?");
+    const { status, receipt } = await send(id, "Which businesses do I have for marketing?");
     expect(status).toBe(202);
     expect(receipt.run).toBeUndefined();
     expect(receipt.turn.state).toMatch(/^(queued|running)$/);
@@ -202,7 +202,7 @@ describe("a Message is a turn of the project's runtime session", () => {
     expect(call.argv).not.toContain("--max-budget-usd");
     // Inline on POSIX; by file under the Windows shell (the fake read it at call time).
     expect(call.directive).toStartWith(MAESTRO_DIRECTIVE);
-    expect(call.prompt).toBe("Quais empresas eu tenho para marketing?");
+    expect(call.prompt).toBe("Which businesses do I have for marketing?");
     expect(fs.realpathSync(call.cwd)).toBe(fs.realpathSync(root));
     expect(call.env.NIRVANA_PROJECT_ROOT).toBe(root);
     expect(call.env.HARNESS_LOGS_DIR).toBe(path.join(root, ".nirvana", "logs", "harness"));
@@ -222,32 +222,32 @@ describe("a Message is a turn of the project's runtime session", () => {
 
   test("(b) the second turn resumes the session with --resume <sid> and the reply shows continuity", async () => {
     const id = await newConversation();
-    const first = await send(id, "Primeira");
+    const first = await send(id, "First");
     await collect(first.receipt.events_url);
-    const second = await send(id, "E para jurídico?");
+    const second = await send(id, "And for legal?");
     expect(second.receipt.session.session_id).toBe(first.receipt.turn.session_id);
     expect(second.receipt.turn.session_id).toBe(first.receipt.turn.session_id);
     const events = await collect(second.receipt.events_url);
     const [call] = fake.calls().slice(-1);
     expect(call.argv[call.argv.indexOf("--resume") + 1]).toBe(first.receipt.turn.session_id);
     expect(call.argv).not.toContain("--session-id");
-    expect(events.at(-1).result).toStartWith(`Continuando a sessão ${first.receipt.turn.session_id}.`);
+    expect(events.at(-1).result).toStartWith(`Continuing session ${first.receipt.turn.session_id}.`);
     expect((await conversation(id)).session_id).toBe(first.receipt.turn.session_id);
   }, BUDGET);
 
   test("(c) tokens arrive by SSE and the assistant message is written once", async () => {
     const id = await newConversation();
-    const { receipt } = await send(id, "Oi");
+    const { receipt } = await send(id, "Hi");
     const events = await collect(receipt.events_url);
     const tokens = events.filter(event => event.t === "tok").map(event => event.v).join("");
-    expect(tokens.trim()).toBe("Resposta para: Oi");
+    expect(tokens.trim()).toBe("Reply to: Hi");
     const done = events.at(-1);
-    expect(done.result).toBe("Resposta para: Oi");
+    expect(done.result).toBe("Reply to: Hi");
     // A late subscriber replays the same events and ends at the same `done`.
     const replay = await collect(receipt.events_url);
     expect(replay.map(event => event.t)).toEqual(events.map(event => event.t));
     const messages = (await conversation(id)).messages;
-    expect(messages.map((message: any) => [message.role, message.content])).toEqual([["user", "Oi"], ["assistant", "Resposta para: Oi"]]);
+    expect(messages.map((message: any) => [message.role, message.content])).toEqual([["user", "Hi"], ["assistant", "Reply to: Hi"]]);
     expect((await turnView(id, receipt.turn.turn_id)).result_message_id).toBe(messages[1].message_id);
   }, BUDGET);
 
@@ -283,7 +283,7 @@ describe("a Message is a turn of the project's runtime session", () => {
 
   test("(f) mode: \"run\" keeps the Run path of the canary queue", async () => {
     const id = await newConversation();
-    const { status, receipt } = await send(id, "Produza o artifact", { mode: "run" });
+    const { status, receipt } = await send(id, "Produce the artifact", { mode: "run" });
     // No execution runner on this server: the Run is prepared and rolled back, as before.
     expect(status).toBe(200);
     expect(receipt.turn).toBeUndefined();
@@ -291,20 +291,20 @@ describe("a Message is a turn of the project's runtime session", () => {
     expect(receipt.run.state).toBe("rolled_back");
     expect(receipt.queued).toBe(false);
     expect(receipt.message.run_id).toBe(receipt.run.runId);
-    expect(fake.calls().some(call => call.prompt === "Produza o artifact")).toBe(false);
+    expect(fake.calls().some(call => call.prompt === "Produce the artifact")).toBe(false);
   }, BUDGET);
 
   test("(g) glance.execution=false answers capability_unavailable without spawning", async () => {
     process.env.NIRVANA_GLANCE_EXECUTION = "0";
     const id = await newConversation();
     const before = fake.calls().length;
-    const { status, receipt } = await send(id, "Oi");
+    const { status, receipt } = await send(id, "Hi");
     expect(status).toBe(200);
     expect(receipt.queued).toBe(false);
     expect(receipt.turn.state).toBe("unavailable");
     expect(receipt.turn.reason).toBe("capability_unavailable");
     expect(receipt.turn.detail).toBe("glance.execution=false");
-    expect(receipt.message.content).toBe("Oi");
+    expect(receipt.message.content).toBe("Hi");
     expect(fake.calls().length).toBe(before);
     expect((await fetch(`${base}/api/v1/conversations/${id}/turns/${receipt.turn.turn_id}`)).status).toBe(404);
   }, BUDGET);
@@ -312,9 +312,9 @@ describe("a Message is a turn of the project's runtime session", () => {
   test("(h) two Messages in one conversation serialize: the second waits, then resumes the same session", async () => {
     fake.hold();
     const id = await newConversation();
-    const first = await send(id, "Primeira");
+    const first = await send(id, "First");
     await fake.waitFor("holding");
-    const second = await send(id, "Segunda");
+    const second = await send(id, "Second");
     expect(second.status).toBe(202);
     expect(second.receipt.turn.state).toBe("queued");
     expect(second.receipt.turn.position).toBe(1);
@@ -327,15 +327,15 @@ describe("a Message is a turn of the project's runtime session", () => {
     const calls = fake.calls();
     expect(calls.length).toBe(spawnedWhileHolding + 1);
     const [last] = calls.slice(-1);
-    expect(last.prompt).toBe("Segunda");
+    expect(last.prompt).toBe("Second");
     expect(last.argv[last.argv.indexOf("--resume") + 1]).toBe(first.receipt.turn.session_id);
-    expect((await conversation(id)).messages.map((message: any) => message.content)).toEqual(["Primeira", "Segunda", "Resposta para: Primeira", `Continuando a sessão ${first.receipt.turn.session_id}. Resposta para: Segunda`]);
+    expect((await conversation(id)).messages.map((message: any) => message.content)).toEqual(["First", "Second", "Reply to: First", `Continuing session ${first.receipt.turn.session_id}. Reply to: Second`]);
   }, BUDGET);
 
   test("a Run the maestro opens during the turn reaches the bubble as a run event", async () => {
     fake.hold();
     const id = await newConversation();
-    const { receipt } = await send(id, "Produza");
+    const { receipt } = await send(id, "Produce");
     await fake.waitFor("holding");
     const dir = path.join(root, ".nirvana", "logs", "harness", new Date().toISOString().slice(0, 10));
     fs.mkdirSync(dir, { recursive: true });

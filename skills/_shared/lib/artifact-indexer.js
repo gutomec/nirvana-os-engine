@@ -244,8 +244,7 @@ const FS_INTERESTING_EXTS = new Set(['.md', '.html', '.htm', '.json', '.yaml', '
 // by `nrv init` itself), never produced by a dispatch. Without this filter
 // indexFsActivity() treats a README touched by `git checkout` as an "output"
 // artifact, flooding the knowledge graph with boilerplate that has no real
-// producer edge (see owner report, 2026-08-31: "graph do nirvana-os não faz
-// o menor sentido").
+// producer edge (2026-08-31 finding: the nirvana-os graph made no sense).
 const FS_HYGIENE_PATTERNS = [
   /^readme(\..+)?\.md$/i,
   /^changelog(\..+)?\.md$/i,

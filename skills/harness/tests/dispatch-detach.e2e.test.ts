@@ -56,7 +56,7 @@ function fixture() {
     "name: ledger", "version: 1.0.0", 'protocol: "5.0"', "description: Closes the month and states its total.",
     "experimental_domains: true", "components:", "  agents: [closer.md]", "  tasks: []", "  workflows: []", "capabilities:",
     "  - id: finance.close.execute", "    description: Close the month and state the total.", "    domains: [finance]", "    produces: [report]",
-    '    examples: ["feche o mês"]', "    invoke:", "      type: agent", "      ref: closer", "",
+    '    examples: ["close the month"]', "    invoke:", "      type: agent", "      ref: closer", "",
   ].join("\n"), "utf8");
   const jobs = path.join(root, "jobs.sqlite");
   const env: Record<string, string> = {};
@@ -83,7 +83,7 @@ describe("nrv dispatch --detach and nrv job", () => {
     const fx = fixture();
     const outputs = path.join(fx.project, "finance");
     const started = Date.now();
-    const d = run(fx, DISPATCH, ["--squad=ledger:finance.close.execute", "Feche o mês.", "--exec", "--detach", "--outputs-root", outputs],
+    const d = run(fx, DISPATCH, ["--squad=ledger:finance.close.execute", "Close the month.", "--exec", "--detach", "--outputs-root", outputs],
       { FAKE_SLEEP_MS: "4000", FAKE_CLAUDE_OUTPUTS_ROOT: outputs });
     expect(d.status, d.stdout + d.stderr).toBe(0);
     expect(Date.now() - started).toBeLessThan(15_000);
@@ -117,7 +117,7 @@ describe("nrv dispatch --detach and nrv job", () => {
   test("a dispatch without --detach records itself, and cancel ends a running job", () => {
     const fx = fixture();
     const outputs = path.join(fx.project, "plain");
-    const plain = run(fx, DISPATCH, ["--squad=ledger:finance.close.execute", "Feche o mês.", "--exec", "--outputs-root", outputs], { FAKE_CLAUDE_OUTPUTS_ROOT: outputs });
+    const plain = run(fx, DISPATCH, ["--squad=ledger:finance.close.execute", "Close the month.", "--exec", "--outputs-root", outputs], { FAKE_CLAUDE_OUTPUTS_ROOT: outputs });
     expect(plain.status, plain.stdout + plain.stderr).toBe(0);
     const db = openJobStore(fx.jobs);
     const [rec] = listJobs(db);
@@ -127,7 +127,7 @@ describe("nrv dispatch --detach and nrv job", () => {
     expect(rec.outputs_dir).toBe(outputs);
 
     const slow = path.join(fx.project, "slow");
-    const d = run(fx, DISPATCH, ["--squad=ledger:finance.close.execute", "Feche o mês.", "--exec", "--detach", "--outputs-root", slow],
+    const d = run(fx, DISPATCH, ["--squad=ledger:finance.close.execute", "Close the month.", "--exec", "--detach", "--outputs-root", slow],
       { FAKE_SLEEP_MS: "120000", FAKE_CLAUDE_OUTPUTS_ROOT: slow });
     expect(d.status, d.stderr).toBe(0);
     const id = d.stdout.trim().split("\n")[0];
@@ -146,7 +146,7 @@ describe("nrv dispatch --detach and nrv job", () => {
 
   test("--detach without --exec is refused before anything is created", () => {
     const fx = fixture();
-    const r = run(fx, DISPATCH, ["--squad=ledger:finance.close.execute", "Feche o mês.", "--detach"]);
+    const r = run(fx, DISPATCH, ["--squad=ledger:finance.close.execute", "Close the month.", "--detach"]);
     expect(r.status).toBe(4);
     expect(fs.existsSync(fx.jobs)).toBe(false);
   });

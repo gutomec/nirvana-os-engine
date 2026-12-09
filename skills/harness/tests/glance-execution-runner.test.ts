@@ -30,7 +30,7 @@ afterEach(() => {
 function fixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-glance-runner-")); roots.push(root);
   const briefFile = path.join(root, "brief.md");
-  fs.writeFileSync(briefFile, "Produza o relatório", "utf8");
+  fs.writeFileSync(briefFile, "Produce the report", "utf8");
   return { root, briefFile, fake: writeFakeDispatch(path.join(root, "helpers")) };
 }
 
@@ -39,14 +39,14 @@ const capture = (root: string, runId: string) =>
 
 describe("parseMessageTarget", () => {
   test("`use business <slug>:` and `use squad <slug>[:<cap>]:` prepare typed targets, case-insensitive on the keyword", () => {
-    expect(parseMessageTarget("use squad brandcraft: produza o manifesto")).toEqual({ kind: "squad", slug: "brandcraft", capabilityId: "squad.execute" });
+    expect(parseMessageTarget("use squad brandcraft: produce the manifesto")).toEqual({ kind: "squad", slug: "brandcraft", capabilityId: "squad.execute" });
     expect(parseMessageTarget("use squad brandcraft:branding.brand.audit: audite")).toEqual({ kind: "squad", slug: "brandcraft", capabilityId: "branding.brand.audit" });
     expect(parseMessageTarget("  Use Business web-studio:\nlanding page")).toEqual({ kind: "business", slug: "web-studio" });
-    expect(parseMessageTarget("USE SQUAD Doc-Factory: relatório")).toEqual({ kind: "squad", slug: "doc-factory", capabilityId: "squad.execute" });
+    expect(parseMessageTarget("USE SQUAD Doc-Factory: report")).toEqual({ kind: "squad", slug: "doc-factory", capabilityId: "squad.execute" });
   });
 
   test("anything else names no target: agent-x here, and the queue asks the router before preparing the Run (glance-message-route.test.ts)", () => {
-    for (const content of ["Produza o artifact", "use squad brandcraft produza", "use the squad brandcraft: x", "use squad brand_craft: x", "squad brandcraft: x"]) {
+    for (const content of ["Produce the artifact", "use squad brandcraft produce", "use the squad brandcraft: x", "use squad brand_craft: x", "squad brandcraft: x"]) {
       expect(parseMessageTarget(content)).toEqual({ kind: "agent-x", slug: "agent-x" });
     }
   });
@@ -65,7 +65,7 @@ describe("createDispatchExecutionRunner", () => {
       "--outputs-root", path.join(glanceRunDir(root, "run_one"), "outputs"), "--execution-mode=gauntlet", "--gauntlet-intensity=light"]);
     expect(fs.realpathSync(seen.cwd)).toBe(fs.realpathSync(root));
     expect(seen.env.NIRVANA_PROJECT_ROOT).toBe(root);
-    expect(seen.brief).toBe("Produza o relatório");
+    expect(seen.brief).toBe("Produce the report");
     expect(fs.existsSync(path.join(glanceRunDir(root, "run_one"), "child.log"))).toBe(true);
   });
 

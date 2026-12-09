@@ -114,9 +114,9 @@ Required frontmatter:
 Required body: all 10 sections above (## 1. … ## 10.) present. The validator
 checks the numbers, not the heading words.
 
-Locale variants: parallel files `<slug>.<locale>.md` (e.g. alex-hormozi.en.md)
-keep the same schema. The resolver (~/.nirvana/skills/_shared/lib/locale-resolver.ts)
-picks the variant that matches the locale preference. A variant changes the
+Locale variants: parallel files `<slug>.<locale>.md` (e.g. alex-hormozi.es.md)
+keep the same schema. The caller asks for a locale; with none, the canonical
+`<slug>.md` is read (MIND_CLONE_LOCALE_CONTRACT.md). A variant changes the
 language of the clone's file, never the rule above: the clone answers in the
 user's language either way.
 
@@ -129,9 +129,9 @@ Skeleton (fill from the MATERIAL, never copy another clone's content):
 
   routing:
     one_liner: "TODO: who + the choice this clone is THE answer for (<=120 chars)"
-    domains:                      # 20-30 items, each concept as EN + PT SEPARATE items,
-      - TODO domain in English    # including 3-4 symptom-phrased items in the
-      - TODO domínio em português # owner's voice (rule 3d), no negations (rule 3a)
+    domains:                      # 20-30 items: each concept in English, plus its form in
+      - TODO domain in English    # the users' language as a SEPARATE item; 3-4 symptom-phrased
+      - TODO same concept in the users' language  # items in the owner's voice (rule 3d), no negations (rule 3a)
     serves: "TODO: when to choose this clone. Affirmation only, <=500 tokens."
     not_for: "TODO: what it does not do, and WHO does — name the neighbor in prose (never indexed)"
     refuses:                      # short canonical terms it refuses (never indexed)

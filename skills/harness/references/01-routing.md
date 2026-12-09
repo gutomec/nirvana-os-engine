@@ -245,8 +245,9 @@ v4 squads without explicit `capabilities[]` get inferred capability docs
 discoverable.
 
 The tokenizer (`bm25.tokenize`) is Unicode-aware: NFD accent folding plus
-PT/EN stopword and scaffold-verb removal, so "revisão"/"revisao" and
-PT-BR/EN spellings land on the same tokens.
+PT/EN stopword and scaffold-verb removal, so accented and unaccented forms
+(the Portuguese "revisão"/"revisao") and PT-BR/EN spellings land on the
+same tokens.
 
 Post-BM25 adjustments (`applyAdjustments`):
 - `score_boost` clamped to **[1.0, 1.3]** — a boost is a curation tiebreak,
@@ -332,7 +333,7 @@ Three refinements on top of the thresholds:
    - `matched <= 1 AND total >= 3` → **NO_MATCH** (count band)
    - `matched == 2 AND total >= 4 AND fraction <= 0.5` → **AMBIGUOUS** (confirm)
    - `matched <= 1 AND total == 2` → **AMBIGUOUS** (mixed signals never HIGH)
-   A legitimate 2-token brief whose winner matches both ("escreva o ebook",
+   A legitimate 2-token brief whose winner matches both ("write the ebook",
    2/2) is untouched. Count and fraction are always combined — either alone
    was measured to punish honest briefs.
 2. **business_route regex-fire filter.** A route declares an activation
@@ -343,7 +344,7 @@ Three refinements on top of the thresholds:
    narrow: filtering whenever any route failed to fire was measured and
    REJECTED (it turned safe abstentions into confident errors).
 3. **Same-destination cluster collapse.** A cluster that resolves to one
-   destination squad/business is not ambiguity — "escreva o ebook" bringing
+   destination squad/business is not ambiguity — "write the ebook" bringing
    the squad capability 1st and the business route to the same squad 2nd is
    HIGH, not a question the user can answer better than the router.
 

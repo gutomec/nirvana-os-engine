@@ -98,12 +98,12 @@ describe("payload by reference, never by value", () => {
   test("the reference body carries no summary, reservations or artifact content", () => {
     const env = {
       trace_id: "run_x", session_id: "ses_1", state: "delivered" as const, gate: "pass" as const,
-      summary: "conteúdo sensível do caso", reservations: "nota confidencial do cliente",
+      summary: "sensitive case content", reservations: "confidential client note",
     };
     const body = referenceBody(env);
     const raw = JSON.stringify(body);
-    expect(raw).not.toContain("sensível");
-    expect(raw).not.toContain("confidencial");
+    expect(raw).not.toContain("sensitive");
+    expect(raw).not.toContain("confidential");
     expect(body.job_url).toContain("/v1/jobs/run_x");
     expect(body.result_url).toBe(`${body.job_url}/result`);
   });

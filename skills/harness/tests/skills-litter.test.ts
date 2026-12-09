@@ -28,7 +28,7 @@ function skillsDir(entries: Array<[name: string, withSkill: boolean]>): string {
   for (const [name, withSkill] of entries) {
     fs.mkdirSync(path.join(dir, name), { recursive: true });
     if (withSkill) {
-      fs.writeFileSync(path.join(dir, name, "SKILL.md"), `---\nname: ${name}\ndescription: uma skill de verdade\n---\n\ncorpo\n`);
+      fs.writeFileSync(path.join(dir, name, "SKILL.md"), `---\nname: ${name}\ndescription: a real skill\n---\n\nbody\n`);
     }
   }
   return dir;
@@ -86,7 +86,7 @@ describe("the whole picture at once", () => {
   });
 
   test("a directory that does not exist is silence, not a crash", () => {
-    expect(classifySkillsLitter(["/nao/existe/em/lugar/nenhum"])).toEqual({ copies: [], unsure: [] });
+    expect(classifySkillsLitter(["/does/not/exist/anywhere"])).toEqual({ copies: [], unsure: [] });
   });
 
   test("paths are shortened against the home the caller passes", () => {

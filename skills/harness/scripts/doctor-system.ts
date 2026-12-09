@@ -666,7 +666,7 @@ if (which("claude")) {
 
     // tar roundtrip: create and extract an archive with the SAME technique the
     // engine uses (cwd + relative paths). Catches regressions of the
-    // "C: como host remoto" bug.
+    // "C: read as a remote host" bug.
     try {
       const src = path.join(envTmp, "src"); const out = path.join(envTmp, "out");
       fs.mkdirSync(src, { recursive: true }); fs.mkdirSync(out, { recursive: true });

@@ -142,7 +142,7 @@ test("install links every installed runtime and backs up a colliding third-party
   // `name: nirvana` frontmatter, so it is not the same skill from skills.sh).
   const thirdParty = path.join(home, ".claude", "skills", "nirvana");
   fs.mkdirSync(thirdParty, { recursive: true });
-  fs.writeFileSync(path.join(thirdParty, "THIRD-PARTY.txt"), "não é do Nirvana");
+  fs.writeFileSync(path.join(thirdParty, "THIRD-PARTY.txt"), "not Nirvana's");
 
   const { code, out } = install(home);
   expect(code).toBe(0);
@@ -151,7 +151,7 @@ test("install links every installed runtime and backs up a colliding third-party
   // Parked OUTSIDE the skills root: a sibling `.pre-nirvana.bak` was a second
   // copy of the skill for every runtime that scans recursively.
   const bak = parkedBackupPath(thirdParty, home);
-  expect(fs.readFileSync(path.join(bak, "THIRD-PARTY.txt"), "utf8")).toContain("não é do Nirvana");
+  expect(fs.readFileSync(path.join(bak, "THIRD-PARTY.txt"), "utf8")).toContain("not Nirvana's");
   expect(out).toMatch(/backups[\\/]runtime-skills/);   // backslashes on Windows
   expect(fs.readdirSync(path.join(home, ".claude", "skills")).filter((e) => /\.bak$/i.test(e))).toEqual([]);
 
@@ -199,7 +199,7 @@ test("re-install is idempotent: no second backup, nothing deleted", () => {
   expect(install(home).code).toBe(0);
 
   const parked = parkedBackupPath(thirdParty, home);
-  expect(fs.readFileSync(path.join(parked, "THIRD-PARTY.txt"), "utf8")).toContain("não é do Nirvana");
+  expect(fs.readFileSync(path.join(parked, "THIRD-PARTY.txt"), "utf8")).toContain("not Nirvana's");
   expect(fs.readdirSync(path.dirname(parked))).toEqual(["nirvana"]);   // one backup, never a numbered chain
   expect(isOurs(thirdParty)).toBe(true);
   expect(fs.existsSync(path.join(home, ".codex", "skills", "nirvana", COPY_MARKER))).toBe(true);
@@ -214,19 +214,19 @@ test("a NEW third-party dir over an existing backup is skipped, never deleted", 
   // rmSync refuses a directory without it.
   fs.rmSync(target, { recursive: true, force: true });
   fs.mkdirSync(target, { recursive: true });
-  fs.writeFileSync(path.join(target, "SECOND.txt"), "conteúdo do usuário");
+  fs.writeFileSync(path.join(target, "SECOND.txt"), "the user's content");
 
   const { code, out } = install(home);
   expect(code).toBe(0);
 
   // Preserved in place, and the user was told.
-  expect(fs.readFileSync(path.join(target, "SECOND.txt"), "utf8")).toBe("conteúdo do usuário");
+  expect(fs.readFileSync(path.join(target, "SECOND.txt"), "utf8")).toBe("the user's content");
   expect(isOurs(target)).toBe(false);
   expect(out).toContain("skipped this skill");
   // A directory named like the door with no `name: nirvana` inside is not a
   // provider of it: the foreign-provider rule is about the same skill, not the same name.
   // The original backup is untouched too.
-  expect(fs.readFileSync(path.join(parkedBackupPath(target, home), "THIRD-PARTY.txt"), "utf8")).toContain("não é do Nirvana");
+  expect(fs.readFileSync(path.join(parkedBackupPath(target, home), "THIRD-PARTY.txt"), "utf8")).toContain("not Nirvana's");
   // Every other runtime still got the door normally.
   expect(isOurs(path.join(home, ".gemini", "config", "skills", "nirvana"))).toBe(true);
 });
@@ -269,7 +269,7 @@ test("uninstall removes our links AND our copies, cleans dangling links, keeps w
 
   // (c) the third-party directory and its backup survived untouched.
   const claudeDoor = path.join(home, ".claude", "skills", "nirvana");
-  expect(fs.readFileSync(path.join(claudeDoor, "SECOND.txt"), "utf8")).toBe("conteúdo do usuário");
+  expect(fs.readFileSync(path.join(claudeDoor, "SECOND.txt"), "utf8")).toBe("the user's content");
   expect(fs.existsSync(path.join(parkedBackupPath(claudeDoor, home), "THIRD-PARTY.txt"))).toBe(true);
   expect(out).toContain("not ours");
 
@@ -287,14 +287,14 @@ test("backups are restored when the entry removed WAS ours", () => {
   const home = freshHome("home-restore", [path.join(".gemini", "config")]);
   const target = path.join(home, ".gemini", "config", "skills", "nirvana");
   fs.mkdirSync(target, { recursive: true });
-  fs.writeFileSync(path.join(target, "MINE.txt"), "diretório do usuário");
+  fs.writeFileSync(path.join(target, "MINE.txt"), "the user's directory");
 
   expect(install(home).code).toBe(0);
   expect(isOurs(target)).toBe(true);           // ours now, user's dir parked in .bak
 
   expect(uninstall(home).code).toBe(0);
   expect(isLink(target)).toBe(false);
-  expect(fs.readFileSync(path.join(target, "MINE.txt"), "utf8")).toBe("diretório do usuário");
+  expect(fs.readFileSync(path.join(target, "MINE.txt"), "utf8")).toBe("the user's directory");
   expect(exists(parkedBackupPath(target, home))).toBe(false);
 });
 

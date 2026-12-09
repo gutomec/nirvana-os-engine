@@ -49,6 +49,7 @@ Body.
 Body.
 `;
 
+// The locale variant under test is a Portuguese translation, as in the repo.
 const PT = `# Changelog
 
 ${HEADER}

@@ -47,8 +47,8 @@ function glance() {
       const row = window.NirvanaSubsystemRow;
       return row ? row.rowSummary(this.subsystemRow) : '';
     },
-    // Per-list loading/error state — distinguishes "carregando" from "vazio"
-    // from "falhou" (the catch used to be silent and everything became empty-state).
+    // Per-list loading/error state — distinguishes "loading" from "empty"
+    // from "failed" (the catch used to be silent and everything became empty-state).
     listLoading: { squads: false, businesses: false, projects: false, 'mind-clones': false },
     listError: { squads: null, businesses: null, projects: null, 'mind-clones': null },
 
@@ -73,7 +73,7 @@ function glance() {
     // this is free-text search against brief/business/squad.
     runsRailCollapsed: (typeof localStorage !== 'undefined' && localStorage.getItem('glance.runsRailCollapsed') === '1'),
     runsListQuery: '',
-    // "Atividade relacionada" strip inside run-detail — one collapsible flag
+    // "Related activity" strip inside run-detail — one collapsible flag
     // shared by whichever run is open, same pattern as the Trajectory Card's
     // own judgement-strip toggle.
     relatedActivityOpen: true,
@@ -458,7 +458,7 @@ function glance() {
         this.orgEditOpen = false;
         this.detail = await api(`/api/businesses/${encodeURIComponent(bizSlug)}`);
         this.renderActiveChart('org-chart');
-        this.flash('✓ organograma atualizado', 2000);
+        this.flash('✓ org chart updated', 2000);
       } catch (e) {
         this.orgEditError = e.message || String(e);
       } finally {
@@ -618,7 +618,7 @@ function glance() {
       this.runsRailCollapsed = !this.runsRailCollapsed;
       try { localStorage.setItem('glance.runsRailCollapsed', this.runsRailCollapsed ? '1' : '0'); } catch {}
     },
-    // "Atividade relacionada" — activity events scoped to this run's
+    // "Related activity" — activity events scoped to this run's
     // business/project, excluding events already on its own trace.
     relatedActivity(run) {
       const pl = window.NirvanaPanelLayout;
@@ -737,7 +737,7 @@ function glance() {
         });
         const data = await r.json();
         if (data.ok) {
-          this.toast = { visible: true, message: `decision ${this.memoryAddDraft.decision_id} salva` };
+          this.toast = { visible: true, message: `decision ${this.memoryAddDraft.decision_id} saved` };
           this.memoryAddOpen = false;
           this.memoryAddDraft = { decision_id: '', text: '', source: 'manual', rationale: '' };
           await this.fetchDecisions();
@@ -1730,7 +1730,7 @@ function glance() {
           method: 'PUT', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ scope: this.settingsScopePicker, updates, deletes }),
         }).then(x => x.json());
-        if (r.ok) { this.flash(`✓ ${r.applied_count} regra(s) salva(s) → ${this.settingsScopePicker} .env`); await this.fetchRules(); }
+        if (r.ok) { this.flash(`✓ ${r.applied_count} rule(s) saved → ${this.settingsScopePicker} .env`); await this.fetchRules(); }
         else { this.flash(`✗ ${r.error || 'failed'}`, 3000); }
       } catch (e) { this.flash(`✗ ${e.message}`, 3000); }
     },
@@ -2018,7 +2018,7 @@ function glance() {
         }
       }
       // Grab the REACTIVE reference (array proxy) — mutating the raw object would
-      // not trigger Alpine's re-render, and the bubble would stay at "orquestrando…".
+      // not trigger Alpine's re-render, and the bubble would stay at "orchestrating…".
       const asst = this.chatMessages[this.chatMessages.length - 1];
       this.chatBusy = true;
       // Save to history RIGHT at send time (not only at the end) — Ctrl+R loses nothing.
@@ -2286,7 +2286,7 @@ function glance() {
             buf.push(d.line);
             if (kind === 'concierge') feedConcierge(d.line);
             else if (kind === 'shell') { asst.text = '```\n' + buf.slice(-40).join('\n') + '\n```'; this.$nextTick(() => this.scrollChatBottom()); }
-            else if (kind === 'run') { asst.text = buf.filter(l => /▶|✓|✗|→/.test(l)).slice(-8).join('\n') || 'orquestrando…'; this.$nextTick(() => this.scrollChatBottom()); }
+            else if (kind === 'run') { asst.text = buf.filter(l => /▶|✓|✗|→/.test(l)).slice(-8).join('\n') || 'orchestrating…'; this.$nextTick(() => this.scrollChatBottom()); }
           }
           else if (d.kind === 'done' || d.kind === 'error') finish();
         } catch {}

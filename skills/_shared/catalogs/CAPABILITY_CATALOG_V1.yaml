@@ -436,10 +436,10 @@ examples:
     domains: [media, content]
     description: "Analyze video file with multimodal LLM. Extracts transcript, on-screen text, key frames."
     examples_intents:
-      - "transcrever vídeo do Instagram"
-      - "extrair textos da tela de um Reel"
+      - "transcribe an Instagram video"
+      - "extract the on-screen text of a Reel"
     not_for_intents:
-      - "análise de vídeo de aula educacional (use media.video.educational)"
+      - "analyze an educational lecture video (use media.video.educational)"
 
   bad_capability_examples:
     - reason: "Generic verb-only id"

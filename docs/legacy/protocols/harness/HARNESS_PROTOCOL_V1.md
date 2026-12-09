@@ -1011,18 +1011,18 @@ Adapters that lack any required feature MUST refuse to load the harness with a c
 
 ## §16.5 Writing contract (HP9)
 
-Toda prose final produzida pelo harness segue o **writing contract** anexado a `AGENTS.md` / `CLAUDE.md` / `GEMINI.md`. Como esses arquivos são carregados automaticamente pelo runtime (Claude Code, Antigravity CLI, Gemini CLI, Codex), o contract está sempre presente no contexto do agente — prevenção, não correção pós-hoc.
+All final prose the harness produces follows the **writing contract** appended to `AGENTS.md` / `CLAUDE.md` / `GEMINI.md`. Because the runtime loads these files automatically (Claude Code, Antigravity CLI, Gemini CLI, Codex), the contract is always in the agent's context: prevention, not after-the-fact correction.
 
-**Não há loop de revisão automática.** O `wiki-lint` rubric da quality gate roda como check regex pass/fail; se reprovar, o build falha e o usuário decide se re-roda ou aceita. Nenhum token é gasto silenciosamente reescrevendo prose.
+**There is no automatic revision loop.** The quality gate's `wiki-lint` rubric runs as a pass/fail regex check; if it fails, the build fails and the user decides whether to re-run or accept. No tokens are spent silently rewriting prose.
 
-**Conteúdo fora do escopo do contract:**
+**Content outside the contract's scope:**
 
-- JSON estruturado entre adapters (telemetria interna).
-- Logs de audit (`audit.jsonl`).
-- `HarnessNotification` para escalation (texto curto, machine-parseable).
-- Outputs binários (imagens, áudio, vídeo).
+- Structured JSON between adapters (internal telemetry).
+- Audit logs (`audit.jsonl`).
+- `HarnessNotification` for escalation (short, machine-parseable text).
+- Binary outputs (images, audio, video).
 
-**Rationale (HP9):** o contract vive no único lugar que TODO runtime já carrega sem fiação extra. Custo efetivo por dispatch tende a zero com prompt caching no prefixo estável do system prompt.
+**Rationale (HP9):** the contract lives in the one place EVERY runtime already loads without extra wiring. The effective cost per dispatch approaches zero with prompt caching on the stable prefix of the system prompt.
 
 ---
 

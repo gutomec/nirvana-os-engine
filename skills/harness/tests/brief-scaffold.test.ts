@@ -1,10 +1,7 @@
 // brief-scaffold.test.ts — a brief leaves no empty directory behind.
 //
-// The owner, looking at a real project in Finder on 2026-09-01, quoted as data:
-// i18n-user-facing
-// "por que o nirvana-os gera vários diretórios vazios? Uma zona de organização de output que não tem porra nenhuma coerente!"
-//
-// He was right, and the count was measurable. In ~/mastery-makers, 15 of the
+// A real project, inspected on 2026-09-01, had output roots full of empty
+// directories with no coherent layout, and the count was measurable. In ~/mastery-makers, 15 of the
 // 514 directories under the two output roots were empty, and 13 of those came
 // from one place: brief-business.ts pre-created `handoffs/`, `tickets/` and
 // `employees/` at brief time, and brief-squad.ts pre-created `handoffs/`,
@@ -104,7 +101,7 @@ describe("a squad brief creates the dir it writes into, and nothing else", () =>
 
     runBrief(
       path.join(SKILLS, "squads", "scripts", "brief-squad.ts"),
-      ["fixture-squad", "Um brief qualquer para a fixture", "--project", "proj-sq"],
+      ["fixture-squad", "Any brief for the fixture", "--project", "proj-sq"],
       home, projectRoot, path.join(TMP, "sq-logs"),
     );
     outputs = path.join(projectRoot, "outputs");
@@ -151,7 +148,7 @@ describe("a business brief creates the dir it writes into, and nothing else", ()
 
     runBrief(
       path.join(SKILLS, "businesses", "scripts", "brief-business.ts"),
-      ["fixture-biz", "Um brief qualquer para a fixture", "--project", "proj-biz"],
+      ["fixture-biz", "Any brief for the fixture", "--project", "proj-biz"],
       home, projectRoot, path.join(TMP, "biz-logs"),
     );
     outputs = path.join(projectRoot, "outputs");

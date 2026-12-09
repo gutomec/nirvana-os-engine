@@ -37,7 +37,7 @@
       "type": "array",
       "items": { "type": "string", "minLength": 20, "maxLength": 1000 },
       "maxItems": 15,
-      "description": "Real briefs this business resolves end-to-end, in PT-BR and/or EN. Mix languages freely."
+      "description": "Real briefs this business resolves end-to-end, in English or any other language. Mix languages freely."
     },
     "keywords": {
       "type": "array",

@@ -46,7 +46,7 @@ console.log(JSON.stringify({ type: "result", subtype: "success", is_error: false
 `;
 
 const BRIEF = [
-  "## Request (verbatim)", "Produza o relatório final em report.html", "",
+  "## Request (verbatim)", "Produce the final report in report.html", "",
   "## Decisions", "None.", "",
   "## Your part", "The whole report.", "",
   "## Inputs", "None.", "",

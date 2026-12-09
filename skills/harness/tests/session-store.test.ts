@@ -8,8 +8,8 @@ let dir: string;
 beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-sess-")); });
 afterEach(() => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} });
 
-describe("session-store — isolamento por chave", () => {
-  test("a mesma entidade em runtimes diferentes NÃO compartilha sessão", () => {
+describe("session-store — isolation by key", () => {
+  test("the same entity on different runtimes does NOT share a session", () => {
     // A claude-code session id means nothing to codex: reusing it across
     // runtimes fails at best and resumes the wrong conversation at worst.
     putSession(dir, sessionKey("claude-code", "squad", "brandcraft"), "claude-code", "sess-cc");
@@ -17,17 +17,17 @@ describe("session-store — isolamento por chave", () => {
     expect(getSession(dir, sessionKey("claude-code", "squad", "brandcraft"))).toBe("sess-cc");
   });
 
-  test("a mesma entidade em projetos diferentes NÃO compartilha sessão", () => {
-    const outro = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-sess2-"));
+  test("the same entity in different projects does NOT share a session", () => {
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-sess2-"));
     try {
       const k = sessionKey("claude-code", "employee", "cco");
       putSession(dir, k, "claude-code", "sess-a");
       // This isolation is what keeps one project's bias from leaking into another.
-      expect(getSession(outro, k)).toBeNull();
-    } finally { fs.rmSync(outro, { recursive: true, force: true }); }
+      expect(getSession(other, k)).toBeNull();
+    } finally { fs.rmSync(other, { recursive: true, force: true }); }
   });
 
-  test("funcionário e squad de mesmo nome não colidem", () => {
+  test("an employee and a squad with the same name do not collide", () => {
     putSession(dir, sessionKey("claude-code", "employee", "x"), "claude-code", "sess-emp");
     putSession(dir, sessionKey("claude-code", "squad", "x"), "claude-code", "sess-squad");
     expect(getSession(dir, sessionKey("claude-code", "employee", "x"))).toBe("sess-emp");
@@ -35,33 +35,33 @@ describe("session-store — isolamento por chave", () => {
   });
 });
 
-describe("session-store — degradação nunca vira falha", () => {
-  test("projeto sem arquivo devolve null (começa frio, sem erro)", () => {
-    expect(getSession(dir, sessionKey("claude-code", "squad", "nunca-rodou"))).toBeNull();
+describe("session-store — degradation never becomes failure", () => {
+  test("a project with no file returns null (starts cold, no error)", () => {
+    expect(getSession(dir, sessionKey("claude-code", "squad", "never-ran"))).toBeNull();
   });
 
-  test("arquivo corrompido não derruba o dispatch", () => {
-    fs.writeFileSync(path.join(dir, "sessions.json"), "{ isto não é json");
+  test("a corrupted file does not bring the dispatch down", () => {
+    fs.writeFileSync(path.join(dir, "sessions.json"), "{ this is not json");
     expect(getSession(dir, sessionKey("claude-code", "squad", "s"))).toBeNull();
     // and it must still be able to write over it
-    putSession(dir, sessionKey("claude-code", "squad", "s"), "claude-code", "sess-novo");
-    expect(getSession(dir, sessionKey("claude-code", "squad", "s"))).toBe("sess-novo");
+    putSession(dir, sessionKey("claude-code", "squad", "s"), "claude-code", "sess-new");
+    expect(getSession(dir, sessionKey("claude-code", "squad", "s"))).toBe("sess-new");
   });
 
-  test("JSON válido mas com forma errada (array) é tratado como vazio", () => {
+  test("valid JSON with the wrong shape (array) is treated as empty", () => {
     fs.writeFileSync(path.join(dir, "sessions.json"), "[1,2,3]");
     expect(getSession(dir, sessionKey("claude-code", "squad", "s"))).toBeNull();
   });
 
-  test("runtime que não devolve session id não grava nada", () => {
+  test("a runtime that returns no session id writes nothing", () => {
     // qwen-code exposes no id; the entity simply keeps starting cold.
     putSession(dir, sessionKey("qwen-code", "squad", "s"), "qwen-code", null);
     expect(fs.existsSync(path.join(dir, "sessions.json"))).toBe(false);
   });
 });
 
-describe("session-store — ciclo de vida", () => {
-  test("dropSession remove só a chave alvo", () => {
+describe("session-store — lifecycle", () => {
+  test("dropSession removes only the target key", () => {
     const a = sessionKey("claude-code", "squad", "a");
     const b = sessionKey("claude-code", "squad", "b");
     putSession(dir, a, "claude-code", "sess-a");
@@ -71,13 +71,13 @@ describe("session-store — ciclo de vida", () => {
     expect(getSession(dir, b)).toBe("sess-b");
   });
 
-  test("dropSession de chave inexistente é no-op", () => {
+  test("dropSession of a missing key is a no-op", () => {
     putSession(dir, sessionKey("claude-code", "squad", "b"), "claude-code", "sess-b");
-    dropSession(dir, sessionKey("claude-code", "squad", "fantasma"));
+    dropSession(dir, sessionKey("claude-code", "squad", "ghost"));
     expect(getSession(dir, sessionKey("claude-code", "squad", "b"))).toBe("sess-b");
   });
 
-  test("regravar atualiza o id e conta os resumes", () => {
+  test("rewriting updates the id and counts the resumes", () => {
     const k = sessionKey("claude-code", "employee", "cco");
     putSession(dir, k, "claude-code", "sess-1");
     putSession(dir, k, "claude-code", "sess-2");

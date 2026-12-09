@@ -252,7 +252,7 @@ describe("a dispatch someone follows", () => {
       "name: ledger", "version: 1.0.0", 'protocol: "5.0"', "description: Closes the month and states its total.",
       "experimental_domains: true", "components:", "  agents: [closer.md]", "  tasks: []", "  workflows: []", "capabilities:",
       "  - id: finance.close.execute", "    description: Close the month and state the total.", "    domains: [finance]", "    produces: [report]",
-      '    examples: ["feche o mês"]', "    invoke:", "      type: agent", "      ref: closer", "",
+      '    examples: ["close the month"]', "    invoke:", "      type: agent", "      ref: closer", "",
     ].join("\n"), "utf8");
     const outputs = path.join(project, "finance");
     const env = cleanEnv({
@@ -265,7 +265,7 @@ describe("a dispatch someone follows", () => {
     });
     const run = (script: string, args: string[]) => spawnSync(process.execPath, [script, ...args], { cwd: project, encoding: "utf8", env, timeout: 170_000 });
 
-    const d = run(DISPATCH, ["--squad=ledger:finance.close.execute", "Feche o mês.", "--exec", "--detach", "--ask-person", "--outputs-root", outputs]);
+    const d = run(DISPATCH, ["--squad=ledger:finance.close.execute", "Close the month.", "--exec", "--detach", "--ask-person", "--outputs-root", outputs]);
     expect(d.status, d.stdout + d.stderr).toBe(0);
     const id = d.stdout.trim().split("\n")[0]!;
 

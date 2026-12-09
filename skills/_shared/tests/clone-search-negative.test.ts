@@ -3,7 +3,7 @@
  *
  * The old usefulness gate was `normalized >= 0.5` — vacuous by construction:
  * BM25 normalizes by the max score, so the top hit of ANY query is 1.0, and an
- * out-of-domain brief ("consertar a bomba hidráulica do trator") always
+ * out-of-domain brief (fixing a tractor's hydraulic pump) always
  * injected some clone. The gate is now the router-mirroring coverage gate
  * (bm25.coverage + bm25.coverageBelowGate, carried on each CloneHit as
  * `below_gate`): out-of-domain briefs must yield NO hit clearing the gate,
@@ -51,7 +51,10 @@ afterAll(restoreScopeOverride);
 // Out-of-domain briefs: no clone in the library owns this vocabulary. Every
 // returned hit must carry below_gate=true, so injection consumers
 // (squad-exec squadCloneInjection)
-// inject NOTHING and fall through to "PADRÃO — nenhum clone útil".
+// inject NOTHING and fall through to the "no useful clone" default.
+//
+// The Portuguese briefs below are evaluation data run against the live,
+// mostly Portuguese library; the gate must hold in any input language.
 const OUT_OF_DOMAIN = [
   "consertar a bomba hidráulica do trator",
   "receita de bolo de cenoura com cobertura de chocolate",
@@ -71,9 +74,9 @@ const IN_DOMAIN = [
   "avaliação heurística com severity rating",
 ];
 
-d("clone-search — coverage gate (negativos fora de domínio)", () => {
+d("clone-search — coverage gate (out-of-domain negatives)", () => {
   for (const brief of OUT_OF_DOMAIN) {
-    test(`fora de domínio injeta NADA: "${brief.slice(0, 44)}"`, () => {
+    test(`out of domain injects NOTHING: "${brief.slice(0, 44)}"`, () => {
       const hits = findCloneForTask(brief, { limit: 5 });
       const clearing = hits.filter((h) => h.below_gate === false);
       expect(clearing).toEqual([]);
@@ -81,13 +84,13 @@ d("clone-search — coverage gate (negativos fora de domínio)", () => {
   }
 
   for (const brief of IN_DOMAIN) {
-    test(`em domínio segue passando o gate: "${brief.slice(0, 44)}"`, () => {
+    test(`in domain still clears the gate: "${brief.slice(0, 44)}"`, () => {
       const hits = findCloneForTask(brief, { limit: 5 });
       expect(hits.some((h) => h.below_gate === false)).toBe(true);
     });
   }
 
-  test("todo hit carrega coverage {matched, total} e below_gate booleano", () => {
+  test("every hit carries coverage {matched, total} and a boolean below_gate", () => {
     const hits = findCloneForTask("plano de mídia paga para o lançamento", { limit: 3 });
     expect(hits.length).toBeGreaterThan(0);
     for (const h of hits) {

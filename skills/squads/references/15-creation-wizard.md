@@ -94,7 +94,7 @@ Q3.5  Which workflow of this squad implements this capability?
        → invoke.ref points to workflows/<name> — no extension (§28.6).
 
 Q3.6  Give 3 examples of NL phrases that should match this capability.
-       → they go into examples[]. Cover PT-BR / EN variation / synonyms.
+       → they go into examples[]. Cover synonyms and the languages the users write in.
 
 Q3.7  Is there a nearby NL phrase that should NOT match? (optional)
        → goes into not_for[]. Cite the alternative capability when known.
@@ -220,7 +220,7 @@ capabilities.
 - If the user wants a legacy v4 squad, use `--legacy-v4`:
   `bun scripts/init-squad.ts ... --legacy-v4` (generates from
   `templates/squad-v4.yaml.tmpl`, without capabilities[]).
-- If the user provides a brief like "crie uma squad para X" without
+- If the user provides a brief like "create a squad for X" without
   details, the LLM runs Rounds 1-3 with `AskUserQuestion`. If the brief
   already has all the fields, skip to Round 4 (review).
 - After scaffold + validation, always run `index-squads.ts` so the

@@ -6,7 +6,7 @@ import { partBrief, partsToPlan } from "../lib/auto-parts-plan.ts";
 import { compilePlanFile, validatePlanFile } from "../scripts/multi-target.ts";
 import { parseWorkBrief } from "../lib/work-brief.ts";
 
-const REQUEST = "Lance meu jogo indie na Steam e crie o token de recompensas com tokenomics e parecer regulatório.";
+const REQUEST = "Launch my indie game on Steam and create the rewards token with tokenomics and a regulatory opinion.";
 const input = {
   request: REQUEST,
   projectId: "20261013-1200-auto-parts",
@@ -14,9 +14,9 @@ const input = {
   supportSquads: ["crypto-token-forge"],
   suggestedClones: ["vitalik-buterin"],
   parts: [
-    { kind: "business" as const, slug: "crypto-foundry", part: "O token, a tokenomics e o parecer regulatório.", after: [] },
-    { kind: "business" as const, slug: "arcadia-launch-house", part: "O lançamento na Steam.", after: ["crypto-foundry"] },
-    { kind: "squad" as const, slug: "game-launch-marketing", part: "O press kit.", after: [] },
+    { kind: "business" as const, slug: "crypto-foundry", part: "The token, the tokenomics and the regulatory opinion.", after: [] },
+    { kind: "business" as const, slug: "arcadia-launch-house", part: "The Steam launch.", after: ["crypto-foundry"] },
+    { kind: "squad" as const, slug: "game-launch-marketing", part: "The press kit.", after: [] },
   ],
 };
 
@@ -46,9 +46,9 @@ describe("the parts plan", () => {
   test("each brief carries the request whole, its own part, and who delivers the rest", () => {
     const s = parseWorkBrief(partBrief(input, input.parts[1])).sections;
     expect(s.Request).toBe(REQUEST);
-    expect(s.Goal).toContain("O lançamento na Steam.");
+    expect(s.Goal).toContain("The Steam launch.");
     expect(s.Goal).toContain("You start after crypto-foundry");
-    expect(s.Goal).toContain("- business crypto-foundry: O token, a tokenomics e o parecer regulatório.");
+    expect(s.Goal).toContain("- business crypto-foundry: The token, the tokenomics and the regulatory opinion.");
   });
 
   test("the router's support squads and voices ride on the primary part only", () => {

@@ -100,7 +100,7 @@ function fixture() {
   writeFakeCli(bin, "claude", FAKE_CLAUDE);
   writeSquad(path.join(home, "squads", "fixture-squad"));
   const briefFile = path.join(root, "brief.md");
-  fs.writeFileSync(briefFile, "Produza o relatório final em report.html", "utf8");
+  fs.writeFileSync(briefFile, "Produce the final report in report.html", "utf8");
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (value === undefined || /^(NIRVANA_|HARNESS_|FAKE_|NRV_|LLM_CASCADE|SQUADS_DIR|BUSINESSES_DIR)/.test(key)) continue;

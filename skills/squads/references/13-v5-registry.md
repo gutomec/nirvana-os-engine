@@ -180,16 +180,16 @@ bun ~/.nirvana/skills/squads/scripts/list-squads.ts --proto 5.0
 
 ## Troubleshooting
 
-### "Squad não aparece no `*squad list`"
+### "Squad does not show up in `*squad list`"
 
 1. `bun ~/.nirvana/skills/squads/scripts/index-squads.ts` — forces a rebuild.
 2. Confirm that `squad.yaml` is in `${SQUADS_DIR}`, `${SQUADS_LEGACY_DIR}` (if set) or
    `./squads` (depth ≤2 — `${SQUADS_DIR}/foo/squad.yaml` works,
    `${SQUADS_DIR}/foo/bar/squad.yaml` does not).
-3. Check that the YAML parses: `node -e "console.log(require('yaml').parse(require('fs').readFileSync('squad.yaml','utf8')))"`.
+3. Check that the YAML parses: `bun -e "console.log(Bun.YAML.parse(await Bun.file('squad.yaml').text()))"`.
 4. Check that the YAML has `name:` (mandatory registry field).
 
-### "Capability não é descoberta pelo harness"
+### "The harness does not discover a capability"
 
 1. `*squad validate <name> --report` — check for capability errors.
 2. Check that `${SQUADS_REGISTRY_PATH}` has an entry under `capabilities.<id>`.
@@ -199,7 +199,7 @@ bun ~/.nirvana/skills/squads/scripts/list-squads.ts --proto 5.0
    or a better `fidelity_status`, the harness picks it. Use `not_for[]`
    to differentiate.
 
-### "Registry obsoleto após várias edições"
+### "Registry stale after several edits"
 
 Symptom: `*squad list` shows 137 squads but `${SQUADS_REGISTRY_PATH}`
 still says 100. Solution:
@@ -210,7 +210,7 @@ bun ~/.nirvana/skills/squads/scripts/index-squads.ts
 
 Idempotent. Always safe.
 
-### "Erro ao parsear squad.yaml de uma squad antiga"
+### "Error parsing the squad.yaml of an old squad"
 
 The registry is robust: it logs a warning to stderr and skips the
 malformed squad.yaml. Other squads remain indexable. See stderr for
@@ -221,7 +221,7 @@ bun ~/.nirvana/skills/squads/scripts/index-squads.ts 2> /tmp/index-warnings.log
 grep WARN /tmp/index-warnings.log
 ```
 
-### "Registry diz que squad existe em v4 e v5 simultaneamente"
+### "Registry says a squad exists in v4 and v5 at once"
 
 The collision rule guarantees that only one wins (the last, in order
 `${SQUADS_LEGACY_DIR} → ${SQUADS_DIR} → ./squads`). If you want to keep both

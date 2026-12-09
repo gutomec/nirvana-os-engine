@@ -369,7 +369,7 @@ export function briefFileContent(opts: Pick<RunHeadlessOpts, "prompt" | "appendS
   return [
     "# Nirvana dispatch (Orca worker)",
     "",
-    "These instructions are in English. What you DELIVER follows the language of the client brief below.",
+    "These instructions are in English. What you DELIVER follows the language of the client brief below; a document governed by local law (a contract, a filing, a public bid) is in that jurisdiction's language. Code, identifiers and file names are in English.",
     `Working directory: ${opts.cwd}`,
     "",
     ...(opts.appendSystemPrompt ? ["## System directive", "", opts.appendSystemPrompt, ""] : []),

@@ -197,20 +197,20 @@ describe("supervisor sweep — recovery paths", () => {
 const PASSING_HTML = [
   "<!doctype html>",
   "<html>",
-  "<head><title>Entrega</title></head>",
+  "<head><title>Delivery</title></head>",
   "<body>",
   "<main>",
-  "<h1>Entrega final</h1>",
-  "<p>Conteúdo da página com estrutura balanceada e tamanho suficiente para o gate.</p>",
-  "<p>Segundo parágrafo para reforçar o corpo do documento HTML de teste.</p>",
+  "<h1>Final delivery</h1>",
+  "<p>Page content with a balanced structure and enough size for the gate.</p>",
+  "<p>A second paragraph to reinforce the body of the test HTML document.</p>",
   "</main>",
   "</body>",
   "</html>",
 ].join("\n");
 
 // wiki-lint hard-fails on spaced-hyphen clause stitching — deterministic, offline.
-const FAILING_MD = "# Nota\n\n" + "palavra - outra ".repeat(30) +
-  "\n\nParágrafo final simples para dar corpo ao documento e passar de duzentos bytes com folga.\n";
+const FAILING_MD = "# Note\n\n" + "word - another ".repeat(30) +
+  "\n\nA plain closing paragraph to give the document body and clear two hundred bytes with room to spare.\n";
 
 let orootSeq = 0;
 function outputsWith(files: Record<string, string>): string {
@@ -317,7 +317,7 @@ describe("supervisor salvage — artifacts of an escalated run are judged, never
 
   test("exhaustion + artifacts that FAIL the gate → WITHHELD for quality, ceiling not the reason", () => {
     const h = freshLedger();
-    const oroot = outputsWith({ "nota.md": FAILING_MD });
+    const oroot = outputsWith({ "note.md": FAILING_MD });
     const row = openRun(h, {
       childPid: deadPid(), initialLeaseSec: -60, maxRetries: 0,
       projectId: "proj-salv-3", meta: { outputs_root: oroot },
@@ -358,7 +358,7 @@ describe("supervisor salvage — artifacts of an escalated run are judged, never
 
   test("the salvage is READ-ONLY: no runtime spawn, outputs dir byte-identical afterwards", () => {
     const h = freshLedger();
-    const oroot = outputsWith({ "nota.md": FAILING_MD, "page.html": PASSING_HTML });
+    const oroot = outputsWith({ "note.md": FAILING_MD, "page.html": PASSING_HTML });
     const before = snapshot(oroot);
     const row = openRun(h, {
       childPid: deadPid(), initialLeaseSec: -60, maxRetries: 0,
@@ -524,32 +524,32 @@ describe("supervisor salvage — artifacts of an escalated run are judged, never
 // one the dispatch path and the salvage use.
 
 const PASSING_MD = [
-  "# Relatório de entrega",
+  "# Delivery report",
   "",
-  "O time concluiu o levantamento pedido no brief. Os dados vieram de três fontes internas, todas com registro de data.",
+  "The team finished the survey the brief asked for. The data came from three internal sources, all with a date on record.",
   "",
-  "A leitura principal: o volume caiu no segundo trimestre, e a queda se concentra em duas praças. Nada indica sazonalidade.",
+  "The main reading: volume fell in the second quarter, and the drop is concentrated in two markets. Nothing points to seasonality.",
   "",
-  "## Próximos passos",
+  "## Next steps",
   "",
-  "1. Revisar a base de contatos.",
-  "2. Refazer a segmentação por praça.",
-  "3. Publicar o painel interno até sexta.",
+  "1. Review the contact base.",
+  "2. Redo the segmentation by market.",
+  "3. Publish the internal dashboard by Friday.",
   "",
-  "Fica um alerta honesto: a amostra de junho é menor do que gostaríamos, então o intervalo de confiança é largo.",
+  "One honest warning: the June sample is smaller than we would like, so the confidence interval is wide.",
 ].join("\n");
 
 // html-valid hard-fails on unbalanced non-void tags — deterministic, offline.
 const BROKEN_HTML = [
   "<!doctype html>",
   "<html>",
-  "<head><title>Quebrada</title></head>",
+  "<head><title>Broken</title></head>",
   "<body>",
   "<main>",
-  "<h1>Página incompleta</h1>",
-  "<p>Parágrafo com corpo suficiente para passar do piso de duzentos bytes do verify.</p>",
+  "<h1>Incomplete page</h1>",
+  "<p>A paragraph with enough body to clear the verify floor of two hundred bytes.</p>",
   "<div>",
-  "<span>Bloco aberto de propósito: duas tags nunca fecham, e o gate precisa enxergar isso.",
+  "<span>A block left open on purpose: two tags never close, and the gate has to see it.",
   "</main>",
   "</body>",
   "</html>",
@@ -564,7 +564,7 @@ const STUB_PNG = Buffer.concat([
 
 // .pdf became gateable in the pdf-valid change (2026-08-22); use a blob the
 // gate really cannot judge so the INDETERMINATE path stays exercised.
-const NON_GATEABLE_BLOB = "PK\u0003\u0004" + "conteúdo binário simulado ".repeat(20);
+const NON_GATEABLE_BLOB = "PK\u0003\u0004" + "simulated binary content ".repeat(20);
 
 let redispatchSeq = 0;
 
@@ -583,7 +583,7 @@ function redispatchCase(h: LedgerHandle, files: Record<string, string | Buffer>,
   fs.mkdirSync(oroot, { recursive: true });
   for (const [name, body] of Object.entries(files)) fs.writeFileSync(path.join(oroot, name), body as any);
   const promptPath = path.join(base, "prompt.md");
-  fs.writeFileSync(promptPath, "Entregue todos os artefatos pedidos no brief original.");
+  fs.writeFileSync(promptPath, "Deliver every artifact the original brief asked for.");
   const row = openRun(h, {
     childPid: deadPid(), initialLeaseSec: -60, maxRetries: opts.maxRetries ?? 2,
     projectId: `proj-redisp-${n}`, targetKind: opts.targetKind ?? "squad", targetSlug: opts.targetSlug ?? "content-creation",
@@ -632,7 +632,7 @@ describe("supervisor redispatch — the restarted worker keeps its original rest
 describe("supervisor redispatch — the outcome goes through the delivery pipeline", () => {
   test("THE FAIL-OPEN, CLOSED: only non-gateable artifacts → INDETERMINATE, never delivered", () => {
     const h = freshLedger();
-    const { row } = redispatchCase(h, { "relatorio.zip": NON_GATEABLE_BLOB });
+    const { row } = redispatchCase(h, { "report.zip": NON_GATEABLE_BLOB });
     const res = redispatchRun(h, row, quietDelivery());
     // Old behavior: {ok:true, finalState:"delivered", detail:"…gate indeterminate"}.
     expect(res.ok).toBe(false);
@@ -681,7 +681,7 @@ describe("supervisor redispatch — the outcome goes through the delivery pipeli
 
   test("passing text artifacts → delivered", () => {
     const h = freshLedger();
-    const { row } = redispatchCase(h, { "nota.md": PASSING_MD });
+    const { row } = redispatchCase(h, { "note.md": PASSING_MD });
     const res = redispatchRun(h, row, quietDelivery());
     expect(res.ok).toBe(true);
     expect(res.finalState).toBe("delivered");
@@ -696,7 +696,7 @@ describe("supervisor redispatch — the outcome goes through the delivery pipeli
     // A redispatch ran to completion under the supervisor, so the cap does not
     // apply — same evidence the dispatch path delivers on.
     const h = freshLedger();
-    const { row } = redispatchCase(h, { "nota.md": PASSING_MD });
+    const { row } = redispatchCase(h, { "note.md": PASSING_MD });
     const res = redispatchRun(h, row, quietDelivery());
     expect(res.finalState).toBe("delivered");
     expect(res.detail).not.toContain("ceiling");
@@ -709,7 +709,7 @@ describe("supervisor redispatch — the outcome goes through the delivery pipeli
     // background trigger, with nobody watching. A failing gate is withheld
     // and escalated; the human runs `nrv revise` deliberately.
     const h = freshLedger();
-    const { row } = redispatchCase(h, { "nota.md": FAILING_MD });
+    const { row } = redispatchCase(h, { "note.md": FAILING_MD });
     const revisions: unknown[] = [];
     const res = redispatchRun(h, row, quietDelivery(revisions));
     expect(res.ok).toBe(false);
@@ -731,7 +731,7 @@ describe("supervisor redispatch — the outcome goes through the delivery pipeli
 
   test("a manifest is consulted now: verify-deliverable FAIL sinks the redispatch", () => {
     const h = freshLedger();
-    const { row } = redispatchCase(h, { "nota.md": PASSING_MD }, {
+    const { row } = redispatchCase(h, { "note.md": PASSING_MD }, {
       targetKind: "business", targetSlug: "biz", meta: { manifest: "paths.json" },
     });
     const res = redispatchRun(h, row, { ...quietDelivery(), verifyScript: stubVerify(1) });
@@ -743,7 +743,7 @@ describe("supervisor redispatch — the outcome goes through the delivery pipeli
 
   test("the failure paths that already worked still work", () => {
     const h = freshLedger();
-    const { row } = redispatchCase(h, { "nota.md": PASSING_MD });
+    const { row } = redispatchCase(h, { "note.md": PASSING_MD });
     const dead = redispatchRun(h, row, {
       ...quietDelivery(),
       runCascadeImpl: () => ({ ok: false, error: "quota_exhausted" }),
@@ -762,7 +762,7 @@ describe("supervisor redispatch — the outcome goes through the delivery pipeli
   test("through the sweep: the summary counts what the pipeline actually decided", () => {
     const h = freshLedger();
     const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "ignore" });
-    const { row } = redispatchCase(h, { "nota.md": PASSING_MD });
+    const { row } = redispatchCase(h, { "note.md": PASSING_MD });
     // Live, stalled, retries left → the redispatch branch of sweepOne.
     markState(h, row.run_id, "failed");
     markState(h, row.run_id, "running", { childPid: child.pid });
@@ -799,7 +799,7 @@ describe("supervisor redispatch — the outcome goes through the delivery pipeli
   test("through the sweep: a withheld redispatch is NOT counted as recovered", () => {
     const h = freshLedger();
     const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "ignore" });
-    const { row } = redispatchCase(h, { "relatorio.zip": NON_GATEABLE_BLOB });
+    const { row } = redispatchCase(h, { "report.zip": NON_GATEABLE_BLOB });
     markState(h, row.run_id, "failed");
     markState(h, row.run_id, "running", { childPid: child.pid });
     const s = sweep({

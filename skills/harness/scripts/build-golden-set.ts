@@ -48,6 +48,8 @@ export function registryFingerprint(registries: any): { squads: string; business
 
 const NON_LATIN_RE =
   /[Ѐ-ӿͰ-Ͽ֐-׿؀-ۿऀ-ॿ一-鿿぀-ヿ가-힯]/;
+// Portuguese markers used to tag a brief's language; the library and many
+// users write in Portuguese. i18n-user-facing: PT detection data
 const PT_DIACRITICS_RE = /[ãõçáéíóúâêôàÃÕÇÁÉÍÓÚÂÊÔÀ]/;
 const PT_STOPWORDS = new Set([
   "para", "uma", "não", "nao", "meu", "minha", "seu", "sua", "você", "voce",

@@ -100,47 +100,47 @@ describe("nrv bot with nobody to call", () => {
 
 describe("nrv bot: the person's own bots", () => {
   test("create, list, and refuse what cannot be a bot", () => {
-    const made = run(["create", "Estúdio de Pôster", "--runtime", "claude-code", "--description", "Makes posters for launches."]);
+    const made = run(["create", "Café Poster Studio", "--runtime", "claude-code", "--description", "Makes posters for launches."]);
     expect(made.code, made.err).toBe(0);
-    expect(made.out).toContain("Made Estúdio de Pôster (estudio-de-poster), on claude-code");
-    const dir = path.join(home, "bots", "estudio-de-poster");
+    expect(made.out).toContain("Made Café Poster Studio (cafe-poster-studio), on claude-code");
+    const dir = path.join(home, "bots", "cafe-poster-studio");
     expect(fs.readFileSync(path.join(dir, "SOUL.md"), "utf8")).toContain("Makes posters for launches.");
     // From the environment, as the app sends a person's words.
-    const spec = run(["create", "--json"], { NIRVANA_BOT_SPEC: JSON.stringify({ name: "Revisor", description: "Reviews copy.", runtime: "codex", model: "gpt-5.5" }) });
-    expect(JSON.parse(spec.out).bot).toMatchObject({ id: "revisor", name: "Revisor", runtime: "codex", model: "gpt-5.5" });
-    expect(run(["create", "Revisor", "--runtime", "codex"]).err).toContain('There is already a bot "revisor"');
+    const spec = run(["create", "--json"], { NIRVANA_BOT_SPEC: JSON.stringify({ name: "Reviewer", description: "Reviews copy.", runtime: "codex", model: "gpt-5.5" }) });
+    expect(JSON.parse(spec.out).bot).toMatchObject({ id: "reviewer", name: "Reviewer", runtime: "codex", model: "gpt-5.5" });
+    expect(run(["create", "Reviewer", "--runtime", "codex"]).err).toContain('There is already a bot "reviewer"');
     expect(run(["create", "Nobody", "--runtime", "gemini"]).code).toBe(4);
     expect(run(["create", "Nobody"]).code).toBe(4);
     const list = run(["list"]);
     expect(list.out).toContain("Your bots (2):");
-    expect(list.out).toContain('"Estúdio de Pôster" (estudio-de-poster, claude-code): Makes posters for launches.');
-    expect(list.out).toContain('"Revisor" (revisor, codex gpt-5.5): Reviews copy.');
-    expect(JSON.parse(run(["list", "--json", "--host", "nirvana"]).out).nirvana.bots.map((b: any) => b.id)).toEqual(["estudio-de-poster", "revisor"]);
+    expect(list.out).toContain('"Café Poster Studio" (cafe-poster-studio, claude-code): Makes posters for launches.');
+    expect(list.out).toContain('"Reviewer" (reviewer, codex gpt-5.5): Reviews copy.');
+    expect(JSON.parse(run(["list", "--json", "--host", "nirvana"]).out).nirvana.bots.map((b: any) => b.id)).toEqual(["cafe-poster-studio", "reviewer"]);
   }, spawnBudgetMs(8));
 
   test("ask runs the bot on its runtime with its instructions and the nirvana server, and no shell", () => {
-    const r = run(["ask", "Estúdio de Pôster", "um pôster do lançamento", "--out", path.join(root, "posters"), "--json"]);
+    const r = run(["ask", "Café Poster Studio", "a launch poster", "--out", path.join(root, "posters"), "--json"]);
     expect(r.code, r.err).toBe(0);
     const result = JSON.parse(r.out);
-    expect(result).toMatchObject({ ok: true, host: "nirvana", bot: { id: "estudio-de-poster" }, state: "done", answer: "Made poster.txt.", files: ["poster.txt"] });
-    expect(fs.readFileSync(path.join(root, "posters", "poster.txt"), "utf8")).toBe("a poster for: um pôster do lançamento");
+    expect(result).toMatchObject({ ok: true, host: "nirvana", bot: { id: "cafe-poster-studio" }, state: "done", answer: "Made poster.txt.", files: ["poster.txt"] });
+    expect(fs.readFileSync(path.join(root, "posters", "poster.txt"), "utf8")).toBe("a poster for: a launch poster");
     const call = calls().at(-1);
     expect(call.cwd).toBe(fs.realpathSync(result.folder));
     expect(call.workspace).toBe(result.folder);
-    expect(call.prompt).toContain("You are Estúdio de Pôster, one of the person's bots in Nirvana.");
+    expect(call.prompt).toContain("You are Café Poster Studio, one of the person's bots in Nirvana.");
     expect(call.prompt).toContain("## Working as a Nirvana bot");
     expect(call.args).toContain("--strict-mcp-config");
     expect(call.args[call.args.indexOf("--allowedTools") + 1].split(" ")).toEqual(["Write", "Edit", "Read", "Glob", "Grep", "WebSearch", "WebFetch", "mcp__nirvana"]);
     expect(call.args).not.toContain("--dangerously-skip-permissions");
     expect(call.mcp.mcpServers.nirvana.args[0]).toEndWith(path.join("harness", "scripts", "mcp.ts"));
-    expect(call.mcp.mcpServers.nirvana.env).toMatchObject({ NIRVANA_BOT_ID: "estudio-de-poster", NIRVANA_BOT_NAME: "Estúdio de Pôster", NIRVANA_BOT_RUN: result.folder, NIRVANA_BOT_CWD: root });
+    expect(call.mcp.mcpServers.nirvana.env).toMatchObject({ NIRVANA_BOT_ID: "cafe-poster-studio", NIRVANA_BOT_NAME: "Café Poster Studio", NIRVANA_BOT_RUN: result.folder, NIRVANA_BOT_CWD: root });
     // The next call continues the bot's session.
-    run(["ask", "estudio-de-poster", "outro pôster"]);
+    run(["ask", "cafe-poster-studio", "another poster"]);
     expect(calls().at(-1).args).toContain("--resume");
   }, spawnBudgetMs(8));
 
   test("ask --detach is a job: its folder, its events and its answer", async () => {
-    const r = run(["ask", "estudio-de-poster", "--detach", "--json"], { NIRVANA_BOT_TASK: "um pôster de Natal" });
+    const r = run(["ask", "cafe-poster-studio", "--detach", "--json"], { NIRVANA_BOT_TASK: "a Christmas poster" });
     expect(r.code, r.err).toBe(0);
     const { job } = JSON.parse(r.out);
     expect(job).toMatch(/^job-\d{8}-\d{6}-[0-9a-f]{6}$/);
@@ -150,20 +150,20 @@ describe("nrv bot: the person's own bots", () => {
     const ended = JSON.parse(wait.stdout).job;
     expect(ended).toMatchObject({ status: "finished", state: "delivered" });
     const folder = path.join(home, ".nirvana", "state", "bot-calls", job);
-    expect(ended.command).toEqual(["bot", "ask", "estudio-de-poster", "um pôster de Natal", "--json"]);
+    expect(ended.command).toEqual(["bot", "ask", "cafe-poster-studio", "a Christmas poster", "--json"]);
     expect(ended.run_dir).toBe(folder);
     expect(fs.readFileSync(path.join(folder, "_ANSWER.md"), "utf8")).toBe("Made poster.txt.\n");
-    expect(fs.readFileSync(path.join(folder, "poster.txt"), "utf8")).toBe("a poster for: um pôster de Natal");
+    expect(fs.readFileSync(path.join(folder, "poster.txt"), "utf8")).toBe("a poster for: a Christmas poster");
     const events = fs.readFileSync(path.join(folder, "_EVENTS.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
     expect(events.map((e) => e.type)).toEqual(["run.started", "agent.started", "agent.finished", "run.finished"]);
-    expect(events[0]).toMatchObject({ job, actor: { kind: "bot", id: "estudio-de-poster", name: "Estúdio de Pôster" }, data: { task: "um pôster de Natal" } });
+    expect(events[0]).toMatchObject({ job, actor: { kind: "bot", id: "cafe-poster-studio", name: "Café Poster Studio" }, data: { task: "a Christmas poster" } });
     expect(events[3].data).toMatchObject({ state: "done", answer: "Made poster.txt." });
   }, spawnBudgetMs(10));
 
   test("an approval nobody answers is a refusal", () => {
     const call = path.join(root, "silent-call");
     fs.mkdirSync(call, { recursive: true });
-    const caller = { id: "revisor", name: "Revisor", run: call, job: null, cwd: root };
+    const caller = { id: "reviewer", name: "Reviewer", run: call, job: null, cwd: root };
     const asked = new Date("2026-12-03T12:00:00Z");
     const id = askApproval(caller, { kind: "dispatch", script: "dispatch.ts", args: ["acme"], label: "business acme", cwd: root, request: "a launch page" }, asked)!;
     expect(approvalState(caller, id, new Date(asked.getTime() + 60_000)).state).toBe("waiting");
@@ -171,28 +171,28 @@ describe("nrv bot: the person's own bots", () => {
   });
 
   test("connectors: the runtime's offer, given to a bot, and a turn that loads only them", () => {
-    const offered = run(["connectors", "estudio-de-poster", "--json"]);
+    const offered = run(["connectors", "cafe-poster-studio", "--json"]);
     expect(offered.code, offered.err).toBe(0);
     expect(JSON.parse(offered.out)).toEqual({
-      ok: true, bot: { id: "estudio-de-poster", name: "Estúdio de Pôster", runtime: "claude-code" }, connectors: [],
+      ok: true, bot: { id: "cafe-poster-studio", name: "Café Poster Studio", runtime: "claude-code" }, connectors: [],
       available: [
         { name: "claude.ai Gmail", url: "https://gmailmcp.googleapis.com/mcp/v1", status: "needs-auth", source: "claude.ai" },
         { name: "local-notes", url: null, status: "connected", source: "local" },
       ],
     });
-    expect(run(["connectors", "estudio-de-poster"]).out).toContain('"claude.ai Gmail": needs-auth (sign in to it in Claude Code: /mcp)');
+    expect(run(["connectors", "cafe-poster-studio"]).out).toContain('"claude.ai Gmail": needs-auth (sign in to it in Claude Code: /mcp)');
 
     const given = [{ name: "claude.ai Gmail", url: "https://gmailmcp.googleapis.com/mcp/v1", access: "ask" }, { name: "local-notes", access: "allowed" }];
-    const set = run(["connectors", "estudio-de-poster", "--set", "--json"], { NIRVANA_BOT_CONNECTORS: JSON.stringify(given) });
+    const set = run(["connectors", "cafe-poster-studio", "--set", "--json"], { NIRVANA_BOT_CONNECTORS: JSON.stringify(given) });
     expect(set.code, set.err).toBe(0);
     expect(JSON.parse(set.out).connectors).toEqual(given);
-    expect(fs.readFileSync(path.join(home, "bots", "estudio-de-poster", "bot.yaml"), "utf8")).toContain("access: ask");
-    expect(run(["connectors", "estudio-de-poster", "--set"], { NIRVANA_BOT_CONNECTORS: JSON.stringify([{ name: "x", url: "http://example.com", access: "ask" }]) }).err).toContain("an https URL");
-    expect(run(["connectors", "revisor", "--set"], { NIRVANA_BOT_CONNECTORS: JSON.stringify(given) }).err).toContain("Revisor runs on codex, and connectors work on claude-code bots for now.");
-    expect(run(["connectors", "revisor", "--json"]).out).toContain("A bot on codex has no connectors yet");
+    expect(fs.readFileSync(path.join(home, "bots", "cafe-poster-studio", "bot.yaml"), "utf8")).toContain("access: ask");
+    expect(run(["connectors", "cafe-poster-studio", "--set"], { NIRVANA_BOT_CONNECTORS: JSON.stringify([{ name: "x", url: "http://example.com", access: "ask" }]) }).err).toContain("an https URL");
+    expect(run(["connectors", "reviewer", "--set"], { NIRVANA_BOT_CONNECTORS: JSON.stringify(given) }).err).toContain("Reviewer runs on codex, and connectors work on claude-code bots for now.");
+    expect(run(["connectors", "reviewer", "--json"]).out).toContain("A bot on codex has no connectors yet");
 
     // The turn: no strict flag; the settings keep the nirvana server and the two connectors, and Gmail asks.
-    const r = run(["ask", "estudio-de-poster", "leia meus e-mails", "--json"]);
+    const r = run(["ask", "cafe-poster-studio", "leia meus e-mails", "--json"]);
     expect(r.code, r.err).toBe(0);
     const call = calls().at(-1);
     expect(call.args).not.toContain("--strict-mcp-config");
@@ -205,9 +205,9 @@ describe("nrv bot: the person's own bots", () => {
     expect(call.prompt).toContain("You may also use these connectors of the person's: Gmail (the person approves each use), local-notes.");
 
     // Taken away: the next turn is closed again.
-    expect(JSON.parse(run(["connectors", "estudio-de-poster", "--set", "--json"], { NIRVANA_BOT_CONNECTORS: "[]" }).out).connectors).toEqual([]);
-    expect(fs.readFileSync(path.join(home, "bots", "estudio-de-poster", "bot.yaml"), "utf8")).not.toContain("connectors");
-    run(["ask", "estudio-de-poster", "outro"]);
+    expect(JSON.parse(run(["connectors", "cafe-poster-studio", "--set", "--json"], { NIRVANA_BOT_CONNECTORS: "[]" }).out).connectors).toEqual([]);
+    expect(fs.readFileSync(path.join(home, "bots", "cafe-poster-studio", "bot.yaml"), "utf8")).not.toContain("connectors");
+    run(["ask", "cafe-poster-studio", "another"]);
     const closed = calls().at(-1);
     expect(closed.args).toContain("--strict-mcp-config");
     expect(closed.args).not.toContain("--permission-prompt-tool");
@@ -215,60 +215,60 @@ describe("nrv bot: the person's own bots", () => {
   }, spawnBudgetMs(12));
 
   test("show and edit: a new name and role rewrite instructions Nirvana wrote, keep the person's own, and a runtime without connectors is refused", () => {
-    const soulOf = () => fs.readFileSync(path.join(home, "bots", "revisor", "SOUL.md"), "utf8");
-    const shown = JSON.parse(run(["show", "revisor", "--json"]).out);
-    expect(shown.bot).toMatchObject({ id: "revisor", name: "Revisor", runtime: "codex", model: "gpt-5.5" });
-    expect(shown.soul).toContain("You are Revisor");
+    const soulOf = () => fs.readFileSync(path.join(home, "bots", "reviewer", "SOUL.md"), "utf8");
+    const shown = JSON.parse(run(["show", "reviewer", "--json"]).out);
+    expect(shown.bot).toMatchObject({ id: "reviewer", name: "Reviewer", runtime: "codex", model: "gpt-5.5" });
+    expect(shown.soul).toContain("You are Reviewer");
     expect(shown.soul_written).toBe(true);
 
     // Name and role from the environment, as the app sends them; the id stays; the instructions follow.
-    const renamed = run(["edit", "revisor", "--json"], { NIRVANA_BOT_CHANGES: JSON.stringify({ name: "Revisora de Copy", description: "Revisa os textos de lançamento." }) });
+    const renamed = run(["edit", "reviewer", "--json"], { NIRVANA_BOT_CHANGES: JSON.stringify({ name: "Copy Reviewer", description: "Reviews the launch copy." }) });
     expect(renamed.code, renamed.err).toBe(0);
-    expect(JSON.parse(renamed.out).bot).toMatchObject({ id: "revisor", name: "Revisora de Copy", description: "Revisa os textos de lançamento.", runtime: "codex", model: "gpt-5.5" });
-    expect(soulOf()).toContain("You are Revisora de Copy");
-    expect(soulOf()).toContain("Revisa os textos de lançamento.");
+    expect(JSON.parse(renamed.out).bot).toMatchObject({ id: "reviewer", name: "Copy Reviewer", description: "Reviews the launch copy.", runtime: "codex", model: "gpt-5.5" });
+    expect(soulOf()).toContain("You are Copy Reviewer");
+    expect(soulOf()).toContain("Reviews the launch copy.");
 
     // Instructions of the person's own stay when the role changes, and come back on request.
-    const own = "# Revisora\n\nRevise com rigor e responda em português.";
-    expect(run(["edit", "revisor"], { NIRVANA_BOT_CHANGES: JSON.stringify({ soul: own }) }).code).toBe(0);
+    const own = "# Reviewer\n\nReview strictly and answer in plain words.";
+    expect(run(["edit", "reviewer"], { NIRVANA_BOT_CHANGES: JSON.stringify({ soul: own }) }).code).toBe(0);
     expect(soulOf()).toBe(`${own}\n`);
-    expect(run(["edit", "revisor", "--description", "Revisa e-mails."]).code).toBe(0);
+    expect(run(["edit", "reviewer", "--description", "Reviews emails."]).code).toBe(0);
     expect(soulOf()).toBe(`${own}\n`);
-    expect(JSON.parse(run(["show", "revisor", "--json"]).out).soul_written).toBe(false);
-    expect(run(["show", "revisor"]).out).toContain("as you wrote them");
-    expect(run(["edit", "revisor", "--default-instructions"]).code).toBe(0);
-    expect(soulOf()).toContain("Revisa e-mails.");
+    expect(JSON.parse(run(["show", "reviewer", "--json"]).out).soul_written).toBe(false);
+    expect(run(["show", "reviewer"]).out).toContain("as you wrote them");
+    expect(run(["edit", "reviewer", "--default-instructions"]).code).toBe(0);
+    expect(soulOf()).toContain("Reviews emails.");
 
     // Runtime and model: to claude-code on its default model, by flags.
-    const moved = run(["edit", "revisor", "--runtime", "claude-code", "--no-model"]);
+    const moved = run(["edit", "reviewer", "--runtime", "claude-code", "--no-model"]);
     expect(moved.code, moved.err).toBe(0);
-    expect(moved.out).toContain("Revisora de Copy (revisor) is on claude-code.");
-    const yaml = fs.readFileSync(path.join(home, "bots", "revisor", "bot.yaml"), "utf8");
+    expect(moved.out).toContain("Copy Reviewer (reviewer) is on claude-code.");
+    const yaml = fs.readFileSync(path.join(home, "bots", "reviewer", "bot.yaml"), "utf8");
     expect(yaml).not.toContain("model:");
     expect(yaml).toContain("created_at:");
     expect(yaml).toContain("updated_at:");
 
     // With connectors it stays on claude-code; what cannot be a bot is refused and nothing changes.
-    expect(run(["connectors", "revisor", "--set"], { NIRVANA_BOT_CONNECTORS: JSON.stringify([{ name: "local-notes", access: "allowed" }]) }).code).toBe(0);
-    const back = run(["edit", "revisor", "--runtime", "codex"]);
+    expect(run(["connectors", "reviewer", "--set"], { NIRVANA_BOT_CONNECTORS: JSON.stringify([{ name: "local-notes", access: "allowed" }]) }).code).toBe(0);
+    const back = run(["edit", "reviewer", "--runtime", "codex"]);
     expect(back.code).toBe(4);
     expect(back.err).toContain("take them away first, or keep it on claude-code");
-    expect(run(["connectors", "revisor", "--set"], { NIRVANA_BOT_CONNECTORS: "[]" }).code).toBe(0);
-    expect(run(["edit", "revisor", "--runtime", "gemini"]).code).toBe(4);
-    expect(run(["edit", "revisor", "--name", " "]).err).toContain("a name of 1 to 60 characters");
-    expect(run(["edit", "revisor", "--model", "two words"]).err).toContain("A model is one id");
-    expect(run(["edit", "revisor"]).code).toBe(4);
+    expect(run(["connectors", "reviewer", "--set"], { NIRVANA_BOT_CONNECTORS: "[]" }).code).toBe(0);
+    expect(run(["edit", "reviewer", "--runtime", "gemini"]).code).toBe(4);
+    expect(run(["edit", "reviewer", "--name", " "]).err).toContain("a name of 1 to 60 characters");
+    expect(run(["edit", "reviewer", "--model", "two words"]).err).toContain("A model is one id");
+    expect(run(["edit", "reviewer"]).code).toBe(4);
     expect(run(["edit", "nobody-here", "--name", "X"]).err).toContain('you have no bot "nobody-here"');
-    expect(JSON.parse(run(["show", "revisor", "--json"]).out).bot).toMatchObject({ name: "Revisora de Copy", runtime: "claude-code", model: null, connectors: [] });
+    expect(JSON.parse(run(["show", "reviewer", "--json"]).out).bot).toMatchObject({ name: "Copy Reviewer", runtime: "claude-code", model: null, connectors: [] });
     // Back to codex for the test that removes it.
-    expect(run(["edit", "revisor", "--runtime", "codex"]).code).toBe(0);
+    expect(run(["edit", "reviewer", "--runtime", "codex"]).code).toBe(0);
   }, spawnBudgetMs(16));
 
   test("remove takes the bot away", () => {
-    expect(run(["remove", "revisor"]).out).toContain("Removed Revisora de Copy (revisor).");
-    expect(fs.existsSync(path.join(home, "bots", "revisor"))).toBe(false);
-    expect(run(["remove", "revisor"]).code).toBe(1);
-    expect(run(["ask", "revisor", "anything", "--host", "nirvana"]).err).toContain('you have no bot "revisor"');
+    expect(run(["remove", "reviewer"]).out).toContain("Removed Copy Reviewer (reviewer).");
+    expect(fs.existsSync(path.join(home, "bots", "reviewer"))).toBe(false);
+    expect(run(["remove", "reviewer"]).code).toBe(1);
+    expect(run(["ask", "reviewer", "anything", "--host", "nirvana"]).err).toContain('you have no bot "reviewer"');
     const nobody = run(["ask", "nobody-here", "anything", "--detach", "--json"]);
     expect(nobody.code).toBe(1);
     expect(nobody.err).toContain('there is no bot "nobody-here"');

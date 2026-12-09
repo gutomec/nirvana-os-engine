@@ -35,7 +35,7 @@ afterEach(() => {
 
 const SQUAD: DispatchEvaluatorTarget = { kind: "squad", slug: "fixture-evaluator", capabilityId: "quality.specification_conformance" };
 const AGENT_X: DispatchEvaluatorTarget = { kind: "agent-x", slug: "agent-x" };
-const BRIEF = "Produza report.md com o resumo executivo.";
+const BRIEF = "Produce report.md with the executive summary.";
 const plan = compileGauntletPlan({ brief: BRIEF, intensity: "light" });
 const requirements = plan.successContract.requirements;
 
@@ -44,7 +44,7 @@ function fixture() {
   const projectRoot = path.join(root, "project");
   const candidateRoot = path.join(projectRoot, ".nirvana", "gauntlet", "run_1", "candidates", "can_1", "rev_1");
   fs.mkdirSync(candidateRoot, { recursive: true });
-  fs.writeFileSync(path.join(candidateRoot, "report.md"), "# Relatório\n\nCandidate can_1\n", "utf8");
+  fs.writeFileSync(path.join(candidateRoot, "report.md"), "# Report\n\nCandidate can_1\n", "utf8");
   const logsDir = path.join(root, "logs");
   const audit: Array<{ event: string; payload: Record<string, unknown> }> = [];
   return {
@@ -90,8 +90,8 @@ const validFile = () => ({
 // contract it was given instead of the single line every Gauntlet used to share.
 describe("a three-requirement contract", () => {
   const threeRequirements = requirementsFor({ intensity: "light", capability: { acceptance: [
-    { id: "sources_cited", description: "Cada afirmação cita a fonte" },
-    { id: "one_page", description: "O resumo cabe em uma página", blocking: false },
+    { id: "sources_cited", description: "Every claim cites its source" },
+    { id: "one_page", description: "The summary fits on one page", blocking: false },
   ] } }).requirements;
   const threePlan = compileGauntletPlan({ brief: BRIEF, intensity: "light", requirements: threeRequirements });
   const dimension = (requirement: { id: string; blocking: boolean }) =>
@@ -374,7 +374,7 @@ describe("cutover with the dispatch evaluator", () => {
     const result = runAgentXGauntlet({
       kernel: handle, projectId: "prj_1", runId: "run_1", traceId: "trace_1", brief: BRIEF, projectRoot: setup.projectRoot, outputsRoot,
       expectedCostUsd: budget.roundBudgetUsd, intensity: "light", producerTarget: producer,
-      executeCandidate(candidateRoot) { fs.mkdirSync(candidateRoot, { recursive: true }); fs.writeFileSync(path.join(candidateRoot, "report.md"), "# Relatório\n", "utf8"); return { ok: true, sessionId: "s1" }; },
+      executeCandidate(candidateRoot) { fs.mkdirSync(candidateRoot, { recursive: true }); fs.writeFileSync(path.join(candidateRoot, "report.md"), "# Report\n", "utf8"); return { ok: true, sessionId: "s1" }; },
       reviseCandidate() { revisions += 1; return { ok: true, sessionId: "s2" }; },
       evaluator: evaluator(setup, { producer, budgetUsd: budget.evaluationBudgetUsd }, env),
       finalGate() { finalGates += 1; return { exitCode: 0, gateOutcome: "pass" }; },

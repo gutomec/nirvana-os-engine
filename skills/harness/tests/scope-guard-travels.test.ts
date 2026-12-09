@@ -25,10 +25,10 @@ describe("the solo business prompt", () => {
       fs.mkdirSync(path.join(root, "biz", "employees"), { recursive: true });
       fs.writeFileSync(path.join(root, "biz", "employees", "copywriter.md"), "---\nname: copywriter\n---\n");
       const { prompt } = prepareBusinessSolo({
-        slug: "biz", bizDir: path.join(root, "biz"), brief: "Uma landing page para a clínica.", projectId: "p", projectDir: path.join(root, "run"),
+        slug: "biz", bizDir: path.join(root, "biz"), brief: "A landing page for the clinic.", projectId: "p", projectDir: path.join(root, "run"),
         projectRoot: root, outputsRoot: path.join(root, "run", "out"), runtime: "claude-code", cloneLookup: () => null, memoryDirs: [],
       });
-      expect(prompt).toContain("Deliverables follow the language of the request.");
+      expect(prompt).toContain("Deliverables follow the language of the request");
       expect(prompt.trim().endsWith(SCOPE_GUARD_EN)).toBe(true);
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
   });

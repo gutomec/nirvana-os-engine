@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url);
 const { fuse, DEFAULT_K } = require("../lib/rrf.js");
 
 describe("fuse — Reciprocal Rank Fusion", () => {
-  test("item bem posicionado em AMBAS as listas vence o que aparece em uma só", () => {
+  test("an item ranked well in BOTH lists beats one that appears in only one", () => {
     const bm25 = { id: "bm25", items: [{ id: "A" }, { id: "B" }, { id: "C" }] };
     const dense = { id: "dense", items: [{ id: "A" }, { id: "D" }, { id: "B" }] };
     const out = fuse([bm25, dense]);
@@ -18,7 +18,7 @@ describe("fuse — Reciprocal Rank Fusion", () => {
     expect(a.rrf).toBeGreaterThan(d.rrf);
   });
 
-  test("preserva os ranks de origem por lista", () => {
+  test("keeps each list's source rank", () => {
     const out = fuse([
       { id: "bm25", items: [{ id: "X" }, { id: "Y" }] },
       { id: "dense", items: [{ id: "Y" }, { id: "X" }] },
@@ -28,7 +28,7 @@ describe("fuse — Reciprocal Rank Fusion", () => {
     expect(x.ranks.dense).toBe(1);
   });
 
-  test("k maior achata a vantagem do topo", () => {
+  test("a larger k flattens the top item's advantage", () => {
     const lists = [{ id: "l", items: [{ id: "A" }, { id: "B" }] }];
     const tight = fuse(lists, { k: 1000 });
     const loose = fuse(lists, { k: 1 });
@@ -37,7 +37,7 @@ describe("fuse — Reciprocal Rank Fusion", () => {
     expect(gapLoose).toBeGreaterThan(gapTight);
   });
 
-  test("weight pondera a contribuição de uma lista", () => {
+  test("weight scales one list's contribution", () => {
     const out = fuse([
       { id: "bm25", items: [{ id: "A" }], weight: 0.1 },
       { id: "dense", items: [{ id: "B" }], weight: 10 },
@@ -45,13 +45,13 @@ describe("fuse — Reciprocal Rank Fusion", () => {
     expect(out[0].id).toBe("B");
   });
 
-  test("entradas vazias/ inválidas não quebram", () => {
+  test("empty or invalid input does not break", () => {
     expect(fuse([]).length).toBe(0);
     expect(fuse([{ id: "x", items: [] }]).length).toBe(0);
     expect(fuse(null as any).length).toBe(0);
   });
 
-  test("k default = 60 (constante canônica)", () => {
+  test("default k = 60 (the canonical constant)", () => {
     expect(DEFAULT_K).toBe(60);
   });
 });

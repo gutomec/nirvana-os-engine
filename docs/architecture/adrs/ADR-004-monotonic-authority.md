@@ -1,20 +1,20 @@
-# ADR-004: scopes e authority monotônica
+# ADR-004: scopes and monotonic authority
 
-**Status:** proposto
-**Requisitos:** RK-002, RK-006, GL-005
+**Status:** proposed
+**Requirements:** RK-002, RK-006, GL-005
 
-## Contexto
+## Context
 
-Runs, agents, turns e tool calls adquirem processes, files, network access e secrets. Sem ownership explícito, crashes deixam órfãos e children podem ampliar autoridade.
+Runs, agents, turns and tool calls acquire processes, files, network access and secrets. Without explicit ownership, crashes leave orphans and children can widen their authority.
 
-## Decisão
+## Decision
 
-Adotar scopes aninhados: Global, Project, Run, Target, Agent, Turn e ToolCall. Cada scope possui disposer stack. Policy do child é a interseção com o parent; `deny` nunca vira `allow`. Filesystem, process, network, secrets e host são domínios independentes.
+Adopt nested scopes: Global, Project, Run, Target, Agent, Turn and ToolCall. Each scope has a disposer stack. A child's policy is the intersection with its parent's; `deny` never becomes `allow`. Filesystem, process, network, secrets and host are independent domains.
 
-## Consequências
+## Consequences
 
-Prepare e rollback podem liberar resources deterministically. Tool pipeline recebe policy efetiva. Emulação de sandbox deve declarar enforcement real por domínio.
+Prepare and rollback can release resources deterministically. The tool pipeline receives the effective policy. Sandbox emulation must declare its real enforcement per domain.
 
-## Alternativas rejeitadas
+## Rejected alternatives
 
-Permissão por prompt; flag global de ações como policy final; assumir que isolamento de process cobre network e filesystem.
+Permission by prompt; a global actions flag as the final policy; assuming process isolation covers network and filesystem.

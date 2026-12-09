@@ -24,7 +24,7 @@ curl -fsSL https://gutomec.github.io/nirvana-os-engine/install.sh | bash
 irm https://gutomec.github.io/nirvana-os-engine/install.ps1 | iex
 ```
 
-[التوثيق](https://gutomec.github.io/nirvana-os-engine/) · [Packs](https://squads.sh/pt/packs) · [التثبيت المصوّر](https://gutomec.github.io/nirvana-os-engine/install.html) · [إصدار بيتا](https://gutomec.github.io/nirvana-os-engine/beta.html) · [Changelog](./CHANGELOG.md)
+[التوثيق](https://gutomec.github.io/nirvana-os-engine/) · [Packs](https://squads.sh/en/packs) · [التثبيت المصوّر](https://gutomec.github.io/nirvana-os-engine/install.html) · [إصدار بيتا](https://gutomec.github.io/nirvana-os-engine/beta.html) · [Changelog](./CHANGELOG.md)
 
 **اقرأ هذا بلغتك:** [English](./README.md) · [Português](./README.pt-BR.md) · [Español](./README.es.md) · [中文](./README.zh.md) · [हिन्दी](./README.hi.md) · [العربية](./README.ar.md)
 
@@ -48,11 +48,11 @@ Nirvana-OS نظام متعدد الوكلاء، أصيل في Bun ومستقل �
 | **Squads** | فرق وكلاء قابلة للنقل، فيها وكلاء ومهام وسير عمل يتبعها الوكيل الموزَّع منهجاً له | `~/squads/` |
 | **Mind-clones** | حمض نووي للشخصية في خمس طبقات، ليفكّر الوكيل ويكتب بمنهج خبير بعينه | `~/businesses/_library/dna/` |
 
-يأتي المحرك بلا محتوى. تنشئ الشركات وsquads والنسخ بطلب ذلك من وكيلك، أو تثبّت حزمة من [squads.sh](https://squads.sh/pt/packs).
+يأتي المحرك بلا محتوى. تنشئ الشركات وsquads والنسخ بطلب ذلك من وكيلك، أو تثبّت حزمة من [squads.sh](https://squads.sh/en/packs).
 
 ## التثبيت
 
-يصف هذا الملف README الإصدار 0.19.24، وهو الإصدار **المستقر** الحالي الذي يثبّته الأمر ذو السطر الواحد في أعلى هذه الصفحة. لا حاجة إلى Node. إذا لم يكن [Bun](https://bun.sh) موجوداً، يضعه أيٌّ من المثبّتَين في مجلد المستخدم (`~/.bun`) دون sudo ودون صلاحيات المسؤول ويتابع عمله.
+يصف هذا الملف README الإصدار 0.19.25، وهو الإصدار **المستقر** الحالي الذي يثبّته الأمر ذو السطر الواحد في أعلى هذه الصفحة. لا حاجة إلى Node. إذا لم يكن [Bun](https://bun.sh) موجوداً، يضعه أيٌّ من المثبّتَين في مجلد المستخدم (`~/.bun`) دون sudo ودون صلاحيات المسؤول ويتابع عمله.
 
 قبل التشغيل:
 
@@ -69,11 +69,11 @@ Nirvana-OS نظام متعدد الوكلاء، أصيل في Bun ومستقل �
 - خطافات تدقيق في Claude Code وAntigravity وCodex؛
 - مجلدات المحتوى الفارغة `~/squads` و`~/businesses` و`~/businesses/_library/dna`.
 
-إعادة تشغيله آمنة. **أغلق الطرفية وافتح واحدة جديدة** ليصبح `nrv` على PATH لديك، وتحقّق بالأمر `nrv --version`؛ يُظهر `0.19.24`. ثم اطلب من وكيلك: *"تحقق من أن Nirvana-OS مثبّت بشكل صحيح."* فيشغّل `nrv doctor`. رمز الخروج 1 يعني تحذيرات فقط؛ والرمز 2 يسرد ما فشل.
+إعادة تشغيله آمنة. **أغلق الطرفية وافتح واحدة جديدة** ليصبح `nrv` على PATH لديك، وتحقّق بالأمر `nrv --version`؛ يُظهر `0.19.25`. ثم اطلب من وكيلك: *"تحقق من أن Nirvana-OS مثبّت بشكل صحيح."* فيشغّل `nrv doctor`. رمز الخروج 1 يعني تحذيرات فقط؛ والرمز 2 يسرد ما فشل.
 
 عبر `curl | bash` لا يطرح المثبّت أسئلة. لاختيار ملف أداء عند التثبيت، مرّره إليه: استبدل `bash` في آخر الأمر بـ `bash -s -- --profile=balanced`. يمكنك أيضاً ضبطه لاحقاً بطلب ذلك من وكيلك (انظر [الإعدادات](#الإعدادات)).
 
-الدليل خطوة بخطوة لكل نظام موجود في [موقع التوثيق](https://gutomec.github.io/nirvana-os-engine/install.html) (بالبرتغالية)، مع [صفحة لإصدارات بيتا](https://gutomec.github.io/nirvana-os-engine/beta.html)، وفي [INSTALL.md](./INSTALL.md) مع الطرق الأخرى (الـ skill المسماة `nirvana` عبر skills.sh، والتثبيت من نسخة مستنسخة).
+الدليل خطوة بخطوة لكل نظام موجود في [موقع التوثيق](https://gutomec.github.io/nirvana-os-engine/install.html)، مع [صفحة لإصدارات بيتا](https://gutomec.github.io/nirvana-os-engine/beta.html)، وفي [INSTALL.md](./INSTALL.md) مع الطرق الأخرى (الـ skill المسماة `nirvana` عبر skills.sh، والتثبيت من نسخة مستنسخة).
 
 ## ابدأ مشروعاً
 
@@ -150,13 +150,13 @@ Nirvana-OS نظام متعدد الوكلاء، أصيل في Bun ومستقل �
 
 ## الحزم
 
-الحزم شركات وsquads وmind-clones منتقاة تُباع على [squads.sh](https://squads.sh/pt/packs).
+الحزم شركات وsquads وmind-clones منتقاة تُباع على [squads.sh](https://squads.sh/en/packs).
 
 **[Genesis Circle](https://squads.sh/pt/nirvana-os)، الحزمة التأسيسية، نفدت.** من اشتراها يواصل تنزيلها وتحديثها. الحزم المعروضة للبيع:
 
-[Starter](https://squads.sh/pt/packs/starter) · [Marketing & Growth](https://squads.sh/pt/packs/marketing-growth) · [Creative Studio](https://squads.sh/pt/packs/creative-studio) · [Web Design](https://squads.sh/pt/packs/web-design) · [Motion Design Genius](https://squads.sh/pt/packs/motion-design-genius) · [Masterpiece](https://squads.sh/pt/packs/masterpiece) · [Creators](https://squads.sh/pt/packs/creators) · [Publishing & Knowledge](https://squads.sh/pt/packs/publishing-knowledge) · [Research & Intelligence](https://squads.sh/pt/packs/research-intelligence) · [Engineering & DevOps](https://squads.sh/pt/packs/engineering-devops) · [Game Development](https://squads.sh/pt/packs/game-development) · [Legal & Compliance](https://squads.sh/pt/packs/legal-compliance) · [Accounting & Consulting](https://squads.sh/pt/packs/accounting-consulting) · [Commerce & Backoffice](https://squads.sh/pt/packs/commerce-backoffice) · [Fintech & Crypto](https://squads.sh/pt/packs/fintech-crypto) · [Health Management](https://squads.sh/pt/packs/health-management) · [Education](https://squads.sh/pt/packs/education) · [Food & Hospitality](https://squads.sh/pt/packs/food-hospitality) · [Real Estate & Construction](https://squads.sh/pt/packs/realestate-construction)
+[Starter](https://squads.sh/en/packs/starter) · [Marketing & Growth](https://squads.sh/en/packs/marketing-growth) · [Creative Studio](https://squads.sh/en/packs/creative-studio) · [Web Design](https://squads.sh/en/packs/web-design) · [Motion Design Genius](https://squads.sh/en/packs/motion-design-genius) · [Masterpiece](https://squads.sh/en/packs/masterpiece) · [Creators](https://squads.sh/en/packs/creators) · [Publishing & Knowledge](https://squads.sh/en/packs/publishing-knowledge) · [Research & Intelligence](https://squads.sh/en/packs/research-intelligence) · [Engineering & DevOps](https://squads.sh/en/packs/engineering-devops) · [Game Development](https://squads.sh/en/packs/game-development) · [Legal & Compliance](https://squads.sh/en/packs/legal-compliance) · [Accounting & Consulting](https://squads.sh/en/packs/accounting-consulting) · [Commerce & Backoffice](https://squads.sh/en/packs/commerce-backoffice) · [Fintech & Crypto](https://squads.sh/en/packs/fintech-crypto) · [Health Management](https://squads.sh/en/packs/health-management) · [Education](https://squads.sh/en/packs/education) · [Food & Hospitality](https://squads.sh/en/packs/food-hospitality) · [Real Estate & Construction](https://squads.sh/en/packs/realestate-construction)
 
-في المتجر جديد دائماً: عروض خاطفة تظهر كثيراً، وحزم خاصة تُباع لفترة محدودة. [صفحة الحزم](https://squads.sh/pt/packs) تعرض ما هو متاح اليوم.
+في المتجر جديد دائماً: عروض خاطفة تظهر كثيراً، وحزم خاصة تُباع لفترة محدودة. [صفحة الحزم](https://squads.sh/en/packs) تعرض ما هو متاح اليوم.
 
 1. اشترِ الحزمة على squads.sh ونزّل ملف zip الخاص بها من لوحة التحكم.
 2. فكّ ضغط الأرشيف كاملاً وافتح طرفية في المجلد الذي يحتوي على `setup.sh`:
@@ -178,7 +178,7 @@ Nirvana-OS نظام متعدد الوكلاء، أصيل في Bun ومستقل �
 
 اطلب من وكيلك تحديث Nirvana-OS، أو شغّل `nrv update`. ينسخ `~/.nirvana/skills` احتياطياً أولاً ويحتفظ بإعداداتك ومحتواك. يذكر `nrv update --check` الإصدار الذي سيثبّته دون أن يغيّر شيئاً.
 
-لا يعيد التحديث المحرك أبداً إلى إصدار أقدم. المحرك المستقر ينتقل فقط إلى إصدار مستقر أحدث، فينتقل محرك 0.14 إلى 0.19.24. والإصدار التجريبي ينتقل إلى أحدث إصدار أكبر، تجريبياً كان أو مستقراً، فيصبح الإصدار التجريبي هو الإصدار المستقر الذي يليه. بعد تحديث المحرك، يفحص `nrv update` أيضاً كل حزمة مثبّتة لها ترخيص ويخبرك حين يتوفر لها إصدار أحدث.
+لا يعيد التحديث المحرك أبداً إلى إصدار أقدم. المحرك المستقر ينتقل فقط إلى إصدار مستقر أحدث، فينتقل محرك 0.14 إلى 0.19.25. والإصدار التجريبي ينتقل إلى أحدث إصدار أكبر، تجريبياً كان أو مستقراً، فيصبح الإصدار التجريبي هو الإصدار المستقر الذي يليه. بعد تحديث المحرك، يفحص `nrv update` أيضاً كل حزمة مثبّتة لها ترخيص ويخبرك حين يتوفر لها إصدار أحدث.
 
 ## إصدارات بيتا
 
@@ -278,4 +278,4 @@ $env:NIRVANA_ENGINE_URL='https://github.com/gutomec/nirvana-os-engine/releases/d
 
 الترخيص: MIT. المحرك مفتوح المصدر: يمكنك استخدامه وتعديله وتوزيعه وبيعه مع الإبقاء على إشعار حقوق النشر. نُشرت الإصدارات حتى 0.19.18 بموجب Nirvana-OS Sustainable Use License (SUL) v1.0. للحزم المباعة على squads.sh ترخيصها الخاص، واسم Nirvana-OS مشمول بـ [TRADEMARK.md](./TRADEMARK.md). اقرأ [LICENSE](./LICENSE) للنص الكامل.
 
-الحالة: بيتا (0.x، حالياً 0.19.24). المحرك يعمل اليوم ويُثبَّت في دقائق. توقّع أن تستمر الواجهة في التغيّر حتى الإصدار 1.0.
+الحالة: بيتا (0.x، حالياً 0.19.25). المحرك يعمل اليوم ويُثبَّت في دقائق. توقّع أن تستمر الواجهة في التغيّر حتى الإصدار 1.0.

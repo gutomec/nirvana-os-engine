@@ -70,7 +70,7 @@
         </template>
         <div x-show="searchResults.length === 0 && searchDone" class="dropdown-item dropdown-empty">
           <i data-lucide="search-x" class="icon-inline"></i>
-          <span class="text-secondary" x-text="`Nenhum resultado para “${searchQuery.trim()}”`"></span>
+          <span class="text-secondary" x-text="`No results for “${searchQuery.trim()}”`"></span>
         </div>
       </div>
     </div>
@@ -356,7 +356,7 @@
       <template x-if="selected && kind === 'squads'">
         <div class="detail-card">
           <header class="detail-header">
-            <button @click="goBack()" class="back-btn" title="Voltar para a lista (ESC)"><i data-lucide="arrow-left"></i></button>
+            <button @click="goBack()" class="back-btn" title="Back to the list (ESC)"><i data-lucide="arrow-left"></i></button>
             <div class="flex-1">
               <div class="text-label">Squad</div>
               <h1 class="detail-title" x-text="detail?.slug || selected.slug"></h1>
@@ -458,7 +458,7 @@
       <template x-if="selected && kind === 'businesses'">
         <div class="detail-card">
           <header class="detail-header">
-            <button @click="goBack()" class="back-btn" title="Voltar para a lista (ESC)"><i data-lucide="arrow-left"></i></button>
+            <button @click="goBack()" class="back-btn" title="Back to the list (ESC)"><i data-lucide="arrow-left"></i></button>
             <div>
               <div class="text-label">Business</div>
               <h1 class="detail-title" x-text="detail?.slug || selected.slug"></h1>
@@ -575,7 +575,7 @@
       <template x-if="selected && kind === 'projects'">
         <div class="detail-card">
           <header class="detail-header">
-            <button @click="goBack()" class="back-btn" title="Voltar para a lista (ESC)"><i data-lucide="arrow-left"></i></button>
+            <button @click="goBack()" class="back-btn" title="Back to the list (ESC)"><i data-lucide="arrow-left"></i></button>
             <div>
               <div class="text-label">Maestro project</div>
               <h1 class="detail-title" x-text="detail?.id || selected.id"></h1>
@@ -619,7 +619,7 @@
       <template x-if="selected && kind === 'mind-clones'">
         <div class="detail-card">
           <header class="detail-header">
-            <button @click="goBack()" class="back-btn" title="Voltar para a lista (ESC)"><i data-lucide="arrow-left"></i></button>
+            <button @click="goBack()" class="back-btn" title="Back to the list (ESC)"><i data-lucide="arrow-left"></i></button>
             <div>
               <div class="text-label">Mind-clone</div>
               <h1 class="detail-title" x-text="selected.slug"></h1>
@@ -1019,7 +1019,7 @@
                     <span x-show="selectedRun.resumable" class="badge badge-info badge-sm" :title="`session ${selectedRun.session_id} · ${selectedRun.session_runtime}`">resumable</span>
                   </div>
                   <div class="flex items-center gap-2">
-                    <!-- Continuar esta session no chat (Fase 2 → abre o chat da Fase 3) -->
+                    <!-- Continue this session in the chat (Phase 2 opens the Phase 3 chat) -->
                     <button x-show="health.allow_actions" @click="openChatForRun(selectedRun)"
                             class="btn btn-solid btn-primary btn-sm" :title="selectedRun.resumable ? 'Continue the same conversation (nrv revise)' : 'Resume the project in a fresh context'">
                       <i data-lucide="message-square" class="icon-inline"></i>
@@ -1068,7 +1068,7 @@
                     Don't trust the artifacts from this run without manual verification.
                   </p>
                 </section>
-                <!-- "Atividade relacionada": compact, collapsible, scoped to
+                <!-- "Related activity": compact, collapsible, scoped to
                      THIS run's business/project — replaces the old always-on
                      global Activity rail (page-layout-redesign.md §1.3). -->
                 <section class="related-activity">
@@ -1883,7 +1883,7 @@
                         :aria-checked="engineDraftValue(f) === true ? 'true' : 'false'" :aria-describedby="'engine-desc-' + f.key"
                         :disabled="!f.writable" @click="engineDraft[f.key] = engineDraftValue(f) !== true">
                   <span class="switch-knob" aria-hidden="true"></span>
-                  <span class="switch-text" x-text="engineDraftValue(f) === true ? 'ligado' : 'desligado'"></span>
+                  <span class="switch-text" x-text="engineDraftValue(f) === true ? 'on' : 'off'"></span>
                 </button>
                 <!-- Enum: a select over the schema's options -->
                 <select x-show="f.control === 'select'" class="input input-md settings-engine-input"
@@ -2215,8 +2215,8 @@
                     <div class="run-mt-head">
                       <span class="run-mt-title"><i data-lucide="layers" class="icon-inline"></i><span>Multi-target</span></span>
                       <span class="badge badge-sm badge-subtle" :class="'badge-' + multiTargetStateVariant(runMultiTarget(m).state)" x-text="runMultiTarget(m).state"></span>
-                      <span class="text-caption" x-text="'onda ' + Math.max(runMultiTarget(m).currentWave + 1, 0) + ' de ' + multiTargetWaveCount(runMultiTarget(m))"></span>
-                      <span class="run-head-cost" x-text="'reportado $' + Number(runMultiTarget(m).reportedCostUsd || 0).toFixed(2)"></span>
+                      <span class="text-caption" x-text="'wave ' + Math.max(runMultiTarget(m).currentWave + 1, 0) + ' of ' + multiTargetWaveCount(runMultiTarget(m))"></span>
+                      <span class="run-head-cost" x-text="'reported $' + Number(runMultiTarget(m).reportedCostUsd || 0).toFixed(2)"></span>
                     </div>
                     <div class="text-caption run-mt-reason" x-show="runMultiTarget(m).terminalReason" x-text="runMultiTarget(m).terminalReason"></div>
                     <div class="run-mt-scroll">
@@ -2246,7 +2246,7 @@
                 </template>
               </div>
             </template>
-            <!-- Ferramentas que o agente chamou enquanto pensava (nrv route, bash…) -->
+            <!-- Tools the agent called while thinking (nrv route, bash…) -->
             <template x-if="m.role === 'assistant' && m.tools?.length">
               <div class="chat-tools">
                 <template x-for="(t, ti) in m.tools" :key="ti">
@@ -2254,7 +2254,7 @@
                 </template>
               </div>
             </template>
-            <!-- Runs que o maestro abriu durante o turno (brief-*, nrv dispatch --exec): link para a aba Runs -->
+            <!-- Runs the maestro opened during the turn (brief-*, nrv dispatch --exec): link to the Runs tab -->
             <template x-if="m.role === 'assistant' && m.runs?.length">
               <div class="chat-runs">
                 <template x-for="(r, ri) in m.runs" :key="ri">

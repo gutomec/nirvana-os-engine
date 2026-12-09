@@ -48,6 +48,7 @@ const { resolveDestination } = router;
  * conclusion. Anything it cannot place lands in "other" and is reported apart
  * rather than folded into either side.
  */
+// i18n-user-facing: Portuguese marker words used to classify a brief's language
 const PT = /\b(para|com|uma|dos|das|não|criar|fazer|sobre|meu|minha|nossa|nosso|que|quero|preciso|empresa|conteúdo|vendas)\b/i;
 const EN = /\b(the|for|with|and|create|build|make|write|our|my|need|want|about|from|into|report|content|sales)\b/i;
 function languageOf(brief: string): "pt" | "en" | "other" {

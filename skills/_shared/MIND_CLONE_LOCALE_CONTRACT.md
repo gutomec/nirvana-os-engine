@@ -1,14 +1,16 @@
 # Mind-Clone Locale Contract
 
-**Status:** active · **Owner:** `_shared/lib/locale-resolver.ts` · **Cache convention:** sibling files
+**Status:** active · **Owner:** `harness/lib/glance/data-loader.ts` · **Cache convention:** sibling files
 
 ## Goal
 
 Mind-clone DNA documents (under `$BUSINESSES_LIBRARY/dna/<category>/<slug>.md`)
-are authored in Portuguese (Brazil) as the canonical source of truth. Other
-locales are **derived caches** stored alongside the canonical file as
-`<slug>.<locale>.md` (e.g. `alex-hormozi.en.md`). Translation is **lazy and
-on-demand**; nothing is auto-translated at boot.
+have one canonical source of truth, the `<slug>.md` file. New clones are
+authored in English. Existing clones written in another language (many in the
+library are Portuguese) keep that file as their canonical, and their
+translations record it as `source_locale`. Other locales are **derived
+caches** stored alongside the canonical file as `<slug>.<locale>.md`
+(e.g. `alex-hormozi.es.md`). Translation is **lazy and on-demand**; nothing is auto-translated at boot.
 
 ## Naming
 
@@ -20,14 +22,9 @@ on-demand**; nothing is auto-translated at boot.
 
 ## Locale resolution
 
-`locale-resolver.ts` selects the active locale, in this order:
-
-1. `NIRVANA_LOCALE` env var
-2. `<project-root>/.nirvana/config.yaml` `locale:` key
-3. POSIX `LC_ALL` or `LANG` (e.g. `en_US.UTF-8` → `en-US`)
-4. Default `pt-BR`
-
-The locale is cached for 30 seconds within a process.
+The caller passes the locale it wants. With no locale, the engine reads the
+canonical file. When a locale has to be chosen without one, the default is
+`en`. The locale is never guessed from a slug, a folder or the OS locale.
 
 ## Lookup
 
@@ -58,7 +55,7 @@ Each translated file carries these keys in its frontmatter:
 
 ```yaml
 source_hash: "<first-16-hex-of-sha256-of-canonical-bytes>"
-source_locale: "pt-BR"
+source_locale: "pt-BR"   # a clone authored in Portuguese; English-authored clones say "en"
 target_locale: "en"
 translated_at: "<ISO-8601 timestamp>"
 ```

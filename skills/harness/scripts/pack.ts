@@ -90,7 +90,7 @@ if (sub === "create") {
   const kind = (explicitKind as any) || detectKind(sourceDir);
   if (!kind) {
     console.error(c("red", `ERROR: could not detect kind in ${sourceDir}`));
-    console.error("Esperava encontrar business.yaml, squad.yaml ou MANIFEST.yaml");
+    console.error("Expected business.yaml, squad.yaml or MANIFEST.yaml");
     process.exit(1);
   }
   const manifest = readManifest(sourceDir, kind);
@@ -116,8 +116,8 @@ if (sub === "create") {
   const parent = path.resolve(sourceDir, "..");
   const basename = path.basename(sourceDir);
   console.log(c("lime", "▶") + " Creating tarball...");
-  // tar com cwd + paths relativos: um path absoluto do Windows (C:\...) tem ":"
-  // e o GNU tar do Git Bash o trata como host remoto. cwd = parent dispensa o -C.
+  // tar with cwd + relative paths: an absolute Windows path (C:\...) has ":",
+  // and Git Bash's GNU tar reads it as a remote host. cwd = parent makes -C unnecessary.
   const absOut = path.resolve(tarballPath);
   const relOutRaw = path.relative(parent, absOut);
   const relOut = (relOutRaw === "" || relOutRaw.includes(":") ? absOut : relOutRaw).split(path.sep).join("/");
@@ -209,8 +209,8 @@ if (sub === "inspect") {
   console.log(c("dim", `  file: ${tgz}`));
   console.log("");
 
-  // List contents (cwd + basename: path absoluto do Windows tem ":" e o GNU tar
-  // do Git Bash o trata como host remoto)
+  // List contents (cwd + basename: an absolute Windows path has ":" and Git
+  // Bash's GNU tar reads it as a remote host)
   const listing = spawnSync("tar", ["-tzf", path.basename(tgz)], { windowsHide: true, encoding: "utf8", cwd: path.dirname(path.resolve(tgz)) });
   if (listing.status !== 0) {
     console.error(c("red", "✗ tar listing failed"));

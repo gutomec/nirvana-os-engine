@@ -33,6 +33,7 @@ const path = require('path');
 const BODY_BUDGET = 4000;
 
 /** Scaffold headings every task doc repeats. They are structure, not vocabulary. */
+// English and Portuguese headings: the library writes task docs in both. i18n-user-facing
 const SCAFFOLD = /^#{1,6}\s*(objetivo|objective|output|outputs?|input|inputs?|processo|process|anti-?patterns?|antipadr[õo]es|crit[ée]rios?|acceptance|checklist|passos?|steps?|formato|format|exemplo|example)s?\b.*$/gim;
 
 /**

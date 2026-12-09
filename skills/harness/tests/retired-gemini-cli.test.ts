@@ -63,8 +63,8 @@ describe("LLM_CASCADE", () => {
 describe("USE_* / NOT_USE_* rules", () => {
   test("a rule written for the Gemini CLI is ignored with the notice; the others load", () => {
     fs.writeFileSync(path.join(root, ".env"), [
-      'USE_GEMINI="Quando o contexto for gigante"',
-      'NOT_USE_GEMINI_CLI="Quando for análise de codebase"',
+      'USE_GEMINI="When the context is huge"',
+      'NOT_USE_GEMINI_CLI="When it is a codebase analysis"',
       'USE_AGY="Deep research"',
     ].join("\n"));
     const rules = loadRuntimeRules(root, {});
@@ -84,8 +84,8 @@ describe("a runtime the user names", () => {
     expect(msg).toContain("Installed right now: codex");
   });
 
-  test("a brief that says 'use o gemini' names no runtime any more", () => {
-    const d = decideRuntime({ brief: "use o gemini para o html", explicitRuntime: null, defaultRuntime: "codex", rules: [], mode: "fast", available: () => true });
+  test("a brief that says 'use gemini' names no runtime any more", () => {
+    const d = decideRuntime({ brief: "use gemini for the html", explicitRuntime: null, defaultRuntime: "codex", rules: [], mode: "fast", available: () => true });
     expect(d).toMatchObject({ runtime: "codex", source: "default" });
   });
 });

@@ -65,7 +65,7 @@ function fixture() {
     "name: ledger", "version: 1.0.0", 'protocol: "5.0"', "description: Closes the month and states its total.",
     "experimental_domains: true", "components:", "  agents: [closer.md]", "  tasks: []", "  workflows: []", "capabilities:",
     "  - id: finance.close.execute", "    description: Close the month and state the total.", "    domains: [finance]", "    produces: [report]",
-    '    examples: ["feche o mês"]', "    invoke:", "      type: agent", "      ref: closer", "",
+    '    examples: ["close the month"]', "    invoke:", "      type: agent", "      ref: closer", "",
   ].join("\n"), "utf8");
   const jobs = path.join(root, "jobs.sqlite");
   const env: Record<string, string> = {};
@@ -115,10 +115,10 @@ function comeDue(fx: Fx, id: string): string {
 describe("nrv schedule", () => {
   test("a scheduled dispatch starts when it comes due, as a job that names its schedule, and never twice at once", () => {
     const fx = fixture();
-    const added = json(schedule(fx, ["add", "--cron", "0 9 * * *", "--squad", "ledger", "--brief", "Feche o mês de novembro do estúdio.", "--runtime", "claude-code", "--json"]));
+    const added = json(schedule(fx, ["add", "--cron", "0 9 * * *", "--squad", "ledger", "--brief", "Close the studio's November books.", "--runtime", "claude-code", "--json"]));
     const id = added.schedule.id as string;
     expect(id).toMatch(/^sch-\d{8}-\d{6}-[0-9a-f]{6}$/);
-    expect(added.schedule).toMatchObject({ name: "Feche o mês de novembro do estúdio.", status: "active", description: "every day at 09:00", cwd: fx.project });
+    expect(added.schedule).toMatchObject({ name: "Close the studio's November books.", status: "active", description: "every day at 09:00", cwd: fx.project });
     expect(added.next).toHaveLength(5);
     expect(added.system).toMatchObject({ kind: "off", installed: false });
     expect(json(schedule(fx, ["list", "--json"])).schedules.map((s: { id: string }) => s.id)).toEqual([id]);
@@ -164,10 +164,10 @@ describe("nrv schedule", () => {
 
   test("a scheduled bot call is a job of the bot, and the app's JSON keeps free text off the command line", () => {
     const fx = fixture();
-    const bot = json(run(fx, BOT, ["create", "Leitor de notícias", "--runtime", "claude-code", "--json"])).bot;
-    const spec = { name: "Notícias \"do dia\"", when: { kind: "every", every: { count: 1, unit: "days" }, from: new Date(Date.now() + 3_600_000).toISOString() }, action: { kind: "bot", bot: bot.id, task: "Resuma as notícias do dia;\nem cinco linhas, com 'aspas'." }, cwd: fx.project };
+    const bot = json(run(fx, BOT, ["create", "News reader", "--runtime", "claude-code", "--json"])).bot;
+    const spec = { name: "Today's \"news\"", when: { kind: "every", every: { count: 1, unit: "days" }, from: new Date(Date.now() + 3_600_000).toISOString() }, action: { kind: "bot", bot: bot.id, task: "Summarize today's news;\nin five lines, with 'quotes'." }, cwd: fx.project };
     const added = json(schedule(fx, ["add", "--json"], { NIRVANA_SCHEDULE_SPEC: JSON.stringify(spec) }));
-    expect(added.schedule).toMatchObject({ name: 'Notícias "do dia"', action: { kind: "bot", bot: bot.id, task: spec.action.task } });
+    expect(added.schedule).toMatchObject({ name: 'Today\'s "news"', action: { kind: "bot", bot: bot.id, task: spec.action.task } });
     const started = json(schedule(fx, ["run", added.schedule.id, "--json"])).fire;
     const job = waitFor(fx, started.job_id);
     expect(job).toMatchObject({ status: "finished", schedule_id: added.schedule.id });

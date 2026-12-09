@@ -39,7 +39,7 @@ export function filterRunsByQuery(runs, query) {
   );
 }
 
-/** "Atividade relacionada" strip inside run-detail: activity events scoped
+/** "Related activity" strip inside run-detail: activity events scoped
  * to the open run's business_slug/project_id, excluding events already on
  * this run's own trace (those are already the Trajectory Card above it). */
 export function filterRelatedActivity(events, run) {

@@ -90,10 +90,10 @@ describe("lookup: project > global > engine", () => {
     const t = findTemplate("slim", opts)!;
     expect(t.origin).toBe("project");
     expect(t.skeleton).toContain("Goal: project-slim");
-    writeTemplate(path.join(home, ".nirvana", "brief-templates"), "juridico", CUSTOM("juridico"));
+    writeTemplate(path.join(home, ".nirvana", "brief-templates"), "legal-review", CUSTOM("legal-review"));
     const listed = listTemplates(opts);
     expect(listed.find((l) => l.name === "slim")!.overrides).toEqual(["global", "engine"]);
-    expect(listed.find((l) => l.name === "juridico")!.origin).toBe("global");
+    expect(listed.find((l) => l.name === "legal-review")!.origin).toBe("global");
   });
 
   test("nrv brief template prints the project's file, its origin and name; --template picks another", () => {
@@ -123,10 +123,10 @@ describe("lookup: project > global > engine", () => {
 
   test("nrv brief templates lists every name with its origin", () => {
     const { home, project } = sandbox();
-    writeTemplate(path.join(project, ".nirvana", "brief-templates"), "juridico", CUSTOM("j"));
+    writeTemplate(path.join(project, ".nirvana", "brief-templates"), "legal-review", CUSTOM("j"));
     const r = cli(["templates"], project, home);
     expect(r.status).toBe(0);
-    expect(r.stdout).toMatch(/juridico\s+project/);
+    expect(r.stdout).toMatch(/legal-review\s+project/);
     expect(r.stdout).toMatch(/\* slim\s+engine/);
   }, 30_000);
 });
@@ -166,20 +166,20 @@ describe("nrv brief init", () => {
     expect(cli(["init", "slim", "--project", "--force"], project, home).status).toBe(0);
     expect(fs.readFileSync(dest, "utf8")).toBe(engineTemplate("slim").text);
 
-    const custom = cli(["init", "juridico", "--from", "detailed", "--global"], project, home);
+    const custom = cli(["init", "legal-review", "--from", "detailed", "--global"], project, home);
     expect(custom.status).toBe(0);
-    const g = fs.readFileSync(path.join(home, ".nirvana", "brief-templates", "juridico.md"), "utf8");
-    expect(g).toMatch(/^name: juridico$/m);
-    expect(cli(["init", "juridico", "--global"], project, home).status).not.toBe(0); // no engine template of that name
+    const g = fs.readFileSync(path.join(home, ".nirvana", "brief-templates", "legal-review.md"), "utf8");
+    expect(g).toMatch(/^name: legal-review$/m);
+    expect(cli(["init", "legal-review", "--global"], project, home).status).not.toBe(0); // no engine template of that name
     expect(cli(["init", "slim"], project, home).status).not.toBe(0); // neither --project nor --global
   }, 60_000);
 });
 
 // The same decisions and checks, written in each format.
 const OLD = [
-  "## Request (verbatim)", "Quero um relatório de vendas.", "",
+  "## Request (verbatim)", "I want a sales report.", "",
   "## Decisions", "- squad data-squad", "",
-  "## Your part", "O relatório.", "",
+  "## Your part", "The report.", "",
   "## Inputs", "None.", "",
   "## Done when", "- The report lists every region (blocking)", "- Must cite the source", "- A chart per quarter", "",
   "## Output", "report.md", "",
@@ -190,9 +190,9 @@ describe("both formats, one reading", () => {
     const dir = path.join(TMP, "fmt");
     fs.mkdirSync(dir, { recursive: true });
     const req = path.join(dir, "acme.request.md");
-    fs.writeFileSync(req, "Quero um relatório de vendas.\n");
+    fs.writeFileSync(req, "I want a sales report.\n");
     const slim = [
-      "Goal: O relatório.", `Request: ${req}`, "Decisions:", "- squad data-squad", "Inputs: None.", "Deliver: report.md",
+      "Goal: The report.", `Request: ${req}`, "Decisions:", "- squad data-squad", "Inputs: None.", "Deliver: report.md",
       "Done when:", "- The report lists every region (blocking)", "- Must cite the source", "- A chart per quarter", "Session: new", "",
     ].join("\n");
     expect(parseWorkBrief(OLD).format).toBe("sections");
@@ -231,22 +231,22 @@ describe("both formats, one reading", () => {
 describe("nrv brief check: the labels the template needs", () => {
   test("a slim brief without Done when, or with the request pasted, is refused; a good one passes", () => {
     const { home, project } = sandbox();
-    const req = cli(["request", "acme", "--text", "Quero um site."], project, home);
+    const req = cli(["request", "acme", "--text", "I want a site."], project, home);
     expect(req.status).toBe(0);
     const reqPath = req.stdout.trim();
     expect(reqPath).toBe(path.join(project, ".nirvana", "briefs", "acme.request.md"));
-    expect(fs.readFileSync(reqPath, "utf8")).toBe("Quero um site.\n");
+    expect(fs.readFileSync(reqPath, "utf8")).toBe("I want a site.\n");
 
     const file = path.join(project, ".nirvana", "briefs", "acme.md");
-    fs.writeFileSync(file, `Goal: um site\nRequest: ${reqPath}\n`);
+    fs.writeFileSync(file, `Goal: a site\nRequest: ${reqPath}\n`);
     const missing = cli(["check", file], project, home);
     expect(missing.status).toBe(1);
     expect(missing.stderr).toContain("missing label: Done when:");
 
-    fs.writeFileSync(file, "Goal: um site\nRequest: Quero um site.\nDone when:\n- a home page (blocking)\n");
+    fs.writeFileSync(file, "Goal: a site\nRequest: I want a site.\nDone when:\n- a home page (blocking)\n");
     expect(cli(["check", file], project, home).stderr).toContain("Request holds text, not a path");
 
-    fs.writeFileSync(file, `Goal: um site\nRequest: .nirvana/briefs/acme.request.md\nDone when:\n- a home page (blocking)\nSession: new\n`);
+    fs.writeFileSync(file, `Goal: a site\nRequest: .nirvana/briefs/acme.request.md\nDone when:\n- a home page (blocking)\nSession: new\n`);
     const ok = cli(["check", file], project, home);
     expect(ok.stderr).toBe("");
     expect(ok.stdout).toContain("brief ok (slim): 1");

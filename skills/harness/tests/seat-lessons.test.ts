@@ -45,7 +45,7 @@ function revisedRun(seats: string[] | null): { runDir: string; traceId: string }
   const runDir = path.join(TMP, "runs", traceId, "businesses", "acme");
   fs.mkdirSync(runDir, { recursive: true });
   if (seats) write(path.join(runDir, "participation.json"), JSON.stringify({ seats: seats.map((seat) => ({ seat, files: [] })) }));
-  recordRevision(runDir, "Por favor, quero que os títulos fiquem sempre em sentence case, porque o resto do site usa assim.");
+  recordRevision(runDir, "Please, I want the headings to always be in sentence case, because the rest of the site uses it.");
   recordRevision(runDir, "- Please make the CTA button green\n- I want the footer to list the address");
   return { runDir, traceId };
 }
@@ -55,6 +55,7 @@ describe("drafting a lesson", () => {
     const d = draftLesson("Please, I want you to \"stop using\" stock photos of handshakes", "p-1")!;
     expect(d.rule).toBe("Stop using stock photos of handshakes");
     expect(d.why).toBe("inferred");
+    // The same framing in a Portuguese request: owners write in any language.
     const pt = draftLesson("Por favor, quero que os títulos fiquem sempre em sentence case, porque o resto do site usa assim.", "p-1")!;
     expect(pt.rule).toBe("Os títulos fiquem sempre em sentence case");
     expect(pt.why).toBe("O resto do site usa assim");
@@ -151,7 +152,7 @@ describe("accepted, it is in the seat's prompt in the next run", () => {
     rejectLesson(second.id);
     const prompt = prepareBusinessSolo(bizArgs(path.join(TMP, "next-1", "businesses", "acme"))).prompt;
     expect(prompt).toContain("## Lessons from earlier corrections");
-    expect(prompt).toContain("- `copy-chief` (all): Headings use sentence case Why: O resto do site usa assim. Invalidated when: a brief asks for the opposite.");
+    expect(prompt).toContain("- `copy-chief` (all): Headings use sentence case Why: The rest of the site uses it. Invalidated when: a brief asks for the opposite.");
     expect(prompt).not.toContain(second.rule);
     expect(prompt).not.toContain(third.rule);
     // The file is in the local layer, readable as markdown.

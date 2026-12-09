@@ -87,7 +87,7 @@ beforeAll(() => {
     const lines = [
       { role: "assistant", content: "Vou ler o arquivo.", tool_calls: [{ id: "t1", type: "function", function: { name: "ReadFile", arguments: "{}" } }] },
       { role: "tool", tool_call_id: "t1", content: "SECRET FILE DUMP 0123456789" },
-      { role: "assistant", content: [{ type: "text", text: "Resumo final: " }, { type: "text", text: "três itens." }] },
+      { role: "assistant", content: [{ type: "text", text: "Final summary: " }, { type: "text", text: "three items." }] },
     ];
     for (const line of lines) console.log(JSON.stringify(line));
   `);
@@ -207,7 +207,7 @@ describe("kimi-cli", () => {
     reset();
     const r = runHeadless({ runtime: "kimi-cli", prompt: "do", cwd: TMP, timeoutMs: 20_000 });
     expect(r.ok, r.error ?? r.stderr).toBe(true);
-    expect(r.result).toBe("Resumo final: três itens.");
+    expect(r.result).toBe("Final summary: three items.");
     expect(r.result).not.toContain("SECRET FILE DUMP");
   }, spawnBudgetMs(2));
 

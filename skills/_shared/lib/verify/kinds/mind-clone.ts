@@ -44,6 +44,7 @@ export const DOMAINS_MAX = 30;
 export const SERVES_MAX_WORDS = 500;
 export const FONTE_DENSITY_MIN = 0.5;
 const FONTE_TAG = /\^\[FONTE/g;
+// Negation words in Portuguese and English: clone files are written in both. i18n-user-facing
 const NEGATION = /(^|\s)(sem|não|nao|nunca|em vez de|without|never|not|instead of)(\s|$)/i;
 
 export const criteria: Criterion[] = [

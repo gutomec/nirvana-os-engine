@@ -59,9 +59,9 @@ afterAll(() => {
   fs.rmSync(R, { recursive: true, force: true });
 });
 
-const BODY = "Conteúdo do documento com corpo suficiente para contar como entrega e passar no gate. ".repeat(6);
-const GOOD = `# Plano\n\n${BODY}\n`;
-const UNJUDGEABLE = `# Anexo\n\n${BODY}\n\nUNJUDGEABLE\n`;
+const BODY = "Document content with enough body to count as a deliverable and clear the gate. ".repeat(6);
+const GOOD = `# Plan\n\n${BODY}\n`;
+const UNJUDGEABLE = `# Appendix\n\n${BODY}\n\nUNJUDGEABLE\n`;
 
 describe("the order of verdicts", () => {
   test("fail > not_assessed > pass; the most severe wins", () => {
@@ -87,7 +87,7 @@ describe("the order of verdicts", () => {
 
 describe("quality-gate.ts: a judge that answers outside the schema", () => {
   test("a file the heuristics pass is NOT_ASSESSED, with the reason and the heuristic status", () => {
-    const file = path.join(R, "single", "anexo.md");
+    const file = path.join(R, "single", "appendix.md");
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, UNJUDGEABLE, "utf8");
     const r = spawnSync(process.execPath, [GATE, file, "--auto", "--with-revisions"], { cwd: R, encoding: "utf8", env: process.env });
@@ -108,7 +108,7 @@ describe("the delivery pipeline", () => {
     const base = loadHarnessConfig(path.join(R, "no-config.yaml"));
     const events: Array<{ event: string; payload: any }> = [];
     const args: DeliveryArgs = {
-      brief: "Entregue o plano e o anexo.", outputsRoot: dir, pid: `proj-${name}`, slug: null, targetKind: "squad",
+      brief: "Deliver the plan and the appendix.", outputsRoot: dir, pid: `proj-${name}`, slug: null, targetKind: "squad",
       runtime: "claude-code", projectDir: dir, projectRoot: R, workingDir: R, maxRevisions: 0,
       config: { ...base, quality_gate: { ...base.quality_gate, judge_enabled: "reports" } },
       audit: (event, payload) => events.push({ event, payload }), gateScript: GATE, log: () => {}, warn: () => {},
@@ -119,13 +119,13 @@ describe("the delivery pipeline", () => {
   const status = (dir: string) => JSON.parse(fs.readFileSync(path.join(dir, "_STATUS.json"), "utf8"));
 
   test("the judge call failing: status.gate is not_assessed, with the reason; delivered, never approved", () => {
-    const { res, dir, events } = deliver("judge-fails", { "anexo.md": UNJUDGEABLE });
+    const { res, dir, events } = deliver("judge-fails", { "appendix.md": UNJUDGEABLE });
     expect(res.gateOutcome).toBe("not_assessed");
     expect(res.exitCode).toBe(0);
     expect(res.state).toBe("delivered_with_reservations");
     const s = status(dir);
     expect(s.gate).toBe("not_assessed");
-    expect(s.not_assessed).toEqual([{ file: "anexo.md", reason: expect.stringContaining("the judge gave no usable verdict") }]);
+    expect(s.not_assessed).toEqual([{ file: "appendix.md", reason: expect.stringContaining("the judge gave no usable verdict") }]);
     expect(fs.readFileSync(path.join(dir, "_QA-RESERVATIONS.md"), "utf8")).toContain("Not assessed is not approved");
     expect(events.map((e) => e.event)).toContain("x_gate_not_assessed");
     expect(events.map((e) => e.event)).not.toContain("gate_passed");
@@ -133,23 +133,23 @@ describe("the delivery pipeline", () => {
     // The seal records what went out, and that it was not approved.
     const seal = checkSeal(dir);
     expect(seal).toMatchObject({ sealed: true, gate: "not_assessed", approved: false });
-    fs.appendFileSync(path.join(dir, "anexo.md"), "\nEditado.\n");
+    fs.appendFileSync(path.join(dir, "appendix.md"), "\nEdited.\n");
     const lines = sealChangeLines(dir).join("\n");
     expect(lines).not.toContain("approved (");
     expect(lines).toContain("not approved");
-    expect(lines).toContain("edited after the delivery: anexo.md");
+    expect(lines).toContain("edited after the delivery: appendix.md");
   }, spawnBudgetMs(6));
 
   test("two verdicts on one delivery, one pass and one not assessed: not_assessed", () => {
-    const { res, dir } = deliver("pass-and-unassessed", { "plano.md": GOOD, "anexo.md": UNJUDGEABLE });
+    const { res, dir } = deliver("pass-and-unassessed", { "plan.md": GOOD, "appendix.md": UNJUDGEABLE });
     expect(res.gateOutcome).toBe("not_assessed");
     const s = status(dir);
     expect(s.gate).toBe("not_assessed");
-    expect(s.not_assessed.map((n: any) => n.file)).toEqual(["anexo.md"]);
+    expect(s.not_assessed.map((n: any) => n.file)).toEqual(["appendix.md"]);
   }, spawnBudgetMs(8));
 
   test("every file judged: a plain pass, approved", () => {
-    const { res, dir } = deliver("all-judged", { "plano.md": GOOD });
+    const { res, dir } = deliver("all-judged", { "plan.md": GOOD });
     expect(res.gateOutcome).toBe("pass");
     expect(res.state).toBe("delivered");
     expect(status(dir).gate).toBe("pass");

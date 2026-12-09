@@ -49,7 +49,6 @@ const PRAGMA = "i18n-user-facing";
 // Path prefixes/segments never scanned (relative to ROOT, forward slashes).
 const DIR_SKIPLIST = [
   "node_modules", "dist", "tmp", "_private", ".git",
-  "docs", "examples",
   "skills/harness/baselines", "skills/harness/assets",
 ];
 
@@ -59,6 +58,9 @@ const FILE_ALLOWLIST = new Set<string>([
   "skills/harness/tests/routing-golden-set.jsonl",
   // Bilingual writing contract: quotes PT-BR tells as data on purpose.
   "skills/_shared/templates/writing-contract-snippet.md",
+  // Contributor agreement governed by Brazilian law: its Portuguese section is
+  // the jurisdiction's language (the local-legislation exception).
+  "CLA.md",
 ]);
 
 function isAllowedPath(rel: string): boolean {
@@ -67,7 +69,7 @@ function isAllowedPath(rel: string): boolean {
   const base = norm.split("/").pop() || "";
   if (/^README(\..+)?\.md$/i.test(base)) return true;   // locale variants
   if (/^CHANGELOG/i.test(base)) return true;             // history
-  if (/\.pt(-br)?\.md$/i.test(base)) return true;        // explicit locale doc
+  if (/\.pt(-br)?\.[a-z]+$/i.test(base)) return true;   // explicit locale copy (md, html)
   for (const d of DIR_SKIPLIST) {
     if (norm === d || norm.startsWith(d + "/") || norm.includes("/" + d + "/")) return true;
   }
@@ -245,11 +247,14 @@ function extractHashComments(src: string): Segment[] {
 
 function instructionMdFiles(): string[] {
   const out: string[] = [];
-  const skills = join(ROOT, "skills");
-  if (!existsSync(skills)) return out;
   // Every markdown file the engine ships is instructions or documentation, and
-  // both are English. Fixtures live under tests/ and are skipped.
-  for (const f of walk(skills)) {
+  // both are English: skills/, docs/, examples/ and the root files. Fixtures
+  // live under tests/ and are skipped; README/CHANGELOG locale copies are allowed.
+  for (const entry of readdirSync(ROOT, { withFileTypes: true })) {
+    if (entry.isFile() && entry.name.endsWith(".md") && !isAllowedPath(entry.name)) out.push(join(ROOT, entry.name));
+  }
+  const roots = ["skills", "docs", "examples"].map((d) => join(ROOT, d)).filter((d) => existsSync(d));
+  for (const f of roots.flatMap((d) => [...walk(d)])) {
     if (!f.endsWith(".md")) continue;
     const rel = relative(ROOT, f).split(sep).join("/");
     if (/(^|\/)tests?\//.test(rel)) continue;
@@ -339,6 +344,18 @@ function extractUserFacingStrings(src: string): Segment[] {
   return out;
 }
 
+/** Test and describe titles: what a reader sees in the test report. The inputs a
+ *  test feeds the engine may be in any language; its title is English. */
+function extractTestTitles(src: string): Segment[] {
+  const out: Segment[] = [];
+  src.split("\n").forEach((raw, idx) => {
+    for (const m of raw.matchAll(/\b(?:test|it|describe)(?:\.(?:each\([^)]*\)|skip|only|todo|if\([^)]*\)))?\(\s*(["'`])((?:\\.|(?!\1).)*)\1/g)) {
+      out.push({ line: idx + 1, text: m[2] });
+    }
+  });
+  return out;
+}
+
 // ── scan ────────────────────────────────────────────────────────────────────
 
 interface FileReport { rel: string; hits: Array<Segment & LineVerdict>; }
@@ -350,7 +367,7 @@ function scanFile(file: string, kind: "code" | "hash" | "md"): FileReport | null
   if (src.includes(`${PRAGMA}: file`)) return null; // whole-file pragma
   const relPosix = rel.split(sep).join("/");
   const segments = kind === "code"
-    ? [...extractComments(src), ...(isTestFile(relPosix) ? [] : extractUserFacingStrings(src))]
+    ? [...extractComments(src), ...(isTestFile(relPosix) ? extractTestTitles(src) : extractUserFacingStrings(src))]
     : kind === "hash" ? extractHashComments(src) : extractMarkdownProse(src);
   const rawLines = src.split("\n");
   const hits: FileReport["hits"] = [];

@@ -32,6 +32,7 @@ import {
 /** Evidence only a visual self-check produces: screenshots, a visual review, a
  *  GUI walked through. Matched in English and Portuguese, the two languages
  *  briefs are written in here. */
+// i18n-user-facing: PT phrases matched against briefs
 const VISUAL_EVIDENCE = /screenshots?|screen ?captures?|capturas? de tela|revis[aã]o visual|visual review|evid[eê]ncias? (de )?(revis[aã]o )?visua|visual evidence|lighthouse/i;
 
 /** What the brief asks that the run's settings forbid. A run with

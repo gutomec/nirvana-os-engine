@@ -34,17 +34,17 @@ function check(text: string, visualChecks: "0" | "1") {
 
 describe("nrv brief check against the settings", () => {
   test("visual evidence is refused while visual checks are off", () => {
-    const r = check(brief(["The app builds and runs. (blocking)", "Há evidência de revisão visual e de uso. (blocking)"]), "0");
+    const r = check(brief(["The app builds and runs. (blocking)", "There is evidence of a visual review and of use. (blocking)"]), "0");
     expect(r.status).toBe(1);
     expect(r.stderr).toContain("asks for visual evidence, but execution.visual_checks is off");
   });
 
   test("with visual checks on, the same criterion is fine", () => {
-    expect(check(brief(["Há evidência de revisão visual e de uso. (blocking)"]), "1").status).toBe(0);
+    expect(check(brief(["There is evidence of a visual review and of use. (blocking)"]), "1").status).toBe(0);
   });
 
   test("a brief cannot claim a setting is on", () => {
-    const r = check(brief(["The app builds and runs. (blocking)"], "- A configuração execution.visual_checks foi habilitada neste projeto."), "0");
+    const r = check(brief(["The app builds and runs. (blocking)"], "- The execution.visual_checks setting was turned on for this project."), "0");
     expect(r.status).toBe(1);
     expect(r.stderr).toContain("a brief does not change settings");
   });

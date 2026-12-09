@@ -114,11 +114,11 @@ describe("antigravity-cli: the prompt travels on stdin", () => {
 
   test("the fixed part is the first bytes of the message content, the request after it", () => {
     const fixed = "# Fixed router instructions\nAnswer with JSON only.";
-    const { r, calls } = run("ok", { appendSystemPrompt: fixed, prompt: "Uma landing page — ação" });
+    const { r, calls } = run("ok", { appendSystemPrompt: fixed, prompt: "A landing page — café" });
     expect(r.ok, r.error ?? r.stderr).toBe(true);
     const content = JSON.parse(calls[0].stdin.trim()).message.content as string;
     expect(content.startsWith(fixed)).toBe(true);
-    expect(content).toBe(`${fixed}\n\n---\n\nUma landing page — ação`);
+    expect(content).toBe(`${fixed}\n\n---\n\nA landing page — café`);
     // The stdin line is exactly the helper's encoding: nothing precedes the fixed part.
     expect(calls[0].stdin).toBe(agyStdinMessage(content));
     expect(calls[0].stdin.startsWith(`{"event":"user","message":{"content":${JSON.stringify(fixed).slice(0, -1)}`)).toBe(true);

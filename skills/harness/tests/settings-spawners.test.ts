@@ -36,7 +36,7 @@ function fixture() {
   fs.writeFileSync(path.join(projectRoot, ".nirvana", "config.yaml"),
     "execution:\n  dna_injection: fragments\nrouting:\n  mode: cards\ngauntlet:\n  business_allowlist: other-business\n", "utf8");
   const briefFile = path.join(root, "brief.md");
-  fs.writeFileSync(briefFile, "Produza o relatório", "utf8");
+  fs.writeFileSync(briefFile, "Produce the report", "utf8");
   const env = { NIRVANA_HOME: home, HARNESS_LOGS_DIR: path.join(root, "logs"), FAKE_DISPATCH_SPAWN_LOG: path.join(root, "spawns.log") };
   return { root, home, projectRoot, briefFile, env, fake: writeFakeDispatch(path.join(root, "helpers")) };
 }
@@ -128,8 +128,8 @@ describe("the Gauntlet evaluator adapter", () => {
     const setup = fixture();
     const candidateRoot = path.join(setup.projectRoot, ".nirvana", "gauntlet", "run_1", "candidates", "can_1", "rev_1");
     fs.mkdirSync(candidateRoot, { recursive: true });
-    fs.writeFileSync(path.join(candidateRoot, "report.md"), "# Relatório\n", "utf8");
-    const brief = "Produza report.md com o resumo executivo.";
+    fs.writeFileSync(path.join(candidateRoot, "report.md"), "# Report\n", "utf8");
+    const brief = "Produce report.md with the executive summary.";
     const evaluator = createDispatchEvaluator({
       target: { kind: "squad", slug: "fixture-evaluator", capabilityId: "quality.specification_conformance" },
       producer: { kind: "agent-x", slug: "agent-x" }, plan: compileGauntletPlan({ brief, intensity: "light" }), brief,

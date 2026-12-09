@@ -94,7 +94,7 @@ describe("errors", () => {
   });
   test("domains_item_malformed, per item", async () => {
     const dir = cloneFixture(root(), "jane-doe");
-    setManifest(dir, manifest(dir).replace('    - "slogan"', "    - margem de segurança: desconto sobre o valor"));
+    setManifest(dir, manifest(dir).replace('    - "slogan"', "    - margin of safety: a discount on the value"));
     const r = await ids(dir);
     expect(r.some((x) => x.startsWith("domains_item_malformed:domains["))).toBe(true);
     expect(r).not.toContain("manifest_schema");
@@ -140,10 +140,10 @@ describe("warnings", () => {
   });
   test("domains_negation, domains_slash, domains_refuses_conflict (accent-insensitive)", async () => {
     const base = Array.from({ length: 19 }, (_, i) => `d${i}`);
-    expect(await ids(cloneFixture(root(), "jane-doe", { routing: { domains: [...base, "sugerir em vez de explicar"] } }))).toEqual(["domains_negation"]);
-    expect(await ids(cloneFixture(root(), "jane-doe", { routing: { domains: [...base, "tom de voz / tone of voice"] } }))).toEqual(["domains_slash"]);
-    expect(await ids(cloneFixture(root(), "jane-doe", { routing: { domains: [...base, "Resposta Direta"], refuses: ["resposta direta"] } }))).toEqual(["domains_refuses_conflict"]);
-    expect(await ids(cloneFixture(root(), "jane-doe", { routing: { domains: [...base, "cartum"], refuses: ["Cartúm"] } }))).toEqual(["domains_refuses_conflict"]);
+    expect(await ids(cloneFixture(root(), "jane-doe", { routing: { domains: [...base, "suggest instead of explaining"] } }))).toEqual(["domains_negation"]);
+    expect(await ids(cloneFixture(root(), "jane-doe", { routing: { domains: [...base, "brand voice / tone of voice"] } }))).toEqual(["domains_slash"]);
+    expect(await ids(cloneFixture(root(), "jane-doe", { routing: { domains: [...base, "Direct Response"], refuses: ["direct response"] } }))).toEqual(["domains_refuses_conflict"]);
+    expect(await ids(cloneFixture(root(), "jane-doe", { routing: { domains: [...base, "cafe"], refuses: ["Café"] } }))).toEqual(["domains_refuses_conflict"]);
   });
   test("serves_missing (legacy when_to_use named), serves_too_long, not_for_missing", async () => {
     const r = await verifyEntity("mind-clone", cloneFixture(root(), "jane-doe", { routing: { serves: undefined, when_to_use: "legacy prose" } }), quiet);

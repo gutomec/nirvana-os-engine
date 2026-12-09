@@ -36,29 +36,29 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-revise-test-"));
 afterAll(() => { try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { /* best-effort */ } }, TEARDOWN_BUDGET_MS);
 
 const PASSING_MD = [
-  "# Relatório revisado",
+  "# Revised report",
   "",
-  "A revisão pedida foi aplicada nos três blocos que o cliente marcou, e o texto ficou mais curto.",
+  "The requested revision was applied to the three blocks the client marked, and the text got shorter.",
   "",
-  "O número que importa: a conversão medida em julho, 4,1%, veio de uma base de 12 mil sessões.",
+  "The number that matters: the conversion measured in July, 4.1%, came from a base of 12 thousand sessions.",
   "",
-  "## O que muda daqui",
+  "## What changes from here",
   "",
-  "1. Publicar a versão nova do painel.",
-  "2. Avisar o time de vendas.",
-  "3. Refazer a leitura em trinta dias.",
+  "1. Publish the new version of the dashboard.",
+  "2. Tell the sales team.",
+  "3. Take the reading again in thirty days.",
   "",
-  "Uma ressalva honesta: a base de julho é menor que a de junho, então trate a comparação com cuidado.",
+  "An honest caveat: the July base is smaller than the June one, so treat the comparison with care.",
 ].join("\n");
 
-const FAILING_MD = "# Nota\n\n" + "palavra - outra ".repeat(30) +
-  "\n\nParágrafo final simples para dar corpo ao documento e passar de duzentos bytes com folga.\n";
+const FAILING_MD = "# Note\n\n" + "word - another ".repeat(30) +
+  "\n\nA plain closing paragraph to give the document body and clear two hundred bytes with room to spare.\n";
 
 const PASSING_HTML = [
-  "<!doctype html>", "<html>", "<head><title>Entrega</title></head>", "<body>", "<main>",
-  "<h1>Entrega revisada</h1>",
-  "<p>Conteúdo da página com estrutura balanceada e tamanho suficiente para o gate julgar.</p>",
-  "<p>Segundo parágrafo para dar corpo ao documento HTML de teste.</p>",
+  "<!doctype html>", "<html>", "<head><title>Delivery</title></head>", "<body>", "<main>",
+  "<h1>Revised delivery</h1>",
+  "<p>Page content with a balanced structure and enough size for the gate to judge.</p>",
+  "<p>A second paragraph to give the test HTML document some body.</p>",
   "</main>", "</body>", "</html>",
 ].join("\n");
 
@@ -71,7 +71,7 @@ const STUB_PNG = Buffer.concat([
 // .pdf became gateable in the pdf-valid change (2026-08-22) — the
 // nothing-to-judge fixture must be an extension the gate really cannot
 // read, or this test would silently exercise the wrong path.
-const NON_GATEABLE_BLOB = "PK\u0003\u0004" + "conteúdo binário simulado ".repeat(20);
+const NON_GATEABLE_BLOB = "PK\u0003\u0004" + "simulated binary content ".repeat(20);
 
 let caseSeq = 0;
 
@@ -170,7 +170,7 @@ function runRevise(files: Record<string, string | Buffer>, opts: {
 
   const logs = path.join(home, "harness-logs");
   opts.setup?.(pid, home);
-  const cli = opts.args ? opts.args.map(a => a.replace("{pid}", pid)) : [pid, "encurte o texto"];
+  const cli = opts.args ? opts.args.map(a => a.replace("{pid}", pid)) : [pid, "shorten the text"];
   const r = spawnSync(process.execPath, [REVISE, ...cli, "--no-color"], {
     cwd: home,
     encoding: "utf8",
@@ -205,7 +205,7 @@ const events = (c: ReviseCase) => c.audit.filter(l => !l.artifact).map(l => l.ev
 
 describe("nrv revise — the outcome goes through the delivery pipeline", () => {
   test("the revision prompt the runtime receives carries the scope guard", () => {
-    const c = runRevise({ "nota.md": PASSING_MD });
+    const c = runRevise({ "note.md": PASSING_MD });
     expect(c.runtimeCalls).toBeGreaterThanOrEqual(1);
     expect(c.prompt).toContain(SCOPE_GUARD_EN);
   }, 30_000);
@@ -223,7 +223,7 @@ describe("nrv revise — the outcome goes through the delivery pipeline", () => 
   }, 30_000);
 
   test("nothing the gate can judge → exit 3, INDETERMINATE, no delivered", () => {
-    const c = runRevise({ "relatorio.zip": NON_GATEABLE_BLOB });
+    const c = runRevise({ "report.zip": NON_GATEABLE_BLOB });
     expect(c.status).toBe(3);
     expect(events(c)).toContain("x_gate_skipped_no_files");
     expect(events(c)).not.toContain("gate_passed");
@@ -232,7 +232,7 @@ describe("nrv revise — the outcome goes through the delivery pipeline", () => 
   }, 30_000);
 
   test("a style failure the corrections did not clear ships WITH RESERVATIONS (rule A), after the corrections ran", () => {
-    const c = runRevise({ "nota.md": FAILING_MD });
+    const c = runRevise({ "note.md": FAILING_MD });
     expect(c.status).toBe(0);
     expect(events(c)).toContain("gate_failed");
     expect(events(c)).toContain("x_delivered_with_reservations");
@@ -256,7 +256,7 @@ describe("nrv revise — the outcome goes through the delivery pipeline", () => 
   }, 90_000);
 
   test("passing artifacts → exit 0, delivered, marked as a revision", () => {
-    const c = runRevise({ "nota.md": PASSING_MD });
+    const c = runRevise({ "note.md": PASSING_MD });
     expect(c.status).toBe(0);
     expect(events(c)).toContain("gate_passed");
     const delivered = c.audit.filter(l => l.event === "delivered");
@@ -268,7 +268,7 @@ describe("nrv revise — the outcome goes through the delivery pipeline", () => 
 
   test("a revision agy ran in a NEW conversation says so, is audited, and the new id is kept for the next one", () => {
     // agy 1.3.3 on an unknown --conversation id: exit 0, a stderr warning, a new conversation.
-    const c = runRevise({ "nota.md": PASSING_MD }, {
+    const c = runRevise({ "note.md": PASSING_MD }, {
       setup: (pid, home) => {
         const sessionFile = path.join(home, "outputs", pid, "businesses", "biz", "session.json");
         const session = JSON.parse(fs.readFileSync(sessionFile, "utf8"));
@@ -293,7 +293,7 @@ describe("nrv revise — the outcome goes through the delivery pipeline", () => 
   test("spawned BY THE SUPERVISOR (NRV_IN_SWEEP=1): zero revision runs, verdict handed back", () => {
     // Budget rule: an unattended sweep must not spend LLM money in a
     // revision loop nobody is watching. Same artifacts as the case above.
-    const c = runRevise({ "nota.md": FAILING_MD }, { env: { NRV_IN_SWEEP: "1" } });
+    const c = runRevise({ "note.md": FAILING_MD }, { env: { NRV_IN_SWEEP: "1" } });
     expect(c.status).toBe(2);
     expect(c.runtimeCalls).toBe(1);                 // the revision itself, and nothing more
     expect(events(c)).not.toContain("delivered");
@@ -354,16 +354,16 @@ describe("nrv revise — the outcome goes through the delivery pipeline", () => 
 
 describe("nrv revise continues the ORIGINAL worker", () => {
   const BRIEF = [
-    "## Request (verbatim)", "Encurte o relatório.", "",
+    "## Request (verbatim)", "Shorten the report.", "",
     "## Decisions", "None.", "",
-    "## Your part", "O relatório.", "",
+    "## Your part", "The report.", "",
     "## Inputs", "None.", "",
-    "## Done when", "- O relatório tem no máximo uma página (bloqueante)", "",
-    "## Output", "nota.md", "",
+    "## Done when", "- The report is at most one page long (blocking)", "",
+    "## Output", "note.md", "",
   ].join("\n");
 
   test("a business revision runs as the solo worker, told to update its summary and claims", () => {
-    const c = runRevise({ "nota.md": PASSING_MD, "_CLAIMS.json": JSON.stringify([{ id: "d1", evidence: "nota.md:1-14, o relatório inteiro" }]) }, { brief: BRIEF });
+    const c = runRevise({ "note.md": PASSING_MD, "_CLAIMS.json": JSON.stringify([{ id: "d1", evidence: "note.md:1-14, the whole report" }]) }, { brief: BRIEF });
     expect(c.status).toBe(0);
     expect(c.roles[0]).toBe("solo");
     expect(c.prompt).toContain("_SUMMARY.md");
@@ -372,7 +372,7 @@ describe("nrv revise continues the ORIGINAL worker", () => {
 
   test("a closed revision proposes one lesson per seat that worked, pending until accepted", () => {
     const lessonsDir = path.join(TMP, `lessons-${caseSeq}`);
-    const c = runRevise({ "nota.md": PASSING_MD }, {
+    const c = runRevise({ "note.md": PASSING_MD }, {
       args: ["{pid}", "Please keep every report to one page"],
       setup: (pid, home) => {
         fs.writeFileSync(path.join(home, "outputs", pid, "businesses", "biz", "participation.json"), JSON.stringify({ seats: [{ seat: "writer", files: [] }, { seat: "editor", files: [] }] }));
@@ -394,7 +394,7 @@ describe("nrv revise continues the ORIGINAL worker", () => {
   test("the brief is read from the run's scaffold root: its blocking criterion is held to the claims", () => {
     // No _CLAIMS.json and a runtime that writes nothing: the blocking criterion
     // never gets its proof, which is serious, so the delivery is withheld.
-    const c = runRevise({ "nota.md": PASSING_MD }, { brief: BRIEF });
+    const c = runRevise({ "note.md": PASSING_MD }, { brief: BRIEF });
     expect(c.status).toBe(2);
     expect(events(c)).toContain("x_delivery_withheld");
     const status = JSON.parse(fs.readFileSync(path.join(c.oroot, "_STATUS.json"), "utf8"));
@@ -406,7 +406,7 @@ describe("nrv revise continues the ORIGINAL worker", () => {
   test("the ledger row of the run is carried to its terminal state", () => {
     let db = "";
     let runId = "";
-    const c = runRevise({ "nota.md": PASSING_MD }, {
+    const c = runRevise({ "note.md": PASSING_MD }, {
       setup: (pid, home) => {
         db = path.join(home, "ledger.sqlite");
         const h = runLedger.openLedger(db);
@@ -426,8 +426,8 @@ describe("nrv revise continues the ORIGINAL worker", () => {
   test("a revision keeps the folder the brief places the work in, and never asks to move it under the outputs root", () => {
     const site = path.join(TMP, `site-${Date.now()}`);
     fs.mkdirSync(site, { recursive: true });
-    const c = runRevise({ "nota.md": PASSING_MD, "_CLAIMS.json": JSON.stringify([{ id: "d1", evidence: "nota.md:1-14, o relatório inteiro" }]) },
-      { brief: BRIEF.replace("## Output\nnota.md", `## Output\nnota.md; o site em ${site}, corrigido no lugar`) });
+    const c = runRevise({ "note.md": PASSING_MD, "_CLAIMS.json": JSON.stringify([{ id: "d1", evidence: "note.md:1-14, the whole report" }]) },
+      { brief: BRIEF.replace("## Output\nnote.md", `## Output\nnote.md; the site in ${site}, fixed in place`) });
     expect(c.status).toBe(0);
     expect(c.prompt).toContain(`The brief places work in: ${site}.`);
     expect(c.prompt).toContain("never copy it under");
@@ -440,7 +440,7 @@ describe("nrv revise continues the ORIGINAL worker", () => {
     // `nrv run-track stop` found "no live process" while the revision judged.
     let db = "";
     let runId = "";
-    const c = runRevise({ "nota.md": PASSING_MD }, {
+    const c = runRevise({ "note.md": PASSING_MD }, {
       setup: (pid, home) => {
         db = path.join(home, "ledger.sqlite");
         const h = runLedger.openLedger(db);
@@ -460,12 +460,12 @@ describe("nrv revise continues the ORIGINAL worker", () => {
   }, 30_000);
 
   test("a squad run from before squad runs recorded their session runs a FRESH seeded session, never a refusal", () => {
-    const c = runRevise({ "nota.md": PASSING_MD }, { kind: "squad", noSessionFile: true, brief: "# Brief\n\nUma nota curta para o cliente." });
+    const c = runRevise({ "note.md": PASSING_MD }, { kind: "squad", noSessionFile: true, brief: "# Brief\n\nA short note for the client." });
     expect(c.status, c.stdout).toBe(0);
     expect(c.stdout).toContain("FRESH session");
     expect(c.prompt).not.toContain("--resume");
     expect(c.prompt).toContain("NEW session");
-    expect(c.prompt).toContain("Uma nota curta para o cliente.");
+    expect(c.prompt).toContain("A short note for the client.");
     expect(c.audit.find(l => l.event === "x_revise_fresh_session")).toMatchObject({ reason: "legacy_run", target_kind: "squad", target_slug: "copy" });
     // The new session is recorded where the next revision reads it.
     const written = JSON.parse(fs.readFileSync(path.join(path.dirname(c.oroot), "squads", "copy", "session.json"), "utf8"));
@@ -477,7 +477,7 @@ describe("nrv revise continues a squad or agent-x worker like a business one", (
   test("a squad revision resumes the squad's session as `squad`, told to update its summary (no claims), and judges the result", () => {
     let db = "";
     let runId = "";
-    const c = runRevise({ "nota.md": PASSING_MD }, {
+    const c = runRevise({ "note.md": PASSING_MD }, {
       kind: "squad",
       setup: (pid, home) => {
         // The squad run finished (delivered): the revision opens a new attempt of the trace.
@@ -511,7 +511,7 @@ describe("nrv revise continues a squad or agent-x worker like a business one", (
   }, 30_000);
 
   test("an agent-x revision resumes the generalist's session as `agent-x`", () => {
-    const c = runRevise({ "nota.md": PASSING_MD }, { kind: "agent-x" });
+    const c = runRevise({ "note.md": PASSING_MD }, { kind: "agent-x" });
     expect(c.status, c.stdout).toBe(0);
     expect(c.roles[0]).toBe("agent-x");
     expect(c.prompt).toContain("sess-original");
@@ -521,16 +521,16 @@ describe("nrv revise continues a squad or agent-x worker like a business one", (
   }, 30_000);
 
   test("the corrections after a failed gate run as the same worker", () => {
-    const c = runRevise({ "nota.md": FAILING_MD }, { kind: "squad" });
+    const c = runRevise({ "note.md": FAILING_MD }, { kind: "squad" });
     expect(c.status).toBe(0);
     expect(c.runtimeCalls).toBe(3);
     expect(c.roles.every(r => r === "squad")).toBe(true);
   }, 60_000);
 
   test("a run whose runtime returned no session id runs a FRESH session seeded with the brief, the deliverables, the findings and the change", () => {
-    const c = runRevise({ "nota.md": PASSING_MD }, {
-      kind: "squad", sessionId: null, brief: "# Brief\n\nCarta para a Eduarda, centralizada.",
-      findings: "# Gate findings\n\n- html-layout: o título não está centralizado.",
+    const c = runRevise({ "note.md": PASSING_MD }, {
+      kind: "squad", sessionId: null, brief: "# Brief\n\nA letter for Eduarda, centred.",
+      findings: "# Gate findings\n\n- html-layout: the title is not centred.",
     });
     expect(c.status, c.stdout).toBe(0);
     expect(c.runtimeCalls).toBe(1);
@@ -538,10 +538,10 @@ describe("nrv revise continues a squad or agent-x worker like a business one", (
     expect(c.stdout).toContain("returned no session id");
     expect(c.prompt).not.toContain("--resume");
     expect(c.prompt).toContain("--session-id");
-    expect(c.prompt).toContain("Carta para a Eduarda, centralizada.");
+    expect(c.prompt).toContain("A letter for Eduarda, centred.");
     expect(c.prompt).toContain(`The delivered work is in ${c.oroot}`);
-    expect(c.prompt).toContain("o título não está centralizado");
-    expect(c.prompt).toContain("encurte o texto");
+    expect(c.prompt).toContain("the title is not centred");
+    expect(c.prompt).toContain("shorten the text");
     expect(c.audit.find(l => l.event === "x_revise_fresh_session")).toMatchObject({ reason: "no_session_id", target_kind: "squad", previous_session_id: null });
     expect(c.audit.find(l => l.event === "revision_requested")).toMatchObject({ fresh_session: "no_session_id", session_id: null });
     // The fresh session is the one the next revision continues.
@@ -550,20 +550,20 @@ describe("nrv revise continues a squad or agent-x worker like a business one", (
   }, 30_000);
 
   test("a session the runtime no longer knows: the resume is tried, then a FRESH seeded session runs, audited as resume_failed", () => {
-    const c = runRevise({ "nota.md": PASSING_MD }, { kind: "squad", missingSession: true, brief: "# Brief\n\nNota curta." });
+    const c = runRevise({ "note.md": PASSING_MD }, { kind: "squad", missingSession: true, brief: "# Brief\n\nA short note." });
     expect(c.status, c.stdout).toBe(0);
     expect(c.runtimeCalls).toBe(2);
     const [first, second] = c.prompt.split("=== end of call ===");
     expect(first).toContain("--resume\nsess-original");
     expect(second).not.toContain("--resume");
     expect(second).toContain("NEW session");
-    expect(second).toContain("Nota curta.");
+    expect(second).toContain("A short note.");
     expect(c.audit.find(l => l.event === "x_revise_fresh_session")).toMatchObject({ reason: "resume_failed", previous_session_id: "sess-original" });
   }, 30_000);
 
   test("--runtime naming another runtime runs fresh there, never resumes a foreign id", () => {
-    const c = runRevise({ "nota.md": PASSING_MD }, {
-      kind: "agent-x", args: ["{pid}", "encurte o texto", "--runtime", "claude-code"],
+    const c = runRevise({ "note.md": PASSING_MD }, {
+      kind: "agent-x", args: ["{pid}", "shorten the text", "--runtime", "claude-code"],
       setup: (_pid, home) => {
         // The session belongs to codex; the owner asks for claude-code.
         const file = path.join(home, "outputs", `proj-revise-${caseSeq - 1}`, "agent-x", "session.json");
@@ -577,8 +577,8 @@ describe("nrv revise continues a squad or agent-x worker like a business one", (
   }, 30_000);
 
   test("--last picks the newest run of the named worker, and resumes it", () => {
-    const c = runRevise({ "nota.md": PASSING_MD }, {
-      kind: "squad", args: ["--last", "copy", "encurte o texto"],
+    const c = runRevise({ "note.md": PASSING_MD }, {
+      kind: "squad", args: ["--last", "copy", "shorten the text"],
       setup: (_pid, home) => {
         // An older run of the same squad, and a newer one of another squad.
         for (const [run, squad, sid, age] of [["old-run", "copy", "sess-old", 3600], ["other-run", "design", "sess-other", -3600]] as const) {
@@ -600,14 +600,14 @@ describe("nrv revise continues a squad or agent-x worker like a business one", (
   }, 30_000);
 
   test("--last with nothing to continue is a clear refusal (exit 4)", () => {
-    const c = runRevise({ "nota.md": PASSING_MD }, { kind: "squad", args: ["--last", "nobody", "encurte"] });
+    const c = runRevise({ "note.md": PASSING_MD }, { kind: "squad", args: ["--last", "nobody", "shorten"] });
     expect(c.status).toBe(4);
     expect(c.stdout).toContain("nrv run-track list");
     expect(c.runtimeCalls).toBe(0);
   }, 30_000);
 
   test("a route of several squads has no single session to continue: refused (exit 4)", () => {
-    const c = runRevise({ "nota.md": PASSING_MD }, {
+    const c = runRevise({ "note.md": PASSING_MD }, {
       kind: "squad",
       setup: (pid, home) => {
         const other = path.join(home, "outputs", pid, "squads", "design");

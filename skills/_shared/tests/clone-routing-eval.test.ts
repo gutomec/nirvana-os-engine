@@ -24,23 +24,23 @@ const r = runEval();
 const FULL_LIBRARY = r.selfN >= 301;
 const d = corpusGate("clone-routing-eval", FULL_LIBRARY, { clones: r.selfN });
 
-describe("eval de roteamento de clones — invariante universal", () => {
-  test("auto-recuperação: todo clone com bloco recupera o próprio one_liner (vale para QUALQUER biblioteca, inclusive vazia)", () => {
+describe("clone routing eval — universal invariant", () => {
+  test("self-retrieval: every clone with a block retrieves its own one_liner (holds for ANY library, even an empty one)", () => {
     expect(r.selfFail).toEqual([]);
     expect(r.selfOk).toBe(r.selfN);
   });
 });
 
-d("eval de roteamento de clones (marcos da biblioteca completa, 2026-07-27)", () => {
-  test("cobertura: ≥301 clones enriquecidos", () => {
+d("clone routing eval (full-library marks, 2026-07-27)", () => {
+  test("coverage: ≥301 enriched clones", () => {
     expect(r.selfN).toBeGreaterThanOrEqual(301);
   });
 
-  test("necessidade: ≥45/47 — as 2 dívidas conhecidas são kathy-sierra×chris-lattner e marie-haynes×barry-schwartz", () => {
+  test("need: ≥45/47 — the 2 known debts are kathy-sierra×chris-lattner and marie-haynes×barry-schwartz", () => {
     expect(r.needOk).toBeGreaterThanOrEqual(45);
   });
 
-  test("andaime: top-3 idêntico com e sem verbo de intenção em ≥9/10", () => {
+  test("scaffold: identical top-3 with and without an intent verb in ≥9/10", () => {
     expect(r.scaffoldOk).toBeGreaterThanOrEqual(9);
   });
 });

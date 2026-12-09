@@ -41,7 +41,7 @@ afterAll(() => {
 describe("a reader handed both forms returns one run", () => {
   const logs = path.join(TMP, "dual-read-logs");
   const TRACE = "3f1d9c22-77a1-4a2f-9a51-0c4f2a9d5e10";
-  const BRIEF = "Auditar a visibilidade em busca de uma clínica veterinária";
+  const BRIEF = "Audit the search visibility of a veterinary clinic";
   let run: any;
 
   beforeAll(async () => {
@@ -201,7 +201,7 @@ describe("data stays bounded", () => {
   });
 
   test("a whole brief pasted onto an event is cut, marked, and brought under the ceiling", () => {
-    const whole = "Auditar a clínica. ".repeat(1200);
+    const whole = "Audit the clinic. ".repeat(1200);
     const env = ce.toEnvelope({ ts: "2026-08-28T10:00:00.000Z", event: "brief_received", trace_id: "t", brief: whole });
     expect(Buffer.byteLength(JSON.stringify(env.data), "utf8")).toBeLessThanOrEqual(ce.MAX_DATA_BYTES);
     expect(env.data.brief.endsWith("…")).toBe(true);

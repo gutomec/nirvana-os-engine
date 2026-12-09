@@ -123,7 +123,7 @@ describe("a foreground sweep is stoppable", () => {
     const h = openLedger(db);
     const oroot = path.join(root, "outputs", "p", "deliverables");
     fs.mkdirSync(oroot, { recursive: true });
-    fs.writeFileSync(path.join(root, "prompt.md"), "faça a entrega");
+    fs.writeFileSync(path.join(root, "prompt.md"), "deliver the work");
     // A stalled run with a live pid: the sweep kills it and redispatches, and
     // the redispatched worker is the fake that never ends.
     const stalled = spawn(process.execPath, ["-e", "setTimeout(() => {}, 120000)"], { stdio: "ignore", detached: true });
