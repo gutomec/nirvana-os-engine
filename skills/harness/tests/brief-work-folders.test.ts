@@ -1,11 +1,11 @@
 // brief-work-folders.test.ts — the folder a brief places the work in survives
 // the resume, the revision, the correction and the claims check (2026-10-14
-// Camila incident).
+// incident).
 //
 // A resumed worker copied a whole website project into its deliverables,
 // because the resume prompt asked for "the final files under the outputs root"
 // and the claims check accepted evidence only there; the same check called an
-// existing `_work/revisao.md` nonexistent.
+// existing `_work/review.md` nonexistent.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -36,18 +36,18 @@ afterEach(() => {
 });
 
 const PASSING_MD = [
-  "# Relatório de entrega", "",
-  "Este documento descreve a entrega final do projeto com clareza e sem enfeites.",
-  "O conteúdo cobre o escopo combinado, os arquivos produzidos e as decisões que",
-  "foram tomadas durante a execução, cada uma registrada com a sua justificativa.", "",
+  "# Delivery report", "",
+  "This document describes the final delivery of the project, plainly and without ornament.",
+  "It covers the agreed scope, the files that were produced and the decisions that",
+  "were taken along the way, each one recorded together with the reason behind it.", "",
 ].join("\n");
-const INVALID_JSON = '{"items": [' + '"valor", '.repeat(40);
+const INVALID_JSON = '{"items": [' + '"value", '.repeat(40);
 
 type Call = { event: string; payload: Record<string, any> };
 function baseArgs(oroot: string, over: Partial<DeliveryArgs> = {}): { args: DeliveryArgs; calls: Call[] } {
   const calls: Call[] = [];
   const args: DeliveryArgs = {
-    brief: "Produza a entrega de teste.", outputsRoot: oroot, pid: "proj-incident", slug: "test-biz", targetKind: "business",
+    brief: "Produce the test delivery.", outputsRoot: oroot, pid: "proj-incident", slug: "test-biz", targetKind: "business",
     runtime: "codex", projectDir: tmp, projectRoot: tmp, workingDir: tmp, maxRevisions: 0,
     config: judgeOff(loadHarnessConfig(path.join(tmp, "no-config.yaml"))),
     audit: (event, payload) => calls.push({ event, payload }), gateScript: GATE, log: () => {}, warn: () => {},
@@ -67,13 +67,13 @@ const statusOf = (oroot: string) => JSON.parse(fs.readFileSync(path.join(oroot, 
 const write = (file: string, text: string) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
 
 describe("claims: evidence is honest about _work/ and accepts the brief's work folder", () => {
-  const CRITERIA = [{ id: "d1", description: "o texto foi revisado", blocking: true }] as any;
+  const CRITERIA = [{ id: "d1", description: "the text was reviewed", blocking: true }] as any;
 
   test("an existing _work/ file is refused as run state, never as nonexistent", () => {
     const oroot = path.join(tmp, "out");
-    write(path.join(oroot, "_work", "revisao.md"), "notas");
-    write(path.join(oroot, "_CLAIMS.json"), JSON.stringify([{ id: "d1", evidence: "_work/revisao.md:5-11, veredito da revisão" }]));
-    expect(evidencePaths("_work/revisao.md:5-11, veredito")).toEqual(["_work/revisao.md"]);
+    write(path.join(oroot, "_work", "review.md"), "notes");
+    write(path.join(oroot, "_CLAIMS.json"), JSON.stringify([{ id: "d1", evidence: "_work/review.md:5-11, the review's verdict" }]));
+    expect(evidencePaths("_work/review.md:5-11, verdict")).toEqual(["_work/review.md"]);
     const [p] = claimProblems(oroot, CRITERIA);
     expect(p.why).toContain("run state");
     expect(p.why).not.toContain("names no file that exists");
@@ -84,12 +84,12 @@ describe("claims: evidence is honest about _work/ and accepts the brief's work f
     const proj = path.join(tmp, "proj");
     write(path.join(proj, "index.html"), "<html></html>");
     fs.mkdirSync(oroot, { recursive: true });
-    const brief = `## Output\nO site fica em ${proj} (trabalhe nele, no lugar).\n`;
+    const brief = `## Output\nThe site lives in ${proj} (work on it in place).\n`;
     const dirs = briefWorkDirs(brief, oroot, tmp);
     expect(dirs).toEqual([proj]);
-    expect(evidenceVerdict(oroot, `${proj}/index.html:1-20, a página`, dirs).file).not.toBeNull();
-    expect(evidenceVerdict(oroot, `${proj}/index.html:1-20, a página`, []).file).toBeNull();
-    write(path.join(oroot, "_CLAIMS.json"), JSON.stringify([{ id: "d1", evidence: `${proj}/index.html:1-20, a página` }]));
+    expect(evidenceVerdict(oroot, `${proj}/index.html:1-20, the page`, dirs).file).not.toBeNull();
+    expect(evidenceVerdict(oroot, `${proj}/index.html:1-20, the page`, []).file).toBeNull();
+    write(path.join(oroot, "_CLAIMS.json"), JSON.stringify([{ id: "d1", evidence: `${proj}/index.html:1-20, the page` }]));
     expect(claimProblems(oroot, CRITERIA, dirs)).toEqual([]);
   });
 
@@ -97,10 +97,10 @@ describe("claims: evidence is honest about _work/ and accepts the brief's work f
     const oroot = path.join(tmp, "out");
     const proj = path.join(tmp, "proj");
     fs.mkdirSync(proj, { recursive: true });
-    write(path.join(oroot, "dados.json"), INVALID_JSON);
+    write(path.join(oroot, "data.json"), INVALID_JSON);
     const prompts: string[] = [];
     const { args } = baseArgs(oroot, {
-      brief: `Corrija o projeto em ${proj}.`, maxRevisions: 1,
+      brief: `Fix the project in ${proj}.`, maxRevisions: 1,
       runHeadlessImpl: ((o: any) => { prompts.push(o.prompt); return { ok: true, runtime: o.runtime, sessionId: null, result: "", costUsd: null, exitCode: 0, stderr: "", durationMs: 1 }; }) as any,
     });
     runDelivery(args);
@@ -119,11 +119,11 @@ describe("brief work folders and the resume prompt", () => {
     fs.mkdirSync(oroot, { recursive: true });
     write(path.join(tmp, "input.pdf"), "x");
     const brief = [
-      `Trabalhe em ${proj}.`, `Entrada: ${path.join(tmp, "input.pdf")}.`, `Saída: ${oroot}.`,
-      `Skills: ${path.join(home, ".nirvana", "skills")}`, `Casa: ${home}`, `Novo: ${path.join(tmp, "novo-projeto")}`,
-      "Veja https://chatgpt.com/settings/usage",
+      `Work in ${proj}.`, `Input: ${path.join(tmp, "input.pdf")}.`, `Output: ${oroot}.`,
+      `Skills: ${path.join(home, ".nirvana", "skills")}`, `Home: ${home}`, `New: ${path.join(tmp, "new-project")}`,
+      "See https://chatgpt.com/settings/usage",
     ].join("\n");
-    expect(briefWorkDirs(brief, oroot, home)).toEqual([proj, path.join(tmp, "novo-projeto")]);
+    expect(briefWorkDirs(brief, oroot, home)).toEqual([proj, path.join(tmp, "new-project")]);
   });
 
   test("the supervisor's resume prompt no longer sends the work to the outputs root", () => {

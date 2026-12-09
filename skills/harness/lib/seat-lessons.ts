@@ -100,6 +100,8 @@ export function seatLessonsFile(entity: string, seat: string, root = safeRoot())
 // ── drafting ─────────────────────────────────────────────────────────
 
 // The framing of a request, never part of the rule: courtesy and "I want".
+// English, Portuguese and Spanish forms: lessons are written in the user's language.
+// i18n-user-facing: PT/ES framing data matched against user input
 const LEAD = new RegExp(
   "^(?:" + [
     "please", "pls", "kindly", "ok(?:ay)?", "now", "also", "and",
@@ -110,6 +112,7 @@ const LEAD = new RegExp(
   ].join("|") + ")\\b[\\s,:;-]*",
   "i",
 );
+// i18n-user-facing: EN/PT/ES connective data matched against user input
 const WHY_RE = /\s*(?:,\s*)?\b(?:because|since|so that|as it|porque|pois|j[aá] que|para que|uma vez que|ya que|puesto que)\b\s*/i;
 const ALL_RE = /\b(?:always|never|every|everywhere|any|sempre|nunca|jamais|qualquer|todos|todas|siempre|cada)\b/i;
 const CASE_RE = /\b(?:this|that|these|those|here|esse|essa|este|esta|isso|isto|aqui|nesse|nessa|neste|nesta|desse|dessa|deste|desta|ese|aqu[ií])\b|\b[\w-]+\.[a-z0-9]{2,4}\b|\bslide \d+|\bp[aá]gina \d+|\bpage \d+/i;

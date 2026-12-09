@@ -2,7 +2,7 @@
 
 > Source of truth for the canonical vocabulary and validation logic shared across the **businesses**, **squads**, and **harness** skills. **Do not duplicate these elsewhere** — import from here.
 
-> 📖 **Procurando o overview de estrutura?** Veja **[STRUCTURE.md](./STRUCTURE.md)** — diagrama lado-a-lado de **global × project**, tabela de paths, 3 scope modes, formato canônico de mind-clones e quickstart por cenário.
+> 📖 **Looking for the structure overview?** See **[STRUCTURE.md](./STRUCTURE.md)**: a side-by-side diagram of **global × project**, the path table, the 3 scope modes, the canonical mind-clone format and a quickstart per scenario.
 
 This directory exists so that the three skills don't drift. When you change a JSON schema, both the TypeScript (Zod) and Python (Pydantic v2) validators are kept in sync, and all three skills (businesses, squads, harness) get the change automatically.
 

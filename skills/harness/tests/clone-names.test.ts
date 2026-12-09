@@ -26,7 +26,7 @@ const NAMES = [
   { slug: "dhh", name: "David Heinemeier Hansson (DHH)" },
   { slug: "mkbhd-creator", name: "Marques Brownlee (MKBHD)" },
   { slug: "cz-changpeng-zhao", name: "Changpeng Zhao (CZ)" },
-  { slug: "roy-williams", name: "Roy H. Williams (O Wizard of Ads)" },
+  { slug: "roy-williams", name: "Roy H. Williams (The Wizard of Ads)" },
   { slug: "rory-sutherland", name: "Rory Sutherland" },
   { slug: "seth-godin", name: "Seth Godin" },
   { slug: "erico-rocha", name: "Erico Rocha" },
@@ -42,65 +42,79 @@ const NAMES = [
 const people = buildPeople(NAMES);
 const personOfSlug = (s: string) => people.find((p) => p.slugs.includes(s))!.key;
 const asked = (text: string) => scanNames(text, people).matches.map((m) => personOfSlug(m.slug));
-const brief = (req: string, part = "Tudo.") => `## Request (verbatim)\n${req}\n\n## Decisions\n- None.\n\n## Your part\n${part}\n`;
+const brief = (req: string, part = "All of it.") => `## Request (verbatim)\n${req}\n\n## Decisions\n- None.\n\n## Your part\n${part}\n`;
 const pick = (b: string, extra: Partial<Parameters<typeof selectVoices>[0]> = {}) =>
   selectVoices({ brief: b, names: NAMES, installed: () => true, search: () => [], limit: 3, ...extra });
 
 describe("a person, however the request names them", () => {
   test.each([
-    ["com a voz do Yoshua Bengio", "yoshua bengio"],
-    ["escreva no estilo Hormozi uma oferta", "alex hormozi"],
-    ["como o Naval pensaria sobre alavancagem", "naval ravikant"],
-    ["um post do Gary Vee sobre conteúdo", "gary vaynerchuk"],
-    ["texto na voz da BRENÉ BROWN", "brene brown"],
-    ["texto na voz da Brene Brown", "brene brown"],
-    ["análise como o Ícaro de Carvalho faria", "icaro de carvalho"],
-    ["campanha como faria o Olivetto", "washington olivetto"],
-    ["roteiro estilo Kubrick", "stanley kubrick"],
-    ["dados como a Cole Knaflic", "cole nussbaumer knaflic"],
+    ["in the voice of Yoshua Bengio", "yoshua bengio"],
+    ["write an offer in the style of Hormozi", "alex hormozi"],
+    ["a Hormozi-style offer for a gym", "alex hormozi"],
+    ["an offer in the Hormozi style", "alex hormozi"],
+    ["a launch plan, the Olivetto way", "washington olivetto"],
+    ["think like Naval about leverage", "naval ravikant"],
+    ["a Gary Vee post about content", "gary vaynerchuk"],
+    ["copy in the voice of BRENÉ BROWN", "brene brown"],
+    ["copy in the voice of Brene Brown", "brene brown"],
+    ["an analysis the way Ícaro de Carvalho would do it", "icaro de carvalho"],
+    ["a campaign like Olivetto would run it", "washington olivetto"],
+    ["a script in the style of Kubrick", "stanley kubrick"],
+    ["charts the way Cole Knaflic draws them", "cole nussbaumer knaflic"],
     ["review à la DHH", "david heinemeier hansson"],
-    ["vídeo tipo MKBHD", "marques brownlee"],
-    ["estratégia segundo o CZ", "changpeng zhao"],
-    ["anúncio do Roy H. Williams", "roy h williams"],
-    ["na linha do Sutherland", "rory sutherland"],
-    ["à moda do Godin", "seth godin"],
-    ["como o Érico Rocha venderia", "erico rocha"],
-    ["usando o Hormozi's value equation", "alex hormozi"],
-    ["luz como o Chivo", "emmanuel lubezki"],
+    ["a video like MKBHD", "marques brownlee"],
+    ["strategy according to CZ", "changpeng zhao"],
+    ["an ad by Roy H. Williams", "roy h williams"],
+    ["a pitch like Sutherland", "rory sutherland"],
+    ["a blog post in the tone of Godin", "seth godin"],
+    ["how Érico Rocha would sell it", "erico rocha"],
+    ["using Hormozi's value equation", "alex hormozi"],
+    ["lighting like Chivo", "emmanuel lubezki"],
   ])("%s", (text, person) => {
     expect(asked(text)).toEqual([person]);
   });
 
+  // Portuguese phrasings: the library and many of its users write in it.
+  test.each([
+    ["com a voz do Yoshua Bengio", "yoshua bengio"],
+    ["texto na voz da BRENÉ BROWN", "brene brown"],
+    ["à moda do Godin", "seth godin"],
+    ["luz como o Chivo", "emmanuel lubezki"],
+  ])("a Portuguese request: %s", (text, person) => {
+    expect(asked(text)).toEqual([person]);
+  });
+
   test("a full name never becomes another person's surname match", () => {
-    expect(asked("dados como a Cole Nussbaumer Knaflic")).toEqual(["cole nussbaumer knaflic"]);
+    expect(asked("charts the way Cole Nussbaumer Knaflic draws them")).toEqual(["cole nussbaumer knaflic"]);
   });
 
   test("a surname two people carry is reported, not guessed", () => {
-    const scan = scanNames("no estilo do Sobral", people);
+    const scan = scanNames("in the style of Sobral", people);
     expect(scan.matches).toEqual([]);
     expect(scan.ambiguous).toEqual([{ name: "sobral", candidates: expect.arrayContaining(["pedro-sobral", "ruy-albuquerque-sobral"]) }]);
   });
 
   test("a first name followed by another surname is someone else", () => {
-    const scan = scanNames("escreva com a voz do Simon Sinek sobre propósito", people);
+    const scan = scanNames("write in the voice of Simon Sinek about purpose", people);
     expect(scan.matches).toEqual([]);
     expect(scan.unknown).toEqual(["Simon Sinek"]);
   });
 
   test("names in ordinary requests are not asks", () => {
     for (const text of [
-      "Me ajude com o site da loja do Rafael, no estilo das lojas da Apple",
-      "Monte a apresentação no estilo Instagram Stories para o cliente Pedro",
-      "Faça como o Marcos pediu na reunião: um relatório de vendas por região",
+      "Help me with Rafael's store site, in the style of the Apple stores",
+      "Build the deck in the Instagram Stories style for the client Pedro",
+      "Do what Marcos asked for in the meeting: a sales report by region",
+      // A Portuguese sentence whose common nouns are surnames ("rocha", rock).
       "a rocha da estratégia e o porto da logística",
     ]) expect(scanNames(text, people)).toEqual({ matches: [], unknown: [], ambiguous: [] });
   });
 
   test("a name inside another entity's slug is that entity, not the person", () => {
     const withSherlock = buildPeople([...NAMES, { slug: "sherlock-holmes", name: "Sherlock Holmes" }]);
-    expect(scanNames("Roda o sherlock-holmes-nirvana nesses logs", withSherlock).matches).toEqual([]);
-    expect(scanNames("Investigue como o Sherlock Holmes faria", withSherlock).matches.map((m) => m.slug)).toEqual(["sherlock-holmes"]);
-    expect(scanNames("clone sherlock-holmes, por favor", withSherlock).matches.map((m) => m.slug)).toEqual(["sherlock-holmes"]);
+    expect(scanNames("Run sherlock-holmes-nirvana on these logs", withSherlock).matches).toEqual([]);
+    expect(scanNames("Investigate the way Sherlock Holmes would", withSherlock).matches.map((m) => m.slug)).toEqual(["sherlock-holmes"]);
+    expect(scanNames("clone sherlock-holmes, please", withSherlock).matches.map((m) => m.slug)).toEqual(["sherlock-holmes"]);
   });
 
   test("fold drops accents, case and punctuation", () => {
@@ -110,33 +124,33 @@ describe("a person, however the request names them", () => {
 
 describe("the order voices are offered in", () => {
   test("one slug per person, and asks past the limit are reported", () => {
-    const s = pick(brief("Ícaro de Carvalho, Érico Rocha, David Droga e Washington Olivetto revisando a copy"));
+    const s = pick(brief("Ícaro de Carvalho, Érico Rocha, David Droga and Washington Olivetto reviewing the copy"));
     expect(s.voices).toHaveLength(3);
     expect(new Set(s.voices.map((v) => personOfSlug(v.slug))).size).toBe(3);
     expect(s.overflow).toHaveLength(1);
   });
 
   test("a person whose usual slug is not installed is offered under another of their slugs", () => {
-    const s = pick(brief("campanha como faria o Washington Olivetto"), { installed: (slug) => slug === "washington-olivetto-copy" });
+    const s = pick(brief("a campaign the way Washington Olivetto would run it"), { installed: (slug) => slug === "washington-olivetto-copy" });
     expect(s.voices.map((v) => v.slug)).toEqual(["washington-olivetto-copy"]);
     expect(s.missing).toEqual([]);
   });
 
   test("an ask that names nobody installed is missing, and the search does not stand in", () => {
-    const s = pick(brief("um capítulo na voz do Malcolm Gladwell"), { search: () => [{ slug: "simon-carless", display_name: "Simon Carless", coverage: { matched: 5, total: 6 }, below_gate: false } as any] });
+    const s = pick(brief("a chapter in the voice of Malcolm Gladwell"), { search: () => [{ slug: "simon-carless", display_name: "Simon Carless", coverage: { matched: 5, total: 6 }, below_gate: false } as any] });
     expect(s.voices).toEqual([]);
     expect(s.missing).toEqual(["Malcolm Gladwell"]);
   });
 
   test("the router's choice comes before the search, and only installed known slugs", () => {
     const search = () => [{ slug: "seth-godin", display_name: "Seth Godin", coverage: { matched: 4, total: 6 }, below_gate: false } as any];
-    const s = pick(brief("Uma carta de vendas"), { suggested: ["alex-hormozi", "ghost-clone"], search });
+    const s = pick(brief("A sales letter"), { suggested: ["alex-hormozi", "ghost-clone"], search });
     expect(s.how).toBe("suggested");
     expect(s.voices.map((v) => v.slug)).toEqual(["alex-hormozi"]);
   });
 
   test("the user's ask beats the router's choice", () => {
-    const s = pick(brief("na voz do Naval Ravikant"), { suggested: ["alex-hormozi"] });
+    const s = pick(brief("in the voice of Naval Ravikant"), { suggested: ["alex-hormozi"] });
     expect(s.voices.map((v) => v.slug)).toEqual(["naval-ravikant"]);
   });
 
@@ -147,22 +161,22 @@ describe("the order voices are offered in", () => {
   });
 
   test("the search reads this run's part when it says enough, else the request too", () => {
-    const long = "A tokenomics do token, a estratégia de listagem em exchange e o plano de liquidez inicial.";
-    expect(voiceQuery(brief("Lance o jogo na Steam e crie o token", long))).toBe(long);
-    expect(voiceQuery(brief("Lance o jogo na Steam e crie o token", "O token."))).toContain("Lance o jogo");
+    const long = "The token's tokenomics, the exchange listing strategy and the initial liquidity plan.";
+    expect(voiceQuery(brief("Launch the game on Steam and create the token", long))).toBe(long);
+    expect(voiceQuery(brief("Launch the game on Steam and create the token", "The token."))).toContain("Launch the game");
   });
 });
 
 describe("the generalist's voices", () => {
   const library = { names: NAMES, dirOf: (s: string) => `/clones/${s}` };
   test("agent-x gets the voice the request asks for", () => {
-    const v = agentXVoices({ brief: "Escreva um ensaio com a voz do Yoshua Bengio", cloneLibrary: library, projectDir: "/p" });
+    const v = agentXVoices({ brief: "Write an essay in the voice of Yoshua Bengio", cloneLibrary: library, projectDir: "/p" });
     expect(v.slugs).toEqual(["yoshua-bengio"]);
     expect(v.dirs).toEqual(["/clones/yoshua-bengio"]);
   });
   test("agent-x gets the router's voices, and never a searched one", () => {
-    expect(agentXVoices({ brief: "Escreva um ensaio sobre IA", suggestedClones: ["yoshua-bengio"], cloneLibrary: library, projectDir: "/p" }).slugs).toEqual(["yoshua-bengio"]);
-    expect(agentXVoices({ brief: "Escreva um ensaio sobre IA", cloneLibrary: library, projectDir: "/p" }).slugs).toEqual([]);
+    expect(agentXVoices({ brief: "Write an essay about AI", suggestedClones: ["yoshua-bengio"], cloneLibrary: library, projectDir: "/p" }).slugs).toEqual(["yoshua-bengio"]);
+    expect(agentXVoices({ brief: "Write an essay about AI", cloneLibrary: library, projectDir: "/p" }).slugs).toEqual([]);
   });
 });
 
@@ -172,10 +186,10 @@ describe("aliases and canonical, declared in the manifest", () => {
       { slug: "nayib-bukele", name: "Nayib Bukele", aliases: ["Chivo"] },
       { slug: "gary-vaynerchuk", name: "Gary Vaynerchuk", aliases: ["Gary Vee"] },
     ]);
-    expect(scanNames("um discurso tipo o Chivo faria", people).matches.map((m) => [m.slug, m.via])).toEqual([["nayib-bukele", "nickname"]]);
-    expect(scanNames("posts no estilo Gary Vee", people).matches.map((m) => m.slug)).toEqual(["gary-vaynerchuk"]);
+    expect(scanNames("a speech the way Chivo would give it", people).matches.map((m) => [m.slug, m.via])).toEqual([["nayib-bukele", "nickname"]]);
+    expect(scanNames("posts in the Gary Vee style", people).matches.map((m) => m.slug)).toEqual(["gary-vaynerchuk"]);
     // Without the alias the same text names nobody.
-    expect(scanNames("um discurso tipo o Chivo faria", buildPeople([{ slug: "nayib-bukele", name: "Nayib Bukele" }])).matches).toEqual([]);
+    expect(scanNames("a speech the way Chivo would give it", buildPeople([{ slug: "nayib-bukele", name: "Nayib Bukele" }])).matches).toEqual([]);
   });
 
   test("canonical: true picks the slug a person resolves to, over the inferred one", () => {
@@ -186,7 +200,7 @@ describe("aliases and canonical, declared in the manifest", () => {
     expect(declared).toHaveLength(1);
     expect(declared[0].canonical).toBe("david-droga-ceo");
     expect(declared[0].canonicalDeclared).toBe(true);
-    expect(scanNames("na voz do David Droga", declared).matches.map((m) => m.slug)).toEqual(["david-droga-ceo"]);
+    expect(scanNames("in the voice of David Droga", declared).matches.map((m) => m.slug)).toEqual(["david-droga-ceo"]);
   });
 
   test("canonical: <slug> files a slug under that slug's person and makes it canonical", () => {
@@ -230,10 +244,10 @@ describe("the Jev's rerank, between the router's suggestion and the search", () 
     let calls = 0;
     const rerank = (c: string[]) => { calls++; return { ok: true, slug: c[0] }; };
     const base = { names: NAMES, installed: () => true, search: () => [hit("rory-sutherland"), hit("naval-ravikant")], limit: 3, rerank };
-    expect(selectVoices({ ...base, brief: "escreva no estilo Hormozi" }).how).toBe("asked");
-    expect(selectVoices({ ...base, brief: "uma oferta", suggested: ["naval-ravikant"] }).how).toBe("suggested");
+    expect(selectVoices({ ...base, brief: "write in the style of Hormozi" }).how).toBe("asked");
+    expect(selectVoices({ ...base, brief: "an offer", suggested: ["naval-ravikant"] }).how).toBe("suggested");
     expect(calls).toBe(0);
-    const r = selectVoices({ ...base, brief: "uma oferta irresistível", rerankCandidates: ["dhh"] });
+    const r = selectVoices({ ...base, brief: "an irresistible offer", rerankCandidates: ["dhh"] });
     expect(calls).toBe(1);
     expect(r).toMatchObject({ how: "rerank", voices: [{ slug: "rory-sutherland" }] });
   });

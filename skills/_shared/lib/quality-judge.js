@@ -143,7 +143,7 @@ function runDeterministicPrechecks(context) {
   }
 
   // structure_targets shape:
-  //   { 'briefs/foo.md': ['Resumo executivo', 'Diagnóstico', 'Riscos'], ... }
+  //   { 'briefs/foo.md': ['Executive summary', 'Diagnosis', 'Risks'], ... }
   if (context.structure_targets && typeof context.structure_targets === 'object' && context.delivery_dir) {
     try {
       const sb = require(path.join(__dirname, 'structure-bounds.js'));

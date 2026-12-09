@@ -27,10 +27,10 @@ const RUNTIMES: Array<{ runtime: Runtime; flavor: string }> = [
   { runtime: "muse-code", flavor: "muse-code" },
 ];
 
-// The brief of the first real smoke (Café Solar, 2026-08-26), so the measurement below is on the prompt that failed.
-const ORIGINAL_BRIEF = "Café Solar é um cold brew em lata (250 ml, sem açúcar), produto fictício de teste, vendido online no Brasil. Escreva em PT-BR, no arquivo outputs/copy.md: "
-  + "1 headline, 3 bullets de benefício e 1 CTA para a página de lançamento. Sem dados reais de terceiros; hipóteses devem ser marcadas como hipóteses. "
-  + "Também escreva outputs/_SUMMARY.md com 3 linhas explicando a escolha do ângulo.";
+// The brief of the first real smoke (Café Solar, 2026-08-26), translated, so the measurement below is on the prompt that failed.
+const ORIGINAL_BRIEF = "Café Solar is a canned cold brew (250 ml, no sugar), a fictional test product sold online in Brazil. Write, in the file outputs/copy.md: "
+  + "1 headline, 3 benefit bullets and 1 CTA for the launch page. No real third-party data; assumptions must be marked as assumptions. "
+  + "Also write outputs/_SUMMARY.md with 3 lines explaining the choice of angle.";
 const plan = compileGauntletPlan({ brief: ORIGINAL_BRIEF, intensity: "light" });
 const request: EvaluationRequest = {
   schemaVersion: "nirvana.gauntlet-evaluation-request/v1alpha1", projectId: "smoke-evaluator", runId: "run_smoke-evaluator", candidateId: "can_1",

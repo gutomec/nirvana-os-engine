@@ -30,12 +30,12 @@ for the rest of this session. Check with `nrv doctor` (exit 1 = warnings only,
 
 Use Nirvana when the request:
 
-- names it ("use o Nirvana", "via nirvana-os", "use Nirvana to…");
+- names it ("use Nirvana", "via nirvana-os", "use Nirvana to…");
 - names or points to one of the user's businesses, squads or mind-clones, a
-  pack name or a model to follow included ("o squad de copy", "com a voz do
-  Hormozi");
-- asks for the work, or part of it, to run on another runtime ("use o codex
-  para revisar");
+  pack name or a model to follow included ("the copy squad", "in Hormozi's
+  voice");
+- asks for the work, or part of it, to run on another runtime ("have codex
+  review it");
 - asks what the user has, asks to change Nirvana's settings, or asks to
   create, validate or migrate a business or a squad.
 
@@ -95,7 +95,7 @@ nrv dispatch <business> --brief-file .nirvana/briefs/<business>.md --exec \
 ## 6. Models and settings
 
 Never set a model or an effort the user did not ask for. When the user asks to
-change how Nirvana works ("modo economia", "máxima qualidade", "sem revisão"),
+change how Nirvana works ("economy mode", "maximum quality", "skip review"),
 run `nrv config set <key> <value> --global` (or `--project` for "this
 project"), confirm with `nrv config get <key>`, and say what changed. Never edit
 `config.yaml` or `project.yaml` by hand.

@@ -17,15 +17,15 @@ function tmpSquad(capabilities: string, extra?: { tasks?: string[]; workflows?: 
     if (!files.length) continue;
     fs.mkdirSync(path.join(dir, sub), { recursive: true });
     // CONSTANT content on purpose: this is what a real rename looks like, and
-    // it is what allows telling "renomeado" apart from "removido + adicionado".
-    for (const f of files) fs.writeFileSync(path.join(dir, sub, f), "corpo estável");
+    // it is what allows telling "renamed" apart from "removed + added".
+    for (const f of files) fs.writeFileSync(path.join(dir, sub, f), "stable body");
   }
   return dir;
 }
 
 const CAP_A = `capabilities:
   - id: fix.alpha.run
-    description: "faz alpha"
+    description: "does alpha"
     domains: [design]
     produces: [pdf]
     invoke:
@@ -33,14 +33,14 @@ const CAP_A = `capabilities:
       ref: workflows/alpha.yaml
 `;
 
-test("extração é determinística: mesma entrada, bytes idênticos", () => {
+test("extraction is deterministic: same input, identical bytes", () => {
   const dir = tmpSquad(CAP_A);
   const a = serializeSurface(extractSurface(dir));
   const b = serializeSurface(extractSurface(dir));
   expect(a).toBe(b);
 });
 
-test("gerar duas vezes não altera a superfície gravada (idempotência)", () => {
+test("generating twice does not change the written surface (idempotence)", () => {
   const dir = tmpSquad(CAP_A);
   writeSurface(dir, extractSurface(dir));
   const first = fs.readFileSync(path.join(dir, ".nirvana-surface.json"), "utf8");
@@ -49,7 +49,7 @@ test("gerar duas vezes não altera a superfície gravada (idempotência)", () =>
   expect(second).toBe(first);
 });
 
-test("o próprio arquivo de superfície não entra no que ele mede", () => {
+test("the surface file itself is not part of what it measures", () => {
   const dir = tmpSquad(CAP_A);
   const before = extractSurface(dir);
   writeSurface(dir, before);
@@ -58,12 +58,12 @@ test("o próprio arquivo de superfície não entra no que ele mede", () => {
   expect(diffSurfaces(before, after).changes).toHaveLength(0);
 });
 
-test("semear versão: primeira geração herda a versão declarada", () => {
+test("seeding the version: the first generation inherits the declared version", () => {
   const dir = tmpSquad(CAP_A);
   expect(extractSurface(dir).contract_version).toBe("2.3.4");
 });
 
-test("capability removida é QUEBRA e leva a major", () => {
+test("a removed capability is a BREAK and bumps major", () => {
   const before = extractSurface(tmpSquad(CAP_A));
   const after = extractSurface(tmpSquad(`capabilities: []\n`));
   const r = diffSurfaces(before, after);
@@ -73,10 +73,10 @@ test("capability removida é QUEBRA e leva a major", () => {
   expect(r.next_version).toBe("3.0.0");
 });
 
-test("capability nova é aditiva e leva a minor", () => {
+test("a new capability is additive and bumps minor", () => {
   const before = extractSurface(tmpSquad(CAP_A));
   const after = extractSurface(tmpSquad(CAP_A + `  - id: fix.beta.run
-    description: "faz beta"
+    description: "does beta"
     domains: [design]
     invoke:
       type: task
@@ -88,7 +88,7 @@ test("capability nova é aditiva e leva a minor", () => {
   expect(r.next_version).toBe("2.4.0");
 });
 
-test("renomear é detectado como rename, não como remoção mais adição", () => {
+test("a rename is detected as a rename, not as a removal plus an addition", () => {
   const before = extractSurface(tmpSquad(CAP_A));
   const after = extractSurface(tmpSquad(CAP_A.replace("fix.alpha.run", "fix.alpha.execute")));
   const r = diffSurfaces(before, after);
@@ -100,7 +100,7 @@ test("renomear é detectado como rename, não como remoção mais adição", () 
   expect(r.bump).toBe("major");
 });
 
-test("trocar o alvo de invocação é QUEBRA mesmo com o id intacto", () => {
+test("changing the invocation target is a BREAK even with the id intact", () => {
   const before = extractSurface(tmpSquad(CAP_A));
   const after = extractSurface(tmpSquad(CAP_A.replace("workflows/alpha.yaml", "workflows/alpha-v2.yaml")));
   const r = diffSurfaces(before, after);
@@ -109,7 +109,7 @@ test("trocar o alvo de invocação é QUEBRA mesmo com o id intacto", () => {
   expect(rebound!.severity).toBe("breaking");
 });
 
-test("perder um domain é quebra de roteamento; ganhar é aditivo", () => {
+test("losing a domain is a routing break; gaining one is additive", () => {
   const base = extractSurface(tmpSquad(CAP_A));
   const lost = extractSurface(tmpSquad(CAP_A.replace("domains: [design]", "domains: []")));
   expect(diffSurfaces(base, lost).changes.some((c) => c.type === "routing_lost")).toBe(true);
@@ -120,9 +120,9 @@ test("perder um domain é quebra de roteamento; ganhar é aditivo", () => {
   expect(g.breaking).toBe(0);
 });
 
-test("mudar só a prosa é patch, nunca quebra", () => {
+test("changing only prose is a patch, never a break", () => {
   const before = extractSurface(tmpSquad(CAP_A));
-  const after = extractSurface(tmpSquad(CAP_A.replace('"faz alpha"', '"faz alpha com mais detalhe"')));
+  const after = extractSurface(tmpSquad(CAP_A.replace('"does alpha"', '"does alpha in more detail"')));
   const r = diffSurfaces(before, after);
   expect(r.breaking).toBe(0);
   expect(r.bump).toBe("patch");
@@ -130,30 +130,30 @@ test("mudar só a prosa é patch, nunca quebra", () => {
   expect(r.changes.some((c) => c.type === "prose_changed")).toBe(true);
 });
 
-test("renomear arquivo de task é quebra: o nome é o identificador", () => {
+test("renaming a task file is a break: the name is the identifier", () => {
   const before = extractSurface(tmpSquad(CAP_A, { tasks: ["render.md"] }));
   const after = extractSurface(tmpSquad(CAP_A, { tasks: ["compose.md"] }));
   const r = diffSurfaces(before, after);
   expect(r.changes.some((c) => c.type === "renamed" && c.id.startsWith("task:"))).toBe(true);
 });
 
-test("artefato sem superfície anterior não gera migração para ninguém", () => {
+test("an artifact with no previous surface makes no migration for anyone", () => {
   const after = extractSurface(tmpSquad(CAP_A));
   const r = diffSurfaces(null, after);
   expect(r.changes).toHaveLength(0);
   expect(r.bump).toBe("none");
 });
 
-test("anotação de comportamento força major mesmo sem mudança estrutural", () => {
+test("a behaviour note forces major even with no structural change", () => {
   const before = extractSurface(tmpSquad(CAP_A));
   const after = extractSurface(tmpSquad(CAP_A));
-  const r = mergeBehaviorNotes(diffSurfaces(before, after), ["o gate de qualidade passou a reprovar PDFs sem alt-text"]);
+  const r = mergeBehaviorNotes(diffSurfaces(before, after), ["the quality gate now rejects PDFs without alt text"]);
   expect(r.bump).toBe("major");
   expect(r.breaking).toBe(1);
   expect(r.changes[0].type).toBe("behavior_changed");
 });
 
-test("schema diferente reestabelece a base em vez de inventar mudanças", () => {
+test("a different schema re-establishes the baseline instead of inventing changes", () => {
   const before = extractSurface(tmpSquad(CAP_A));
   const after = extractSurface(tmpSquad(`capabilities: []\n`));
   // The same comparison that would yield 1 break, now across distinct schemas.
@@ -164,7 +164,7 @@ test("schema diferente reestabelece a base em vez de inventar mudanças", () => 
   expect(diffSurfaces(before, after).breaking).toBe(1);
 });
 
-test("mudança de schema REGRAVA a base em vez de suprimir para sempre", () => {
+test("a schema change REWRITES the baseline instead of suppressing forever", () => {
   // Schema suppression is a one-time transition. If the on-disk surface is
   // never rewritten with the new schema, the mismatch persists and EVERY future
   // real change of that artifact is silently swallowed — the escape valve
@@ -174,22 +174,22 @@ test("mudança de schema REGRAVA a base em vez de suprimir para sempre", () => {
   expect(readSurface(dir)!.schema).toBe(0);
 
   // The cross-schema diff reports nothing...
-  const antigo = readSurface(dir)!;
-  expect(diffSurfaces(antigo, extractSurface(dir)).changes).toHaveLength(0);
+  const old = readSurface(dir)!;
+  expect(diffSurfaces(old, extractSurface(dir)).changes).toHaveLength(0);
 
   // ...but whoever rewrites must detect the mismatch to re-establish the base.
-  const precisaRebaseline = antigo.schema !== extractSurface(dir).schema;
-  expect(precisaRebaseline).toBe(true);
+  const needsRebaseline = old.schema !== extractSurface(dir).schema;
+  expect(needsRebaseline).toBe(true);
 });
 
-test("saídas do gerador não entram na medição (senão o gen nunca converge)", () => {
+test("the generator's outputs stay out of the measure (or gen never converges)", () => {
   const dir = tmpSquad(CAP_A);
-  const antes = extractSurface(dir);
+  const before = extractSurface(dir);
   // Simulates what the gen itself writes after detecting a change.
   fs.writeFileSync(path.join(dir, "CHANGES.json"), '{"schema":1,"history":[]}');
   fs.writeFileSync(path.join(dir, "CHANGELOG.md"), "# Changelog\n");
-  const depois = extractSurface(dir);
-  expect(diffSurfaces(antes, depois).changes).toHaveLength(0);
+  const after = extractSurface(dir);
+  expect(diffSurfaces(before, after).changes).toHaveLength(0);
 });
 
 // ── schema 3: the workflow key stops carrying the file extension ─────────────
@@ -200,7 +200,7 @@ test("saídas do gerador não entram na medição (senão o gen nunca converge)"
 // breaks across the library for a change no invoker can observe. These cases
 // pin the schema-3 behavior: same graph in another encoding is a patch.
 
-test("renomear workflow .yaml → .md com grafo idêntico é patch, nunca removed + added + rebound", () => {
+test("renaming a workflow .yaml → .md with an identical graph is a patch, never removed + added + rebound", () => {
   const before = extractSurface(v5StepsSquad(tmpRoot()));
   const after = extractSurface(migratedToMarkdown(tmpRoot()));
   const r = diffSurfaces(before, after);
@@ -216,7 +216,7 @@ test("renomear workflow .yaml → .md com grafo idêntico é patch, nunca remove
   expect(after.entries["capability:fixture.alpha.run"].binding).toBe("workflow:workflows/alpha");
 });
 
-test("colisão de stem: x.md + x.yaml viram uma entrada, .md vence e a colisão fica sinalizada", () => {
+test("a stem collision: x.md + x.yaml become one entry, .md wins and the collision is flagged", () => {
   const dir = collisionSquad(tmpRoot());
   const s = extractSurface(dir);
   const workflowKeys = Object.keys(s.entries).filter((k) => k.startsWith("workflow:"));
@@ -238,7 +238,7 @@ test("colisão de stem: x.md + x.yaml viram uma entrada, .md vence e a colisão 
   expect(serializeSurface(extractSurface(dir))).toBe(serializeSurface(s));
 });
 
-test("arquivo em disco schema 2 × extração schema 3 = zero mudanças, e a leitura normaliza chaves e bindings", () => {
+test("an on-disk schema 2 file × a schema 3 extraction = zero changes, and reading normalizes keys and bindings", () => {
   const dir = v5StepsSquad(tmpRoot());
   writeSurface(dir, schema2Surface(dir));
   const raw = JSON.parse(fs.readFileSync(path.join(dir, ".nirvana-surface.json"), "utf8"));

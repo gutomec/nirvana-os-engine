@@ -61,7 +61,7 @@ function run(overrides: Partial<Parameters<typeof runAgentXGauntlet>[0]> = {}) {
     brief: "Create report.md", projectRoot: fixture.root, outputsRoot: fixture.outputsRoot, expectedCostUsd: 1,
     executeCandidate(candidateRoot) {
       executions += 1; fs.mkdirSync(candidateRoot, { recursive: true });
-      fs.writeFileSync(path.join(candidateRoot, "report.md"), "Conteúdo aprovado.", "utf8");
+      fs.writeFileSync(path.join(candidateRoot, "report.md"), "Approved content.", "utf8");
       return { ok: true, sessionId: "session_1", costUsd: 1 };
     },
     evaluator: evaluator(),
@@ -78,8 +78,8 @@ function run(overrides: Partial<Parameters<typeof runAgentXGauntlet>[0]> = {}) {
 describe("the judge's contract reaches the second compile site", () => {
   const BRIEF = "Create report.md";
   const contract = requirementsFor({ intensity: "light", capability: { acceptance: [
-    { id: "sources_cited", description: "Cada afirmação cita a fonte" },
-    { id: "one_page", description: "O resumo cabe em uma página", blocking: false },
+    { id: "sources_cited", description: "Every claim cites its source" },
+    { id: "one_page", description: "The summary fits on one page", blocking: false },
   ] } }).requirements;
 
   function contractEvaluator(requirements: typeof contract): AgentXGauntletEvaluator {
@@ -167,7 +167,7 @@ describe("agent-x Gauntlet cutover", () => {
     expect(result.run.state).toBe("completed");
     expect(result.gauntlet).toMatchObject({ state: "stopped", stopReason: "success", selectedRevisionId: "crv_run_canary_can_1_1" });
     expect(executions).toBe(1); expect(finalGates).toBe(1);
-    expect(fs.readFileSync(path.join(outputsRoot, "report.md"), "utf8")).toBe("Conteúdo aprovado.");
+    expect(fs.readFileSync(path.join(outputsRoot, "report.md"), "utf8")).toBe("Approved content.");
     const types = listEvents(handle, "prj_canary").map(event => event.type);
     expect(types.indexOf("gauntlet.plan_compiled")).toBeLessThan(types.indexOf("gauntlet.candidate_created"));
     expect(types.indexOf("gauntlet.candidate_created")).toBeLessThan(types.indexOf("gauntlet.evaluation_recorded"));

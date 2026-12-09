@@ -1,47 +1,47 @@
-# Portas Run Kernel para multi-target
+# Run Kernel ports for multi-target
 
-## Estado
+## Status
 
-`createRunKernelMultiTargetPorts` conecta o coordenador interno ao Run Kernel existente. A factory recebe um `KernelHandle`, identidade de Project e Run, owner da execução, actor, correlation e os dois adapters injetáveis. `nrv multi-target run` usa essa factory ([Comando multi-target](gauntlet-multi-target-cli.md)).
+`createRunKernelMultiTargetPorts` connects the internal coordinator to the existing Run Kernel. The factory receives a `KernelHandle`, the Project and Run identity, the execution owner, actor, correlation and the two injectable adapters. `nrv multi-target run` uses this factory ([Multi-target command](gauntlet-multi-target-cli.md)).
 
-Não existe banco ou ledger paralelo. Snapshots e eventos entram em `run_events`, recebem sequence do Project e seguem para o outbox canônico. A única tabela operacional adicional no mesmo SQLite é `kernel_multi_target_leases`, usada para exclusão e recuperação por nó.
+There is no parallel database or ledger. Snapshots and events go into `run_events`, get a sequence from the Project and move on to the canonical outbox. The only additional operational table in the same SQLite database is `kernel_multi_target_leases`, used for exclusion and recovery per node.
 
-## Snapshots e journal causal
+## Snapshots and causal journal
 
-Cada snapshot usa o evento idempotente `multi_target.snapshot_saved`, identificado por Run e versão. O payload mantém `planDigest`, `reservationDigest`, onda atual, projeção dos nós, custo reportado e estado terminal. `multi_target.snapshots_bound` registra a vinculação imutável antes da execução.
+Each snapshot uses the idempotent `multi_target.snapshot_saved` event, identified by Run and version. The payload keeps `planDigest`, `reservationDigest`, the current wave, the node projection, the reported cost and the terminal state. `multi_target.snapshots_bound` records the immutable binding before execution.
 
-Eventos de nó carregam sua projeção completa. A porta mantém uma cadeia causal dentro do Run: cada novo evento aponta para o evento anterior por `causationId`. O Run Kernel fornece sequence monotônica por Project, isolamento, identidade idempotente e outbox durável.
+Node events carry their full projection. The port keeps a causal chain inside the Run: each new event points at the previous one through `causationId`. The Run Kernel provides a monotonic sequence per Project, isolation, idempotent identity and a durable outbox.
 
-No reload, a porta delega a `projectMultiTargetRun` (`multi-target-projection.ts`), a mesma leitura do Glance: o último snapshot mais os eventos `multi_target.*` posteriores, de uma única fonte. Isso cobre uma interrupção depois de `node_delivered`, `node_withheld` ou `budget_exceeded` e antes do próximo `snapshot_saved`. Um nó terminal recuperado pelo journal não executa novamente.
+On reload, the port delegates to `projectMultiTargetRun` (`multi-target-projection.ts`), the same read Glance uses: the last snapshot plus the later `multi_target.*` events, from a single source. This covers an interruption after `node_delivered`, `node_withheld` or `budget_exceeded` and before the next `snapshot_saved`. A terminal node recovered from the journal does not run again.
 
-Repetir a mesma operação com o mesmo payload retorna o evento existente. Reusar a identidade com payload divergente falha fechado.
+Repeating the same operation with the same payload returns the existing event. Reusing the identity with a different payload fails closed.
 
-## Lease por nó
+## Lease per node
 
-A chave de lease é `(project_id, run_id, node_id)`. Cada registro contém:
+The lease key is `(project_id, run_id, node_id)`. Each record contains:
 
 - `owner_id`;
-- `expires_at` em milissegundos Unix;
-- versão monotônica usada no compare-and-swap.
+- `expires_at` in Unix milliseconds;
+- a monotonic version used in the compare-and-swap.
 
-`claim` roda em transação SQLite. Uma lease ativa do mesmo owner é sucesso idempotente. Uma lease ativa de outro owner recusa o claim. Após expiração, um novo claim explícito pode trocar owner e incrementar a versão.
+`claim` runs in a SQLite transaction. An active lease from the same owner is an idempotent success. An active lease from another owner refuses the claim. After expiration, a new explicit claim may switch the owner and increment the version.
 
-`renew` exige owner atual, lease não expirada e versão ainda vigente. `release` remove somente a lease do owner e versão correspondentes. Claims, renovações e releases bem-sucedidos também entram no journal causal.
+`renew` requires the current owner, an unexpired lease and a version that is still current. `release` removes only the lease of the matching owner and version. Successful claims, renewals and releases also go into the causal journal.
 
-Ao recuperar um snapshot com nó `running`, o coordenador chama `canResume`. Somente owner igual e prazo válido autorizam `resume: true` com a mesma chave idempotente do adapter. Expiração ou owner incompatível produz `stalled`; não existe takeover automático.
+When recovering a snapshot with a `running` node, the coordinator calls `canResume`. Only the same owner and a valid deadline authorize `resume: true` with the adapter's same idempotency key. Expiration or a mismatched owner produces `stalled`; there is no automatic takeover.
 
-## Heartbeat e abort
+## Heartbeat and abort
 
-Enquanto `standard.run` ou `gauntlet.run` estiver pendente, a porta chama `renew` a cada `heartbeatMs`. O padrão é um terço de `leaseDurationMs`; um valor injetado precisa ser positivo e menor que a duração da lease. O agendador também é injetável (`schedule`), com `setInterval` e `clearInterval` como padrão, então os testes dirigem os batimentos sem tempo real.
+While `standard.run` or `gauntlet.run` is pending, the port calls `renew` every `heartbeatMs`. The default is a third of `leaseDurationMs`; an injected value must be positive and less than the lease duration. The scheduler is injectable too (`schedule`), with `setInterval` and `clearInterval` as the default, so tests drive the beats without real time.
 
-Cada adapter recebe `signal`, um `AbortSignal` opcional em `MultiTargetAdapterInput`. Quando `renew` devolve `false`, por expiração, troca de owner ou release externo, a porta aborta o sinal com razão `lease_lost`, registra `multi_target.lease_lost` no journal causal e descarta o que o adapter devolver: o nó termina como `failed` com razão `lease_lost: ...`. O custo que o adapter tenha reportado é preservado na projeção, porque foi gasto de fato.
+Each adapter receives `signal`, an optional `AbortSignal` in `MultiTargetAdapterInput`. When `renew` returns `false`, through expiration, an owner change or an external release, the port aborts the signal with reason `lease_lost`, records `multi_target.lease_lost` in the causal journal and discards whatever the adapter returns: the node ends `failed` with reason `lease_lost: ...`. Any cost the adapter reported is kept in the projection, because it was actually spent.
 
-Ao fim do adapter, a porta confere de novo que a lease continua do mesmo owner e dentro do prazo. Sem lease válida nesse momento, o resultado também é descartado. Um nó nunca é marcado `delivered` sem lease válida no fim.
+When the adapter finishes, the port checks again that the lease still belongs to the same owner and is within its deadline. Without a valid lease at that moment, the result is discarded too. A node is never marked `delivered` without a valid lease at the end.
 
-O timer é sempre limpo quando a promise resolve ou rejeita, e um batimento disparado depois disso é ignorado. Renovações continuam idempotentes por versão; o evento de perda usa a versão observada no momento da falha.
+The timer is always cleared when the promise resolves or rejects, and a beat fired after that is ignored. Renewals stay idempotent per version; the loss event uses the version observed at the moment of the failure.
 
-## Garantias e limitações
+## Guarantees and limitations
 
-As provas herméticas cobrem concorrência de claim, isolamento entre Projects e Runs, crash entre evento e snapshot, crash com lease viva, expiração, owner incompatível, replay sem duplicação, heartbeat com agendador manual, perda de lease durante a execução e expiração no fim do adapter.
+The hermetic proofs cover claim concurrency, isolation between Projects and Runs, a crash between event and snapshot, a crash with a live lease, expiration, a mismatched owner, replay without duplication, heartbeat with a manual scheduler, lease loss during execution and expiration at the end of the adapter.
 
-A lease protege início, execução e retomada. A renovação é responsabilidade da porta, nunca do adapter. O abort encerra o subprocesso dos adapters de dispatch (ver [adapters de dispatch](gauntlet-multi-target-adapters.md)); um adapter que ignore o sinal continua rodando por conta própria, e ainda assim seu resultado é descartado. Ainda não há política de recovery humano; a entrada pública é o comando `nrv multi-target run`.
+The lease protects start, execution and resume. Renewal is the port's responsibility, never the adapter's. The abort ends the dispatch adapters' subprocess (see [dispatch adapters](gauntlet-multi-target-adapters.md)); an adapter that ignores the signal keeps running on its own, and its result is still discarded. There is no human recovery policy yet; the public entry point is the `nrv multi-target run` command.

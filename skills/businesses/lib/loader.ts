@@ -167,7 +167,7 @@ export function loadBusiness(inputPath: string, opts: { strict?: boolean } = {})
   // deprecates and lets `nrv validate business` be the place that says so (§0).
   const warnings = [...result.warnings];
 
-  if (errors.length > 0 && strict) throw new ValidationError(`Business ${manifest.name} tem erros`, errors);
+  if (errors.length > 0 && strict) throw new ValidationError(`Business ${manifest.name} has errors`, errors);
 
   return {
     path: bizPath,

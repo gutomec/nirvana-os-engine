@@ -272,7 +272,7 @@ Consequence for Nirvana: because `~/.claude/settings.json` is always loaded, the
 ### Example 1: Squad capability (autonomous path)
 
 ```bash
-# User: "gerar key visual do lançamento e um teaser vertical"
+# User: "make the launch key visual and a vertical teaser"
 # What runGrok runs (prompt written to a temp file first):
 grok --prompt-file <tmp-prompt-file> --output-format json --cwd <run-dir> \
   --always-approve --trust -m <model>

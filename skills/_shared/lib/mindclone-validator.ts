@@ -25,7 +25,7 @@ import * as fs from "node:fs";
 let _yaml: any = null;
 function loadYaml(): any {
   if (_yaml) return _yaml;
-  try { _yaml = require("yaml"); return _yaml; } catch {}  // yaml v2 (padrão do engine); js-yaml removido (DoS GHSA-h67p-54hq-rp68)
+  try { _yaml = require("yaml"); return _yaml; } catch {}  // yaml v2 (engine default); js-yaml removido (DoS GHSA-h67p-54hq-rp68)
   return null;
 }
 
@@ -125,7 +125,7 @@ export function validateMindClone(text: string, opts: { filePath?: string } = {}
     errors.push({ code: "DESCRIPTION_TOO_SHORT", message: `frontmatter.description must be ≥40 chars (got ${meta.description.length})`, path: fp });
   } else {
     // Soft check: format hint "Use when … Use for: … Do NOT use for: …". The
-    // Portuguese markers of existing clones are accepted too.
+    // Portuguese markers of existing clones are accepted too. i18n-user-facing
     const hasInvocarPara = /Invocar para:/i.test(meta.description) || /Use for:/i.test(meta.description);
     const hasAntiPattern = /N(Ã|A)O usar para:/i.test(meta.description) || /Do NOT use for:/i.test(meta.description);
     if (!hasInvocarPara || !hasAntiPattern) {

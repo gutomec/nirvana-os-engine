@@ -22,7 +22,7 @@ import { spawnBudgetMs } from "./helpers/test-budgets.ts";
 const REPO = path.resolve(import.meta.dir, "..", "..", "..");
 const SKILLS = path.join(REPO, "skills");
 const DISPATCH = path.join(SKILLS, "harness", "scripts", "dispatch.ts");
-const BRIEF = "Produza o relatório final em report.md";
+const BRIEF = "Produce the final report in report.md";
 
 // The fake judge runtime: reads the prompt from STDIN, records it, and writes what FAKE_JUDGE_WRITES says
 // at the scorecard_path the prompt names: a valid scorecard, an invalid one, or nothing. FAKE_JUDGE_SUBTYPE
@@ -39,8 +39,8 @@ const writes = process.env.FAKE_JUDGE_WRITES ?? "scorecard";
 if (writes === "scorecard" || writes === "invalid") {
   fs.mkdirSync(path.dirname(scorecardPath), { recursive: true });
   fs.writeFileSync(scorecardPath, writes === "invalid" ? "{ not json" : JSON.stringify({ schemaVersion: "nirvana.gauntlet-scorecard/v1alpha1", verdict: "revise",
-    dimensions: [{ id: "brief-conformance", score: 0.4, confidence: 0.9, blocking: true, passed: false, evidenceRefs: ["report.md#L1: falta o resumo"] }],
-    revisionRequests: [{ requirementId: "brief-conformance", evidenceRefs: ["report.md: sem resumo executivo"] }], regressions: [] }, null, 2), "utf8");
+    dimensions: [{ id: "brief-conformance", score: 0.4, confidence: 0.9, blocking: true, passed: false, evidenceRefs: ["report.md#L1: the summary is missing"] }],
+    revisionRequests: [{ requirementId: "brief-conformance", evidenceRefs: ["report.md: no executive summary"] }], regressions: [] }, null, 2), "utf8");
 }
 const subtype = process.env.FAKE_JUDGE_SUBTYPE ?? "success";
 console.log(JSON.stringify({ type: "result", subtype, is_error: subtype !== "success", result: "judged", session_id: "sess-judge", total_cost_usd: 0.31 }));
@@ -62,7 +62,7 @@ function fixture() {
   // What the evaluator adapter leaves for its child: the request and the brief beside an empty outputs root.
   const candidateRoot = path.join(projectRoot, ".nirvana", "gauntlet", "run_parent", "candidates", "can_1", "rev_1");
   fs.mkdirSync(candidateRoot, { recursive: true });
-  fs.writeFileSync(path.join(candidateRoot, "report.md"), "# Relatório\n", "utf8");
+  fs.writeFileSync(path.join(candidateRoot, "report.md"), "# Report\n", "utf8");
   const evaluationDir = path.join(projectRoot, ".nirvana", "gauntlet", "run_parent", "evaluations", "crv_run_parent_can_1_1");
   const outputsRoot = path.join(evaluationDir, "outputs");
   fs.mkdirSync(outputsRoot, { recursive: true });

@@ -9,7 +9,7 @@ Three categories. All three must clear `≥ 80%`. Verdict otherwise is
 ## 1. Humanization applied
 
 - (veto) The deliverable reads as human-written, free of the AI tells the writing contract (BP13, loaded via the runtime memory file) requires every agent to avoid: excessive em-dashes, rule of three, vague attributions, filler openers.
-- User's locale is mirrored (responses in PT-BR when the user wrote PT-BR).
+- User's locale is mirrored (responses in the user's language).
 
 ## 2. Business goal met
 

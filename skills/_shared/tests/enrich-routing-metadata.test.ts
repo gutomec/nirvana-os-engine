@@ -35,6 +35,8 @@ const YAML = require("yaml");
 
 // ── fixtures ────────────────────────────────────────────────────────────────
 
+// A clone authored in Portuguese: the generator must pair each PT domain with
+// an EN one, so this fixture's Portuguese items are the data under test.
 function validBlock(): CloneRoutingBlock {
   return {
     one_liner: "Estrategista de marca — a escolha quando o posicionamento precisa virar plataforma verbal",
@@ -75,6 +77,7 @@ function validBlock(): CloneRoutingBlock {
   };
 }
 
+// Accented Portuguese tags and caveat: the merge must keep diacritics byte-for-byte.
 const CLONE_MANIFEST = `manifest:
   name: test-clone
   display_name: "Clone de Teste"
@@ -104,12 +107,12 @@ domains:
 produces:
 - api-spec
 example_briefs:
-- "Especificação OpenAPI 3.1 para backend de pagamentos com event sourcing"
+- "OpenAPI 3.1 spec for a payments backend with event sourcing"
 - "Build a monorepo scaffold with CI/CD on GitHub Actions"
-- "Plano de sprint com 25 stories priorizadas e estimativas"
+- "Sprint plan with 25 prioritized stories and estimates"
 keywords:
 - software
-- desenvolvimento
+- development
 ui:
   client_facing_name: Test Biz
   pitch: Premium software factory.
@@ -167,19 +170,27 @@ describe("validateCloneBlock", () => {
     expect(r.errors.join("\n")).toContain("contradiction");
   });
 
+  test("an English-authored clone needs no Portuguese domains", () => {
+    const b = validBlock();
+    b.domains = b.domains.filter((d) => detectLang(d) !== "pt");
+    while (b.domains.length < 20) b.domains.push(`another english item ${b.domains.length}`);
+    expect(validateCloneBlock(b, { sourceLang: "en" }).ok).toBe(true);
+    expect(validateCloneBlock(b, { sourceLang: "pt" }).errors.join("\n")).toContain("EN+PT");
+  });
+
   test("missing EN or PT side of the pairs fails", () => {
     const b = validBlock();
     // strip diacritics + PT stopwords so almost everything reads EN
     b.domains = b.domains.map((d, i) => (i % 2 === 0 ? `english concept ${i}` : d)).slice(0, 24);
     b.domains = b.domains.filter((d) => detectLang(d) !== "pt").concat(["estratégia de marca"]);
     while (b.domains.length < 20) b.domains.push(`another english item ${b.domains.length}`);
-    const r = validateCloneBlock(b);
+    const r = validateCloneBlock(b, { sourceLang: "pt" });
     expect(r.ok).toBe(false);
     expect(r.errors.join("\n")).toContain("EN+PT");
   });
 
   test("overlong serves fails (rule 3e)", () => {
-    const b = { ...validBlock(), serves: Array(600).fill("palavra").join(" ") };
+    const b = { ...validBlock(), serves: Array(600).fill("word").join(" ") };
     const r = validateCloneBlock(b);
     expect(r.ok).toBe(false);
     expect(r.errors.join("\n")).toContain("serves");
@@ -206,7 +217,7 @@ describe("validateBusinessGenerated", () => {
     slug: "test-biz",
     employeeSlugs: ["tb-lead", "tb-engineer"],
     allBriefs: [
-      "Especificação OpenAPI 3.1 para backend de pagamentos",
+      "OpenAPI 3.1 spec for a payments backend",
       "Build a monorepo scaffold with CI/CD",
     ],
   };
@@ -216,7 +227,7 @@ describe("validateBusinessGenerated", () => {
       {
         description: "Builds regulated fintech MVPs: license path memo, KYC/AML stack, PRD, design tokens and backend scaffold in 90 days.",
         capabilities: ["fintech.regulatory_strategy.assess", "fintech.backend_api.build", "fintech.compliance_stack.audit"],
-        auto_routes: [{ pattern: "\\b(especifica\\w*|openapi)\\b", route_to: "tb-engineer" }],
+        auto_routes: [{ pattern: "\\b(spec\\w*|openapi)\\b", route_to: "tb-engineer" }],
       },
       plan, ctx,
     );
@@ -235,7 +246,7 @@ describe("validateBusinessGenerated", () => {
   });
 
   test("still-truncated description fails", () => {
-    const cut = ("Incubator that builds regulated fintechs from zero to MVP in 90 days with a legal-first approach and " .repeat(5)).slice(0, 470) + " modelo de n";
+    const cut = ("Incubator that builds regulated fintechs from zero to MVP in 90 days with a legal-first approach and " .repeat(5)).slice(0, 470) + " model of n";
     const r = validateBusinessGenerated({ description: cut, capabilities: ["a.b.c", "d.e.f", "g.h.i"], auto_routes: [{ pattern: "openapi", route_to: "tb-engineer" }] }, plan, ctx);
     expect(r.ok).toBe(false);
     expect(r.errors.join("\n")).toContain("mid-word");
@@ -243,7 +254,7 @@ describe("validateBusinessGenerated", () => {
 
   test("auto_route whose pattern fires on no brief is rejected (§7)", () => {
     const r = validateBusinessGenerated(
-      { description: "Valid complete description for the business.", capabilities: ["a.b.c", "d.e.f", "g.h.i"], auto_routes: [{ pattern: "\\bnunca-dispara\\b", route_to: "tb-engineer" }] },
+      { description: "Valid complete description for the business.", capabilities: ["a.b.c", "d.e.f", "g.h.i"], auto_routes: [{ pattern: "\\bnever-fires\\b", route_to: "tb-engineer" }] },
       plan, ctx,
     );
     expect(r.ok).toBe(false);
@@ -262,7 +273,7 @@ describe("validateBusinessGenerated", () => {
   test("example_briefs containing the slug are rejected (§5)", () => {
     const p = { ...plan, needDescription: false, needCapabilities: false, needAutoRoutes: false, needExampleBriefs: true };
     const r = validateBusinessGenerated(
-      { example_briefs: ["Use test-biz to build my fintech app please", "Especificação OpenAPI para pagamentos com PIX", "Build a monorepo scaffold now"] },
+      { example_briefs: ["Use test-biz to build my fintech app please", "OpenAPI spec for payments over ACH", "Build a monorepo scaffold now"] },
       p, ctx,
     );
     expect(r.ok).toBe(false);
@@ -276,7 +287,7 @@ describe("validateBusinessGenerated", () => {
 
 describe("pure helpers", () => {
   test("isTruncatedDescription: mid-word 500-char cut detected; healthy text passes", () => {
-    const cut = "Incubadora que constrói fintechs reguladas do zero ao MVP em 90 dias — estratégia regulatória primeiro. ".repeat(5).slice(0, 497).replace(/[.!?]$/, "") + " Modelo de n";
+    const cut = "Incubator that builds regulated fintechs from zero to MVP in 90 days, regulatory strategy first. ".repeat(5).slice(0, 497).replace(/[.!?]$/, "") + " Model of n";
     expect(isTruncatedDescription(cut)).toBe(true);
     expect(isTruncatedDescription("Short description.")).toBe(false);
     expect(isTruncatedDescription("Long healthy description. ".repeat(30).trim())).toBe(false);
@@ -289,6 +300,7 @@ describe("pure helpers", () => {
   });
 
   test("routePatternFires: verb-stem alternation fires; (?i) prefix stripped; invalid regex false", () => {
+    // One Portuguese and one English brief: a route pattern may alternate stems in both.
     const briefs = ["Escreva um ebook sobre finanças", "I want to write an e-book"];
     expect(routePatternFires("\\b(escrev\\w*|write|writing)\\b.*\\b(ebook|e-?book|livro)\\b", briefs)).toBe(true);
     expect(routePatternFires("(?i)ESCREVA.*EBOOK", briefs)).toBe(true);
@@ -333,6 +345,7 @@ describe("pure helpers", () => {
   });
 
   test("wrapFolded round-trips through a YAML folded scalar", () => {
+    // A Portuguese sentence, for its diacritics.
     const text = "Uma frase longa com acentuação: ção, é, õ, que precisa ser dobrada em várias linhas para caber no limite de largura estabelecido pelo emissor de YAML canônico do enriquecedor.";
     const yaml = "k: >-\n" + wrapFolded(text, "  ", 60);
     expect(YAML.parse(yaml).k.replace(/\s+/g, " ")).toBe(text.replace(/\s+/g, " "));
@@ -363,11 +376,11 @@ describe("clone MANIFEST merge is surgical", () => {
   });
 
   test("replace: existing partial routing block replaced in place, neighbors preserved", () => {
-    const withPartial = CLONE_MANIFEST + "\nrouting:\n  one_liner: \"Frase antiga que deve vencer o merge\"\n\nsource_material:\n  primary: []\n";
+    const withPartial = CLONE_MANIFEST + "\nrouting:\n  one_liner: \"An old line that must win the merge\"\n\nsource_material:\n  primary: []\n";
     const generated = validBlock();
     const merged = mergeCloneRouting(YAML.parse(withPartial).routing, generated);
     // existing non-empty value wins (extend, never overwrite)
-    expect(merged.one_liner).toBe("Frase antiga que deve vencer o merge");
+    expect(merged.one_liner).toBe("An old line that must win the merge");
     expect(merged.domains).toEqual(generated.domains);
     const { text, mode } = upsertCloneRoutingBlock(withPartial, merged);
     expect(mode).toBe("replace");
@@ -379,10 +392,10 @@ describe("clone MANIFEST merge is surgical", () => {
   });
 
   test("legacy when_to_use survives the merge", () => {
-    const merged = mergeCloneRouting({ when_to_use: "texto legado" }, validBlock());
-    expect(merged.when_to_use).toBe("texto legado");
+    const merged = mergeCloneRouting({ when_to_use: "legacy text" }, validBlock());
+    expect(merged.when_to_use).toBe("legacy text");
     const { text } = upsertCloneRoutingBlock(CLONE_MANIFEST, merged);
-    expect(YAML.parse(text).routing.when_to_use.replace(/\s+/g, " ")).toBe("texto legado");
+    expect(YAML.parse(text).routing.when_to_use.replace(/\s+/g, " ")).toBe("legacy text");
   });
 
   test("the rendered block never carries delegates_to (retired)", () => {
@@ -408,7 +421,7 @@ describe("business.yaml merge is surgical", () => {
   test("topLevelBlockSpan treats column-0 list items as part of the block", () => {
     const span = topLevelBlockSpan(BIZ_YAML, "example_briefs")!;
     const blockText = BIZ_YAML.slice(span.start, span.end);
-    expect(blockText).toContain("Plano de sprint");
+    expect(blockText).toContain("Sprint plan");
     expect(blockText).not.toContain("keywords:");
   });
 
@@ -439,7 +452,7 @@ describe("business.yaml merge is surgical", () => {
   });
 
   test("briefs with quotes/colons survive quoting in appendTopLevelList", () => {
-    const briefs = ['Launch a US payments fintech: license memo and "KYC" stack', "Crie um plano de migração para o novo backend"];
+    const briefs = ['Launch a US payments fintech: license memo and "KYC" stack', "Create a migration plan for the new backend"];
     const out = appendTopLevelList(BIZ_YAML.replace(/example_briefs:[\s\S]*?keywords:/, "keywords:"), "example_briefs", briefs);
     expect(YAML.parse(out).example_briefs).toEqual(briefs);
   });

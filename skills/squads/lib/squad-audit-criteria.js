@@ -199,6 +199,7 @@ function c6_tasks({ squadDir }) {
     //              OR: declarative `outputs:` block (yaml-frontmatter style),
     //              OR: declarative `acceptance_criteria:` field.
     // Both patterns satisfy v6 §7.3 (binary verifiable acceptance).
+    // The Portuguese heading is accepted too: the library writes in both. i18n-user-facing
     const hasACHeader = /^##+\s+(Acceptance Criteria|Critérios de Aceita[çc]ão|Success Criteria)/im.test(body);
     const hasOutputs = /^outputs\s*:/m.test(body);
     const hasACField = /^acceptance_criteria\s*:/m.test(body);
@@ -321,6 +322,7 @@ function c9_acceptance({ squadDir, manifest }) {
   const max = 6;
   const caps = manifest?.capabilities;
   if (!Array.isArray(caps) || caps.length === 0) return { score: 0, max, evidence: 'no caps', fixable_diff: null };
+  // The Portuguese heading is accepted too: the library writes in both. i18n-user-facing
   const AC_RE = /^##+\s+(Acceptance Criteria|Crit[ée]rios? de Aceita[çc][ãa]o|Success Criteria)/im;
   let satisfied = 0;
   let legacyOutput = false;

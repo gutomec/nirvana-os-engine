@@ -65,8 +65,8 @@ await new Promise((r) => setTimeout(r, 300));
 
 fs.appendFileSync(path.join(logDir, "audit.jsonl"),
   JSON.stringify({ ts: new Date().toISOString(), event: "gate_passed", trace_id: trace, files: 1 }) + "\\n");
-fs.writeFileSync(path.join(out, "deliverable.md"), "# entrega\\n\\nconteúdo real do artefato.\\n");
-fs.writeFileSync(path.join(out, "_SUMMARY.md"), "resumo de uma página");
+fs.writeFileSync(path.join(out, "deliverable.md"), "# delivery\\n\\nreal content of the artifact.\\n");
+fs.writeFileSync(path.join(out, "_SUMMARY.md"), "one-page summary");
 process.exit(0);
 `);
 
@@ -134,7 +134,7 @@ describe("webhook + SSE + polling agree on one live run", () => {
       const { session_id } = await (await api("/v1/sessions", { method: "POST" })).json();
       const { trace_id } = await (await api(`/v1/sessions/${session_id}/briefs`, {
         method: "POST",
-        body: JSON.stringify({ brief: "prova tripla dos transportes" }),
+        body: JSON.stringify({ brief: "triple proof of the transports" }),
       })).json();
 
       // 3) subscribe to SSE WHILE the run is still in flight (the fixture is

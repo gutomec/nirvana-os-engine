@@ -15,7 +15,7 @@
     "description": {
       "type": "string",
       "minLength": 40,
-      "description": "Triggers + anti-patterns. Format: 'Use quando ... Invocar para: ... NÃO usar para: ...'"
+      "description": "Triggers + anti-patterns. Format: 'Use when ... Use for: ... Do NOT use for: ...'. The Portuguese markers 'Invocar para:' and 'NÃO usar para:' of existing clones are accepted too."
     },
     "model": {
       "enum": ["haiku", "sonnet", "opus", "inherit"],

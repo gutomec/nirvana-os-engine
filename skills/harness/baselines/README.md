@@ -2,25 +2,25 @@
 
 Snapshots of system KPIs produced by `skills/harness/scripts/baseline.ts`.
 
-Each file `<YYYY-MM-DD>.json` is a point-in-time capture conforming to `schema.json` in this directory. Every fase posterior do plano de evolução reporta delta vs o baseline mais antigo (em geral o de Fase 0).
+Each file `<YYYY-MM-DD>.json` is a point-in-time capture conforming to `schema.json` in this directory. Every later phase of the evolution plan reports its delta against the oldest baseline (usually the Phase 0 one).
 
-## Como gerar
+## How to generate one
 
 ```bash
-# Janela default (30 dias), salva em <today>.json
+# Default window (30 days), saved to <today>.json
 nrv baseline --days=30 --save
 
-# Janela menor, output ad-hoc
+# Shorter window, ad-hoc output
 nrv baseline --days=7
 
-# Dump JSON puro (para diff/automação)
+# Plain JSON dump (for diffs and automation)
 nrv baseline --days=30 --json
 
-# Override do root dos logs
+# Override the logs root
 nrv baseline --root=/path/to/.harness-logs --days=14
 ```
 
-## Formato (resumido)
+## Format (summary)
 
 ```json
 {
@@ -32,14 +32,14 @@ nrv baseline --root=/path/to/.harness-logs --days=14
     "audit_logs_root": "/Users/.../.harness-logs",
     "schema_version": "1.0.0",
     "git_sha": "abc123…",
-    "notes": "warnings sobre fragmentação de trace_id, gaps, etc."
+    "notes": "warnings about trace_id fragmentation, gaps, etc."
   },
   "kpis": {
     "<kpi_name>": {
       "value": 0.935,
       "sample_size": 31,
       "confidence": "high",
-      "raw": { /* counters específicos */ },
+      "raw": { /* KPI-specific counters */ },
       "unmeasurable_reason": null
     }
   },
@@ -60,45 +60,45 @@ nrv baseline --root=/path/to/.harness-logs --days=14
 - `high` — `sample_size ≥ 30`
 - `medium` — `10 ≤ sample_size < 30`
 - `low` — `1 ≤ sample_size < 10`
-- `unmeasurable` — `sample_size = 0` ou KPI depende de fase ainda não implementada
+- `unmeasurable` — `sample_size = 0`, or the KPI depends on a phase not implemented yet
 
-## KPIs medidos
+## Measured KPIs
 
-| KPI | Como é computado | Depende de |
+| KPI | How it is computed | Depends on |
 |---|---|---|
-| `gate_pass_rate` | Traces com `gate_passed` E sem `gate_failed`/`validation_failed` ÷ traces com decisão de gate | eventos atuais |
-| `first_pass_pass_rate` | Passa sem `revision` event no mesmo trace ÷ traces com decisão | eventos atuais |
-| `mean_dispatch_cost_usd` | Mediana de `total_cost_usd` somado por trace, restrito a traces com dispatch | eventos atuais (frágil hoje — ver fragmentação abaixo) |
-| `mean_dispatch_latency_seconds` | Mediana de `last_ts − first_ts` por trace com dispatch | eventos atuais |
-| `brief_amplification_uplift` | Pass-rate de traces com `brief_amplified` − pass-rate sem | eventos atuais (frágil) |
-| `observability_recall` | % de dispatches visíveis no trace viewer | **Fase 2** |
-| `regression_smoke_pass_rate` | % de smoke tests passando | **Fase 1** |
-| `revision_loop_efficacy` | % de `gate_failed` que convergem em ≤ 2 revisões | **Fase 3** |
-| `memory_retrieval_precision_at_5` | Precision@5 vs golden set | **Fase 6** |
-| `self_improver_proposals_accepted` | % de propostas do improver aprovadas | **Fase 8** |
+| `gate_pass_rate` | Traces with `gate_passed` AND without `gate_failed`/`validation_failed` ÷ traces with a gate decision | current events |
+| `first_pass_pass_rate` | Passes with no `revision` event in the same trace ÷ traces with a decision | current events |
+| `mean_dispatch_cost_usd` | Median of `total_cost_usd` summed per trace, limited to traces with a dispatch | current events (fragile today, see fragmentation below) |
+| `mean_dispatch_latency_seconds` | Median of `last_ts − first_ts` per trace with a dispatch | current events |
+| `brief_amplification_uplift` | Pass rate of traces with `brief_amplified` − pass rate without | current events (fragile) |
+| `observability_recall` | % of dispatches visible in the trace viewer | **Phase 2** |
+| `regression_smoke_pass_rate` | % of smoke tests passing | **Phase 1** |
+| `revision_loop_efficacy` | % of `gate_failed` that converge in ≤ 2 revisions | **Phase 3** |
+| `memory_retrieval_precision_at_5` | Precision@5 against the golden set | **Phase 6** |
+| `self_improver_proposals_accepted` | % of improver proposals approved | **Phase 8** |
 
-## Achados conhecidos no baseline atual (`2026-05-12.json`)
+## Known findings in the current baseline (`2026-05-12.json`)
 
-1. **Fragmentação de `trace_id`.** Eventos `cost_emission` emitidos pelo hook do Claude Code carregam o `session_id` da sessão como `trace_id`. Já eventos `dispatch_business`/`dispatch_squad` emitidos pelo harness usam um `trace_id` próprio. Resultado: **0 dos 31 traces dispatched tinham cost_emission no mesmo trace** na janela de 30 dias. Isso torna `mean_dispatch_cost_usd` unmeasurable apesar dos dois sinais existirem isoladamente.
-   - **Endereçar em:** Fase 2 (Observability) — trace builder deve correlacionar via session_id ↔ harness trace_id, possivelmente via `target_plan_committed` payload.
-2. **725 linhas órfãs** (sem `trace_id`) em 30 dias. Maioria são eventos de hook pre-dispatch (`tool_invoked`, `bash_completed`). Não são erro — apenas eventos cujo escopo é tool-call, não dispatch.
-3. **`brief_amplification_uplift` é unmeasurable** porque os 38 eventos `brief_amplified` ficam em traces separados dos eventos de gate decision. Mesma causa raiz da fragmentação de cost.
-4. **31 dispatches em 30 dias** parece baixo dado os 4408 `tool_invoked`. Reflete o fato de que a maior parte do uso recente do Claude Code não passou pelo dispatcher do harness (foi código direto). Esperado mudar conforme `harness` virar caminho default.
+1. **`trace_id` fragmentation.** `cost_emission` events emitted by the Claude Code hook carry the session's `session_id` as their `trace_id`, while the `dispatch_business`/`dispatch_squad` events emitted by the harness use a `trace_id` of their own. Result: **0 of the 31 dispatched traces had a cost_emission in the same trace** in the 30-day window. That makes `mean_dispatch_cost_usd` unmeasurable even though both signals exist on their own.
+   - **Address in:** Phase 2 (Observability). The trace builder should correlate session_id ↔ harness trace_id, possibly through the `target_plan_committed` payload.
+2. **725 orphan lines** (no `trace_id`) in 30 days. Most are pre-dispatch hook events (`tool_invoked`, `bash_completed`). They are not errors, only events whose scope is a tool call rather than a dispatch.
+3. **`brief_amplification_uplift` is unmeasurable** because the 38 `brief_amplified` events sit in traces separate from the gate decision events. Same root cause as the cost fragmentation.
+4. **31 dispatches in 30 days** looks low next to 4408 `tool_invoked`. It reflects that most recent Claude Code use did not go through the harness dispatcher (it was direct coding). Expected to change as the `harness` becomes the default path.
 
-## Como interpretar deltas
+## How to read deltas
 
-Toda fase posterior cria seu próprio baseline (`<today>.json`). A comparação deve ser feita campo-a-campo:
+Every later phase creates its own baseline (`<today>.json`). Compare field by field:
 
 ```bash
-# Diff de KPIs
+# KPI diff
 diff <(jq '.kpis' baselines/2026-05-12.json) <(jq '.kpis' baselines/2026-07-01.json)
 ```
 
-Quando `confidence` cai (sample_size cai), o delta não é confiável mesmo que value pareça mover. Sempre cruze value + sample_size + confidence.
+When `confidence` drops (sample_size drops), the delta is not reliable even if the value seems to move. Always read value, sample_size and confidence together.
 
-## Notas operacionais
+## Operational notes
 
-- O script é **read-only** sobre `~/.harness-logs/`. Nenhuma mutação no audit.
-- Linhas JSONL malformadas são contadas em `parseErrors` (não visível no snapshot, só em stderr) e puladas.
-- O parser ignora eventos com `event` ausente.
-- Sem dependência externa além do runtime (Bun + node:fs). Rodável offline.
+- The script is **read-only** over `~/.harness-logs/`. It never mutates the audit.
+- Malformed JSONL lines are counted in `parseErrors` (not visible in the snapshot, only on stderr) and skipped.
+- The parser ignores events with no `event` field.
+- No external dependency beyond the runtime (Bun + node:fs). Runs offline.

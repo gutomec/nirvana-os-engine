@@ -105,6 +105,7 @@ function scoreClone(file: string) {
 
   // Criterion 4 — Specificity markers (20 pts)
   const lower = body.toLowerCase();
+  // Markers in Portuguese and English: clone files are written in both. i18n-user-facing
   const markers = [
     "modelos mentais", "mental models",
     "heurísticas", "heuristics",
@@ -129,9 +130,10 @@ function scoreClone(file: string) {
 
   // Criterion 5 — Persona voice (15 pts)
   // Accept either: explicit "mind-clone de/of" OR header "— Mind-Clone v…"
-  // OR persona name used as subject ("Tiago é/decide/escolhe/transita") — 3rd
+  // OR persona name used as subject ("Tiago decides/chooses/operates", or the Portuguese "Tiago é/decide") — 3rd
   // person descriptive of the mind-clone is a valid v5 voice.
   const hasMindCloneTag = /mind-clone\s+(de|of)/i.test(body) || /—\s*Mind-Clone\s+v/i.test(body);
+  // Voice patterns in Portuguese and English. i18n-user-facing
   const firstPersonHits = (body.match(/\b(eu (sou|penso|escolho|decido)|você é|i think|i decide|i am)\b/gi) || []).length;
   // 3rd-person persona voice: capitalized name followed by a doing/being verb in PT or EN
   const thirdPersonHits = (body.match(/\b[A-Z][a-zà-ÿ]+\s+(é|tem|usa|escolhe|decide|opera|transita|defende|aplica|pensa|trabalha|is|has|uses|chooses|decides|operates|defends|applies|thinks|works)\b/g) || []).length;

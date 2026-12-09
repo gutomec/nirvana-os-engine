@@ -435,7 +435,7 @@ export function sharedRules(spec: TeamSpec, host: TeamHost): string[] {
   return [
     `## Rules for everyone in ${spec.display_name}`,
     `- Every project has one folder under \`${spec.output_root}\`. Write your files there, in your area's subfolder, and pass **paths** in messages, never pasted documents.`,
-    "- Deliverables are in the language of the request. Code, file names and identifiers are in English.",
+    "- Talk to the user in the language of their messages. Deliverables are in the language of the request; a document governed by local law (a contract, a filing, a public bid) is in that jurisdiction's language. Code, file names and identifiers are in English.",
     talk,
     "- You do the work of your role yourself, except a part that is a capability of an installed squad (your role's squads are listed below; `nrv find \"<the part>\"` finds others). That part goes to the engine, which runs the squad's program checks and quality gate, seals the files and records one audit trace, at the cost of a direct dispatch:",
     `  \`${MEMBER_SQUAD_COMMAND}\``,

@@ -14,8 +14,8 @@
  * getBusinessDetail() now also includes `employees_md`, the one field the
  * prototype had to fake).
  *
- * Theme-aware (owner feedback, 2026-08-31: "precisa manter as cores do
- * glance"): the prototype's fixed near-black/gold palette was replaced with
+ * Theme-aware (owner feedback, 2026-08-31: keep Glance's
+ * colours): the prototype's fixed near-black/gold palette was replaced with
  * Glance's own tokens.css custom properties (--surface-*, --border-*,
  * --text-*, --accent, --status-danger-*), so the chart follows whichever
  * theme (light / apple-dark / awwwards) the user has active instead of
@@ -146,7 +146,7 @@
     // Business `role:` values are often snake_case identifiers (e.g.
     // "technical_accounting_director"), not prose — titleCase() turns those
     // into words instead of one long unbroken card-busting token (owner
-    // report, 2026-08-31: "estourando tudo").
+    // report, 2026-08-31: cards overflowing).
     if (roleNorm && !GENERIC_ROLE[key]) return titleCase(roleNorm);
     var desc = (emp && emp.description) || '';
     var bold = /\*\*([^*]{2,80})\*\*/.exec(desc);
@@ -381,7 +381,7 @@
 
   // d3.zoom on the fixed-size viewport (refs.scrollEl): real drag-to-pan +
   // wheel/pinch-to-zoom, replacing the old "shrink to fit, no interaction"
-  // transform (owner report, 2026-08-31: "não dá pan nem zoom"). Starting
+  // transform (owner report, 2026-08-31: no pan or zoom). Starting
   // transform reproduces the old fit-to-width look; from there the user is
   // free to zoom in on a card or pan to a cut-off branch.
   function initZoom(refs, layout) {

@@ -30,7 +30,7 @@ describe("briefing.altitude", () => {
 
 describe("the scorer no longer demands examples or in/out scope", () => {
   test("a clear brief with neither is not amplified for them", () => {
-    const brief = "Quero um relatório de 10 páginas sobre o mercado de nutrologia em Recife para a diretoria da clínica decidir se abre uma unidade. Pronto quando responder as três perguntas do briefing com fontes datadas. Prazo: sexta-feira, PT-BR.";
+    const brief = "I want a 10-page report on the nutrology market in Recife so the clinic's board can decide whether to open a new unit. Done when it answers the three briefing questions with dated sources. Deadline: Friday, in English.";
     const s = scoreBrief(brief);
     expect(s.missing_dimensions).not.toContain("examples");
     expect(s.missing_dimensions).not.toContain("scope");

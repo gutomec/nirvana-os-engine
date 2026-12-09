@@ -18,7 +18,7 @@
  * errors that name the file (or the variable) and the key: a setting the user
  * wrote and the engine silently ignored is the failure this module exists to
  * end. Unknown keys in a file are tolerated (`locale` lives in the project
- * file, read by locale-resolver.ts), and a key outside its allowed scopes is
+ * file), and a key outside its allowed scopes is
  * skipped in that layer.
  *
  * Writes edit one `section.name` line at a time, keeping every other byte of

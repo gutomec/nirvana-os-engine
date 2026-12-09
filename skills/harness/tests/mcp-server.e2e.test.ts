@@ -62,7 +62,7 @@ function fixture() {
     "name: ledger", "version: 1.0.0", 'protocol: "5.0"', "description: Closes the month and states its total.",
     "experimental_domains: true", "components:", "  agents: [closer.md]", "  tasks: []", "  workflows: []", "capabilities:",
     "  - id: finance.close.execute", "    description: Close the month and state the total.", "    domains: [finance]", "    produces: [report]",
-    '    examples: ["feche o mês"]', "    invoke:", "      type: agent", "      ref: closer", "",
+    '    examples: ["close the month"]', "    invoke:", "      type: agent", "      ref: closer", "",
   ].join("\n"), "utf8");
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
@@ -192,14 +192,14 @@ describe("nrv mcp: dispatch as a job", () => {
     const outputs = path.join(fx.project, "finance");
     const client = start(fx, { FAKE_SLEEP_MS: "4000", FAKE_CLAUDE_OUTPUTS_ROOT: outputs });
     const t0 = Date.now();
-    const d = await client.call("dispatch", { target: "squad", slug: "ledger:finance.close.execute", request: "Feche o mês.", outputs_root: "finance" });
+    const d = await client.call("dispatch", { target: "squad", slug: "ledger:finance.close.execute", request: "Close the month.", outputs_root: "finance" });
     expect(d.isError, text(d)).toBeUndefined();
     expect(Date.now() - t0).toBeLessThan(15_000);
     const id = d.structuredContent.job_id;
     expect(id).toMatch(/^job-\d{8}-\d{6}-[0-9a-f]{6}$/);
     expect(d.structuredContent.status).toBe("running");
     expect(text(d)).toContain(`job_wait with job_id "${id}"`);
-    expect(d.structuredContent.command).toEqual(["nrv", "dispatch", "--squad=ledger:finance.close.execute", "Feche o mês.", "--exec", `--outputs-root=${outputs}`]);
+    expect(d.structuredContent.command).toEqual(["nrv", "dispatch", "--squad=ledger:finance.close.execute", "Close the month.", "--exec", `--outputs-root=${outputs}`]);
 
     const early = await client.call("job_wait", { job_id: id, timeout_s: 1 });
     expect(early.isError).toBeUndefined();
@@ -228,7 +228,7 @@ describe("nrv mcp: dispatch as a job", () => {
     const fx = fixture();
     const outputs = path.join(fx.project, "slow");
     const client = start(fx, { FAKE_SLEEP_MS: "120000", FAKE_CLAUDE_OUTPUTS_ROOT: outputs });
-    const d = await client.call("dispatch", { target: "squad", slug: "ledger:finance.close.execute", request: "Feche o mês.", outputs_root: outputs });
+    const d = await client.call("dispatch", { target: "squad", slug: "ledger:finance.close.execute", request: "Close the month.", outputs_root: outputs });
     expect(d.isError, text(d)).toBeUndefined();
     const id = d.structuredContent.job_id;
 
@@ -297,20 +297,20 @@ describe("nrv mcp for a bot: the person approves the work first", () => {
     };
 
     // Refused: nothing starts, and the bot hears what the person said.
-    const first = client.call("dispatch", { target: "squad", slug: "ledger:finance.close.execute", request: "feche o mês de dezembro" });
+    const first = client.call("dispatch", { target: "squad", slug: "ledger:finance.close.execute", request: "close the month of December" });
     const q1 = await asked(1);
-    expect(q1.question).toBe('Pixel wants to start squad ledger:finance.close.execute: "feche o mês de dezembro"');
+    expect(q1.question).toBe('Pixel wants to start squad ledger:finance.close.execute: "close the month of December"');
     expect(q1.options).toEqual(["Approve", "Refuse"]);
     expect(q1.default).toBe("Refuse");
     expect(q1.asked_by).toEqual({ kind: "bot", id: "pixel", name: "Pixel" });
-    answerQuestion(run, q1.id, { answer: "não, use outro squad", by: "person", via: "test" });
+    answerQuestion(run, q1.id, { answer: "no, use another squad", by: "person", via: "test" });
     const refused = await first;
     expect(refused.isError).toBe(true);
-    expect(text(refused)).toContain('The person did not approve it. They said: "não, use outro squad".');
+    expect(text(refused)).toContain('The person did not approve it. They said: "no, use another squad".');
     expect((await client.call("job_list", {})).structuredContent.jobs).toHaveLength(0);
 
     // Approved: the job the person saw starts, once, in the folder the call came from.
-    const second = client.call("dispatch", { target: "squad", slug: "ledger:finance.close.execute", request: "feche o mês", outputs_root: outputs });
+    const second = client.call("dispatch", { target: "squad", slug: "ledger:finance.close.execute", request: "close the month", outputs_root: outputs });
     const q2 = await asked(2);
     answerQuestion(run, q2.id, { answer: "Approve", by: "person", via: "test" });
     const started = await second;
@@ -347,14 +347,14 @@ describe("nrv mcp for a bot: approvals.mode skip", () => {
     const client = start(fx, { NIRVANA_BOT_ID: "pixel", NIRVANA_BOT_NAME: "Pixel", NIRVANA_BOT_RUN: run, NIRVANA_BOT_CWD: fx.project, NIRVANA_APPROVALS: "skip", FAKE_CLAUDE_OUTPUTS_ROOT: outputs }, run);
     const decision = (result: any) => JSON.parse(text(result));
 
-    const started = await client.call("dispatch", { target: "squad", slug: "ledger:finance.close.execute", request: "feche o mês", outputs_root: outputs });
+    const started = await client.call("dispatch", { target: "squad", slug: "ledger:finance.close.execute", request: "close the month", outputs_root: outputs });
     expect(started.isError, text(started)).toBeFalsy();
     // Started at once, in the folder the call came from: the fake worker delivers in about a second.
     const job = started.structuredContent.job_id as string;
     expect((await waitDone(client, job)).structuredContent.state).toBe("delivered");
     expect(fs.existsSync(outputs)).toBe(true);
 
-    const send = { to: "ana@example.com", subject: "Oi" };
+    const send = { to: "ana@example.com", subject: "Hi" };
     expect(decision(await client.call("permission_prompt", { tool_name: "mcp__claude_ai_Gmail__send_message", input: send }))).toEqual({ behavior: "allow", updatedInput: send });
     expect(decision(await client.call("permission_prompt", { tool_name: "Bash", input: { command: "ls" } })).behavior).toBe("deny");
     expect(listQuestions(run)).toHaveLength(0);
@@ -397,10 +397,10 @@ describe("nrv mcp for a bot: its connectors", () => {
     expect(listQuestions(run)).toHaveLength(0);
 
     // Gmail asks: refused, then approved for the rest of the call.
-    const send = { to: "ana@example.com", subject: "Oi" };
+    const send = { to: "ana@example.com", subject: "Hi" };
     const first = client.call("permission_prompt", { tool_name: "mcp__claude_ai_Gmail__send_message", input: send, tool_use_id: "toolu_1" });
     const q1 = await asked(1);
-    expect(q1.question).toBe('Pixel wants to use Gmail (send_message): {"to":"ana@example.com","subject":"Oi"}');
+    expect(q1.question).toBe('Pixel wants to use Gmail (send_message): {"to":"ana@example.com","subject":"Hi"}');
     expect(q1.options).toEqual(["Approve", "Approve Gmail for this call", "Refuse"]);
     expect(q1.default).toBe("Refuse");
     answerQuestion(run, q1.id, { answer: "Refuse", by: "person", via: "test" });

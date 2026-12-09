@@ -87,7 +87,7 @@ function writeLibrary(home: string): { lib: TeamLibrary; squadDir: string } {
     "name: ledger", "version: 1.0.0", 'protocol: "5.0"', "description: Closes the month and states its total.",
     "experimental_domains: true", "components:", "  agents: [closer.md]", "  tasks: []", "  workflows: []", "capabilities:",
     "  - id: finance.close.execute", "    description: Close the month and state the total.", "    domains: [finance]", "    produces: [report]",
-    '    examples: ["feche o mês"]', "    invoke:", "      type: agent", "      ref: closer",
+    '    examples: ["close the month"]', "    invoke:", "      type: agent", "      ref: closer",
     "    acceptance:", "      - id: totals_match", "        description: the total equals the sum of the lines", "        blocking: true",
     "        check: scripts/check-sum.ts", "",
   ].join("\n"), "utf8");
@@ -180,7 +180,7 @@ describe("a team member hands a squad's capability to the engine", () => {
     const outputs = path.join(fx.project, "finance", "ledger");
     const args = memberCommand(fx.instructions, {
       "<squad>:<capability id>": "ledger:finance.close.execute",
-      "<the part, in the request's words>": "Feche o mês de outubro e informe o total.",
+      "<the part, in the request's words>": "Close October's books and state the total.",
       "<project folder>/<your area>/<squad>": outputs,
     });
     expect(args).toContain("--exec");

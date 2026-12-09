@@ -80,9 +80,9 @@ describe("RegistrySquadsSchema — squad-level description (routing-360 Phase 2.
 describe("RegistrySquadsSchema — squad-level discovery arrays (routing-360 Phase 2)", () => {
   test("accepts keywords + produces + example_briefs the registry already emits", () => {
     const r = RegistrySquadsSchema.safeParse(squadsRegistry({
-      keywords: ["holding", "holding-patrimonial"],
+      keywords: ["holding", "asset-holding"],
       produces: ["holding-structure-design"],
-      example_briefs: ["Estruture uma holding familiar para concentrar imóveis"],
+      example_briefs: ["Structure a family holding company to hold the real estate"],
     }));
     expect(r.success).toBe(true);
   });

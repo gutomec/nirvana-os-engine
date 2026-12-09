@@ -90,7 +90,7 @@ function gauntlet(setup: ReturnType<typeof fixture>, runId: string, executionSna
     projectRoot: setup.root, outputsRoot: path.join(setup.root, "deliverables", runId), expectedCostUsd: 1, executionSnapshot,
     executeCandidate(candidateRoot) {
       calls.executions += 1; fs.mkdirSync(candidateRoot, { recursive: true });
-      fs.writeFileSync(path.join(candidateRoot, "report.md"), "Conteúdo aprovado.", "utf8");
+      fs.writeFileSync(path.join(candidateRoot, "report.md"), "Approved content.", "utf8");
       return { ok: true, sessionId: `session_${runId}` };
     },
     evaluator,

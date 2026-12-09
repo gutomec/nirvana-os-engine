@@ -1,4 +1,4 @@
-# Smoke test cross-OS do Nirvana-OS engine.
+# Cross-OS smoke test for the Nirvana-OS engine.
 #
 # Motivation: the 4 Windows bugs of 2026-07 (Bun's mkdir EEXIST, GNU tar
 # treating "C:" as a remote host, symlinks without privilege, silent errors)
@@ -62,10 +62,10 @@ jobs:
       - name: Install the pinned dependency tree
         run: bun install --frozen-lockfile
 
-      - name: Instalar o engine da fonte (fresh HOME, não-interativo)
+      - name: Install the engine from source (fresh HOME, non-interactive)
         run: bun scripts/install.ts
 
-      - name: nrv index duas vezes (regressão mkdir EEXIST no Windows)
+      - name: nrv index twice (mkdir EEXIST regression on Windows)
         run: |
           export PATH="$HOME/.local/bin:$PATH"
           nrv index
@@ -111,20 +111,20 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-      - name: nrv doctor (warnings ok; falha crítica reprova)
+      - name: nrv doctor (warnings ok; a critical failure fails the job)
         if: matrix.shard == '1/1' || matrix.shard == '1/3'
         run: |
           export PATH="$HOME/.local/bin:$PATH"
           rc=0; nrv doctor || rc=$?
           if [ "$rc" -ge 2 ]; then
-            echo "doctor reportou falha crítica (exit $rc)"; exit "$rc"
+            echo "doctor reported a critical failure (exit $rc)"; exit "$rc"
           fi
 
-      - name: Tarball + bootstrap npx (regressão GNU tar "C:" como host remoto)
+      - name: Tarball + npx bootstrap (GNU tar "C:" as remote host regression)
         if: matrix.shard == '1/1' || matrix.shard == '1/3'
         run: |
           if [ ! -f scripts/build-engine-tarball.ts ] || [ ! -f packaging/cli/bin/cli.mjs ]; then
-            echo "repo sem packaging/ (engine público) — step coberto pelo monorepo"; exit 0
+            echo "repo without packaging/ (public engine): step covered by the monorepo"; exit 0
           fi
           bun scripts/build-engine-tarball.ts
           NIRVANA_ENGINE_TARBALL="$PWD/dist/nirvana-os-engine.tar.gz" node packaging/cli/bin/cli.mjs
@@ -136,7 +136,7 @@ jobs:
         if: matrix.shard == '1/1' || matrix.shard == '1/3'
         run: |
           if [ ! -f skills/nirvana/scripts/bootstrap.sh ] || [ ! -f dist/nirvana-os-engine.tar.gz ]; then
-            echo "sem skill nirvana ou sem tarball — step pulado"; exit 0
+            echo "no nirvana skill or no tarball: step skipped"; exit 0
           fi
           export NIRVANA_ENGINE_TARBALL="$PWD/dist/nirvana-os-engine.tar.gz" NIRVANA_BOOTSTRAP_YES=1
           # --update on both: the earlier steps already installed the engine here,
@@ -190,9 +190,9 @@ jobs:
       - name: Install the pinned dependency tree
         run: bun install --frozen-lockfile
 
-      - name: Gates de contrato (comandos, auditoria, inglês, changelog, pureza)
+      - name: Contract gates (commands, audit, English, changelog, purity)
         run: |
           if [ ! -f scripts/check-changelog-parity.ts ]; then
-            echo "checkout sem scripts/check-* — nada a verificar"; exit 0
+            echo "checkout without scripts/check-*: nothing to verify"; exit 0
           fi
           bun run check:all

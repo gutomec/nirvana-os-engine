@@ -42,7 +42,7 @@ Open `squad.yaml` and replace every placeholder in the capability (`SQUAD_PROTOC
 - `description`: 20 to 1,500 characters, in English, front-loaded with what it delivers: "Researches a SaaS competitor on the web and writes a one-page market-fit report: positioning, pricing, strengths, gaps."
 - `domains`: 1 to 5 from `skills/_shared/catalogs/CAPABILITY_CATALOG_V1.yaml`.
 - `examples`: natural intents ("analyze our competitor Notion", "analisar o concorrente Notion").
-- Routing metadata: `produces` (`competitor-report`), `keywords` (English, Portuguese and unaccented groups), three or more `example_briefs` (at least one English and one Portuguese, phrased as a real user would), and `not_for` entries of at most 25 characters (`"consumer apps"`, `"legal review"`). A `not_for` states what the squad never does, not what a neighbour does better (§33.1).
+- Routing metadata: `produces` (`competitor-report`), `keywords` (English groups, plus the other languages your users write in, accented and unaccented), three or more `example_briefs` (at least one in English, phrased as a real user would), and `not_for` entries of at most 25 characters (`"consumer apps"`, `"legal review"`). A `not_for` states what the squad never does, not what a neighbour does better (§33.1).
 - `acceptance`: binary criteria the judge will charge, for example `{ id: one_page, description: "the report fits one page and covers positioning, pricing, strengths and gaps", blocking: true }`.
 
 ## Step 4. Write agents and tasks
@@ -160,7 +160,7 @@ The card is built from frontmatter at run time: one line per capability, agent, 
 | `workflow_ref_unresolved` | A step names an agent or task with no file. Create it, or fix the name |
 | `invoke_ref_extension` | Write `invoke.ref: workflows/quick-scan`, without extension |
 | `not_for_too_long` | Shorten to two to four words |
-| `routing_metadata_incomplete` | Add `keywords`, three `example_briefs` (English and Portuguese) and `not_for` |
+| `routing_metadata_incomplete` | Add `keywords`, three `example_briefs` (at least one in English) and `not_for` |
 | `nrv find` returns `NO_MATCH` | Rewrite the capability `description` and `example_briefs` in the vocabulary of a real request |
 
 More: `CONFIGURATION.md` for flags and settings, `references/` for per-topic guides, `SQUAD_PROTOCOL_V6.md` for the rules.

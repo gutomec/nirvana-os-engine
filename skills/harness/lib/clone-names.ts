@@ -1,9 +1,8 @@
 // clone-names.ts — who a request names, in the words people actually use.
 //
-// The clone library is keyed by slug, and a request names a person (the quoted
-// requests are user input, i18n-user-facing): "com a voz
-// do Yoshua Bengio", "estilo Hormozi", "como o Naval pensaria", "à moda do
-// Godin", "tipo MKBHD". A substring test over the display name recognised 22
+// The clone library is keyed by slug, and a request names a person: "in the
+// voice of Yoshua Bengio", "Hormozi style", "how would Naval think about it",
+// "like MKBHD", or in Portuguese "estilo Hormozi". A substring test over the display name recognised 22
 // of 43 such phrasings (measured 2026-10-13), and every miss fell through to
 // the lexical search, which then offered somebody else without a word.
 //
@@ -16,13 +15,13 @@
 //      "(Chivo)") is that person; a nickname of three letters or fewer only
 //      after a voice cue, and only as written (upper case stays upper case).
 //   4. A surname or a first name alone is that person only after a voice cue
-//      ("estilo", "como o", "à moda do", "na linha do", "segundo", "tipo",
-//      "in the style of"...), only when exactly one person in the library
+//      ("in the style of", "like", "according to", and their Portuguese and
+//      Spanish forms), only when exactly one person in the library
 //      carries it, and a first name only when no capitalised word follows it
 //      ("Simon Sinek" is not Simon Carless).
 //   5. A surname two people share is reported as ambiguous, never guessed.
-//   6. A capitalised name after an explicit voice cue ("na voz do X", "in the
-//      voice of X") that matches nobody is reported as missing.
+//   6. A capitalised name after an explicit voice cue ("in the voice of X", or
+//      its Portuguese form) that matches nobody is reported as missing.
 //
 // One person, one voice: 43 people carry two or three slugs (a role variant
 // each). They are grouped by person, and a person resolves to one slug.
@@ -97,8 +96,11 @@ const ROLE_WORDS = new Set([
 /** Connectors inside names ("de", "van", "da") that never stand alone as a name. */
 const NAME_PARTICLES = new Set(["de", "da", "do", "dos", "das", "e", "van", "von", "der", "den", "la", "le", "di", "del", "du", "o", "a", "h"]);
 
-/** What precedes a voice: "estilo", "como o", "à moda do", "na linha do", "tipo", "in the style of". */
+/** What precedes a voice: "in the style of", "like", "according to", in English,
+ *  Portuguese and Spanish. i18n-user-facing: PT/ES cue data matched against user input */
 const CUE = String.raw`(?:estilo|stylo|style|voz|voice|tom|tone|jeito|maneira|metodo|method|abordagem|moda|linha|como|feito|segundo|tipo|inspirad[oa]s?|inspired|cabeca|olhar|visao|la|like|pelo|pela|according|persona|clone|mente)`;
+/** What follows a voice in English: "Hormozi-style", "the Hormozi way". */
+const POST_CUE = String.raw`(?:style|styled|voice|tone|way|approach|method|playbook|framework|inspired)`;
 const FILLER = String.raw`(?:\s+(?:o|a|os|as|do|da|dos|das|de|of|the|by|to|um|uma|que|faria|escreveria|diria|pensaria|explicaria))*`; // i18n-user-facing: PT cue data matched against user input
 
 /** A display name without its role ("— Brand Practice Lead") and with its nicknames apart. */
@@ -223,6 +225,8 @@ export function scanNames(text: string, people: Person[]): NameScan {
   // Both tests need the word as a token of the folded text: checking that first
   // skips building two regexes for each of the ~1,200 indexed names (~260 ms a scan).
   const afterCue = (word: string) => folded.includes(` ${word} `) && (new RegExp(`(?:^| )${CUE}${FILLER}\\s+${escapeRe(word)}(?= )`).test(rest)
+    // English puts the cue after the name: "a Hormozi-style offer", "in the Hormozi voice".
+    || new RegExp(`(?:^| )${escapeRe(word)} ${POST_CUE}(?= |$)`).test(rest)
     // "Hormozi's value equation": a possessive is a cue of its own.
     || new RegExp(`(^|[^\\p{L}])${escapeRe(word)}['’]s\\b`, "iu").test(plain));
   const followedByCapital = (word: string) => {

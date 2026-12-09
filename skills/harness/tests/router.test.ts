@@ -37,45 +37,45 @@ const REG = {
     capabilities: {
       "media.instagram_content.analyze": [{
         squad: "instagram-intelligence-nirvana",
-        description: "Análise profunda de conteúdo, perfis, concorrentes e tendências no Instagram e redes sociais",
+        description: "Deep analysis of content, profiles, competitors and trends on Instagram and social media",
         examples: [
-          "analise o perfil do instagram do meu concorrente",
-          "quais tendências de conteúdo estão bombando",
-          "faça um relatório de engajamento das redes sociais",
-          "análise competitiva de social media e marketing digital",
-          "auditoria de conteúdo e estratégia de posts",
+          "analyze my competitor's instagram profile",
+          "which content trends are taking off",
+          "make a social media engagement report",
+          "competitive analysis of social media and digital marketing",
+          "content audit and post strategy",
         ],
         domains: ["social_media", "marketing"],
         score_boost: 1.5,
-        keywords: ["instagram", "redes sociais", "engajamento", "concorrente", "conteúdo"],
-        example_briefs: ["Analise os últimos 30 posts do meu perfil e diga o que melhorar"],
+        keywords: ["instagram", "social media", "engagement", "competitor", "content"],
+        example_briefs: ["Analyze the last 30 posts on my profile and tell me what to improve"],
       }],
       "trading.crypto_ta.execute": [{
         squad: "nirvana-crypto-trading",
-        description: "Análise técnica de criptomoedas para swing trade",
-        examples: ["análise técnica de bitcoin"],
+        description: "Technical analysis of cryptocurrencies for swing trading",
+        examples: ["bitcoin technical analysis"],
         domains: ["crypto", "fintech"],
         score_boost: 1.0,
-        keywords: ["bitcoin", "swing trade", "análise técnica", "cripto", "ethereum", "candlestick"],
-        example_briefs: ["Faça a análise técnica do BTC para swing trade nas próximas semanas"],
+        keywords: ["bitcoin", "swing trade", "technical analysis", "crypto", "ethereum", "candlestick"],
+        example_briefs: ["Do the BTC technical analysis for a swing trade over the next weeks"],
       }],
       "osint.supplier_investigation.execute": [{
         squad: "sherlock-holmes-nirvana",
-        description: "Investigação OSINT e due diligence de fornecedores e pessoas",
-        examples: ["investigue este fornecedor"],
+        description: "OSINT investigation and due diligence of suppliers and people",
+        examples: ["investigate this supplier"],
         domains: ["osint"],
         score_boost: 1.0,
-        keywords: ["osint", "investigação", "due diligence", "background check", "fornecedor"],
-        example_briefs: ["Faça uma investigação OSINT completa deste CNPJ de fornecedor"],
+        keywords: ["osint", "investigation", "due diligence", "background check", "supplier"],
+        example_briefs: ["Run a full OSINT investigation of this supplier's VAT number"],
       }],
       "brand.visual_identity.execute": [{
         squad: "brandcraft",
-        description: "Criação de identidade visual, logo e sistema de marca",
-        examples: ["crie a identidade visual da marca"],
+        description: "Visual identity, logo and brand system creation",
+        examples: ["create the brand visual identity"],
         domains: ["branding", "design"],
         score_boost: 1.0,
-        keywords: ["identidade visual", "logo", "marca", "branding", "design de marca"],
-        example_briefs: ["Desenvolva a identidade visual completa da minha startup"],
+        keywords: ["visual identity", "logo", "brand", "branding", "brand design"],
+        example_briefs: ["Develop the complete visual identity of my startup"],
       }],
     },
   },
@@ -94,25 +94,25 @@ const topSquad = (brief: string) => fastMatch(brief).matches[0]?.meta?.squad ?? 
 
 // ── Stage 1 — intent classification ───────────────────────────────────────
 describe("stage1IntentClassify — WORK vs RUN_ORG", () => {
-  test("verbo de trabalho puro → WORK", () => {
-    expect(router.stage1IntentClassify("crie um relatório de vendas", {}).intent).toBe("WORK");
+  test("a plain work verb → WORK", () => {
+    expect(router.stage1IntentClassify("create a sales report", {}).intent).toBe("WORK");
   });
-  test("verbo de gestão + recorrência → RUN_ORG (caso legítimo, não pode regredir)", () => {
-    expect(router.stage1IntentClassify("gerencie minha empresa mensalmente", {}).intent).toBe("RUN_ORG");
+  test("a management verb + recurrence → RUN_ORG (a legitimate case, must not regress)", () => {
+    expect(router.stage1IntentClassify("manage my company monthly", {}).intent).toBe("RUN_ORG");
   });
-  test("orquestrar continuamente → RUN_ORG", () => {
-    expect(router.stage1IntentClassify("orquestrar a operação de forma recorrente", {}).intent).toBe("RUN_ORG");
+  test("orchestrating continuously → RUN_ORG", () => {
+    expect(router.stage1IntentClassify("orchestrate the operation on a recurring basis", {}).intent).toBe("RUN_ORG");
   });
 
   // E2 sentinels — a client-context noun must NOT turn into RUN_ORG.
-  test("E2: 'empresa ... do meu cliente' sem verbo de gestão → WORK", () => {
+  test("E2: 'my client's company' with no management verb → WORK", () => {
     expect(
-      router.stage1IntentClassify("faça uma landing page para a empresa de turismo do meu cliente", {}).intent,
+      router.stage1IntentClassify("make a landing page for my client's travel company", {}).intent,
     ).toBe("WORK");
   });
-  test("E2: 'cliente' sozinho não dispara RUN_ORG (gatilho silencioso)", () => {
+  test("E2: 'client' alone does not trigger RUN_ORG (the silent trigger)", () => {
     expect(
-      router.stage1IntentClassify("monte o funil de vendas do infoproduto do meu cliente", {}).intent,
+      router.stage1IntentClassify("build the sales funnel for my client's online course", {}).intent,
     ).toBe("WORK");
   });
 
@@ -128,19 +128,19 @@ describe("stage1IntentClassify — WORK vs RUN_ORG", () => {
 
 // ── Stage 2/3 — matching + decision ────────────────────────────────────────
 describe("stage2Match + stage3Decide — BM25", () => {
-  test("especialista vence no próprio domínio (instagram ↔ engajamento)", () => {
-    expect(topSquad("analise o engajamento do meu instagram")).toBe("instagram-intelligence-nirvana");
+  test("the specialist wins in its own domain (instagram ↔ engagement)", () => {
+    expect(topSquad("analyze the engagement of my instagram")).toBe("instagram-intelligence-nirvana");
   });
-  test("matches vêm ordenados por score_adjusted (não crescente)", () => {
-    const { matches } = fastMatch("análise técnica do bitcoin para swing trade");
+  test("matches come sorted by score_adjusted (non-increasing)", () => {
+    const { matches } = fastMatch("bitcoin technical analysis for a swing trade");
     for (let i = 1; i < matches.length; i++) {
       expect(matches[i - 1].score_adjusted).toBeGreaterThanOrEqual(matches[i].score_adjusted);
     }
   });
-  test("stage3 NO_MATCH quando não há candidatos", () => {
+  test("stage3 NO_MATCH when there are no candidates", () => {
     expect(router.stage3Decide([], {}).signal).toBe("NO_MATCH");
   });
-  test("stage3 HIGH exige top>=0.8 e lead>=0.15", () => {
+  test("stage3 HIGH requires top>=0.8 and lead>=0.15", () => {
     const d = router.stage3Decide(
       [{ normalized: 1.0, meta: { squad: "a" } }, { normalized: 0.5, meta: { squad: "b" } }], {},
     );
@@ -149,59 +149,59 @@ describe("stage2Match + stage3Decide — BM25", () => {
 
   // E6 sentinel — the magnet (instagram, boost 1.5) today steals OSINT briefs.
   // Post-fix (index keywords + tame the boost) the specialist must win.
-  test("E6: brief de OSINT vai para o sherlock, não para o ímã instagram", () => {
-    expect(topSquad("faça um background check do meu fornecedor")).toBe("sherlock-holmes-nirvana");
+  test("E6: an OSINT brief goes to sherlock, not to the instagram magnet", () => {
+    expect(topSquad("run a background check on my supplier")).toBe("sherlock-holmes-nirvana");
   });
-  test("E6: brief de branding vai para o brandcraft", () => {
-    expect(topSquad("preciso da identidade visual e do logo da marca")).toBe("brandcraft");
+  test("E6: a branding brief goes to brandcraft", () => {
+    expect(topSquad("I need the brand's visual identity and logo")).toBe("brandcraft");
   });
 });
 
 // ── buildMatchDocs — indexing corpus ──────────────────────────────────────
-describe("buildMatchDocs — o que entra no índice", () => {
+describe("buildMatchDocs — what goes into the index", () => {
   const docFor = (squad: string) => {
     const docs = router.buildMatchDocs(REG.squads, REG.businesses);
     return docs.find((d: any) => d.meta?.squad === squad);
   };
 
-  test("indexa capId, description, examples e domains", () => {
+  test("indexes capId, description, examples and domains", () => {
     const doc = docFor("nirvana-crypto-trading");
-    expect(doc.text).toContain("criptomoedas"); // description
+    expect(doc.text).toContain("cryptocurrencies"); // description
     expect(doc.text).toContain("crypto");        // domain
   });
 
   // E6 sentinel — keywords/example_briefs are loaded in the registry but
   // today they do not enter the indexed text.
-  test("E6: keywords entram no corpus indexado", () => {
+  test("E6: keywords enter the indexed corpus", () => {
     expect(docFor("nirvana-crypto-trading").text.toLowerCase()).toContain("bitcoin");
   });
-  test("E6: example_briefs entram no corpus indexado", () => {
-    expect(docFor("sherlock-holmes-nirvana").text.toLowerCase()).toContain("cnpj");
+  test("E6: example_briefs enter the indexed corpus", () => {
+    expect(docFor("sherlock-holmes-nirvana").text.toLowerCase()).toContain("vat");
   });
 });
 
 // ── route() end-to-end (fast mode, deterministic, no LLM/disk) ────────────
-describe("route() — pipeline fast", () => {
+describe("route() — fast pipeline", () => {
   const ctx = { registries: REG, amplify: false, disableStageMinus1: true };
 
-  test("brief forte roteia sem amplificação", async () => {
-    const r = await router.route("analise o engajamento do meu instagram", ctx);
+  test("a strong brief routes without amplification", async () => {
+    const r = await router.route("analyze the engagement of my instagram", ctx);
     expect(r.stage_minus_2.amplifier_used).toBe("skipped");
     expect(r.stage3.signal).not.toBe(undefined);
   });
 
   // E7 sentinel — alternatives must come out sorted by score, and the target
   // cannot be a lower-score item promoted by type alone (blind business-first).
-  test("E7: alternatives ordenadas por score decrescente", async () => {
-    const r = await router.route("análise técnica do bitcoin para swing trade", ctx);
+  test("E7: alternatives sorted by decreasing score", async () => {
+    const r = await router.route("bitcoin technical analysis for a swing trade", ctx);
     const alts = r.stage3.alternatives || [];
     for (let i = 1; i < alts.length; i++) {
       expect((alts[i - 1].score ?? 0)).toBeGreaterThanOrEqual(alts[i].score ?? 0);
     }
   });
 
-  test("índice preparado preserva exatamente a decisão do caminho normal", async () => {
-    const brief = "faça um background check do meu fornecedor";
+  test("a prepared index keeps exactly the normal path's decision", async () => {
+    const brief = "run a background check on my supplier";
     const normal = await router.route(brief, ctx);
     const prepared = await router.route(brief, {
       ...ctx,
@@ -226,18 +226,18 @@ describe("buildMatchDocs — per-squad doc", () => {
         version: "5.1.0",
         protocol: "5.0",
         manifest_path: "/x/squad.yaml",
-        description: "Squad societário e de sucessão para escritório contábil",
+        description: "Corporate and succession squad for an accounting firm",
         domains: ["legal"],
         capabilities: ["legal.holding_setup.execute"],
-        keywords: ["holding-patrimonial", "itcmd"],
+        keywords: ["asset-holding", "estate-tax"],
         produces: ["holding-structure-design"],
-        example_briefs: ["Estruture uma holding familiar para a família Silva"],
+        example_briefs: ["Structure a family holding company for the Smith family"],
       },
     },
     capabilities: {
       "legal.holding_setup.execute": [{
         squad: "nirvana-societario-sucessao",
-        description: "Desenho de holding patrimonial e familiar",
+        description: "Design of an asset and family holding company",
         domains: ["legal"],
       }],
     },
@@ -252,15 +252,15 @@ describe("buildMatchDocs — per-squad doc", () => {
     expect(doc).toBeDefined();
     expect(doc.id).toBe("squad:nirvana-societario-sucessao");
     expect(doc.text).toContain("nirvana societario sucessao"); // de-hyphenated name
-    expect(doc.text).toContain("escritório contábil");          // squad-level description
+    expect(doc.text).toContain("accounting firm");              // squad-level description
     expect(doc.text).toContain("legal");                        // domain
     expect(doc.text).toContain("holding setup execute");        // de-dotted capability id
-    expect(doc.text).toContain("holding-patrimonial");          // squad-level keyword
+    expect(doc.text).toContain("asset-holding");                // squad-level keyword
   });
 
   test("excludes example_briefs and produces from the squad doc", () => {
     const doc = squadDoc();
-    expect(doc.text).not.toContain("família Silva");            // example_briefs excluded
+    expect(doc.text).not.toContain("Smith family");             // example_briefs excluded
     expect(doc.text).not.toContain("holding-structure-design"); // produces excluded
   });
 
@@ -274,7 +274,7 @@ describe("buildMatchDocs — per-squad doc", () => {
 
   test("stage5Invoke on a squad doc: target_id is the squad slug, loader is squad-level", () => {
     const doc = squadDoc();
-    const plan = router.stage5Invoke({ id: doc.id, meta: doc.meta }, "monte a holding", {});
+    const plan = router.stage5Invoke({ id: doc.id, meta: doc.meta }, "set up the holding company", {});
     expect(plan.target_type).toBe("squad");
     expect(plan.target_id).toBe("nirvana-societario-sucessao");
     expect(plan.squad).toBe("nirvana-societario-sucessao");
@@ -305,14 +305,14 @@ describe("applyAdjustments — not_for token overlap", () => {
       capabilities: {
         "video.shortform.execute": [{
           squad: "shortform-squad",
-          description: "Edição de vídeo curto para redes sociais",
+          description: "Short video editing for social media",
           domains: ["video"],
-          keywords: ["vídeo", "edição", "institucional", "tv", "corporativa", "longo"],
-          not_for: ["edição de vídeo institucional longo para tv corporativa"],
+          keywords: ["video", "editing", "institutional", "tv", "corporate", "long"],
+          not_for: ["editing long institutional video for corporate tv"],
         }],
         "video.institutional.execute": [{
           squad: "corporate-video-squad",
-          description: "Produção de vídeo institucional longo para tv corporativa",
+          description: "Production of long institutional video for corporate tv",
           domains: ["video"],
         }],
       },
@@ -326,39 +326,39 @@ describe("applyAdjustments — not_for token overlap", () => {
   test("long not_for fires on a brief carrying its key tokens (no verbatim substring)", () => {
     // Word order and filler differ from the not_for entry, so the old substring
     // path can NOT fire — only token overlap penalizes the shortform squad.
-    expect(top("preciso da edição de um vídeo longo institucional para a tv corporativa da empresa"))
+    expect(top("I need a long institutional video edited for the company's corporate tv"))
       .toBe("corporate-video-squad");
   });
 
   test("unrelated brief with partial overlap (<60%) does not fire", () => {
-    // "edição" + "vídeo" are 2 of the entry's 6 content tokens (~33%) — the
+    // "editing" + "video" are 2 of the entry's 6 content tokens (~33%) — the
     // shortform specialist keeps its own domain.
-    expect(top("edição de vídeo curto com cortes rápidos para redes sociais"))
+    expect(top("short video editing with fast cuts for social media"))
       .toBe("shortform-squad");
   });
 
   test("short token-list entry (≤25 chars) still fires via the substring fast-path", () => {
     const reg = JSON.parse(JSON.stringify(NF_REG));
-    reg.squads.capabilities["video.shortform.execute"][0].not_for = ["vídeo institucional"];
+    reg.squads.capabilities["video.shortform.execute"][0].not_for = ["institutional video"];
     const t = router.stage2Match(intent, reg, {
-      brief: "crie um vídeo institucional para a tv corporativa", topK: 5,
+      brief: "create an institutional video for the corporate tv", topK: 5,
     })[0]?.meta?.squad;
     expect(t).toBe("corporate-video-squad");
   });
 });
 
 // ── Phase 3 — stage2MatchHybrid: graceful fallback without the neural arm ─
-describe("stage2MatchHybrid — fallback sem neural", () => {
+describe("stage2MatchHybrid — fallback with no neural arm", () => {
   const intent = { intent: "WORK", domains: [], verbs: [] };
 
-  test("sem NIRVANA_EMBEDDER, o híbrido casa o BM25 puro (produto base zero-dep)", async () => {
-    const hybrid = await router.stage2MatchHybrid(intent, REG, { brief: "engajamento do instagram", topK: 5 });
-    const pure = router.stage2Match(intent, REG, { brief: "engajamento do instagram", topK: 5 });
+  test("without NIRVANA_EMBEDDER, the hybrid matches pure BM25 (zero-dep base product)", async () => {
+    const hybrid = await router.stage2MatchHybrid(intent, REG, { brief: "instagram engagement", topK: 5 });
+    const pure = router.stage2Match(intent, REG, { brief: "instagram engagement", topK: 5 });
     expect(hybrid.map((m: any) => m.meta.squad)).toEqual(pure.map((m: any) => m.meta.squad));
   });
 
-  test("mesmo topo que o BM25 quando o denso está inativo", async () => {
-    const hybrid = await router.stage2MatchHybrid(intent, REG, { brief: "background check do fornecedor", topK: 5 });
+  test("same top as BM25 when the dense arm is inactive", async () => {
+    const hybrid = await router.stage2MatchHybrid(intent, REG, { brief: "supplier background check", topK: 5 });
     expect(hybrid[0].meta.squad).toBe("sherlock-holmes-nirvana");
   });
 });

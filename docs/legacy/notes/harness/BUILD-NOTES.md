@@ -46,50 +46,50 @@ tree (see `HARNESS_PROTOCOL_V1.md`'s banner for the spec-level list).
 > Skill `harness` transitioned from spec-only to operational v1.0.
 > Built 2026-05-02 on Node 18+ stdlib + Python 3.9+ stdlib only.
 
-## O que foi entregue
+## What was delivered
 
-### `lib/` (Node.js puro, zero deps)
+### `lib/` (pure Node.js, zero deps)
 
-- **`bm25.js`** — BM25 clássico (k1=1.5, b=0.75) com tokenização snake_case-aware e max-score normalization. ~178 LOC.
-- **`registry-loader.js`** — Carrega `${SQUADS_REGISTRY_PATH}` e `${BUSINESSES_REGISTRY_PATH}` com fallback gracioso (empty stub + warnings) quando ausentes. ~136 LOC.
-- **`audit.js`** — JSONL append-only em `${HARNESS_LOGS_DIR}/<date>/audit.jsonl`. Closed-enum de eventos (HP2: failure-loud em event names desconhecidos). Inclui `rotate(days)` e `readRecent(n)`. ~141 LOC.
-- **`budget.js`** — Pre-flight estimator com config.yaml override. Lê YAML via `python3 yaml.safe_load` quando disponível, fallback para parser inline. ~201 LOC.
-- **`router.js`** — Orquestra os 5 stages: `stage1IntentClassify` (heurística por verbos com hook async para LLM), `stage2Match` (BM25 com penalty `not_for` e filtro por intent), `stage3Decide` (3 sinais), `stage4BudgetCheck`, `stage5Invoke` (gera plano lazy, não invoca). ~436 LOC.
-- **`bootstrap.js`** — Idempotent first-run helper (`mkdir -p ~/.harness-state`, `${HARNESS_LOGS_DIR}/<date>`). ~44 LOC.
+- **`bm25.js`**: classic BM25 (k1=1.5, b=0.75) with snake_case-aware tokenization and max-score normalization. ~178 LOC.
+- **`registry-loader.js`**: loads `${SQUADS_REGISTRY_PATH}` and `${BUSINESSES_REGISTRY_PATH}` with a graceful fallback (empty stub + warnings) when they are missing. ~136 LOC.
+- **`audit.js`**: append-only JSONL in `${HARNESS_LOGS_DIR}/<date>/audit.jsonl`. Closed enum of events (HP2: fails loudly on unknown event names). Includes `rotate(days)` and `readRecent(n)`. ~141 LOC.
+- **`budget.js`**: pre-flight estimator with a config.yaml override. Reads YAML through `python3 yaml.safe_load` when available, with an inline parser as fallback. ~201 LOC.
+- **`router.js`**: orchestrates the 5 stages: `stage1IntentClassify` (verb heuristic with an async hook for an LLM), `stage2Match` (BM25 with a `not_for` penalty and an intent filter), `stage3Decide` (3 signals), `stage4BudgetCheck`, `stage5Invoke` (builds a lazy plan, does not invoke). ~436 LOC.
+- **`bootstrap.js`**: idempotent first-run helper (`mkdir -p ~/.harness-state`, `${HARNESS_LOGS_DIR}/<date>`). ~44 LOC.
 
 ### `scripts/`
 
-- **`index.ts`** — Reindexa via squads/businesses skills; cria stubs quando inexistentes. ~122 LOC.
-- **`find.ts`** — Dry-run do router; saída humanizada ou `--json`. ~90 LOC.
-- **`route.ts`** — Pipeline completo + plano de invocação. Flags: `--dry-run`, `--verbose`, `--json`, `--budget=USD`. ~148 LOC.
-- **`validate.ts`** — Self-test (bootstrap, módulos, registries, BM25, audit, validators presentes). ~126 LOC.
+- **`index.ts`**: reindexes through the squads/businesses skills; creates stubs when they do not exist. ~122 LOC.
+- **`find.ts`**: router dry run; human-readable output or `--json`. ~90 LOC.
+- **`route.ts`**: full pipeline + invocation plan. Flags: `--dry-run`, `--verbose`, `--json`, `--budget=USD`. ~148 LOC.
+- **`validate.ts`**: self-test (bootstrap, modules, registries, BM25, audit, validators present). ~126 LOC.
 
 ### `templates/`
 
-- **`intent-classifier-default.md`** — Prompt template Stage 1 (Haiku tier), com placeholders `{{BRIEF}}`, `{{KNOWN_DOMAINS}}`, `{{KNOWN_CAPABILITIES}}` e exemplos.
+- **`intent-classifier-default.md`**: Stage 1 prompt template (Haiku tier), with placeholders `{{BRIEF}}`, `{{KNOWN_DOMAINS}}`, `{{KNOWN_CAPABILITIES}}` and examples.
 
-### `references/` (PT-BR, alinhado com squads/businesses)
+### `references/` (PT-BR, aligned with squads/businesses)
 
-- **`01-routing.md`** — 5 stages detalhados, exemplos HIGH/AMBIGUOUS/NO_MATCH, comandos. ~213 LOC.
-- **`02-budget.md`** — Caps, baselines, override per-business, on_exceeded actions. ~150 LOC.
-- **`03-audit.md`** — Schema, eventos canônicos, queries comuns, retenção. ~169 LOC.
+- **`01-routing.md`**: the 5 stages in detail, HIGH/AMBIGUOUS/NO_MATCH examples, commands. ~213 LOC.
+- **`02-budget.md`**: caps, baselines, per-business override, on_exceeded actions. ~150 LOC.
+- **`03-audit.md`**: schema, canonical events, common queries, retention. ~169 LOC.
 
 ### `tests/`
 
-- **`smoke.ts`** — End-to-end: validate.ts + 3 queries via find.ts + presence do audit log + sanity de normalização BM25. PASS 6/6 hoje em fresh run.
+- **`smoke.ts`**: end to end: validate.ts + 3 queries through find.ts + presence of the audit log + BM25 normalization sanity. PASS 6/6 today on a fresh run.
 
 ### `config.yaml`
 
-Defaults conforme HARNESS_PROTOCOL_V1.md §5.1. Overrides comentados.
+Defaults as in HARNESS_PROTOCOL_V1.md §5.1. Overrides commented out.
 
-### `SKILL.md` (atualizado)
+### `SKILL.md` (updated)
 
-Frontmatter preservado. Adicionadas:
-- Seção "First invocation (auto-bootstrap)".
-- Tabela "Intent classification" mapeando verbo → reference → comando.
-- Bloco "Exemplos concretos" com 5 invocações reais.
+Frontmatter preserved. Added:
+- "First invocation (auto-bootstrap)" section.
+- "Intent classification" table mapping verb → reference → command.
+- "Concrete examples" block with 5 real invocations.
 
-## Testes executados
+## Tests run
 
 ```
 $ bun tests/smoke.ts
@@ -109,40 +109,40 @@ failed: 0
 smoke PASS
 ```
 
-Idempotência verificada: 2 runs consecutivos de `index.ts` + `smoke.ts` ambos PASS sem alterações de estado.
+Idempotence verified: 2 consecutive runs of `index.ts` + `smoke.ts`, both PASS with no state changes.
 
-## Trade-offs assumidos
+## Accepted trade-offs
 
-1. **Stage 1 LLM call: heurística por padrão.** Implementação pluga `ctx.classifier(brief, ctx)` async, mas o default é gratuito (verb-set match). Adapters que quiserem usar Haiku consomem o template em `templates/intent-classifier-default.md`. Decisão: zero LLM cost por padrão; runtime escolhe se quer pagar.
+1. **Stage 1 LLM call: heuristic by default.** The implementation accepts an async `ctx.classifier(brief, ctx)`, but the default is free (verb-set match). Adapters that want to use Haiku consume the template in `templates/intent-classifier-default.md`. Decision: zero LLM cost by default; the runtime chooses whether to pay.
 
-2. **Stage 5 NÃO invoca, apenas planeja.** O harness emite `invocation_plan` JSON; o adapter dispara via Skill tool / `forkSubagent` / Task tool. Decisão: harness puro, sem coupling de runtime — funciona idêntico em claude-code, codex, gemini-cli.
+2. **Stage 5 does NOT invoke, it only plans.** The harness emits `invocation_plan` JSON; the adapter fires it through the Skill tool / `forkSubagent` / Task tool. Decision: a pure harness with no runtime coupling, so it works the same in claude-code, codex and gemini-cli.
 
-3. **YAML parsing: Python primeiro, parser inline de fallback.** `lib/budget.js` tenta `python3 yaml.safe_load`; se falhar, usa um parser micro que cobre flat key/value de até 1 nível de aninhamento (suficiente para `config.yaml`). Decisão: zero `npm install`, mas mantém DX caso Python esteja ausente.
+3. **YAML parsing: Python first, inline parser as fallback.** `lib/budget.js` tries `python3 yaml.safe_load`; if that fails, it uses a micro parser that covers flat key/value up to 1 level of nesting (enough for `config.yaml`). Decision: zero `npm install`, while keeping the DX when Python is missing.
 
-4. **Registries vazios = NO_MATCH com warning, não erro.** A skill funciona em fresh install antes das skills `squads`/`businesses` indexarem. Decisão: habilita TDD top-down (router pode ser testado isoladamente).
+4. **Empty registries = NO_MATCH with a warning, not an error.** The skill works on a fresh install before the `squads`/`businesses` skills have indexed. Decision: enables top-down TDD (the router can be tested in isolation).
 
-5. **Per-project audit log delegado às skills filhas.** O harness só grava em `${HARNESS_LOGS_DIR}/<date>/audit.jsonl` (sessão). `${PROJECTS_OUTPUT_DIR}/<project>/audit.jsonl` fica como responsabilidade de quem invoca (squad/business). Decisão: o harness não conhece project_id obrigatoriamente.
+5. **Per-project audit log delegated to the child skills.** The harness only writes to `${HARNESS_LOGS_DIR}/<date>/audit.jsonl` (session). `${PROJECTS_OUTPUT_DIR}/<project>/audit.jsonl` is the responsibility of the caller (squad/business). Decision: the harness does not need to know the project_id.
 
-6. **Adapters/ deixados intencionalmente vazios.** A skill `harness/adapters/` existe mas não duplica os arquivos em `_shared/adapters/`. SKILL.md aponta para `~/.nirvana/skills/_shared/adapters/{claude-code,codex,gemini-cli}.md` como fonte canônica. Decisão: REUSE (DRY) sobre cópia local.
+6. **Adapters/ intentionally left empty.** The `harness/adapters/` directory exists but does not duplicate the files in `_shared/adapters/`. SKILL.md points to `~/.nirvana/skills/_shared/adapters/{claude-code,codex,gemini-cli}.md` as the canonical source. Decision: REUSE (DRY) over a local copy.
 
-## Próximos passos sugeridos (não bloqueantes)
+## Suggested next steps (non-blocking)
 
-- **Tier 2 embedding discovery.** Quando Tier 1 (BM25) cair frequentemente em NO_MATCH legítimos, plugar um embedding model opcional. Configuração via `routing.tier2_embedding: enabled` em `config.yaml` (já reservada no schema). Não implementado nesta v1.0.
-- **Histórico de telemetria → estimativa dinâmica.** `budget.estimate()` hoje usa baselines estáticos. Substituir por média móvel das últimas N execuções por target_id, lendo de `${HARNESS_LOGS_DIR}/`. Aspiracional.
-- **OTel real exporter.** Hoje o "telemetry" é apenas `audit.emit` (JSONL). Quando o adapter tiver SDK OTel configurado, traduzir os audit events em spans `harness.brief`/`harness.intent_classification`/etc. conforme §9. Aspiracional.
-- **Isolation guard via FS hooks.** §11 prescreve um wrapper de Read/Write/Edit que rejeita paths fora do escopo do projeto. Hoje a skill confia que o adapter aplica esse guard. Plugar um hook explícito em `lib/isolation-guard.js` quando virar prioridade.
-- **CLI binary.** Adicionar um `bin/harness` shim que despacha `harness brief|find|index|...` para os scripts. Hoje só é exposto via `bash scripts/*.sh`. Cosmetic; o conteúdo está pronto.
-- **Cross-AI parity test.** Rodar smoke.ts nos 3 runtimes (claude-code, codex, gemini-cli) e validar que o `decision JSON` é idêntico — a skill é runtime-agnostic by construction; smoke verifica no claude-code only.
+- **Tier 2 embedding discovery.** When Tier 1 (BM25) often lands on legitimate NO_MATCH results, plug in an optional embedding model. Configured through `routing.tier2_embedding: enabled` in `config.yaml` (already reserved in the schema). Not implemented in this v1.0.
+- **Telemetry history → dynamic estimate.** `budget.estimate()` uses static baselines today. Replace them with a moving average of the last N runs per target_id, read from `${HARNESS_LOGS_DIR}/`. Aspirational.
+- **Real OTel exporter.** Today the "telemetry" is only `audit.emit` (JSONL). When the adapter has an OTel SDK configured, translate the audit events into `harness.brief`/`harness.intent_classification`/etc. spans as in §9. Aspirational.
+- **Isolation guard through FS hooks.** §11 prescribes a Read/Write/Edit wrapper that rejects paths outside the project scope. Today the skill trusts the adapter to apply that guard. Plug an explicit hook into `lib/isolation-guard.js` when it becomes a priority.
+- **CLI binary.** Add a `bin/harness` shim that dispatches `harness brief|find|index|...` to the scripts. Today it is only exposed through `bash scripts/*.sh`. Cosmetic; the content is ready.
+- **Cross-AI parity test.** Run smoke.ts on the 3 runtimes (claude-code, codex, gemini-cli) and check that the `decision JSON` is identical. The skill is runtime-agnostic by construction; the smoke test only checks claude-code.
 
-## Filesystem observado pós-build
+## Filesystem observed after the build
 
 ```
 ~/.nirvana/skills/harness/
-├── BUILD-NOTES.md                 (este arquivo)
-├── HARNESS_PROTOCOL_V1.md         (intacto, source of truth)
-├── SKILL.md                       (atualizado: First Invocation, Intent Table, exemplos)
-├── config.yaml                    (defaults zero-deps YAML)
-├── adapters/                      (vazio — ver _shared/adapters/)
+├── BUILD-NOTES.md                 (this file)
+├── HARNESS_PROTOCOL_V1.md         (untouched, source of truth)
+├── SKILL.md                       (updated: First Invocation, Intent Table, examples)
+├── config.yaml                    (zero-deps YAML defaults)
+├── adapters/                      (empty, see _shared/adapters/)
 ├── lib/
 │   ├── audit.js
 │   ├── bm25.js
@@ -154,7 +154,7 @@ Idempotência verificada: 2 runs consecutivos de `index.ts` + `smoke.ts` ambos P
 │   ├── 01-routing.md
 │   ├── 02-budget.md
 │   └── 03-audit.md
-├── schemas/                       (vazio — REUSE _shared/schemas/)
+├── schemas/                       (empty, REUSE _shared/schemas/)
 ├── scripts/
 │   ├── find.ts
 │   ├── index.ts
@@ -165,18 +165,18 @@ Idempotência verificada: 2 runs consecutivos de `index.ts` + `smoke.ts` ambos P
 └── tests/
     └── smoke.ts
 
-~/.harness-state/                  (criado por bootstrap)
-${HARNESS_LOGS_DIR}/2026-05-02/audit.jsonl   (criado por audit.emit)
-${SQUADS_REGISTRY_PATH}            (stub, populado quando squads indexar)
-${BUSINESSES_REGISTRY_PATH}        (stub, populado quando businesses indexar)
+~/.harness-state/                  (created by bootstrap)
+${HARNESS_LOGS_DIR}/2026-05-02/audit.jsonl   (created by audit.emit)
+${SQUADS_REGISTRY_PATH}            (stub, populated when squads indexes)
+${BUSINESSES_REGISTRY_PATH}        (stub, populated when businesses indexes)
 ```
 
-## Resumo numérico
+## Numbers
 
-| Métrica | Valor |
+| Metric | Value |
 |---|---|
-| LOC novas (sem HARNESS_PROTOCOL_V1.md) | ~2650 |
-| Arquivos criados | 14 (+ atualização do SKILL.md) |
-| Dependências externas | 0 (Node stdlib + Python stdlib) |
+| New LOC (excluding HARNESS_PROTOCOL_V1.md) | ~2650 |
+| Files created | 14 (+ SKILL.md update) |
+| External dependencies | 0 (Node stdlib + Python stdlib) |
 | Smoke test | 6/6 PASS |
-| Idempotência | verificada (2x runs sem efeito colateral) |
+| Idempotence | verified (2 runs with no side effects) |

@@ -1,17 +1,28 @@
-/* Nirvana-OS guide pages (install.html, beta.html): operating system tabs,
+/* Nirvana-OS guide pages (install.html, beta.html and their pt-BR twins): operating system tabs,
    copy buttons and the beta tag; the theme toggle lives in site.js. Plain JS,
    no dependencies. Without JS the pages still work: every panel shows under
    its own heading and every command is selectable text. */
 (function () {
   "use strict";
 
-  /* The beta tag, in ONE place; a placeholder while no beta is in progress.
-     Each page also writes it as the fallback text of its .beta-tag spans, so a release means: change this constant and
-     find-and-replace the old tag in docs/install.html and docs/beta.html. */
-  var BETA_TAG = "v<versão>";
+  /* The beta tag, in ONE place; empty while no beta is in progress, and then
+     the pages show a placeholder in their own language. Each page also writes
+     the tag as the fallback text of its .beta-tag spans, so a release means:
+     set this constant and find-and-replace the placeholder in docs/install.html,
+     docs/beta.html, docs/install.pt-BR.html and docs/beta.pt-BR.html. */
+  var BETA_TAG = "";
 
   var root = document.documentElement;
   root.classList.add("js");
+
+  /* Text this script writes into the page, in the page's language
+     (document.documentElement.lang); English when it is anything else.
+     i18n-user-facing */
+  var TEXT = {
+    en: { tag: "v<version>", copy: "copy", copied: "copied", copyLabel: "Copy command" },
+    pt: { tag: "v<versão>", copy: "copiar", copied: "copiado", copyLabel: "Copiar comando" }
+  };
+  var T = /^pt\b/i.test(root.lang || "") ? TEXT.pt : TEXT.en;
 
   function store(key, value) {
     try {
@@ -22,7 +33,7 @@
   }
 
   /* Beta tag */
-  Array.prototype.forEach.call(document.querySelectorAll(".beta-tag"), function (el) { el.textContent = BETA_TAG; });
+  Array.prototype.forEach.call(document.querySelectorAll(".beta-tag"), function (el) { el.textContent = BETA_TAG || T.tag; });
 
   /* Operating system tabs. Every group on the page follows the same choice. */
   var OS_NAMES = { mac: "macOS", win: "Windows", wsl: "WSL", linux: "Linux" };
@@ -93,13 +104,13 @@
     var btn = document.createElement("button");
     btn.type = "button";
     btn.className = "copy";
-    btn.textContent = "copiar";
-    btn.setAttribute("aria-label", "Copiar comando");
+    btn.textContent = T.copy;
+    btn.setAttribute("aria-label", T.copyLabel);
     btn.addEventListener("click", function () {
       copyText(pre.textContent.replace(/\n+$/, ""), function () {
-        btn.textContent = "copiado";
+        btn.textContent = T.copied;
         btn.classList.add("done");
-        setTimeout(function () { btn.textContent = "copiar"; btn.classList.remove("done"); }, 1600);
+        setTimeout(function () { btn.textContent = T.copy; btn.classList.remove("done"); }, 1600);
       });
     });
     pre.parentNode.appendChild(btn);

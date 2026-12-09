@@ -43,7 +43,7 @@ await new Promise((r) => setTimeout(r, parseInt(process.env.FIXTURE_MS || "400",
 
 fs.appendFileSync(path.join(logDir, "audit.jsonl"),
   JSON.stringify({ ts: new Date().toISOString(), event: "gate_passed", trace_id: trace, files: 1 }) + "\\n");
-fs.writeFileSync(path.join(out, "nota.md"), "# entrega lenta");
+fs.writeFileSync(path.join(out, "note.md"), "# slow delivery");
 fs.appendFileSync(marks, JSON.stringify({ trace, at: Date.now(), phase: "end" }) + "\\n");
 process.exit(0);
 `);
@@ -98,8 +98,8 @@ async function waitTerminal(sessionId: string, traceId: string, ms = 20000) {
 describe("queue", () => {
   test("two briefs on the SAME session never overlap", async () => {
     const { session_id } = await (await api("/v1/sessions", { method: "POST" })).json();
-    const a = await (await api(`/v1/sessions/${session_id}/briefs`, { method: "POST", body: JSON.stringify({ brief: "primeiro" }) })).json();
-    const b = await (await api(`/v1/sessions/${session_id}/briefs`, { method: "POST", body: JSON.stringify({ brief: "segundo" }) })).json();
+    const a = await (await api(`/v1/sessions/${session_id}/briefs`, { method: "POST", body: JSON.stringify({ brief: "first" }) })).json();
+    const b = await (await api(`/v1/sessions/${session_id}/briefs`, { method: "POST", body: JSON.stringify({ brief: "second" }) })).json();
 
     await waitTerminal(session_id, a.trace_id);
     await waitTerminal(session_id, b.trace_id);
@@ -121,8 +121,8 @@ describe("queue", () => {
     writeFileSync(marksFile, "");
     const s1 = await (await api("/v1/sessions", { method: "POST" })).json();
     const s2 = await (await api("/v1/sessions", { method: "POST" })).json();
-    const r1 = await (await api(`/v1/sessions/${s1.session_id}/briefs`, { method: "POST", body: JSON.stringify({ brief: "sessão 1" }) })).json();
-    const r2 = await (await api(`/v1/sessions/${s2.session_id}/briefs`, { method: "POST", body: JSON.stringify({ brief: "sessão 2" }) })).json();
+    const r1 = await (await api(`/v1/sessions/${s1.session_id}/briefs`, { method: "POST", body: JSON.stringify({ brief: "session 1" }) })).json();
+    const r2 = await (await api(`/v1/sessions/${s2.session_id}/briefs`, { method: "POST", body: JSON.stringify({ brief: "session 2" }) })).json();
 
     await waitTerminal(s1.session_id, r1.trace_id);
     await waitTerminal(s2.session_id, r2.trace_id);
@@ -138,7 +138,7 @@ describe("queue", () => {
 describe("SSE", () => {
   test("streams the run's audit events and closes when the run finishes", async () => {
     const { session_id } = await (await api("/v1/sessions", { method: "POST" })).json();
-    const r = await (await api(`/v1/sessions/${session_id}/briefs`, { method: "POST", body: JSON.stringify({ brief: "com stream" }) })).json();
+    const r = await (await api(`/v1/sessions/${session_id}/briefs`, { method: "POST", body: JSON.stringify({ brief: "with stream" }) })).json();
 
     const res = await api(`/v1/sessions/${session_id}/runs/${r.trace_id}/events`);
     expect(res.headers.get("content-type")).toContain("text/event-stream");
@@ -170,7 +170,7 @@ describe("SSE", () => {
   test("a client that disconnects mid-run does not take the server down with it", async () => {
     process.env.FIXTURE_MS = "600";
     const { session_id } = await (await api("/v1/sessions", { method: "POST" })).json();
-    const r = await (await api(`/v1/sessions/${session_id}/briefs`, { method: "POST", body: JSON.stringify({ brief: "desconecta cedo" }) })).json();
+    const r = await (await api(`/v1/sessions/${session_id}/briefs`, { method: "POST", body: JSON.stringify({ brief: "disconnects early" }) })).json();
 
     const res = await api(`/v1/sessions/${session_id}/runs/${r.trace_id}/events`);
     // Cancel while the run is still in flight — this is exactly what left

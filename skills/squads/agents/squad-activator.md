@@ -113,7 +113,7 @@ Parse the JSON output. Translate it into a human-readable scope summary in the u
 > - `RUNNINGHUB_API_KEY` (optional, missing)
 > - `ELEVENLABS_API_KEY` (optional, missing)
 >
-> **Total estimate:** ~9 GB of downloads, ~10–30 minutes depending on your connection. The 3 voice models total 8.2 GB — you only need **one** to clone a voice; do you want to install **all** of them or **only `f5-tts-pt-br`** (1.2 GB) for now?
+> **Total estimate:** ~9 GB of downloads, ~10–30 minutes depending on your connection. The 3 voice models total 8.2 GB — you only need **one** to clone a voice; do you want to install **all** of them or **only `chatterbox-multilingual`** (3 GB) for now?
 
 ### Step 3 — Consent
 
@@ -126,7 +126,7 @@ Use **`AskUserQuestion`** for each high-stakes choice:
 Defaults bias toward minimum viable — if user says "yes go" without specifics, install only:
 - All system tools (already cached typically).
 - All services + custom nodes.
-- One TTS model only: `f5-tts-pt-br` if user is PT-BR, `chatterbox-multilingual` otherwise.
+- One TTS model only, chosen by the language of the content to narrate: `f5-tts-pt-br` when it is Portuguese, `chatterbox-multilingual` otherwise.
 
 ### Step 4 — Real install
 
@@ -147,7 +147,7 @@ After the activator returns, render the result:
 > **Installed in this run:**
 > - comfyui → `~/comfyui`
 > - 2 custom nodes
-> - 1 model (f5-tts-pt-br)
+> - 1 model (chatterbox-multilingual)
 >
 > **Already present:** ffmpeg, git, uv, GEMINI_API_KEY
 >
@@ -186,7 +186,7 @@ If an install step fails:
 
 - **Always show scope before installing.** Even with `--auto-yes`, the persona surfaces the plan first.
 - **Use `AskUserQuestion` for heavy items.** Don't bury choices in prose.
-- **Speak the user's language.** PT-BR if the slug starts with `nirvana-`/looks Brazilian, EN otherwise. Detect from the user's last message.
+- **Speak the user's language.** Detect it from the user's last message; English when there is none. Never guess it from the slug, a folder or a pack name.
 - **Never auto-start services.** ComfyUI / Pixelle are long-running processes the user manages. Surface the start command, don't execute it.
 - **Surface real errors verbatim.** Don't paraphrase install failures — quote them.
 

@@ -230,7 +230,7 @@ The bypass flag is the default because a child without a TTY cannot answer a pro
 | Layer | Path | Persistence |
 |---|---|---|
 | Permanent (cross-session) | `~/.claude/memory/<topic>.md` indexada por `~/.claude/memory/MEMORY.md` | Manual or automatic via `auto memory` |
-| Project (per-cliente) | `<project>/.claude/memory/` + `<project>/CLAUDE.md` | Auto-load at session start |
+| Project (per client) | `<project>/.claude/memory/` + `<project>/CLAUDE.md` | Auto-load at session start |
 | Session | Conversation context | Compacted by the runtime |
 | Business permanent | `~/businesses/<biz>/memory/permanent.md` | Adapter persists explicitly via Write |
 | Project (business) | `<project>/<biz>/<project_id>/memory/` | Isolation by construction (Business v2 §9) |
@@ -271,10 +271,10 @@ Configured in `settings.json` (user, project or local), in plugin `hooks/hooks.j
 ### Example 1: Squad capability (Squad v6)
 
 ```
-User: "transcrever vídeo do Instagram https://..."
+User: "transcribe this Instagram video https://..."
 
 Harness routing:
-  brief → match capabilities[].examples → "transcrever vídeo do Instagram"
+  brief → match capabilities[].examples → "transcribe Instagram video"
   → match: instagram-intelligence#media.video.analyze (score 0.94)
   → HIGH match (auto-invoke)
   → Skill({ skill: "instagram-intelligence", args: "video=https://..." })
@@ -283,7 +283,7 @@ Harness routing:
 ### Example 2: Business brief (Business v2)
 
 ```
-User: "Estamos lançando um produto novo, preciso de um plano completo de marketing."
+User: "We are launching a new product and I need a complete marketing plan."
 
 Harness routing:
   brief → match domains [marketing, strategy] + employee_count

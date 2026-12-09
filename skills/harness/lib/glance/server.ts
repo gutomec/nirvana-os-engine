@@ -1429,7 +1429,7 @@ export async function startServer(opts: ServerOptions) {
       }
 
       // ─── Runtime routing rules (USE_* / NOT_USE_*) — dynamic keys, outside the
-      //     static whitelist. Each rule is natural language: "USE_CODEX=quando gerar imagens".
+      //     static whitelist. Each rule is natural language: "USE_CODEX=when generating images".
       //     GET reads them all; PUT writes/deletes (gated by allow-actions).
       const RULE_KEY_RE = /^(NOT_USE|USE)_[A-Z0-9_]+$/;
       if (p === "/api/config/rules" && req.method === "GET") {
@@ -1630,13 +1630,13 @@ export async function startServer(opts: ServerOptions) {
 
       // ─── Static frontend ───
       // no-store on ALL assets: without it the browser serves glance.js/css from
-      // cache after an engine update — the classic "atualizei mas continua quebrado"
+      // cache after an engine update — the classic "I updated but it is still broken"
       // cause. Assets are small and local; always revalidate.
       if (p === "/" || p === "/index.html") {
         // __ASSET_VER__ becomes the boot timestamp: each Glance restart changes
         // the asset URLs (glance.js?v=…), forcing the browser to fetch the new
         // version even with an old cached copy. Shields against the
-        // "reiniciei o glance mas o browser continua com o js antigo" case.
+        // "I restarted Glance but the browser still runs the old JS" case.
         const html = readView("index.html")
           .replace("__GLANCE_THEME__", opts.theme)
           .replaceAll("__ASSET_VER__", assetVersion());
@@ -2282,7 +2282,7 @@ interface ActionDef {
   mutating: boolean;
   cwd?: () => string | undefined;
   lane?: "maintenance" | "chat";
-  // Deriva o trace_id/chatId a ser devolvido (para o cliente assinar o stream do run).
+  // Derives the trace_id/chatId to return (so the client can subscribe to the run's stream).
   traceId?: (body: any) => string | null;
 }
 

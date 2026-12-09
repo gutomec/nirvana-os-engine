@@ -286,19 +286,19 @@ describe("Glance settings take effect on the next child dispatch", () => {
       return child.argv().env;
     };
 
-    const before = await dispatch("m-before", "Produza o relatório");
+    const before = await dispatch("m-before", "Produce the report");
     expect(before.NIRVANA_GAUNTLET_EVALUATOR).toBeUndefined();
     expect(before.NIRVANA_MULTI_TARGET_KILL_SWITCH).toBe("0");
     expect(before.NIRVANA_PROJECT_ROOT).toBe(setup.project);
 
     expect((await put(base, "gauntlet.evaluator", { value: "judge-x", scope: "project" })).status).toBe(200);
     expect((await put(base, "multi_target.enabled", { value: false, scope: "global" })).status).toBe(200);
-    const after = await dispatch("m-after", "Produza o relatório de novo");
+    const after = await dispatch("m-after", "Produce the report again");
     expect(after.NIRVANA_GAUNTLET_EVALUATOR).toBe("judge-x");
     expect(after.NIRVANA_MULTI_TARGET_KILL_SWITCH).toBe("1");
 
     expect((await del(base, "gauntlet.evaluator", "project")).status).toBe(200);
-    const unset = await dispatch("m-unset", "Produza o relatório uma terceira vez");
+    const unset = await dispatch("m-unset", "Produce the report a third time");
     expect(unset.NIRVANA_GAUNTLET_EVALUATOR).toBeUndefined();
     expect(unset.NIRVANA_MULTI_TARGET_KILL_SWITCH).toBe("1");
     expect(auditEvents(setup).map((event) => [event.key, event.to])).toEqual([["gauntlet.evaluator", "judge-x"], ["multi_target.enabled", false], ["gauntlet.evaluator", null]]);

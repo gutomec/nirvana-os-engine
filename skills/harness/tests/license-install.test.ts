@@ -1,8 +1,8 @@
 // license-install.test.ts — installing a license must not require reinstalling
 // the pack.
 //
-// A Windows buyer ran `nrv update genesis-circle` and got "Sem PROVENANCE com
-// license_key". The message named the two paths searched (good) and then told
+// A Windows buyer ran `nrv update genesis-circle` and was told no PROVENANCE
+// with a license_key was found. The message named the two paths searched (good) and then told
 // them to re-run `bun setup.ts` — the whole pack installer — to copy one small
 // file. That is the only route that existed: the copy lives inside setup.ts.
 import { describe, expect, test, afterAll } from "bun:test";
@@ -102,7 +102,7 @@ describe("nrv license install", () => {
     const h = home("unsigned"); pack(h);
     const r = run(h, ["install"]);
     expect(r.status).toBe(0);
-    expect(r.stdout).toMatch(/não assinada|unsigned/i);
+    expect(r.stdout).toMatch(/unsigned/i);
   }, 30_000);
 });
 

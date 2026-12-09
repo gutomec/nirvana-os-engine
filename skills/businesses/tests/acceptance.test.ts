@@ -24,11 +24,11 @@ function business(employees: Record<string, string>): string {
 
 describe("readAcceptance", () => {
   test("a role's criteria become requirements, blocking by default and namespaced", () => {
-    const dir = business({ "brief-intake": "acceptance:\n  - id: sources_cited\n    description: Cada afirmação cita a fonte\n  - id: one_page\n    description: Cabe em uma página\n    blocking: false\n    minimum_score: 0.6\n" });
+    const dir = business({ "brief-intake": "acceptance:\n  - id: sources_cited\n    description: Every claim cites its source\n  - id: one_page\n    description: Fits on one page\n    blocking: false\n    minimum_score: 0.6\n" });
     const read = readAcceptance(dir, ["brief-intake"], { minimumScore: 0.85 });
     expect(read.requirements).toEqual([
-      { id: "acceptance.sources_cited", description: "Cada afirmação cita a fonte", capability: "quality.specification_conformance", blocking: true, minimumScore: 0.85 },
-      { id: "acceptance.one_page", description: "Cabe em uma página", capability: "quality.specification_conformance", blocking: false, minimumScore: 0.6 },
+      { id: "acceptance.sources_cited", description: "Every claim cites its source", capability: "quality.specification_conformance", blocking: true, minimumScore: 0.85 },
+      { id: "acceptance.one_page", description: "Fits on one page", capability: "quality.specification_conformance", blocking: false, minimumScore: 0.6 },
     ]);
   });
 
@@ -44,21 +44,21 @@ describe("readAcceptance", () => {
 
   test("the same id declared by two roles contributes one requirement", () => {
     const dir = business({
-      "a-role": "acceptance:\n  - id: house_rule\n    description: A regra da casa\n",
-      "b-role": "acceptance:\n  - id: house_rule\n    description: A mesma regra, copiada\n",
+      "a-role": "acceptance:\n  - id: house_rule\n    description: The house rule\n",
+      "b-role": "acceptance:\n  - id: house_rule\n    description: The same rule, copied\n",
     });
     expect(readAcceptance(dir).requirements.map(item => item.id)).toEqual(["acceptance.house_rule"]);
   });
 
   test("entries with a path are the completeness promise; the rest is ignored there", () => {
-    const dir = business({ "brief-intake": "acceptance:\n  - id: has_report\n    description: Entrega o relatório\n    path: report.md\n    min_bytes: 10\n  - id: no_path\n    description: Sem arquivo\n" });
+    const dir = business({ "brief-intake": "acceptance:\n  - id: has_report\n    description: Delivers the report\n    path: report.md\n    min_bytes: 10\n  - id: no_path\n    description: No file\n" });
     expect(readAcceptance(dir).paths).toEqual([{ path: "report.md", minBytes: 10 }]);
   });
 
   test("a malformed or absent business is an empty contract, never a throw", () => {
     expect(readAcceptance("/definitely/not/here")).toEqual({ entries: [], requirements: [], paths: [] });
     const dir = business({ "broken": "acceptance: not-a-list\n" });
-    fs.writeFileSync(path.join(dir, "employees", "no-frontmatter.md"), "# nada\n", "utf8");
+    fs.writeFileSync(path.join(dir, "employees", "no-frontmatter.md"), "# nothing\n", "utf8");
     expect(readAcceptance(dir).entries).toEqual([]);
   });
 
@@ -100,14 +100,14 @@ describe("verify-deliverable reads the acceptance promise", () => {
     const projectDir = path.join(root, "outputs", "prj_1");
     const outputsRoot = path.join(projectDir, "deliverables");
     fs.mkdirSync(outputsRoot, { recursive: true });
-    fs.writeFileSync(path.join(projectDir, "brief.md"), "Produza o relatório.\n", "utf8");
+    fs.writeFileSync(path.join(projectDir, "brief.md"), "Produce the report.\n", "utf8");
     for (const [name, body] of Object.entries(files)) fs.writeFileSync(path.join(outputsRoot, name), body, "utf8");
     return { cwd: root, outputsRoot };
   }
 
   test("a promised path that exists passes, and manifest_source names the acceptance", () => {
-    const bizDir = business({ "brief-intake": "acceptance:\n  - id: has_report\n    description: Entrega o relatório\n    path: report.md\n    min_bytes: 10\n" });
-    const { cwd, outputsRoot } = project({ "report.md": "Um relatório com corpo suficiente para não ser stub.\n" });
+    const bizDir = business({ "brief-intake": "acceptance:\n  - id: has_report\n    description: Delivers the report\n    path: report.md\n    min_bytes: 10\n" });
+    const { cwd, outputsRoot } = project({ "report.md": "A report with enough body not to be a stub.\n" });
     const saved = process.cwd();
     try {
       process.chdir(cwd);
@@ -117,7 +117,7 @@ describe("verify-deliverable reads the acceptance promise", () => {
   });
 
   test("a promised path that is missing fails, naming the file", () => {
-    const bizDir = business({ "brief-intake": "acceptance:\n  - id: has_report\n    description: Entrega o relatório\n    path: report.md\n" });
+    const bizDir = business({ "brief-intake": "acceptance:\n  - id: has_report\n    description: Delivers the report\n    path: report.md\n" });
     const { cwd, outputsRoot } = project({});
     const saved = process.cwd();
     try {
@@ -137,7 +137,7 @@ describe("verify-deliverable reads the acceptance promise", () => {
     const squadOut = path.join(cwd, "outputs", "prj_1", "squads", "brandcraft", "outputs");
     fs.mkdirSync(squadOut, { recursive: true });
     const report = path.join(squadOut, "01-veredicto.md");
-    fs.writeFileSync(report, "Um veredicto com corpo suficiente para não ser stub.\n", "utf8");
+    fs.writeFileSync(report, "A verdict with enough body not to be a stub.\n", "utf8");
     fs.writeFileSync(path.join(cwd, "outputs", "prj_1", "squads", "brandcraft", "deliverables.json"), JSON.stringify({ deliverables: [report] }), "utf8");
     const saved = process.cwd();
     try {
@@ -150,7 +150,7 @@ describe("verify-deliverable reads the acceptance promise", () => {
 
   test("a business that promises nothing: the run's outputs are the promise at outcome altitude, the brief regex under prescriptive", () => {
     const bizDir = business({ "brief-intake": "acceptance:\n  - id: quality\n    description: Sem path\n" });
-    const { cwd, outputsRoot } = project({ "report.md": "conteúdo" });
+    const { cwd, outputsRoot } = project({ "report.md": "content" });
     const saved = process.cwd();
     const altitude = process.env.NIRVANA_BRIEF_ALTITUDE;
     try {

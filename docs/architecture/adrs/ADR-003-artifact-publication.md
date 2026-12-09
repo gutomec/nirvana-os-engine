@@ -1,20 +1,20 @@
-# ADR-003: identidade e publicação de artifacts
+# ADR-003: artifact identity and publication
 
-**Status:** proposto
-**Requisitos:** RK-004
+**Status:** proposed
+**Requirements:** RK-004
 
-## Contexto
+## Context
 
-A verificação atual depende de `business_slug` e paths podem divergir entre staging, outputs root e destino pedido pelo usuário.
+Current verification depends on `business_slug`, and paths can diverge between staging, the outputs root and the destination the user asked for.
 
-## Decisão
+## Decision
 
-Todo Run produz um Artifact Manifest neutro. Cada revision contém identidade, digest, bytes, media type, classificação, producer, staging URI e published URI. Publication é stage, flush, hash, validate, atomic publish e journal. Gate referencia revisions imutáveis.
+Every Run produces a neutral Artifact Manifest. Each revision holds identity, digest, bytes, media type, classification, producer, staging URI and published URI. Publication is stage, flush, hash, validate, atomic publish and journal. The gate references immutable revisions.
 
-## Consequências
+## Consequences
 
-Business, squad e `agent-x` usam o mesmo verifier. Correções criam revision nova. Paths externos exigem policy e publish explícito. Symlink e TOCTOU entram na threat model.
+Business, squad and `agent-x` use the same verifier. Corrections create a new revision. External paths require policy and an explicit publish. Symlinks and TOCTOU are part of the threat model.
 
-## Alternativas rejeitadas
+## Rejected alternatives
 
-Verificação por business; confiar em path sem digest; sobrescrever artifact aprovado durante revision.
+Verification per business; trusting a path without a digest; overwriting an approved artifact during a revision.

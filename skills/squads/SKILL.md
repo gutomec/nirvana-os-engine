@@ -1,6 +1,6 @@
 ---
 name: squads
-description: "Squad lifecycle skill. Use when asked to create, validate, inspect, list, or migrate squads — portable AI agent teams with workflows. Triggers on: create squad, list squads, inspect squad, validate squad, migrate squad, adapters. For EXECUTION of production briefs ('use the squad X', 'orquestre via squad', 'rode via squad'), hand it to the harness (read `~/.nirvana/skills/harness/SKILL.md` and follow it) instead — it carries the maestro intelligence and dispatches the right squad capability."
+description: "Squad lifecycle skill. Use when asked to create, validate, inspect, list, or migrate squads — portable AI agent teams with workflows. Triggers on: create squad, list squads, inspect squad, validate squad, migrate squad, adapters. For EXECUTION of production briefs ('use the squad X', 'orchestrate through the squad', 'run it through the squad'), hand it to the harness (read `~/.nirvana/skills/harness/SKILL.md` and follow it) instead — it carries the maestro intelligence and dispatches the right squad capability."
 compatibility: "Requires the Nirvana-OS engine: the `nrv` CLI and Bun on PATH. Install: curl -fsSL https://gutomec.github.io/nirvana-os-engine/install.sh | bash (Windows: irm https://gutomec.github.io/nirvana-os-engine/install.ps1 | iex). Runtime-agnostic — no dependency on any specific agent CLI. Squad activation may install large dependencies and needs an interactive consent primitive."
 tools: [Read, Write, Edit, Glob, Grep, Bash]
 maxTurns: 50
@@ -11,7 +11,7 @@ metadata:
   openclaw:
     emoji: "🛠️"
     requires:
-      # Todo script do Nirvana é Bun-nativo: sem bun a skill aparece e falha.
+      # Every Nirvana script is Bun-native: without bun the skill shows up and fails.
       bins: ["bun"]
 ---
 
@@ -285,7 +285,7 @@ When creating a NEW squad, ALWAYS:
 13. Set memory GC policy if persistent memory is used.
 13b. Host-side dependencies go in `dependencies.yaml`: `system:` programs, `env_vars:` credentials (with `required:` and a `description:`), and `mcps:` MCP servers (`name`, `purpose`, `required`). A squad never runs an MCP server: the runtime that executes it does, from its own configuration; the declaration is what lets `nrv activate`, `nrv doctor` and the dispatch preflight tell the operator what to configure (`SQUAD_PROTOCOL_V6.md` §9.3).
 14. Validate with the admission gate: `nrv validate squad <slug|path>` (add `--fix` for the mechanical repairs). The validator it runs is Zod, in `~/.nirvana/skills/_shared/validators/validators.ts`.
-15. **Routing metadata, contract-complete** — every capability MUST carry the discovery fields per `~/.nirvana/skills/_shared/ROUTING_METADATA_CONTRACT.md`: `description` in canonical English, concrete and front-loaded (§1); `produces` as artifact-type slugs (§3); `keywords` as multilingual synonym groups — EN + PT (+ES where natural), accented AND unaccented forms (§4); `example_briefs` ≥3 with at least one EN and one PT, symptom-phrased, covering conjugated and infinitive verb forms (§5); `not_for` as short token lists of 2-4 content words, never sentences (§6). Empty or truncated metadata is a creation defect, not a stylistic choice.
+15. **Routing metadata, contract-complete** — every capability MUST carry the discovery fields per `~/.nirvana/skills/_shared/ROUTING_METADATA_CONTRACT.md`: `description` in canonical English, concrete and front-loaded (§1); `produces` as artifact-type slugs (§3); `keywords` as multilingual synonym groups — English first, plus the forms in the languages the users write in, accented AND unaccented (§4); `example_briefs` ≥3 with at least one in English (other languages welcome), symptom-phrased, covering conjugated and infinitive verb forms (§5); `not_for` as short token lists of 2-4 content words, never sentences (§6). Empty or truncated metadata is a creation defect, not a stylistic choice.
 16. **Self-retrieval gate (blocking) — creation is NOT done until it passes.** After indexing, run:
     ```bash
     bun ~/.nirvana/skills/_shared/scripts/self-retrieval-gate.ts <squad-slug>

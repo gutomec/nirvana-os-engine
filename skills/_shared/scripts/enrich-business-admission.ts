@@ -6,8 +6,8 @@
  *
  * THE FINDINGS IT ANSWERS
  *
- *   routing_metadata_incomplete   `not_for` absent, or example_briefs in one
- *                                 language only (§6.9). The router reads both.
+ *   routing_metadata_incomplete   `not_for` absent, or no English example_brief
+ *                                 (§6.9). Other languages are optional.
  *   auto_route_never_fires        a pattern that fires against no example_brief
  *                                 (§13.2). Measured on the pack sources
  *                                 2026-09-02: 341 of them across 27 businesses,
@@ -27,8 +27,8 @@
  *                    firing), no "(use X)" suffix, no colon.
  *   example_briefs   existing + new, deduped, ≤30, every new one 20-1000 chars
  *                    and free of the business's own slug (§5); afterwards the
- *                    set classifies as BOTH pt and en by the gate's own
- *                    `classify`.
+ *                    set carries at least one brief the gate's own `classify`
+ *                    reads as en.
  *   routes           3-16, `(?i)` prefix (the gate compiles case-insensitive
  *                    ONLY with the prefix; the runtime router always does —
  *                    the prefix is the one form both agree on), compiles, is
@@ -103,7 +103,7 @@ export function needsOf(findings: Array<{ id: string; evidence?: string }>): Nee
   const ev = rmi?.evidence ?? "";
   return {
     notFor: /\bnot_for\b/.test(ev),
-    briefLangs: /example_briefs in both/.test(ev),
+    briefLangs: /English example_brief/.test(ev),
     routes: findings.some((f) => f.id === "auto_route_never_fires"),
     readme: findings.some((f) => f.id === "readme_thin" || f.id === "readme_missing"),
   };
@@ -140,7 +140,7 @@ export function validateGenerated(
   if (briefs.length > EXAMPLE_BRIEFS_MAX) errors.push(`example_briefs: ${briefs.length} after merge — cap is ${EXAMPLE_BRIEFS_MAX}; add fewer`);
   if (ctx.needs.briefLangs || ctx.needs.routes) {
     const langs = new Set(briefs.map(classify));
-    if (!langs.has("en") || !langs.has("pt")) errors.push(`example_briefs: need BOTH en and pt after merge — found ${[...langs].sort().join("+") || "none"} (the gate's classify counts language markers; write a brief a native would type)`);
+    if (!langs.has("en")) errors.push(`example_briefs: need at least one English brief after merge — found ${[...langs].sort().join("+") || "none"} (the gate's classify counts language markers; write a brief a native would type)`);
   }
 
   // ── routes ──
@@ -179,6 +179,7 @@ export function validateGenerated(
       const lines = readme.split("\n").length;
       if (lines < README_MIN_LINES) errors.push(`readme: ${lines} lines — the gate wants at least ${README_MIN_LINES}`);
       const lower = readme.toLowerCase();
+      // The gate's README groups, in English and Portuguese: the library writes in both. i18n-user-facing
       const groups = [["## "], ["employee", "funcionário", "cargo", "role", "seat"], ["usage", "uso", "como", "getting started"], ["domain", "domínio", "description", "descrição", "sobre", "what it"]];
       const covered = groups.filter((gr) => gr.some((kw) => lower.includes(kw))).length;
       if (covered < 3) errors.push(`readme: covers ${covered}/4 of the section groups the gate looks for (headings, employees, usage, domain)`);
@@ -269,18 +270,18 @@ function seatDigest(b: BusinessRead): string {
 const CONTRACT = `
 THE CONTRACT (Business Protocol 2.0 §6.9 and §13.2, distilled):
 - not_for: 4-20 SHORT entries, 3-25 characters each, 2-4 content words. A fence is a token the
-  router penalises by substring — "recrutar desenvolvedor", "hire developers", "on-call 24x7".
-  PT and EN are SEPARATE entries. Never a sentence, never "(use X)", never a colon. Only what
+  router penalises by substring — "hire developers", "on-call 24x7". English first; when the business
+  is written in another language, its forms are SEPARATE entries too. Never a sentence, never "(use X)", never a colon. Only what
   the business genuinely refuses — a defensive fence removes it from a comparison it might win.
 - example_briefs_add: new briefs written as a REAL user types them — first person, symptom
   language, conjugated AND infinitive verb forms, concrete nouns of the domain. 20-1000 chars.
-  Add what is needed so the set carries BOTH English and Portuguese and so every route below
-  fires on at least one brief. Never include the business's own slug.
+  Add what is needed so the set carries at least one English brief (plus the business's own language
+  when it is not English) and so every route below fires on at least one brief. Never include the business's own slug.
 - routes: the auto_routes of routing.yaml, REPLACING the current ones. Each pattern is a regex
-  with the (?i) prefix, PT and EN in one alternation, verb STEMS (escrev\\w* covers
-  escrever/escreva/escrevendo), accent variants where diacritics occur (c[oó]digo), anchored on
-  content nouns — never scaffold words (quero, preciso, please, help). First match wins: order
-  SPECIFIC to GENERAL, and give each route a one-line "why" when its position matters.
+  with the (?i) prefix, the English and the business's own language forms in one alternation, verb
+  STEMS (translat\\w* covers translate/translated/translating), accent variants where diacritics
+  occur (caf[eé]), anchored on content nouns — never scaffold words (want, need, please, help).
+  First match wins: order SPECIFIC to GENERAL, and give each route a one-line "why" when its position matters.
   route_to names a seat that RECEIVES briefs: the intake seat, the leads/heads, and cross-cutting
   utility seats (QA, security, compliance). An individual contributor is reached through the org
   chart by its lead, never by routing a whole brief around the lead. Every route MUST fire on at
@@ -300,7 +301,7 @@ export function buildPrompt(slug: string, dir: string, b: BusinessRead, needs: N
   if (needs.readme) wanted.push('"readme": string   // the full README.md as Markdown');
   return [
     `You are completing the buyer-facing surface of the Nirvana-OS business "${slug}" so it passes the admission gate.`,
-    "Your ONLY output is one JSON object — no prose, no markdown fences. UTF-8, PT-BR diacritics intact, no trailing commas.",
+    "Your ONLY output is one JSON object — no prose, no markdown fences. UTF-8, diacritics intact, no trailing commas.",
     "",
     CONTRACT,
     "",
@@ -448,7 +449,7 @@ export async function enrichBusinessDir(dir: string, ctx: RunCtx, opts: { dry?: 
     const problems: string[] = [];
     if (sumAfter.errors > report.findings_before.errors) problems.push(`errors grew ${report.findings_before.errors} → ${sumAfter.errors}: ${after.filter((f) => f.severity === "error").map((f) => f.id).join(", ")}`);
     if (needs.notFor && afterNeeds.notFor) problems.push("not_for still reported missing");
-    if ((needs.briefLangs || needs.routes) && afterNeeds.briefLangs) problems.push("example_briefs still in one language per the gate");
+    if ((needs.briefLangs || needs.routes) && afterNeeds.briefLangs) problems.push("example_briefs still lack an English brief per the gate");
     if (needs.routes && sumAfter.dead_routes > 0) problems.push(`${sumAfter.dead_routes} route(s) still fire on no brief per the gate`);
     if (needs.readme && afterNeeds.readme) problems.push("README still thin per the gate");
     try {

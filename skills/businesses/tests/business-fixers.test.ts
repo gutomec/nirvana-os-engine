@@ -306,14 +306,14 @@ describe("manifest and routing fixers", () => {
   test("auto_routes_relocate moves every route and drops none", () => {
     const r = root();
     const dir = businessFixture(r, "relocate-biz", {
-      manifestExtra: 'auto_routes:\n  - pattern: "(?i)fixture report"\n    route_to: ceo\n  - pattern: "(?i)relatorio"\n    route_to: ceo',
+      manifestExtra: 'auto_routes:\n  - pattern: "(?i)fixture report"\n    route_to: ceo\n  - pattern: "(?i)summary report"\n    route_to: ceo',
       routing: 'brief_intake:\n  default_employee: ceo\nauto_routes:\n  - pattern: "(?i)fixture report"\n    route_to: ceo\n',
     });
     const { first } = twice(dir, "auto_routes_relocate");
     expect(first.relocated).toBe(1);
     expect(first.deduplicated).toBe(1);
     expect(manifestOf(dir).auto_routes).toBeUndefined();
-    expect(routingOf(dir).auto_routes.map((x: any) => x.pattern)).toEqual(["(?i)fixture report", "(?i)relatorio"]);
+    expect(routingOf(dir).auto_routes.map((x: any) => x.pattern)).toEqual(["(?i)fixture report", "(?i)summary report"]);
     expect(routingOf(dir).brief_intake.default_employee).toBe("ceo");
   });
 

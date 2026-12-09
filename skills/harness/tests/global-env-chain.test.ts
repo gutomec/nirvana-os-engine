@@ -5,8 +5,8 @@
 // rules read only `~/.claude/.env`; and Glance — the panel a user actually
 // clicks — reads and writes `~/.env`, which nothing in the engine ever opened.
 //
-// So a person could open the cockpit, write "USE_CODEX: quando precisar gerar
-// imagens", press save, watch the panel report the rule as saved, reload the
+// So a person could open the cockpit, write "USE_CODEX: when images need
+// generating", press save, watch the panel report the rule as saved, reload the
 // page and see it still there — and no dispatch on that machine would ever
 // consult it. The same held for a global `LLM_CASCADE`.
 //
@@ -64,24 +64,24 @@ describe("a rule written in the cockpit reaches the dispatch", () => {
   }
 
   test("the project's own .env still wins over anything global", () => {
-    const root = home({ ".env": 'USE_CODEX="do projeto"\n' });
+    const root = home({ ".env": 'USE_CODEX="from the project"\n' });
     const rules = loadRuntimeRules(root, {} as NodeJS.ProcessEnv);
-    expect(rules.map((r) => [r.envKey, r.rule])).toEqual([["USE_CODEX", "do projeto"]]);
+    expect(rules.map((r) => [r.envKey, r.rule])).toEqual([["USE_CODEX", "from the project"]]);
   });
 
   test("a key defined twice keeps the first file that claimed it", () => {
-    const root = home({ ".env": 'USE_CODEX="do projeto"\n', "outro/.env": 'USE_CODEX="de outro lugar"\n' });
+    const root = home({ ".env": 'USE_CODEX="from the project"\n', "other/.env": 'USE_CODEX="from somewhere else"\n' });
     const rules = loadRuntimeRules(root, {} as NodeJS.ProcessEnv);
     expect(rules).toHaveLength(1);
-    expect(rules[0].rule).toBe("do projeto");
+    expect(rules[0].rule).toBe("from the project");
   });
 
   test("readEnvFile takes only what it is asked for — the rest of a personal dotfile is untouched", () => {
     // `~/.env` is a file people keep other things in. Entering the chain must
     // not mean the engine acts on anything but its own keys.
-    const root = home({ ".env": 'OPENAI_API_KEY="sk-segredo"\nUSE_CODEX="imagens"\n' });
+    const root = home({ ".env": 'OPENAI_API_KEY="sk-secret"\nUSE_CODEX="images"\n' });
     const parsed = readEnvFile(path.join(root, ".env"));
-    expect(parsed.OPENAI_API_KEY).toBe("sk-segredo");   // readEnvFile parses it,
+    expect(parsed.OPENAI_API_KEY).toBe("sk-secret");   // readEnvFile parses it,
     const rules = loadRuntimeRules(root, {} as NodeJS.ProcessEnv);
     expect(rules.map((r) => r.envKey)).toEqual(["USE_CODEX"]);   // the loader ignores it
   });

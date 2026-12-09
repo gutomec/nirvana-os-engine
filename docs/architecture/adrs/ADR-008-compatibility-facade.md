@@ -1,20 +1,20 @@
-# ADR-008: facade de compatibilidade e cutover vertical
+# ADR-008: compatibility facade and vertical cutover
 
-**Status:** proposto
-**Requisitos:** RT-006, GL-001
+**Status:** proposed
+**Requirements:** RT-006, GL-001
 
-## Contexto
+## Context
 
-Uma reescrita horizontal de driver, ledger, audit, Glance, projects e delivery teria rollback difícil e ameaçaria entidades existentes.
+A horizontal rewrite of driver, ledger, audit, Glance, projects and delivery would be hard to roll back and would threaten existing entities.
 
-## Decisão
+## Decision
 
-Introduzir uma facade entre callers e serviços legados. Novos contracts entram em shadow mode. Dual-write fica localizado na facade. Readers novos preferem projections e mantêm fallback. Cutover acontece uma projection e um fluxo vertical por vez, sempre após parity no corpus.
+Introduce a facade between callers and legacy services. New contracts enter in shadow mode. Dual-write stays localized in the facade. New readers prefer projections and keep a fallback. Cutover happens one projection and one vertical flow at a time, always after parity on the corpus.
 
-## Consequências
+## Consequences
 
-Businesses, squads e mind-clones não são reescritos. Campos legados permanecem em projections por janela definida. Cada fase possui flag, comparison, migration e rollback documentados.
+Businesses, squads and mind-clones are not rewritten. Legacy fields remain in projections for a defined window. Each phase has a documented flag, comparison, migration and rollback.
 
-## Alternativas rejeitadas
+## Rejected alternatives
 
-Big bang; migration automática de manifests; dual-write espalhado pelos callers; remover aliases antes do corpus atingir paridade.
+Big bang; automatic migration of manifests; dual-write scattered across callers; removing aliases before the corpus reaches parity.

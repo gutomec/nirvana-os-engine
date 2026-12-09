@@ -17,8 +17,9 @@ const DEFAULT_DIM = 256;
 // unreachable. The folded forms "a"/"as"/"e" are already listed; "tambem" is
 // deliberately NOT added — adding it WOULD change emitted vectors (see the
 // tokenizer-freeze note below).
+// Portuguese and English stopwords: the library and many users write in Portuguese.
 const STOPWORDS_PT_EN = new Set([
-  // PT-BR
+  // Portuguese (i18n-user-facing)
   "a", "o", "as", "os", "um", "uma", "uns", "umas",
   "de", "da", "do", "das", "dos", "para", "por", "com", "sem", "em",
   "no", "na", "nos", "nas", "ao", "aos", "que", "se",
@@ -106,12 +107,12 @@ export function cosine(a: Float32Array | number[], b: Float32Array | number[]): 
   return s;
 }
 
-// ── Backend neural OPCIONAL (transformers.js / ONNX, local, sem Python) ──────
-// Ativado por NIRVANA_EMBEDDER=transformers quando @huggingface/transformers
-// está instalado (opt-in via `nrv embeddings enable`). Roda em Bun puro. Se o
-// pacote ou o modelo estiverem ausentes, o chamador cai no hash_tfidf — o core
-// nunca depende disto (produto base continua zero-dep). Modelo default: MiniLM
-// multilíngue (384d, PT-BR-first).
+// ── Optional neural backend (transformers.js / ONNX, local, no Python) ──────
+// Enabled by NIRVANA_EMBEDDER=transformers when @huggingface/transformers is
+// installed (opt-in via `nrv embeddings enable`). Runs on plain Bun. When the
+// package or the model is missing, the caller falls back to hash_tfidf: the core
+// never depends on this (the base product stays zero-dependency). Default model:
+// multilingual MiniLM (384d).
 const DENSE_MODEL = process.env.NIRVANA_EMBEDDER_MODEL || "Xenova/paraphrase-multilingual-MiniLM-L12-v2";
 const DENSE_DIM = 384;
 
@@ -181,7 +182,7 @@ export async function resolveEmbedder(): Promise<Embedder> {
   return DEFAULT_EMBEDDER;
 }
 
-/** true se o backend neural está instalado e o modelo carrega. */
+/** True when the neural backend is installed and the model loads. */
 export async function neuralEmbedderAvailable(): Promise<boolean> {
   return !!(await loadExtractor());
 }

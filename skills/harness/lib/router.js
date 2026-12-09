@@ -55,18 +55,23 @@ const DEFAULT_THRESHOLDS = Object.freeze({
 // Verb cues for cheap WORK / RUN_ORG detection. Conservative — when both sets
 // match, return BOTH. Adapters can override via Stage 1 LLM call.
 // Only VERBS/adverbs of MANAGING an organization over time.
-// Business-context nouns ("empresa", "cliente", "business", "agência",
-// "campanha", "conta", "organização", "conglomerado") were removed from here (E2):
-// they described the brief's TOPIC/object ("landing para a empresa do meu cliente"),
+// Business-context nouns ("company", "client", "business", "agency",
+// "campaign", "account", "organization", "conglomerate", in both languages)
+// were removed from here (E2): they described the brief's TOPIC/object
+// ("a landing page for my client's company"),
 // not an order to manage an organization of the system — and made the intent gate
 // hide ALL squad_capabilities. Such a noun should only signal RUN_ORG when
 // accompanied by a management verb, which these verbs already cover.
+// English and Portuguese forms: the library and many users write in Portuguese.
+// i18n-user-facing: PT verb data matched against user input
 const RUN_ORG_VERBS = [
   'manage', 'manager', 'run', 'rodar', 'gerenciar', 'gerir', 'organizar',
   'organize', 'orchestrate', 'orquestrar',
   'ongoing', 'continuo', 'recorrente', 'mensalmente', 'monthly', 'quarter',
   'trimestre',
 ];
+// English and Portuguese forms, matched against user input.
+// i18n-user-facing: PT verb data matched against user input
 const WORK_VERBS = [
   'create', 'criar', 'design', 'desenhar', 'audit', 'auditar', 'transcribe',
   'transcrever', 'translate', 'traduzir', 'write', 'escrever', 'generate',
@@ -141,11 +146,11 @@ function stage1IntentClassify(brief, ctx) {
 // punctuation — and it does not, in three ways measured over the 686 routes
 // of the live library:
 //
-//   `seguran[çc]a`  -> ["seguran","cc"]   a brief says "seguranca"; neither is it
+//   `seguran[çc]a`  -> ["seguran","cc"]   a brief says "seguranca" (PT "security"); neither is it
 //   `\bLCP\b`       -> ["blcp"]           the guard glues onto the acronym
 //   `.{0,24}?`      -> ["0","24"]         a gap width becomes vocabulary
 //
-// The first is the one that matters: PT-BR routes spell every accented word
+// The first is the one that matters: Portuguese routes spell every accented word
 // as a character class, so the class sits INSIDE the word and splits it. 101
 // of the 400 regex-shaped routes carry at least one such wound.
 //
@@ -355,7 +360,8 @@ function extractRoutePatternLiterals(pattern, opts) {
  *
  * Multiplied wins two cases and loses none. voicecraft's TTS route goes rank
  * 7 -> 2 and tracking-360's rank 12 -> 10: both patterns are built from
- * `ger(ar|e|ando) (o |um |este )?(áudio|voz)`-shaped groups, where the prefix
+ * `ger(ar|e|ando) (o |um |este )?(áudio|voz)`-shaped groups (Portuguese for
+ * "generate the audio/voice"), where the prefix
  * is the word that carries the meaning and the branches are inflections. Flat
  * indexes `ger` once and the inflections once each; multiplied repeats the
  * prefix per branch, which is the term frequency the brief actually queries.
@@ -529,7 +535,7 @@ function buildMatchDocs(squadsRegistry, businessesRegistry) {
 
   // Per-squad doc (routing-360 Phase 2): the registry emits a squad-level
   // `description` (Phase 2.1) that no doc consumed — briefs phrased at the
-  // squad's altitude ("societário e sucessão para escritório contábil") only
+  // squad's altitude ("corporate and succession law for an accounting firm") only
   // matched if some capability happened to share the vocabulary. One doc per
   // squad entry: name + description + domains + capability ids + keywords.
   // example_briefs and produces are deliberately EXCLUDED — they already power
@@ -644,9 +650,8 @@ function buildMatchDocs(squadsRegistry, businessesRegistry) {
         // so BM25 favors brief→pattern matches over generic descriptions.
         //
         // ×2 is measured, and ×3 and beyond were REJECTED. Sweeping the weight
-        // on the live corpus against the PT-BR criterion brief (the quoted
-        // brief is data, not prose: i18n-user-facing)
-        // "preciso de uma revisão de segurança no meu monorepo":
+        // on the live corpus against the Portuguese criterion brief "I need a
+        // security review of my monorepo":
         // ×1 puts sf-security-engineer at rank 32, ×2 at 25,
         // ×3 at 24, and ×4, ×6 and ×8 all at 24-23. The term frequency
         // saturates — BM25's k1 caps what repetition buys — while the document
@@ -714,8 +719,8 @@ function countMatchedContentTokens(brief, docText, aliases) {
 // NOTE deliberately NOT done: re-querying BM25 with the expanded token set.
 // Measured 2026-08-05 on the live corpus: appending 30-47 alias siblings to a
 // 5-token query hands the ranking to IDF-rare junk from loose groups
-// ("criar"→"whatsapp", "copy"→"meta") — the winner for "escreva um livro
-// digital…" became tracking-360-backend. Alias groups are used ONLY to
+// ("criar" (create)→"whatsapp", "copy"→"meta") — the winner for "write a
+// digital book…" (a Portuguese brief) became tracking-360-backend. Alias groups are used ONLY to
 // re-score COVERAGE of the already-retrieved candidates (bm25.coverage with
 // the alias map), which is immune to that failure mode: an out-of-domain
 // brief gains nothing because its tokens have no groups pointing at the
@@ -837,8 +842,9 @@ function applyAdjustments(results, intent, briefText) {
     // `singularity`/`nirvana` → 1.5, `master`/`elite`/`premium`/`cinematic`/
     // `studio`/`forge` → 1.2 (v4-capability-inferrer, now always 1.0). A brand
     // prefix is not evidence that a capability answers a brief. `nirvana-turismo`,
-    // a tourism squad, took rank 1 on "criar um ebook sobre emagrecimento com
-    // copy persuasiva" over a copywriting squad scoring 14.79 to its 11.67.
+    // a tourism squad, took rank 1 on "create a weight-loss ebook with
+    // persuasive copy" (a Portuguese brief) over a copywriting squad scoring
+    // 14.79 to its 11.67.
     //
     // It had also stopped discriminating: 291 of 352 boosted capabilities
     // carried the same 1.5, so it no longer lifted the curated few — it sank
@@ -871,7 +877,7 @@ function applyAdjustments(results, intent, briefText) {
     // someone deciding this capability should answer that word. A body is prose
     // written for an executing agent, and it contains whatever prose contains —
     // greetings, example dialogue, connective tissue. A brief with one content
-    // token ("bom dia, tudo bem com você?") found a course squad's task doc that
+    // token ("good morning, how are you?", asked in Portuguese) found a course squad's task doc that
     // happened to open with a greeting, and turned an abstention into an
     // ambiguity.
     //
@@ -1156,7 +1162,7 @@ function stage3Decide(matches, opts) {
   // Abstention is a decision, and decisions belong to curated metadata.
   //
   // A body document carries prose written for an executing agent, and prose
-  // contains prose: "bom dia, tudo bem com você?" shares four of its five tokens
+  // contains prose: "good morning, how are you?" (in Portuguese) shares four of its five tokens
   // with an online-course task doc that opens with a greeting. No overlap floor
   // separates that from a real match — the overlap is high, the tokens are
   // empty — and a stoplist of the words that failed would be overfitting, which
@@ -1185,7 +1191,7 @@ function stage3Decide(matches, opts) {
   // not fire are not competitors.
   //
   // The broad version (filter whenever the route did not match) was measured and
-  // REJECTED: on a domain-less brief ("quanto é dois mais dois") it removed the
+  // REJECTED: on a domain-less brief ("how much is two plus two") it removed the
   // false competitor, the leader got slack and the signal turned HIGH pointing at
   // a video squad — trading safe abstention for confident error. An absolute
   // score floor would compensate, but none exists: measured on real
@@ -1216,7 +1222,7 @@ function stage3Decide(matches, opts) {
   // winner's tokens (fraction ≥0.80), out-of-domain matches ≤2 (fraction ≤0.50).
   // The cut is by count AND fraction combined, never fraction alone (it would
   // kill 63% of real briefs in the honest worst case) and never count alone (a
-  // legitimate short 2-token brief — "escreva o ebook" — matches 2/2 = fraction
+  // legitimate short 2-token brief — "write the ebook" — matches 2/2 = fraction
   // 1.0 and must not be punished).
   const cov = top && top.coverage;
   if (cov && typeof cov.matched === 'number' && typeof cov.total === 'number' && cov.total > 0) {
@@ -1243,7 +1249,7 @@ function stage3Decide(matches, opts) {
     // collapsed the cluster. By the census bands, matched<=1 is the
     // out-of-domain COUNT band while frac 0.5 is the confirm FRACTION band —
     // mixed signals resolve to AMBIGUOUS (confirm), never HIGH. A legit
-    // 2-token brief whose winner matches both ("escreva o ebook", 2/2) is
+    // 2-token brief whose winner matches both ("write the ebook", 2/2) is
     // untouched. Measured: zero golden briefs have <3 content tokens.
     if (cov.matched <= 1 && cov.total === 2) {
       return {
@@ -1254,7 +1260,8 @@ function stage3Decide(matches, opts) {
       };
     }
     // The bands above stop at matched<=2, and the gap let a confident dispatch
-    // through: "me empresta vinte reais até sexta-feira" matched 3 of 6 tokens
+    // through: a Portuguese brief asking to borrow twenty reais until Friday
+    // matched 3 of 6 tokens
     // against a personal-trainer retention campaign and came out HIGH
     // (normalized 1.000, lead 0.388) — a brief about borrowing money, dispatched
     // with confidence. matched=3 cleared the count bands while HALF the brief
@@ -1273,7 +1280,7 @@ function stage3Decide(matches, opts) {
     // confident dispatches become confirmations, including the only one in the
     // no_match set. The five bridge (cross-language) cases are untouched.
     //
-    // `total >= 4` keeps very short briefs out: "escreva o ebook" is 2 tokens and
+    // `total >= 4` keeps very short briefs out: "write the ebook" is 2 tokens and
     // is already governed by the bands above.
     //
     // AMBIGUOUS means "confirm WHICH ONE", so it is only an answer when there is
@@ -1281,13 +1288,13 @@ function stage3Decide(matches, opts) {
     // that condition in 0.13.19 and the cost landed on exactly the install that
     // ships: measured against a single squad, as a customer VPS or a one-pack
     // machine actually runs, the brief
-    // `"monte um plano alimentar de 1800 kcal para ganho de massa magra"`
+    // "build an 1800 kcal meal plan for lean mass gain" (written in Portuguese)
     // matched 4 of 8 tokens against the nutrition squad — the
     // most obvious brief that squad will ever receive — and came back asking the
     // caller to confirm, with exactly one destination on the list.
     //
     // The defect this band exists to stop needs a crowd to happen at all: the
-    // same "me empresta vinte reais até sexta-feira" that dispatched HIGH across
+    // same borrow-twenty-reais brief that dispatched HIGH across
     // 223 squads produces ZERO candidates against the nutrition squad alone
     // (score 0.0). It took a dense neighbourhood for anything to match it well
     // enough to win. So the band belongs where the crowd is, and nowhere else.
@@ -1325,11 +1332,11 @@ function stage3Decide(matches, opts) {
     (top.normalized - m.normalized) <= thr.match_ambiguous_window
   );
 
-  // A cluster that resolves to the SAME destination is not ambiguity. `escreva o
+  // A cluster that resolves to the SAME destination is not ambiguity. `write the
   // ebook` brings `squad_capability:ebook-maestro-nirvana` in 1st and
   // `business_route:ars-libri:ebook-maestro-nirvana::write-bestseller` in 2nd —
   // the same squad, one direct and the other through the business. The work lands
-  // in the same place, and asking "qual dos dois?" is not a choice the owner can
+  // in the same place, and asking "which of the two?" is not a choice the owner can
   // make better than the router. Before this the query abstained, and it was case
   // H4a/H4b of the external validation report.
   //
@@ -1635,9 +1642,11 @@ const STAGE0_KEYWORD_THRESHOLD = 1.0;
 
 // Generic objects that ANY business delivers. A business_route whose pattern
 // only contains these terms carries no TOPIC/domain signal — letting it
-// short-circuit before BM25 makes "landing page para X" always land on the same
+// short-circuit before BM25 makes "landing page for X" always land on the same
 // business, whether X is cafeteria, tourism or bitcoin (Stage-0 is domain-blind).
 // In that case Stage-0 abstains and lets BM25/dense decide by domain.
+// English and Portuguese forms (with and without accents), matched against routes.
+// i18n-user-facing: PT keyword data
 const GENERIC_OBJECT_KEYWORDS = new Set([
   'landing', 'page', 'pagina', 'página', 'copy', 'post', 'posts', 'video', 'vídeo',
   'brand', 'site', 'website', 'app', 'texto', 'ads', 'anuncio', 'anúncio',
@@ -1744,8 +1753,8 @@ function businessRouteCoverageRanked(brief, businessesRegistry, opts) {
  *
  * Runs BEFORE Stage 0. Detects briefs that are:
  *   - Multi-domain (3+ distinct action verbs OR 2+ explicit domain mentions)
- *   - Meta-orchestration (keywords: orchestrate, portfolio, multi-business, lance, completo, tudo, projeto inteiro, etc.)
- *   - Multi-step decomposition (3+ "+", "," or " e " separators)
+ *   - Meta-orchestration (keywords: orchestrate, multi-business, full project, entire project, and their Portuguese forms)
+ *   - Multi-step decomposition (3+ "+", "," or " e " (Portuguese "and") separators)
  *
  * When detected, routes directly to a squad capability matching the meta-pattern
  * (default: `business.project.orchestrate` if business-nirvana-maestro indexed).
@@ -1766,7 +1775,8 @@ const META_INTENT_KEYWORDS = [
   'full project', 'entire project', 'all businesses', 'audit portfolio', 'create business',
   'create squad', 'consolidate outputs', 'across teams', 'launch product with', 'full operation',
   'whole project',
-  // PT-BR
+  // Portuguese forms: the library and many users write in Portuguese.
+  // i18n-user-facing: PT keyword data
   'multi empresa', 'multi-empresa', 'orquestrar', 'orquestracao',
   'todo o projeto', 'projeto inteiro', 'projeto completo',
   'audita portfolio', 'audita o portfolio', 'auditar portfolio',
@@ -1775,13 +1785,13 @@ const META_INTENT_KEYWORDS = [
   'tudo o que', 'completo com', 'consolidar outputs', // i18n-user-facing: PT keyword data
   'lance um produto', 'lance produto', 'lance o produto', 'lança produto',
   'operacao completa', 'operação completa', 'projeto multi',
-  // user saying "use suas melhores empresas" → the Maestro must intercept
+  // user saying "use your best businesses" (any language) → the Maestro must intercept
   'use suas melhores', 'use as melhores', 'use o melhor',
   'use sua melhor', 'use seu melhor',
   'best businesses', 'best squads', 'use the best',
   'faça o melhor', 'faca o melhor', 'do your best',
-  // NOTE (E1): removed the SINGLE-ARTIFACT entries ("crie uma landing",
-  // "preciso de copy", "quero ads"…) and the 3 dead regexes ('landing.*copy' etc.,
+  // NOTE (E1): removed the SINGLE-ARTIFACT entries ("create a landing",
+  // "I need copy", "I want ads"…, in Portuguese) and the 3 dead regexes ('landing.*copy' etc.,
   // treated as literal substrings — they never matched). Meta-intent is
   // multi-project/orchestration; a single-artifact request is what BM25/dense
   // routes well — intercepting it here sent everything to the squad-forge unduly.
@@ -1791,7 +1801,8 @@ const META_ACTION_VERBS = [
   // EN
   'create', 'launch', 'audit', 'monitor', 'orchestrate', 'consolidate',
   'plan', 'execute', 'synthesize', 'research', 'design', 'build',
-  // PT-BR
+  // Portuguese forms, matched against user input.
+  // i18n-user-facing: PT verb data
   'criar', 'cria', 'lance', 'lancar', 'lança', 'audita', 'auditar',
   'monitora', 'orquestrar', 'orquestra', 'consolida', 'consolidar',
   'planeja', 'executa', 'sintetiza', 'pesquisa', 'desenha', 'constroi',
@@ -1866,11 +1877,14 @@ function stageMinusOneMetaIntentDetect(brief, registries, opts) {
 }
 
 // Normalizes for matching: lowercase + strip accents (NFD), keeping hyphens as
-// part of the token. That way "revisão-cruzada" and "revisao cruzada" converge.
+// part of the token. That way "revisão-cruzada" and "revisao cruzada" (accented and
+// unaccented Portuguese) converge.
 function _normForMatch(s) {
   return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 }
 
+// English and Portuguese cues before a target name, matched against user input.
+// i18n-user-facing: PT cue data
 const _TARGET_CUE = /\b(?:use|usa|usando|utilize|utilizando|rode|rodando|execute|executando|despache|despacha|chame|chama|acione|aciona|via|pelo|pela|com\s+o|com\s+a|no|na|use\s+the|via\s+the|through|run\s+(?:it\s+)?on|dispatch)\b/;
 const _TARGET_KIND = /\b(?:squad|empresa|business|company)\b/;
 
@@ -1961,7 +1975,8 @@ function buildTargetMatch(mention, registries) {
 // ─────────────────────────────────────────────────────────────────────
 
 const STRONG_ACTION_VERBS = [
-  // PT-BR
+  // Portuguese forms, matched against user input.
+  // i18n-user-facing: PT verb data
   'criar', 'crie', 'gerar', 'gere', 'analisar', 'analise', 'auditar', 'audite',
   'desenvolver', 'desenvolva', 'planejar', 'planeje', 'lançar', 'lance',
   'escrever', 'escreva', 'desenhar', 'desenhe', 'rodar', 'rode', 'executar',
@@ -1974,6 +1989,8 @@ const STRONG_ACTION_VERBS = [
   'research', 'map', 'measure', 'evaluate', 'classify', 'compare', 'optimize',
   'build', 'ship', 'deploy', 'review', 'fix', 'refactor',
 ];
+// Portuguese and English vagueness markers, matched against user input.
+// i18n-user-facing: PT marker data
 const VAGUE_MARKERS = [
   'aquilo', 'aquela coisa', 'isso aí', 'tipo assim', 'a gente falou',
   'sabe', 'sei lá', 'meio que', 'que nem aquilo', 'tipo aquele',
@@ -2066,7 +2083,7 @@ const BUILTIN_AMPLIFIER_PERSONA = [
   '  • Deliverables — concrete artifacts expected',
   '  • Domain hints — keywords pointing at the right business or capability',
   '',
-  'Mirror the user\'s language (PT-BR, EN, etc.). Do NOT invent facts the user did not state.',
+  'Mirror the user\'s language, whatever it is. Do NOT invent facts the user did not state.',
   'When uncertain, write "[infer: …]" rather than fabricating.',
   '',
   'Output ONLY the amplified brief as Markdown. No preamble, no explanation, no JSON.',
@@ -2372,8 +2389,8 @@ async function route(brief, ctx) {
   // Stage 2.7 — Amplification bridge (routing-360 Phase 3.3, the inversion fix).
   //
   // The OLD amplify trigger was brief STRENGTH (Stage -1.5 fires on WEAK only).
-  // That measures the wrong thing: "criar um ebook sobre emagrecimento com copy
-  // persuasiva" is a NORMAL-strength brief that the corpus simply cannot cover
+  // That measures the wrong thing: "create a weight-loss ebook with persuasive
+  // copy" (a Portuguese brief) is a NORMAL-strength brief that the corpus simply cannot cover
   // (live-verified miss — the winner matched 2/5 content tokens and the router
   // abstained). What predicts "this brief needs help" is the COVERAGE PROBE:
   // the same census bands Stage 3 abstains on. So:

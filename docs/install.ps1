@@ -1,20 +1,20 @@
-# Nirvana-OS — instalador de um comando (Windows).
+# Nirvana-OS: one-command installer (Windows).
 #
 #   irm https://gutomec.github.io/nirvana-os-engine/install.ps1 | iex
 #
-# Instala o Bun (user-space, em %USERPROFILE%\.bun, sem admin) se faltar, baixa o
-# engine mais recente do GitHub e roda o instalador com esse Bun. Idempotente.
+# Installs Bun (user space, in %USERPROFILE%\.bun, no admin) when missing, downloads
+# the latest engine from GitHub and runs its installer with that Bun. Idempotent.
 #
-# Node.js NAO e necessario. O engine roda em Bun por construcao, e este script so
-# usa o que ja existe no Windows 10+: PowerShell e tar.
+# Node.js is NOT required. The engine runs on Bun by design, and this script only
+# uses what Windows 10+ already has: PowerShell and tar.
 #
-# Variaveis:
-#   NIRVANA_ENGINE_REPO      repo alternativo (padrao: gutomec/nirvana-os-engine)
-#   NIRVANA_ENGINE_URL       URL direta do tarball
-#   NIRVANA_ENGINE_TARBALL   .tar.gz local, para instalar offline
-# Tudo roda dentro de uma funcao, e o fim usa `return`, nunca `exit`: sob
-# `irm ... | iex` o script roda na sessao do usuario, e um `exit` fecharia a
-# janela do PowerShell dele. O $ErrorActionPreference fica no escopo da funcao.
+# Variables:
+#   NIRVANA_ENGINE_REPO      alternative repo (default: gutomec/nirvana-os-engine)
+#   NIRVANA_ENGINE_URL       direct tarball URL
+#   NIRVANA_ENGINE_TARBALL   local .tar.gz, to install offline
+# Everything runs inside a function, and the end uses `return`, never `exit`: under
+# `irm ... | iex` the script runs in the user's session, and an `exit` would close
+# their PowerShell window. $ErrorActionPreference stays scoped to the function.
 function Install-NirvanaEngine {
   $ErrorActionPreference = "Stop"
 
@@ -32,19 +32,19 @@ function Install-NirvanaEngine {
   # --- 1. Bun ---
   $bun = Find-Bun
   if (-not $bun) {
-    Write-Host "Bun nao encontrado - instalando (user-space, sem admin)..."
+    Write-Host "Bun not found - installing it (user space, no admin)..."
     powershell -Command "irm bun.sh/install.ps1 | iex"
     $bun = Find-Bun
   }
-  if (-not $bun) { Write-Error "Nao consegui instalar o Bun. Instale por https://bun.sh e rode de novo."; $script:NirvanaInstallCode = 1; return }
-  # Garante o bun no PATH DESTA sessao: o instalador do engine tambem o invoca.
+  if (-not $bun) { Write-Error "Could not install Bun. Install it from https://bun.sh and run this again."; $script:NirvanaInstallCode = 1; return }
+  # Put bun on THIS session's PATH: the engine installer calls it too.
   $env:Path = (Split-Path -Parent $bun) + ";" + $env:Path
   Write-Host "Bun: $(& $bun --version) ($bun)"
 
   # --- 2. Engine ---
-  # Sobras de instalacoes anteriores: as versoes ate 0.1.73 nao limpavam, e cada
-  # execucao deixava ~14 MB. So o que tem mais de uma hora, para nunca puxar o
-  # tapete de uma instalacao rodando em paralelo.
+  # Leftovers from earlier installs: versions up to 0.1.73 did not clean up, and each
+  # run left ~14 MB behind. Only folders older than one hour, so an install running
+  # in parallel never has the rug pulled from under it.
   Get-ChildItem -Path ([System.IO.Path]::GetTempPath()) -Directory -Filter "nrv-engine-*" -ErrorAction SilentlyContinue |
     Where-Object { $_.LastWriteTime -lt (Get-Date).AddHours(-1) } |
     ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -Confirm:$false -ErrorAction SilentlyContinue }
@@ -56,69 +56,69 @@ function Install-NirvanaEngine {
   try {
     $tarball = Join-Path $work "engine.tar.gz"
     if ($env:NIRVANA_ENGINE_TARBALL) {
-      if (-not (Test-Path $env:NIRVANA_ENGINE_TARBALL)) { Write-Error "NIRVANA_ENGINE_TARBALL nao existe: $($env:NIRVANA_ENGINE_TARBALL)"; $script:NirvanaInstallCode = 1; return }
+      if (-not (Test-Path $env:NIRVANA_ENGINE_TARBALL)) { Write-Error "NIRVANA_ENGINE_TARBALL does not exist: $($env:NIRVANA_ENGINE_TARBALL)"; $script:NirvanaInstallCode = 1; return }
       Write-Host "Engine local: $($env:NIRVANA_ENGINE_TARBALL)"
       Copy-Item $env:NIRVANA_ENGINE_TARBALL $tarball
     } else {
-      Write-Host "Baixando o engine: $url"
-      # ProgressPreference: sem isto o Invoke-WebRequest fica ordens de grandeza mais lento.
+      Write-Host "Downloading the engine: $url"
+      # ProgressPreference: without it Invoke-WebRequest is orders of magnitude slower.
       $prev = $ProgressPreference; $ProgressPreference = "SilentlyContinue"
       try { Invoke-WebRequest -Uri $url -OutFile $tarball -UseBasicParsing }
-      catch { Write-Error "Falha ao baixar o engine. Verifique a internet, ou baixe o .tar.gz e use NIRVANA_ENGINE_TARBALL=..."; $script:NirvanaInstallCode = 1; return }
+      catch { Write-Error "Could not download the engine. Check your internet connection, or download the .tar.gz and use NIRVANA_ENGINE_TARBALL=..."; $script:NirvanaInstallCode = 1; return }
       finally { $ProgressPreference = $prev }
     }
 
-    # Paths absolutos aqui de proposito. A precaucao de usar relativo (um path
-    # "C:\..." tem ":" e vira host remoto) vale para o GNU tar do Git Bash; o tar
-    # do Windows 10+ e bsdtar, chamado direto pelo PowerShell, e lida com "C:" bem.
-    # Sem Push-Location/Pop-Location de proposito: mudar o diretorio do processo
-    # cria um estado que precisa ser desfeito, e se o Pop falhar o processo fica
-    # DENTRO do temporario e a limpeza nao consegue mais apaga-lo. Nao ha ganho que
-    # justifique o risco quando o -C absoluto resolve.
+    # Absolute paths here on purpose. The relative-path precaution (a "C:\..."
+    # path has a ":" and becomes a remote host) applies to Git Bash's GNU tar; the
+    # Windows 10+ tar is bsdtar, called directly from PowerShell, and handles "C:" fine.
+    # No Push-Location/Pop-Location on purpose: changing the process directory
+    # creates state that must be undone, and if the Pop fails the process stays
+    # INSIDE the temp folder and cleanup can no longer delete it. Nothing gained
+    # is worth that risk when an absolute -C does the job.
     & tar -xzf $tarball -C (Join-Path $work "src")
-    if ($LASTEXITCODE -ne 0) { Write-Error "Nao consegui extrair o engine (precisa do 'tar', presente no Windows 10+)." }
+    if ($LASTEXITCODE -ne 0) { Write-Error "Could not extract the engine ('tar' is required; Windows 10+ ships it)." }
 
-    # O asset extrai plano (scripts/ na raiz); um archive de source vem embrulhado
-    # num diretorio unico. Aceita os dois.
+    # The asset extracts flat (scripts/ at the root); a source archive comes wrapped
+    # in a single directory. Accept both.
     $root = Join-Path $work "src"
     if (-not (Test-Path (Join-Path $root "scripts/install.ts"))) {
       $dirs = @(Get-ChildItem -Path $root -Directory)
       if ($dirs.Count -eq 1 -and (Test-Path (Join-Path $dirs[0].FullName "scripts/install.ts"))) { $root = $dirs[0].FullName }
     }
-    if (-not (Test-Path (Join-Path $root "scripts/install.ts"))) { Write-Error "Asset do engine invalido (sem scripts/install.ts)."; $script:NirvanaInstallCode = 1; return }
+    if (-not (Test-Path (Join-Path $root "scripts/install.ts"))) { Write-Error "Invalid engine asset (no scripts/install.ts)."; $script:NirvanaInstallCode = 1; return }
 
     & $bun (Join-Path $root "scripts/install.ts") @args
     $code = $LASTEXITCODE
   } finally {
-    # -LiteralPath + -Confirm:$false: sem os dois, o Remove-Item pede confirmacao
-    # no meio do encerramento e estoura NullReference ao nao conseguir ler o stdin.
-    # Double check: um Remove-Item que nao lancou nao prova remocao — no Windows um
-    # antivirus segurando um handle faz o unlink falhar em silencio. O laco
-    # confirma com Test-Path a cada tentativa.
+    # -LiteralPath + -Confirm:$false: without both, Remove-Item asks for confirmation
+    # in the middle of shutdown and throws NullReference when it cannot read stdin.
+    # Double check: a Remove-Item that did not throw does not prove removal; on Windows
+    # an antivirus holding a handle makes the unlink fail silently. The loop
+    # confirms with Test-Path on every attempt.
     #
-    # -LiteralPath: o path vem de GetRandomFileName e nao deve ser tratado como
-    # wildcard. -Confirm:$false: sem ele o cmdlet pode pedir confirmacao no meio do
-    # encerramento, quando nao ha mais stdin para responder.
+    # -LiteralPath: the path comes from GetRandomFileName and must not be treated as
+    # a wildcard. -Confirm:$false: without it the cmdlet may ask for confirmation in
+    # the middle of shutdown, when there is no stdin left to answer.
     for ($i = 1; $i -le 3; $i++) {
       if (-not (Test-Path -LiteralPath $work)) { break }
       Remove-Item -LiteralPath $work -Recurse -Force -Confirm:$false -ErrorAction SilentlyContinue
       if (-not (Test-Path -LiteralPath $work)) { break }
-      # Limpa o atributo ReadOnly da arvore antes de tentar de novo. Repetir o
-      # mesmo Remove-Item so repetiria o mesmo erro.
+      # Clear the tree's ReadOnly attribute before trying again. Repeating the
+      # same Remove-Item would only repeat the same error.
       Get-ChildItem -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue |
         ForEach-Object { try { $_.Attributes = [System.IO.FileAttributes]::Normal } catch { } }
     }
     if (Test-Path -LiteralPath $work) {
-      Write-Host "Nao consegui remover o temporario: $work (nada quebrou - apague quando puder)"
+      Write-Host "Could not remove the temporary folder: $work (nothing broke; delete it when you can)"
     }
   }
   $script:NirvanaInstallCode = $code
 }
 
-# Chamada sem atribuicao, de proposito: assim a saida do instalador vai direto
-# para o console (com cores e perguntas), em vez de virar valor de retorno.
+# Called without assignment, on purpose: the installer's output goes straight to
+# the console (with colors and prompts) instead of becoming a return value.
 $script:NirvanaInstallCode = 1
 Install-NirvanaEngine @args
-# Rodado como arquivo (powershell -File install.ps1), o codigo de saida segue
-# para quem chamou; sob `iex` so fica em $LASTEXITCODE e a janela continua aberta.
+# Run as a file (powershell -File install.ps1), the exit code reaches the caller;
+# under `iex` it only lands in $LASTEXITCODE and the window stays open.
 if ($PSCommandPath) { exit $script:NirvanaInstallCode } else { $global:LASTEXITCODE = $script:NirvanaInstallCode }

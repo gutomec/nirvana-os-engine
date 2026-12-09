@@ -73,7 +73,7 @@ describe("the constants the measurement fixed", () => {
 describe("the decision", () => {
   test("at or above the gate the Jev's answer is the decision, in the routers' contract", async () => {
     reply = answering({ business: choice("launch-house", 0.92, { "crypto-foundry": 0.05 }), squad: choice("none", 0.8), shape: choice("one_business", 0.9) }, 3_000);
-    const r = await route("Quero lançar meu jogo indie na Steam com página da loja e wishlists");
+    const r = await route("I want to launch my indie game on Steam with a store page and wishlists");
     expect(r.escalate).toBe(false);
     expect(r.confidence).toBeCloseTo(0.9, 5);
     expect(r.decision).toMatchObject({ ok: true, kind: "decision", primary_business: "launch-house", mandatory_squads: [], parts: [], runtime: null });
@@ -86,7 +86,7 @@ describe("the decision", () => {
 
   test("the rationale is built from the probabilities, since the Jev writes none", async () => {
     reply = answering({ business: choice("launch-house", 0.92, { "crypto-foundry": 0.05 }), shape: choice("one_business", 0.9) });
-    const r = await route("Quero lançar meu jogo indie na Steam com página da loja e wishlists");
+    const r = await route("I want to launch my indie game on Steam with a store page and wishlists");
     expect(r.decision.rationale).toContain("business launch-house 0.92 (next crypto-foundry 0.05)");
     expect(r.decision.rationale).toContain("shape one_business 0.90");
     expect(r.decision.rationale).toContain(`>= gate ${GATE}`);
@@ -94,7 +94,7 @@ describe("the decision", () => {
 
   test("below the gate it says to escalate", async () => {
     reply = answering({ business: choice("launch-house", 0.6), shape: choice("one_business", 0.9) });
-    const r = await route("Quero lançar meu jogo indie na Steam com página da loja e wishlists");
+    const r = await route("I want to launch my indie game on Steam with a store page and wishlists");
     expect(r.escalate).toBe(true);
     expect(r.confidence).toBeCloseTo(0.6, 5);
     expect(r.decision.rationale).toContain(`< gate ${GATE}`);
@@ -102,10 +102,10 @@ describe("the decision", () => {
 
   test("a squad alone, and nothing in the library", async () => {
     reply = answering({ business: choice("none", 0.9), squad: choice("token-forge", 0.95), shape: choice("one_squad", 0.9) });
-    const sq = await route("Crie um token na Solana com tokenomics simples");
+    const sq = await route("Create a Solana token with simple tokenomics");
     expect(sq.decision).toMatchObject({ kind: "decision", primary_business: null, mandatory_squads: ["token-forge"] });
     reply = answering({ business: choice("none", 0.95), squad: choice("none", 0.95), shape: choice("nothing", 0.97) });
-    const none = await route("Me passe uma receita de escondidinho de carne seca");
+    const none = await route("Give me a recipe for shepherd's pie");
     expect(none.decision).toMatchObject({ kind: "no_match", primary_business: null, mandatory_squads: [] });
     expect(none.escalate).toBe(false);
   });
@@ -116,7 +116,7 @@ describe("the decision", () => {
       partb0: choice("launch-house", 0.92), parts0: choice("none", 0.8),
       partb1: choice("none", 0.7), parts1: choice("token-forge", 0.85),
     });
-    const brief = "Quero lançar meu jogo indie na Steam com página e wishlists. Ao mesmo tempo, preciso de um token na Solana com tokenomics para a comunidade.";
+    const brief = "I want to launch my indie game on Steam with a store page and wishlists. At the same time, I need a Solana token with tokenomics for the community.";
     const r = await route(brief);
     expect(r.decision.parts!.map((p) => [p.kind, p.slug])).toEqual([["business", "launch-house"], ["squad", "token-forge"]]);
     expect(r.decision.parts![0].part).toContain("Steam");
@@ -128,7 +128,7 @@ describe("the decision", () => {
 
   test("a target the request names is a command: the Jev is never asked about it", async () => {
     reply = answering({ business: choice("launch-house", 0.99), shape: choice("one_business", 0.99) });
-    const r = await route("roda o sherlock-holmes-nirvana para investigar o vazamento de dados");
+    const r = await route("run sherlock-holmes-nirvana to investigate the data leak");
     expect(r.named).toEqual({ kind: "squad", slug: "sherlock-holmes-nirvana" });
     expect(r.decision).toMatchObject({ ok: true, kind: "decision", mandatory_squads: ["sherlock-holmes-nirvana"] });
     expect(r.confidence).toBe(1);
@@ -139,17 +139,17 @@ describe("the decision", () => {
 
   test("a choice outside the shortlist cannot be dispatched", async () => {
     reply = answering({ business: choice("ghost-business", 0.99), shape: choice("one_business", 0.99) });
-    const r = await route("Quero lançar meu jogo indie na Steam com página da loja e wishlists");
+    const r = await route("I want to launch my indie game on Steam with a store page and wishlists");
     expect(r.escalate).toBe(true);
   });
 
   test("an error, a timeout or a refused connection escalates, with the error kept", async () => {
     reply = () => ({ status: 500, text: "boom" });
-    const r = await route("Quero lançar meu jogo indie na Steam com página da loja e wishlists");
+    const r = await route("I want to launch my indie game on Steam with a store page and wishlists");
     expect(r.escalate).toBe(true);
     expect(r.decision.ok).toBe(false);
     expect(r.call.error).toContain("HTTP 500");
-    const refused = await jevRoute({ brief: "Quero lançar meu jogo", cwd: PROJECT, registries, cloneRegistry: cloneRegistry(), home: HOME, env: { TYPESAFE_API_KEY: KEY, TYPESAFE_ENDPOINT: "http://127.0.0.1:9/v1/systemone" } });
+    const refused = await jevRoute({ brief: "I want to launch my game", cwd: PROJECT, registries, cloneRegistry: cloneRegistry(), home: HOME, env: { TYPESAFE_API_KEY: KEY, TYPESAFE_ENDPOINT: "http://127.0.0.1:9/v1/systemone" } });
     expect(refused.escalate).toBe(true);
   });
 });
@@ -157,7 +157,7 @@ describe("the decision", () => {
 describe("the voice", () => {
   test("a described person is offered when the Jev is sure enough, never below VOICE", async () => {
     reply = answering({ business: choice("none", 0.9), squad: choice("none", 0.9), shape: choice("nothing", 0.9), voice: choice("vitalik-buterin", 0.99) });
-    const brief = "Escreva um whitepaper sobre rollups e scaling de ethereum na linha do criador da rede";
+    const brief = "Write a whitepaper on ethereum rollups and scaling in the vein of the network's creator";
     const r = await route(brief);
     expect(Object.keys(fake.requests[0].body.questions.voice.criteria)).toContain("vitalik-buterin");
     expect(r.decision.suggested_mind_clones).toEqual(["vitalik-buterin"]);
@@ -167,14 +167,15 @@ describe("the voice", () => {
 
   test("a request that names a clone asks no voice question", async () => {
     reply = answering({ business: choice("launch-house", 0.9), shape: choice("one_business", 0.9) });
-    const r = await route("Um plano de lançamento na Steam no estilo do Vitalik Buterin");
+    const r = await route("A Steam launch plan in the style of Vitalik Buterin");
     expect(r.decision.suggested_mind_clones).toEqual(["vitalik-buterin"]);
     expect(fake.requests[0].body.questions.voice).toBeUndefined();
   });
 });
 
 describe("clauses()", () => {
-  // The six multi-business requests of bench/golden.json (2026-10-13).
+  // The six multi-business requests of bench/golden.json (2026-10-13), in
+  // Portuguese as recorded there: the splitter reads Portuguese connectors too.
   const MULTI: Array<[string, number, string[]]> = [
     ["Vou lançar um token de utilidade para um app de corrida: preciso da tokenomics com vesting do time e do memorando regulatório para Brasil e EUA. Em paralelo, quero uma campanha com dez influenciadores de corrida para o lançamento do app.", 2, ["tokenomics", "influenciadores"]],
     ["Escreva e publique na Amazon um livro de não-ficção sobre finanças para casais e, a partir dele, monte um curso de entrada e um curso avançado de upsell com material em PDF e página de vendas.", 2, ["livro", "curso"]],
@@ -184,7 +185,7 @@ describe("clauses()", () => {
     ["Estou abrindo uma clínica de fisioterapia com 12 funcionários em Goiânia. Preciso configurar prontuário e faturamento TISS para convênios, montar o PGR e o PCMSO da equipe e ter um calendário de conteúdo para o Instagram da clínica.", 4, ["TISS", "PGR", "Instagram"]],
   ];
   for (const [brief, n, words] of MULTI) {
-    test(`splits a multi-business request: ${words.join(" / ")}`, () => {
+    test(`splits a multi-business Portuguese request: ${words.join(" / ")}`, () => {
       const c = clauses(brief);
       expect(c).toHaveLength(n);
       // Each deliverable lands in a clause of its own.
@@ -195,9 +196,9 @@ describe("clauses()", () => {
   }
 
   test("a one-part request stays one clause, a short one none, and never more than four", () => {
-    expect(clauses("Crie uma landing page para meu curso de fotografia")).toEqual(["Crie uma landing page para meu curso de fotografia"]);
+    expect(clauses("Create a landing page for my photography course")).toEqual(["Create a landing page for my photography course"]);
     expect(clauses("Write a launch plan for my indie game on Steam")).toHaveLength(1);
-    expect(clauses("oi")).toEqual([]);
-    expect(clauses("Faça um plano de marketing completo. Crie o site novo agora. Escreva os emails de lançamento. Monte o funil de vendas inteiro. Prepare o pitch para investidores.")).toHaveLength(4);
+    expect(clauses("hi")).toEqual([]);
+    expect(clauses("Build a complete marketing plan. Create the new site now. Write the launch emails. Set up the whole sales funnel. Prepare the investor pitch.")).toHaveLength(4);
   });
 });

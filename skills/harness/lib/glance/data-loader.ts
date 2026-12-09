@@ -630,8 +630,8 @@ export function buildRuns(opts: { since?: string; limit?: number; days?: number 
         };
         runs.set(tid, r);
       }
-      // Captura o session_id direto do evento agent_executed (mais barato que
-      // stat de disco; o findRunSession abaixo cobre o fallback/resumabilidade).
+      // Take the session_id straight from the agent_executed event (cheaper than a
+      // disk stat; findRunSession below covers the fallback and resumability).
       if (ev.session_id && !r.session_id) { r.session_id = ev.session_id; r.session_runtime = ev.runtime || r.session_runtime; }
       // Track distinct hosts (for fabrication detector + UI hint)
       if (ev.host && !r.hosts.includes(ev.host)) r.hosts.push(ev.host);
@@ -1340,7 +1340,7 @@ export function buildGraph(opts: { include_decisions?: boolean } = {}) {
     // route_to}]` (route_to is an EMPLOYEE slug, for brief intake), never the
     // `routes: { <cap>: { squad } }` shape this edge used to look for. That
     // shape doesn't exist anywhere in the registry, so this edge was always
-    // empty (owner report, 2026-08-31: "Businesses não aparece no gráfico").
+    // empty (owner report, 2026-08-31: Businesses missing from the chart).
     // The real link lives one level down, in each employee's own frontmatter
     // (`squads_authorized` / `squad_dispatched`) — the same fields
     // org-chart-renderer.js already reads to draw a card's "Squad →" line.

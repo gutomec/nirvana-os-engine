@@ -1,27 +1,27 @@
 # harness skill · Configuration Reference
 
-> Tudo que pode ser configurado nesta skill, onde, e o efeito de cada variável.
-> Última atualização: 2026-05-03 (refactor: budget elevado + Stage -1 + v4 inferred).
+> Everything that can be configured in this skill, where, and the effect of each variable.
+> Last updated: 2026-05-03 (refactor: raised budget + Stage -1 + v4 inferred).
 
 ---
 
-## 1. Onde a configuração mora
+## 1. Where the configuration lives
 
-4 fontes, em ordem de precedência (a primeira ganha):
+4 sources, in order of precedence (the first one wins):
 
-1. **`ctx` argument** passado em `route(brief, ctx)` (programmatic API)
-2. **CLI flags** dos scripts (`--threshold`, `--budget`)
+1. **`ctx` argument** passed to `route(brief, ctx)` (programmatic API)
+2. **CLI flags** of the scripts (`--threshold`, `--budget`)
 3. **`config.yaml`** local (`~/.nirvana/skills/harness/config.yaml`)
-4. **Variáveis de ambiente** (`~/.env`)
-5. **Defaults hardcoded** em `lib/router.js`
+4. **Environment variables** (`~/.env`)
+5. **Hardcoded defaults** in `lib/router.js`
 
-A `config.yaml` é o lugar canônico para mudar comportamento global. `~/.env` overrides apenas alguns valores específicos (caps de budget e thresholds — ver §3).
+`config.yaml` is the canonical place to change global behavior. `~/.env` overrides only a few specific values (budget caps and thresholds; see §3).
 
 ---
 
-## 2. `config.yaml` — campos completos
+## 2. `config.yaml`: all fields
 
-Path: `~/.nirvana/skills/harness/config.yaml`. Estado atual após MAX POWER MODE:
+Path: `~/.nirvana/skills/harness/config.yaml`. Current state after MAX POWER MODE:
 
 ```yaml
 budget:
@@ -47,172 +47,172 @@ audit:
   retention_days: 90
 ```
 
-### Bloco `budget`
+### `budget` block
 
-| Campo | Default atual | Função |
+| Field | Current default | Purpose |
 |---|---|---|
-| `default_max_cost_usd` | `50.0` | Cap de custo por invocation. Stage 4 abortar/warn se estimativa exceder. **Era 2.0 antes do MAX POWER.** |
-| `default_max_tokens` | `1000000` (1M) | Cap de tokens. **Era 200K.** |
-| `default_max_handoffs` | `100` | Cap de handoffs entre agents. |
-| `default_max_duration_seconds` | `7200` (2h) | Timeout total da invocation. |
-| `on_budget_exceeded` | `warn` | `abort` (para tudo), `warn` (avisa mas continua), `escalate` (pede confirmação humana). **Era `abort` antes — agora `warn` para não quebrar pipelines longos.** |
-| `auto_invoke_budget_usd` | `25.0` | Cap para invocations automáticas (sem confirmação humana). Acima disso, escalate. |
+| `default_max_cost_usd` | `50.0` | Cost cap per invocation. Stage 4 aborts/warns if the estimate exceeds it. **Was 2.0 before MAX POWER.** |
+| `default_max_tokens` | `1000000` (1M) | Token cap. **Was 200K.** |
+| `default_max_handoffs` | `100` | Cap on handoffs between agents. |
+| `default_max_duration_seconds` | `7200` (2h) | Total timeout of the invocation. |
+| `on_budget_exceeded` | `warn` | `abort` (stops everything), `warn` (warns but continues), `escalate` (asks for human confirmation). **Was `abort` before; now `warn` so long pipelines do not break.** |
+| `auto_invoke_budget_usd` | `25.0` | Cap for automatic invocations (no human confirmation). Above it, escalate. |
 
-### Bloco `baselines`
+### `baselines` block
 
-Estimativas usadas em Stage 4 para previsão de custo antes de dispatchar:
+Estimates used in Stage 4 to predict cost before dispatching:
 
-| Campo | Default | Função |
+| Field | Default | Purpose |
 |---|---|---|
-| `squad_capability_usd` | `0.30` | Custo médio de invocação de 1 squad capability |
-| `business_usd` | `0.80` | Custo médio de dispatch de 1 brief para 1 business |
-| `per_handoff_usd` | `0.05` | Custo agregado por handoff (acumula em pipelines longos) |
+| `squad_capability_usd` | `0.30` | Average cost of invoking 1 squad capability |
+| `business_usd` | `0.80` | Average cost of dispatching 1 brief to 1 business |
+| `per_handoff_usd` | `0.05` | Aggregate cost per handoff (adds up in long pipelines) |
 
-### Bloco `routing`
+### `routing` block
 
-Thresholds do Stage 3 (decisão HIGH / AMBIGUOUS / NO_MATCH):
+Stage 3 thresholds (HIGH / AMBIGUOUS / NO_MATCH decision):
 
-| Campo | Default | Função |
+| Field | Default | Purpose |
 |---|---|---|
-| `match_high_threshold` | `0.80` | Score normalizado mínimo para HIGH (top must be ≥ esse valor) |
-| `match_high_lead` | `0.15` | Lead mínimo do top sobre o segundo (top - second ≥ esse valor para HIGH) |
-| `match_ambiguous_threshold` | `0.60` | Score mínimo para entrar no cluster AMBIGUOUS |
-| `match_ambiguous_window` | `0.15` | Largura da janela do cluster (top - second ≤ esse valor → AMBIGUOUS) |
+| `match_high_threshold` | `0.80` | Minimum normalized score for HIGH (top must be ≥ this value) |
+| `match_high_lead` | `0.15` | Minimum lead of the top over the second (top - second ≥ this value for HIGH) |
+| `match_ambiguous_threshold` | `0.60` | Minimum score to enter the AMBIGUOUS cluster |
+| `match_ambiguous_window` | `0.15` | Width of the cluster window (top - second ≤ this value → AMBIGUOUS) |
 
-### Bloco `audit`
+### `audit` block
 
-| Campo | Default | Função |
+| Field | Default | Purpose |
 |---|---|---|
-| `retention_days` | `90` | Quantos dias de logs jsonl manter em `${HARNESS_LOGS_DIR}/` |
+| `retention_days` | `90` | How many days of jsonl logs to keep in `${HARNESS_LOGS_DIR}/` |
 
 ---
 
-## 3. Variáveis de ambiente — overrides
+## 3. Environment variables: overrides
 
-Setadas em `~/.env` e lidas por `lib/router.js` (sobrescrevem `config.yaml` quando presentes):
+Set in `~/.env` and read by `lib/router.js` (they override `config.yaml` when present):
 
 ### Budget caps
 
-| Variável | Default no .env | Função |
+| Variable | Default in .env | Purpose |
 |---|---|---|
-| `HARNESS_DEFAULT_MAX_COST_USD` | `50` | Override de `budget.default_max_cost_usd` |
-| `HARNESS_DEFAULT_MAX_TOKENS` | `1000000` | Override de `budget.default_max_tokens` |
-| `HARNESS_DEFAULT_MAX_HANDOFFS` | `100` | Override de `budget.default_max_handoffs` |
-| `HARNESS_DEFAULT_MAX_DURATION_SECONDS` | `7200` | Override de `budget.default_max_duration_seconds` |
-| `HARNESS_ON_BUDGET_EXCEEDED` | `warn` | Override de `budget.on_budget_exceeded` |
-| `HARNESS_AUTO_INVOKE_BUDGET_USD` | `25` | Override de `budget.auto_invoke_budget_usd` |
+| `HARNESS_DEFAULT_MAX_COST_USD` | `50` | Overrides `budget.default_max_cost_usd` |
+| `HARNESS_DEFAULT_MAX_TOKENS` | `1000000` | Overrides `budget.default_max_tokens` |
+| `HARNESS_DEFAULT_MAX_HANDOFFS` | `100` | Overrides `budget.default_max_handoffs` |
+| `HARNESS_DEFAULT_MAX_DURATION_SECONDS` | `7200` | Overrides `budget.default_max_duration_seconds` |
+| `HARNESS_ON_BUDGET_EXCEEDED` | `warn` | Overrides `budget.on_budget_exceeded` |
+| `HARNESS_AUTO_INVOKE_BUDGET_USD` | `25` | Overrides `budget.auto_invoke_budget_usd` |
 
 ### Routing thresholds
 
-> Honestidade doc↔código: o `lib/router.js` atual **não lê nenhuma env var** (`grep process.env lib/router.js` = vazio). Os thresholds vêm de `DEFAULT_THRESHOLDS` (frozen) e de `STAGE0_KEYWORD_THRESHOLD = 1.0`; o único override real é programático, via `opts.thresholds` / `ctx.stage0Threshold`. As env vars abaixo foram documentadas como intenção, mas **não estão wired** — não as use esperando efeito.
+> Doc↔code honesty: the current `lib/router.js` **reads no env var** (`grep process.env lib/router.js` = empty). The thresholds come from `DEFAULT_THRESHOLDS` (frozen) and from `STAGE0_KEYWORD_THRESHOLD = 1.0`; the only real override is programmatic, through `opts.thresholds` / `ctx.stage0Threshold`. The env vars below were documented as an intention but **are not wired**. Do not use them expecting an effect.
 
-| Controle | Valor real (no código) | Override real |
+| Control | Real value (in code) | Real override |
 |---|---|---|
 | `match_high_threshold` | `0.80` (`DEFAULT_THRESHOLDS`) | `opts.thresholds.match_high_threshold` (programmatic) |
 | `match_ambiguous_threshold` | `0.60` (`DEFAULT_THRESHOLDS`) | `opts.thresholds.match_ambiguous_threshold` (programmatic) |
-| Stage 0 keyword threshold | `1.0` (`STAGE0_KEYWORD_THRESHOLD`, match exato) | `ctx.stage0Threshold` / `opts.threshold` (programmatic) |
+| Stage 0 keyword threshold | `1.0` (`STAGE0_KEYWORD_THRESHOLD`, exact match) | `ctx.stage0Threshold` / `opts.threshold` (programmatic) |
 | Stage -1 enabled | `true` | `ctx.disableStageMinus1` (programmatic) |
 
 ### Telemetry / paths
 
-| Variável | Default | Função |
+| Variable | Default | Purpose |
 |---|---|---|
-| `HARNESS_TELEMETRY` | `jsonl` | Formato: `jsonl` (file local), `otel` (export real OTel — ainda stub) |
-| `HARNESS_LOGS_DIR` | `~/.harness-logs` | Diretório onde audit jsonl é gravado |
+| `HARNESS_TELEMETRY` | `jsonl` | Format: `jsonl` (local file), `otel` (real OTel export, still a stub) |
+| `HARNESS_LOGS_DIR` | `~/.harness-logs` | Directory where the audit jsonl is written |
 
 ---
 
-## 4. Pipeline 6-stage — controles por stage
+## 4. 6-stage pipeline: controls per stage
 
-### Stage -1 — Meta-intent detection
+### Stage -1: meta-intent detection
 
-Detecta briefs amplos (multi-business, lance, audita) → curto-circuita para `business.project.orchestrate`.
+Detects broad briefs (multi-business, launch, audit) and short-circuits them to `business.project.orchestrate`.
 
-| Controle | Onde | Função |
+| Control | Where | Purpose |
 |---|---|---|
-| `HARNESS_STAGE_MINUS_1_ENABLED` (env) | env | Liga/desliga (default ON) |
-| `ctx.disableStageMinus1` | programmatic | Desliga por chamada |
-| `ctx.metaActionVerbsThreshold` | programmatic | Min verbos distintos (default 3) |
-| `ctx.metaSeparatorsThreshold` | programmatic | Min separadores `,/+/e/and` (default 2) |
-| `META_INTENT_KEYWORDS[]` | hardcoded `lib/router.js` | Edit no código para adicionar palavras-chave de orquestração (atual: 35+ entries PT-BR + EN) |
-| `META_ACTION_VERBS[]` | hardcoded | Edit para adicionar verbos canônicos |
+| `HARNESS_STAGE_MINUS_1_ENABLED` (env) | env | Turns it on/off (default ON) |
+| `ctx.disableStageMinus1` | programmatic | Turns it off per call |
+| `ctx.metaActionVerbsThreshold` | programmatic | Min distinct verbs (default 3) |
+| `ctx.metaSeparatorsThreshold` | programmatic | Min separators `,/+/e/and` (default 2) |
+| `META_INTENT_KEYWORDS[]` | hardcoded `lib/router.js` | Edit the code to add orchestration keywords (currently 35+ entries, PT-BR + EN) |
+| `META_ACTION_VERBS[]` | hardcoded | Edit to add canonical verbs |
 
-### Stage 0 — Business auto_route short-circuit
+### Stage 0: business auto_route short-circuit
 
-Pattern matching contra `business.routing.auto_routes[]`.
+Pattern matching against `business.routing.auto_routes[]`.
 
-| Controle | Onde | Função |
+| Control | Where | Purpose |
 |---|---|---|
-| `HARNESS_STAGE0_KEYWORD_THRESHOLD` | env (NÃO lido) | Documentado mas não wired — o router não lê env. Valor real `1.0` (match exato), no código. |
-| `ctx.stage0Threshold` / `opts.threshold` | programmatic | Override real por chamada (default `1.0`) |
-| `PREMIUM_BRIEF_KEYWORDS[]` | hardcoded `lib/router.js` | Lista de palavras (awwwards, cinematic, webgl, gsap, ...) que fazem Stage 0 ser **bypassado** — força o brief ir para Stage 2 BM25 onde squads premium ganham |
+| `HARNESS_STAGE0_KEYWORD_THRESHOLD` | env (NOT read) | Documented but not wired; the router does not read env. Real value `1.0` (exact match), in code. |
+| `ctx.stage0Threshold` / `opts.threshold` | programmatic | Real per-call override (default `1.0`) |
+| `PREMIUM_BRIEF_KEYWORDS[]` | hardcoded `lib/router.js` | List of words (awwwards, cinematic, webgl, gsap, ...) that make Stage 0 get **bypassed**, forcing the brief into Stage 2 BM25 where premium squads win |
 
-### Stage 1 — Intent classify
+### Stage 1: intent classify
 
-Heurística verbo-set: WORK / RUN_ORG / BOTH.
+Verb-set heuristic: WORK / RUN_ORG / BOTH.
 
-| Controle | Onde | Função |
+| Control | Where | Purpose |
 |---|---|---|
-| `WORK_VERBS[]` / `RUN_ORG_VERBS[]` | hardcoded `lib/router.js` | Edit para mudar classificação |
-| `ctx.classifier` | programmatic | Plugar LLM externo (recebe brief, retorna `{intent, domains, verbs, confidence}`) |
-| `ctx.knownDomains[]` | programmatic | Override do conjunto de domains aceitos para extração |
+| `WORK_VERBS[]` / `RUN_ORG_VERBS[]` | hardcoded `lib/router.js` | Edit to change the classification |
+| `ctx.classifier` | programmatic | Plug in an external LLM (receives the brief, returns `{intent, domains, verbs, confidence}`) |
+| `ctx.knownDomains[]` | programmatic | Overrides the set of domains accepted for extraction |
 
-### Stage 2 — BM25
+### Stage 2: BM25
 
-Busca em registry de squads + businesses + v4 inferred capabilities.
+Searches the registry of squads + businesses + v4 inferred capabilities.
 
-| Controle | Onde | Função |
+| Control | Where | Purpose |
 |---|---|---|
-| `score_boost` por capability | manifest squad.yaml | Multiplica score (default 1.0; premium = 1.2 inferred) |
-| `not_for[]` por capability | manifest | Frases que penalizam o match (multiplicador 0.4) |
-| `DEFAULT_THRESHOLDS.not_for_penalty` | hardcoded | Multiplicador de penalty (default 0.4) |
-| `topK` | programmatic via `ctx` | Quantos candidatos retornar (default 10) |
+| `score_boost` per capability | squad.yaml manifest | Multiplies the score (default 1.0; premium = 1.2 inferred) |
+| `not_for[]` per capability | manifest | Phrases that penalize the match (multiplier 0.4) |
+| `DEFAULT_THRESHOLDS.not_for_penalty` | hardcoded | Penalty multiplier (default 0.4) |
+| `topK` | programmatic through `ctx` | How many candidates to return (default 10) |
 
-### Stage 3 — Decision
+### Stage 3: decision
 
-Sinaliza HIGH/AMBIGUOUS/NO_MATCH usando thresholds de `config.yaml#routing`.
+Signals HIGH/AMBIGUOUS/NO_MATCH using the thresholds from `config.yaml#routing`.
 
-### Stage 4 — Budget pre-flight
+### Stage 4: budget pre-flight
 
-Estima custo antes de dispatchar. Aborta/warna conforme `on_budget_exceeded`.
+Estimates cost before dispatching. Aborts or warns according to `on_budget_exceeded`.
 
-### Stage 5 — Invocation plan
+### Stage 5: invocation plan
 
-Lazy: produz JSON do plano. Adapter (Claude Code, Codex, Antigravity) dispatches via primitiva native.
+Lazy: produces the plan JSON. The adapter (Claude Code, Codex, Antigravity) dispatches through its native primitive.
 
-| Controle | Onde | Função |
+| Control | Where | Purpose |
 |---|---|---|
-| `ctx.runtime` | programmatic | `'claude-code' | 'codex' | 'antigravity-cli'` — afeta `adapter_hint` no plan |
-| `max_handoff_tokens` | hardcoded `stage5Invoke` | Default 800; tamanho máximo do handoff_artifact |
+| `ctx.runtime` | programmatic | `'claude-code' | 'codex' | 'antigravity-cli'`; affects `adapter_hint` in the plan |
+| `max_handoff_tokens` | hardcoded `stage5Invoke` | Default 800; maximum size of the handoff_artifact |
 
 ---
 
-## 5. Scripts CLI — flags
+## 5. CLI scripts: flags
 
-### `find.ts "<brief>" [opções]`
+### `find.ts "<brief>" [options]`
 
-Roteia 1 brief e mostra top matches.
+Routes 1 brief and shows the top matches.
 
-| Flag | Default | Função |
+| Flag | Default | Purpose |
 |---|---|---|
-| `<brief>` (positional) | obrigatório | Texto livre |
-| `--json` | (off) | Output em JSON completo dos 6 stages |
+| `<brief>` (positional) | required | Free text |
+| `--json` | (off) | Full JSON output of the 6 stages |
 
 ### `route.ts "<brief>"`
 
-Mesma coisa de `find.ts --json`.
+Same as `find.ts --json`.
 
 ### `validate.ts`
 
-Valida config.yaml + smoke das 6 fases.
+Validates config.yaml + smoke test of the 6 phases.
 
 ### `index.ts`
 
-No-op atual — `lib/registry-loader.js` é lazy, lê registries dos paths fixos.
+Currently a no-op: `lib/registry-loader.js` is lazy and reads the registries from fixed paths.
 
 ---
 
-## 6. Programmatic API — ctx options
+## 6. Programmatic API: ctx options
 
 ```javascript
 const router = require('~/.nirvana/skills/harness/lib/router');
@@ -240,7 +240,7 @@ const decision = await router.route(brief, {
   disableStageMinus1: false,
   metaActionVerbsThreshold: 3,
   metaSeparatorsThreshold: 2,
-  stage0Threshold: 1.0,            // default (match exato); baixe (ex: 0.5) p/ match parcial
+  stage0Threshold: 1.0,            // default (exact match); lower it (e.g. 0.5) for partial matches
 
   // Stage 1 LLM classifier override
   classifier: async (brief, ctx) => ({
@@ -260,24 +260,24 @@ const decision = await router.route(brief, {
 
 ---
 
-## 7. Premium routing — PREMIUM_BRIEF_KEYWORDS
+## 7. Premium routing: PREMIUM_BRIEF_KEYWORDS
 
-Lista hardcoded em `lib/router.js`. Quando o brief contém qualquer dessas palavras, Stage 0 é **bypassado** (não curto-circuita) e o brief vai direto para Stage 2 BM25.
+Hardcoded list in `lib/router.js`. When the brief contains any of these words, Stage 0 is **bypassed** (it does not short-circuit) and the brief goes straight to Stage 2 BM25.
 
-Atual:
+Current:
 ```
 EN: awwwards, singularity, cinematic, webgl, gsap, three.js, scroll-driven, parallax, award-winning, award winning, production-ready, premium quality, agency-grade, agency grade, high-fidelity, pixel-perfect
 ```
 
-Por que existe: sem isso, Stage 0 (threshold `1.0`, match exato) match contra `business.routing.auto_routes[].pattern` ANTES do BM25 chegar nos squads premium (awwwards-singularity-studio etc.). Com a lista, o brief premium vai para Stage 2 onde awwwards vence com `score_boost: 1.2`.
+Why it exists: without it, Stage 0 (threshold `1.0`, exact match) matches against `business.routing.auto_routes[].pattern` BEFORE BM25 reaches the premium squads (awwwards-singularity-studio etc.). With the list, the premium brief goes to Stage 2, where awwwards wins with `score_boost: 1.2`.
 
-Para adicionar palavras: edite o array em `lib/router.js`.
+To add words: edit the array in `lib/router.js`.
 
 ---
 
-## 8. Como mudar configuração
+## 8. How to change the configuration
 
-### Subir budget para projeto grande
+### Raise the budget for a large project
 
 ```bash
 echo 'HARNESS_DEFAULT_MAX_COST_USD=100' >> ~/.env
@@ -285,7 +285,7 @@ echo 'HARNESS_DEFAULT_MAX_TOKENS=2000000' >> ~/.env
 source ~/.env
 ```
 
-OU edite `config.yaml`:
+OR edit `config.yaml`:
 
 ```yaml
 budget:
@@ -293,41 +293,41 @@ budget:
   default_max_tokens: 2000000
 ```
 
-### Forçar abort em vez de warn
+### Force abort instead of warn
 
 ```bash
 echo 'HARNESS_ON_BUDGET_EXCEEDED=abort' >> ~/.env
 ```
 
-### Tornar Stage 3 mais conservador (menos HIGH, mais AMBIGUOUS)
+### Make Stage 3 more conservative (fewer HIGH, more AMBIGUOUS)
 
 ```bash
 echo 'HARNESS_MATCH_HIGH_THRESHOLD=0.90' >> ~/.env
 echo 'HARNESS_MATCH_AMBIGUOUS_THRESHOLD=0.70' >> ~/.env
 ```
 
-### Desligar Stage -1 (debug)
+### Turn off Stage -1 (debug)
 
 ```bash
 echo 'HARNESS_STAGE_MINUS_1_ENABLED=false' >> ~/.env
 ```
 
-OU via ctx:
+OR through ctx:
 ```javascript
 router.route(brief, { disableStageMinus1: true })
 ```
 
-### Adicionar novo runtime (cursor, aider)
+### Add a new runtime (cursor, aider)
 
-1. Edite `~/.nirvana/skills/_shared/validators/validators.{ts,py}` adicionando ao `Runtime` enum
-2. Crie `~/.nirvana/skills/_shared/adapters/<runtime>.md`
-3. Atualize `lib/router.js#stage5Invoke` para detectar `ctx.runtime === '<id>'`
+1. Edit `~/.nirvana/skills/_shared/validators/validators.{ts,py}` and add it to the `Runtime` enum
+2. Create `~/.nirvana/skills/_shared/adapters/<runtime>.md`
+3. Update `lib/router.js#stage5Invoke` to detect `ctx.runtime === '<id>'`
 
 ---
 
-## 9. Defaults e limites
+## 9. Defaults and limits
 
-| Limite | Valor |
+| Limit | Value |
 |---|---|
 | `topK` (Stage 2 candidates) | 10 |
 | `max_handoff_tokens` (Stage 5) | 800 |
@@ -338,25 +338,25 @@ router.route(brief, { disableStageMinus1: true })
 
 ## 10. Troubleshooting
 
-| Sintoma | Causa | Fix |
+| Symptom | Cause | Fix |
 |---|---|---|
-| Stage 0 sempre vence (specialists hijacking) | Raro com threshold `1.0` (match exato) | Para afrouxar, passe `ctx.stage0Threshold` programaticamente — o router não lê env var |
-| Stage -1 over-matching | Defaults muito permissivos | Suba `metaActionVerbsThreshold` para 4 |
-| Awwwards não descoberto | Brief sem keywords premium | Use "cinematic", "awwwards", etc. (PREMIUM_BRIEF_KEYWORDS) |
-| BM25 score baixo | Description curta ou examples fracos | Pad description ≥20 chars; adicione 2-3 examples próximos do user vocab |
-| Budget abort muito cedo | Cap baixo | Suba `HARNESS_DEFAULT_MAX_COST_USD` |
-| `NO_MATCH` em tudo | Registries vazios | `bash ~/.nirvana/skills/{businesses,squads}/scripts/index-*.sh` |
-| Audit log vazio | Permissions ou path errado | `mkdir -p $HARNESS_LOGS_DIR && chmod 755 $HARNESS_LOGS_DIR` |
+| Stage 0 always wins (specialists hijacking) | Rare with threshold `1.0` (exact match) | To loosen it, pass `ctx.stage0Threshold` programmatically; the router does not read env vars |
+| Stage -1 over-matching | Defaults too permissive | Raise `metaActionVerbsThreshold` to 4 |
+| Awwwards not discovered | Brief without premium keywords | Use "cinematic", "awwwards", etc. (PREMIUM_BRIEF_KEYWORDS) |
+| Low BM25 score | Short description or weak examples | Pad the description to ≥20 chars; add 2-3 examples close to the user's vocabulary |
+| Budget aborts too early | Low cap | Raise `HARNESS_DEFAULT_MAX_COST_USD` |
+| `NO_MATCH` on everything | Empty registries | `bash ~/.nirvana/skills/{businesses,squads}/scripts/index-*.sh` |
+| Empty audit log | Permissions or wrong path | `mkdir -p $HARNESS_LOGS_DIR && chmod 755 $HARNESS_LOGS_DIR` |
 
 ---
 
-## Referências
+## References
 
-- **SKILL.md** — entrada da skill
-- **README.md** — overview + tutoriais
-- **HARNESS_PROTOCOL_V1.md** — spec completo
-- **lib/router.js** — implementação dos 6 stages
-- **lib/bm25.js** — BM25 in-process
-- **~/.nirvana/skills/businesses/CONFIGURATION.md** — registry consumido em Stage 0 + Stage 2
-- **~/.nirvana/skills/squads/CONFIGURATION.md** — registry consumido em Stage 2
-- **${MAESTRO_DIR}/CONFIGURATION.md** — config do orquestrador downstream
+- **SKILL.md**: the skill's entry point
+- **README.md**: overview + tutorials
+- **HARNESS_PROTOCOL_V1.md**: full spec
+- **lib/router.js**: implementation of the 6 stages
+- **lib/bm25.js**: in-process BM25
+- **~/.nirvana/skills/businesses/CONFIGURATION.md**: registry consumed in Stage 0 + Stage 2
+- **~/.nirvana/skills/squads/CONFIGURATION.md**: registry consumed in Stage 2
+- **${MAESTRO_DIR}/CONFIGURATION.md**: config of the downstream orchestrator

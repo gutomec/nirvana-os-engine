@@ -186,7 +186,7 @@ describe("agentic router — digest staleness + injected runner", () => {
       digest: path.join(tmp, ".routing-digest.md"),
     };
     fs.writeFileSync(routerPaths.businessesRegistry, JSON.stringify({
-      businesses: { "acme-web": { description: "Builds landing pages.", domains: ["design"], produces: ["landing-page"], capabilities: [], example_briefs: ["Build a landing page"], keywords: ["landing page", "página de destino"] } },
+      businesses: { "acme-web": { description: "Builds landing pages.", domains: ["design"], produces: ["landing-page"], capabilities: [], example_briefs: ["Build a landing page"], keywords: ["landing page", "landing site"] } },
     }));
     fs.writeFileSync(routerPaths.squadsRegistry, JSON.stringify({
       squads: { "squad-a": { description: "Landing squad.", capabilities: ["web.landing.build"], example_briefs: ["Landing please"] } },

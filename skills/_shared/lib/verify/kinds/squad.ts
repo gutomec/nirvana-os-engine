@@ -117,7 +117,7 @@ export const criteria: Criterion[] = [
   { id: "produces_untyped", severity: "warning", autofix: "none", baselineable: false, title: "produces reaches a rubric or the capability types its outputs" },
   { id: "fidelity_validated_unproven", severity: "warning", autofix: "none", baselineable: false, title: "fidelity.validated is backed by ground truth on disk" },
   { id: "portability", severity: "warning", autofix: "none", baselineable: false, title: "no machine-local path leaks out of the squad" },
-  { id: "routing_metadata_incomplete", severity: "warning", autofix: "agentic", baselineable: true, title: "keywords, example_briefs (≥3, EN and PT) and not_for declared" },
+  { id: "routing_metadata_incomplete", severity: "warning", autofix: "agentic", baselineable: true, title: "keywords, example_briefs (≥3, at least one English) and not_for declared" },
   { id: "requires_no_provider", severity: "warning", autofix: "none", baselineable: false, title: "every requires/consumes entry names a provider that exists" },
   { id: "agent_frontmatter_incomplete", severity: "warning", autofix: "mechanical", baselineable: false, title: "every agent declares frontmatter with maxTurns and tools", fixer: "agents_frontmatter_repair" },
   { id: "task_acceptance_missing", severity: "warning", autofix: "mechanical", baselineable: false, title: "every task declares acceptance criteria or outputs", fixer: "tasks_acceptance_criteria" },
@@ -426,7 +426,7 @@ function routingMetadataFindings(capabilities: Array<Record<string, unknown>>): 
     if (briefs.length < 3) missing.push(`example_briefs (${briefs.length}/3)`);
     else {
       const langs = new Set(briefs.map(classify));
-      if (!langs.has("en") || !langs.has("pt")) missing.push(`example_briefs in both EN and PT (found ${[...langs].sort().join("+") || "none"})`);
+      if (!langs.has("en")) missing.push(`an English example_brief (found ${[...langs].sort().join("+") || "none"}; other languages are optional)`);
     }
     if (!(Array.isArray(cap.not_for) && cap.not_for.length)) missing.push("not_for");
     if (missing.length) out.push(mk("routing_metadata_incomplete", `capability \`${id}\` is missing routing metadata`, missing.join(" · "), id));
@@ -481,6 +481,7 @@ function componentQualityFindings(dir: string, squad: SquadRead): Finding[] {
   for (const stem of squad.tasks) {
     let text: string;
     try { text = fs.readFileSync(path.join(tasksDir, `${stem}.md`), "utf8"); } catch { continue; }
+    // Accepts the Portuguese heading too: the library writes task docs in both. i18n-user-facing
     const hasAc = /^##+\s+(Acceptance Criteria|Crit[ée]rios? de Aceita[çc][ãa]o|Success Criteria)/im.test(text)
       || /^outputs\s*:/m.test(text) || /^acceptance_criteria\s*:/m.test(text);
     if (!hasAc) noAc.push(stem);

@@ -50,7 +50,7 @@ interface Scenario {
 
 function writeReport(candidateRoot: string, marker: string): void {
   fs.mkdirSync(candidateRoot, { recursive: true });
-  fs.writeFileSync(path.join(candidateRoot, "report.md"), `# Relatório\n\n${marker}\n`, "utf8");
+  fs.writeFileSync(path.join(candidateRoot, "report.md"), `# Report\n\n${marker}\n`, "utf8");
 }
 
 /** Hermetic loop: deterministic producers write markers, the evaluator grades by (candidate, revision). */
@@ -84,7 +84,7 @@ function scenario(options: Scenario) {
     },
   };
   const input: AgentXGauntletInput = {
-    kernel: handle, projectId: "prj_loop", runId: "run_loop", traceId: "trace_loop", brief: options.brief ?? "Produza report.md",
+    kernel: handle, projectId: "prj_loop", runId: "run_loop", traceId: "trace_loop", brief: options.brief ?? "Produce report.md",
     projectRoot: root, outputsRoot, expectedCostUsd: 1, intensity: options.intensity, producerTarget: options.producerTarget,
     executeCandidate(candidateRoot, context) {
       calls.executions += 1; write(candidateRoot, `Candidate ${context.candidateId}`);
@@ -274,7 +274,7 @@ describe("Gauntlet causal revision loop", () => {
   test("a typed Business crosses the revision loop, the real offline gate and the post-gate", () => {
     const business = { kind: "business" as const, slug: "proof-business" };
     let postGateCalls = 0;
-    const loop = scenario({ producerTarget: business, brief: "Produza report.html", grade: (_, revision) => revision === 1 ? FAIL : PASS,
+    const loop = scenario({ producerTarget: business, brief: "Produce report.html", grade: (_, revision) => revision === 1 ? FAIL : PASS,
       write(candidateRoot, marker) {
         fs.mkdirSync(candidateRoot, { recursive: true });
         fs.writeFileSync(path.join(candidateRoot, "report.html"), PASSING_HTML.replace("{{marker}}", marker), "utf8");
@@ -283,7 +283,7 @@ describe("Gauntlet causal revision loop", () => {
       const sessionFile = path.join(loop.root, "session.json");
       const sessionData: Record<string, unknown> = { project_id: "prj_loop", runtime: "codex", zip_path: null };
       fs.writeFileSync(sessionFile, JSON.stringify(sessionData, null, 2), "utf8");
-      const delivery = runDelivery({ brief: "Produza report.html", outputsRoot: loop.outputsRoot, pid: "prj_loop", slug: business.slug,
+      const delivery = runDelivery({ brief: "Produce report.html", outputsRoot: loop.outputsRoot, pid: "prj_loop", slug: business.slug,
         targetKind: "business", runtime: "codex", projectDir: loop.root, projectRoot: loop.root, maxRevisions: 0,
         config: judgeOff(loadHarnessConfig(path.join(loop.root, "missing-config.yaml"))), audit: () => {}, log: () => {}, warn: () => {},
         afterGate: () => { postGateCalls += 1; return runBusinessPostGate({ projectId: "prj_loop", businessSlug: business.slug,
@@ -306,8 +306,8 @@ describe("Gauntlet causal revision loop", () => {
   test("the dispatch evaluator drives the causal revision from the scorecard's revisionRequests and reaches the final gate", () => {
     const loop = scenario({ grade: () => PASS });
     loop.input.evaluator = createDispatchEvaluator({
-      target: EVALUATOR, producer: { kind: "agent-x", slug: "agent-x" }, plan: compileGauntletPlan({ brief: "Produza report.md", intensity: "light" }),
-      brief: "Produza report.md", projectRoot: loop.root, projectId: "prj_loop", dispatchScriptPath: writeFakeDispatch(path.join(loop.root, "fake")),
+      target: EVALUATOR, producer: { kind: "agent-x", slug: "agent-x" }, plan: compileGauntletPlan({ brief: "Produce report.md", intensity: "light" }),
+      brief: "Produce report.md", projectRoot: loop.root, projectId: "prj_loop", dispatchScriptPath: writeFakeDispatch(path.join(loop.root, "fake")),
       env: { HARNESS_LOGS_DIR: path.join(loop.root, "logs"), FAKE_DISPATCH_SCORECARD_FOR: "1=revise,2=pass", FAKE_DISPATCH_COST_USD: "0.1" },
     });
     const result = loop.run();
@@ -323,7 +323,7 @@ describe("Gauntlet causal revision loop", () => {
     expect(loop.revisions()[1]).toMatchObject({ parentRevisionId: "crv_run_loop_can_1_1", causalEvaluationIds: ["evl_crv_run_loop_can_1_1"] });
     for (const revisionId of ["crv_run_loop_can_1_1", "crv_run_loop_can_1_2"]) {
       const evaluationDir = evaluationDirFor(loop.root, "run_loop", revisionId);
-      expect(fs.readFileSync(path.join(evaluationDir, "evaluation-brief.md"), "utf8")).toContain("Produza report.md");
+      expect(fs.readFileSync(path.join(evaluationDir, "evaluation-brief.md"), "utf8")).toContain("Produce report.md");
       expect(fs.existsSync(path.join(evaluationDir, "outputs", "scorecard.json"))).toBeTrue();
     }
     expect(fs.readFileSync(path.join(loop.outputsRoot, "report.md"), "utf8")).toContain("Revision 2 of can_1");
@@ -334,7 +334,7 @@ describe("Gauntlet causal revision loop", () => {
     const spawnLog = path.join(loop.root, "spawns.log");
     loop.input.evaluator = createDispatchEvaluator({
       target: JUDGE_X_TARGET as Extract<TargetRef, { kind: "agent-x" }>, producer: { kind: "agent-x", slug: "agent-x" },
-      plan: compileGauntletPlan({ brief: "Produza report.md", intensity: "light" }), brief: "Produza report.md", projectRoot: loop.root, projectId: "prj_loop",
+      plan: compileGauntletPlan({ brief: "Produce report.md", intensity: "light" }), brief: "Produce report.md", projectRoot: loop.root, projectId: "prj_loop",
       dispatchScriptPath: writeFakeDispatch(path.join(loop.root, "fake")), budgetUsd: 1.5,
       env: { HARNESS_LOGS_DIR: path.join(loop.root, "logs"), FAKE_DISPATCH_SPAWN_LOG: spawnLog, FAKE_DISPATCH_SCORECARD_FOR: "1=revise,2=pass", FAKE_DISPATCH_COST_USD: "0.7" },
     });

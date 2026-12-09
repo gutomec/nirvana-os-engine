@@ -35,13 +35,13 @@ afterEach(() => {
 });
 
 const REPORT = [
-  "# Fechamento do mês",
+  "# Month-end close",
   "",
-  "Este relatório apresenta o fechamento do período com os lançamentos conferidos.",
-  "Cada linha do extrato foi pareada com o seu documento, e o total confere com o",
-  "saldo informado pelo banco na data de corte combinada com o cliente.",
+  "This report presents the close of the period with every entry checked against its source.",
+  "Each line of the statement was matched to its document, and the total agrees with the",
+  "balance the bank reported on the cutoff date agreed with the client.",
   "",
-  "A conferência em disco confirmou os arquivos esperados e o resultado final.",
+  "The check on disk confirmed the expected files and the final result.",
   "",
 ].join("\n");
 
@@ -71,7 +71,7 @@ function deliveryArgs(oroot: string, over: Partial<DeliveryArgs> = {}): { args: 
   const projectDir = path.join(tmp, "run");
   fs.mkdirSync(projectDir, { recursive: true });
   return { calls, args: {
-    brief: "Feche o mês.", outputsRoot: oroot, pid: "proj-checks", slug: null, targetKind: "squad", runtime: "claude-code",
+    brief: "Close the month.", outputsRoot: oroot, pid: "proj-checks", slug: null, targetKind: "squad", runtime: "claude-code",
     projectDir, projectRoot: tmp, workingDir: tmp, maxRevisions: 2,
     config: judgeOff(loadHarnessConfig(path.join(tmp, "no-config.yaml"))),
     audit: (event, payload) => calls.push({ event, payload }),
@@ -83,7 +83,7 @@ function deliveryArgs(oroot: string, over: Partial<DeliveryArgs> = {}): { args: 
 function outputs(total: string | null): string {
   const oroot = path.join(tmp, "out");
   fs.mkdirSync(oroot, { recursive: true });
-  fs.writeFileSync(path.join(oroot, "relatorio.md"), REPORT);
+  fs.writeFileSync(path.join(oroot, "report.md"), REPORT);
   if (total !== null) fs.writeFileSync(path.join(oroot, "total.txt"), total);
   return oroot;
 }
@@ -235,7 +235,7 @@ describe("the gate with program checks", () => {
 
 describe("a judge finding against a criterion a program decides", () => {
   // Hyphen stitching fails the offline prose rubric: it stands in for a judge finding.
-  const STITCHED = "# Nota\n\n" + "palavra - outra ".repeat(30) + "\n\nParágrafo final simples para dar corpo ao documento e passar de duzentos bytes com folga.\n";
+  const STITCHED = "# Note\n\n" + "word - other ".repeat(30) + "\n\nA plain closing paragraph that gives the document a body and clears two hundred bytes with room to spare.\n";
 
   test("a deliverable the program does not find goes back to the worker once, and passes when it is produced", () => {
     const oroot = outputs(null);
@@ -250,11 +250,11 @@ describe("a judge finding against a criterion a program decides", () => {
 
   test("the judge's brief and the correction both say the program's criteria are settled", () => {
     const oroot = outputs("100");
-    fs.writeFileSync(path.join(oroot, "relatorio.md"), STITCHED);
+    fs.writeFileSync(path.join(oroot, "report.md"), STITCHED);
     let prompt = "";
     const { args } = deliveryArgs(oroot, {
       programChecks: [check({ run: program("sum.ts", SUM_CHECK) })],
-      runHeadlessImpl: ((opts: any) => { prompt = opts.prompt; fs.writeFileSync(path.join(oroot, "relatorio.md"), REPORT); return { ok: true, runtime: opts.runtime, sessionId: "s", result: "", costUsd: null, exitCode: 0, stderr: "", durationMs: 5 }; }) as any,
+      runHeadlessImpl: ((opts: any) => { prompt = opts.prompt; fs.writeFileSync(path.join(oroot, "report.md"), REPORT); return { ok: true, runtime: opts.runtime, sessionId: "s", result: "", costUsd: null, exitCode: 0, stderr: "", durationMs: 5 }; }) as any,
     });
     expect(runDelivery(args).state).toBe("delivered");
     expect(prompt).toContain("Criteria a program decides are settled");
@@ -269,14 +269,14 @@ describe("a judge finding against a criterion a program decides", () => {
 
   test("a correction that breaks what the program had approved is undone before anything else", () => {
     const oroot = outputs("100");
-    fs.writeFileSync(path.join(oroot, "relatorio.md"), STITCHED);
+    fs.writeFileSync(path.join(oroot, "report.md"), STITCHED);
     const prompts: string[] = [];
     const { args } = deliveryArgs(oroot, {
       programChecks: [check({ run: program("sum.ts", SUM_CHECK) })],
       runHeadlessImpl: ((opts: any) => {
         prompts.push(opts.prompt);
         // First correction: fixes the prose and breaks the total. Second: restores the total.
-        if (prompts.length === 1) { fs.writeFileSync(path.join(oroot, "relatorio.md"), REPORT); fs.writeFileSync(path.join(oroot, "total.txt"), "90"); }
+        if (prompts.length === 1) { fs.writeFileSync(path.join(oroot, "report.md"), REPORT); fs.writeFileSync(path.join(oroot, "total.txt"), "90"); }
         else fs.writeFileSync(path.join(oroot, "total.txt"), "100");
         return { ok: true, runtime: opts.runtime, sessionId: "s", result: "", costUsd: null, exitCode: 0, stderr: "", durationMs: 5 };
       }) as any,
@@ -285,7 +285,7 @@ describe("a judge finding against a criterion a program decides", () => {
     expect([res.state, res.revisionsUsed]).toEqual(["delivered", 2]);
     expect(prompts[1]).toContain("Your last correction broke a criterion that a program had already approved");
     expect(prompts[1]).toContain("total.txt says 90, the lines add up to 100");
-    expect(prompts[1]).not.toContain("relatorio.md:");
+    expect(prompts[1]).not.toContain("report.md:");
     expect(fs.readFileSync(path.join(oroot, GATE_FINDINGS_FILE), "utf8")).toContain("the last correction broke totals_match");
   }, spawnBudgetMs(10));
 });
@@ -294,24 +294,24 @@ describe("the seal of a delivery", () => {
   test("a delivery records the hash of each deliverable, and an edit, a removal and a new file each show", () => {
     const oroot = outputs("100");
     const input = path.join(tmp, "extrato.csv");
-    fs.writeFileSync(input, "data,valor\n2026-11-01,100\n");
-    const { args, calls } = deliveryArgs(oroot, { brief: `Feche o mês a partir de ${input}.` });
+    fs.writeFileSync(input, "date,value\n2026-11-01,100\n");
+    const { args, calls } = deliveryArgs(oroot, { brief: `Close the month from ${input}.` });
     expect(runDelivery(args).state).toBe("delivered");
     const seal = readSeal(oroot)!;
-    expect(seal.files.map((f) => f.path)).toEqual(["relatorio.md", "total.txt"]);
+    expect(seal.files.map((f) => f.path)).toEqual(["report.md", "total.txt"]);
     expect(seal.inputs.map((f) => f.path)).toEqual([input]);
     expect(seal.gate).toBe("pass");
     expect(statusOf(oroot).sealed).toBe(true);
     expect(isRunStateFile(SEAL_FILE)).toBe(true);
     expect(calls.find((c) => c.event === "x_delivery_sealed")!.payload).toMatchObject({ files: 2, inputs: 1 });
 
-    const now = () => [path.join(oroot, "relatorio.md"), path.join(oroot, "total.txt"), path.join(oroot, "novo.md")].filter((f) => fs.existsSync(f));
+    const now = () => [path.join(oroot, "report.md"), path.join(oroot, "total.txt"), path.join(oroot, "new.md")].filter((f) => fs.existsSync(f));
     expect(checkSeal(oroot, now())).toMatchObject({ sealed: true, intact: true, changed: [], staleInputs: [] });
-    fs.appendFileSync(path.join(oroot, "relatorio.md"), "\nUma linha a mais.\n");
+    fs.appendFileSync(path.join(oroot, "report.md"), "\nOne more line.\n");
     fs.rmSync(path.join(oroot, "total.txt"));
-    fs.writeFileSync(path.join(oroot, "novo.md"), REPORT);
+    fs.writeFileSync(path.join(oroot, "new.md"), REPORT);
     fs.appendFileSync(input, "2026-11-02,50\n");
-    expect(checkSeal(oroot, now())).toMatchObject({ intact: false, changed: ["relatorio.md"], missing: ["total.txt"], added: ["novo.md"], staleInputs: [input] });
+    expect(checkSeal(oroot, now())).toMatchObject({ intact: false, changed: ["report.md"], missing: ["total.txt"], added: ["new.md"], staleInputs: [input] });
   }, spawnBudgetMs(3));
 
   test("a folder with no seal says so, and a withheld delivery is not sealed", () => {
@@ -326,7 +326,7 @@ describe("the seal of a delivery", () => {
     const oroot = outputs("100");
     const input = path.join(tmp, "base.csv");
     fs.writeFileSync(input, "a\n");
-    const brief = `Use ${input}, e não ${path.join(tmp, "inexistente.csv")}. Saída em ${path.join(oroot, "relatorio.md")}.`;
+    const brief = `Use ${input}, not ${path.join(tmp, "missing.csv")}. Output in ${path.join(oroot, "report.md")}.`;
     expect(briefInputFiles(brief, oroot)).toEqual([input]);
   });
 });
@@ -339,10 +339,10 @@ describe("what moved since the approval", () => {
     runDelivery(deliveryArgs(oroot, { brief: `A partir de ${input}.` }).args);
     expect(sealChangeLines(oroot)).toEqual([]);
     expect(sealChangeLines(path.join(tmp, "unsealed"))).toEqual([]);
-    fs.appendFileSync(path.join(oroot, "relatorio.md"), "\nEditado à mão.\n");
+    fs.appendFileSync(path.join(oroot, "report.md"), "\nEdited by hand.\n");
     fs.appendFileSync(input, "b\n");
     const lines = sealChangeLines(oroot).join("\n");
-    expect(lines).toContain("edited after the approval: relatorio.md");
+    expect(lines).toContain("edited after the approval: report.md");
     expect(lines).toContain(`inputs the work was built from that changed since: ${input}`);
     expect(lines).toContain("without being asked");
   }, spawnBudgetMs(3));
@@ -354,12 +354,12 @@ describe("what moved since the approval", () => {
     const run = (...a: string[]) => { const r = spawnSync(process.execPath, [SEAL, ...a], { encoding: "utf8" }); return { code: r.status, out: r.stdout + r.stderr }; };
     const intact = run("check", "--dir", oroot);
     expect([intact.code, intact.out.includes("Intact")]).toEqual([0, true]);
-    fs.appendFileSync(path.join(oroot, "relatorio.md"), "\nMais uma linha.\n");
+    fs.appendFileSync(path.join(oroot, "report.md"), "\nAnother line.\n");
     const moved = run("check", "--dir", oroot);
     expect(moved.code).toBe(1);
     expect(moved.out).toContain("Edited after the approval (1)");
     expect(moved.out).toContain("nrv revise");
-    expect(JSON.parse(run("check", "--dir", oroot, "--json").out)).toMatchObject({ ok: false, changed: ["relatorio.md"] });
+    expect(JSON.parse(run("check", "--dir", oroot, "--json").out)).toMatchObject({ ok: false, changed: ["report.md"] });
     expect(run("check", "--dir", path.join(tmp, "empty")).out).toContain("No seal");
     expect(run("verify").code).toBe(4);
   }, spawnBudgetMs(8));

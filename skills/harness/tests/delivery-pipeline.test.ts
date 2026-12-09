@@ -64,31 +64,31 @@ afterEach(() => {
 });
 
 const PASSING_MD = [
-  "# Relatório de entrega",
+  "# Delivery report",
   "",
-  "Este documento descreve a entrega final do projeto com clareza e sem enfeites.",
-  "O conteúdo cobre o escopo combinado, os arquivos produzidos e as decisões que",
-  "foram tomadas durante a execução, cada uma registrada com a sua justificativa.",
+  "This document describes the final delivery of the project, plainly and without ornament.",
+  "It covers the agreed scope, the files that were produced and the decisions that",
+  "were taken along the way, each one recorded together with the reason behind it.",
   "",
-  "A verificação em disco confirmou todos os artefatos esperados. O time revisou",
-  "os resultados e considerou a entrega pronta para uso imediato pelo cliente.",
+  "The check on disk confirmed every expected artifact. The team reviewed the",
+  "results and judged the delivery ready for the client to use right away.",
   "",
 ].join("\n");
 
 // wiki-lint hard-fails on spaced-hyphen clause stitching (severity 1.0, capped
 // at 12 → score 0.4 < 0.7). Deterministic, offline.
-const FAILING_MD = "# Nota\n\n" + "palavra - outra ".repeat(30) +
-  "\n\nParágrafo final simples para dar corpo ao documento e passar de duzentos bytes com folga.\n";
+const FAILING_MD = "# Note\n\n" + "word - other ".repeat(30) +
+  "\n\nA plain closing paragraph that gives the document a body and clears two hundred bytes with room to spare.\n";
 
 const PASSING_HTML = [
   "<!doctype html>",
   "<html>",
-  "<head><title>Entrega</title></head>",
+  "<head><title>Delivery</title></head>",
   "<body>",
   "<main>",
-  "<h1>Entrega final</h1>",
-  "<p>Conteúdo da página com estrutura balanceada e tamanho suficiente para o gate.</p>",
-  "<p>Segundo parágrafo para reforçar o corpo do documento HTML de teste.</p>",
+  "<h1>Final delivery</h1>",
+  "<p>Page content with a balanced structure and enough length for the gate.</p>",
+  "<p>A second paragraph that adds body to the test HTML document.</p>",
   "</main>",
   "</body>",
   "</html>",
@@ -99,7 +99,7 @@ type AuditCall = { event: string; payload: Record<string, any> };
 function baseArgs(oroot: string, over: Partial<DeliveryArgs> = {}): { args: DeliveryArgs; calls: AuditCall[] } {
   const calls: AuditCall[] = [];
   const args: DeliveryArgs = {
-    brief: "Produza a entrega de teste.",
+    brief: "Produce the test delivery.",
     outputsRoot: oroot,
     pid: "proj-delivery-test",
     slug: "test-biz",
@@ -163,9 +163,9 @@ describe("gateableFiles — the Phase 4 gate surface", () => {
     fs.mkdirSync(path.join(oroot, ".squad-state"), { recursive: true });
     fs.mkdirSync(path.join(oroot, "projects", "old"), { recursive: true });
     fs.mkdirSync(path.join(oroot, "_internal"), { recursive: true });
-    fs.writeFileSync(path.join(oroot, "relatorio.md"), PASSING_MD);
+    fs.writeFileSync(path.join(oroot, "report.md"), PASSING_MD);
     fs.writeFileSync(path.join(oroot, "_SUMMARY.md"), PASSING_MD);
-    fs.writeFileSync(path.join(oroot, "_CLAIMS.json"), JSON.stringify([{ id: "d1", evidence: "relatorio.md:1-9, the whole report" }]) + " ".repeat(300));
+    fs.writeFileSync(path.join(oroot, "_CLAIMS.json"), JSON.stringify([{ id: "d1", evidence: "report.md:1-9, the whole report" }]) + " ".repeat(300));
     fs.writeFileSync(path.join(oroot, ".squad-state", "state.md"), FAILING_MD);
     fs.writeFileSync(path.join(oroot, "projects", "old", "draft.md"), FAILING_MD);
     fs.writeFileSync(path.join(oroot, "_internal", "notes.md"), FAILING_MD);
@@ -178,18 +178,18 @@ describe("gateableFiles — the Phase 4 gate surface", () => {
     const gated = gateableFiles(oroot, new Set()).map(f => path.relative(oroot, f)).sort();
     // `_SUMMARY.md` and `_CLAIMS.json` are the worker talking about its work
     // (run-plumbing.ts isRunStateFile): the gate judges the work itself.
-    expect(gated).toEqual([path.join("memory", "permanent.md"), "relatorio.md"]);
+    expect(gated).toEqual([path.join("memory", "permanent.md"), "report.md"]);
   });
 
   test("when the captured entity is ALL there is, it IS gated (never silence the only signal)", () => {
     const oroot = path.join(tmp, "surface-only-entity");
-    fs.mkdirSync(path.join(oroot, "novo-squad", "agents"), { recursive: true });
-    fs.writeFileSync(path.join(oroot, "novo-squad", "squad.yaml"), "name: novo-squad\nversion: 1.0.0\n");
-    fs.writeFileSync(path.join(oroot, "novo-squad", "README.md"), PASSING_MD);
-    fs.writeFileSync(path.join(oroot, "novo-squad", "agents", "writer.md"), PASSING_MD);
+    fs.mkdirSync(path.join(oroot, "new-squad", "agents"), { recursive: true });
+    fs.writeFileSync(path.join(oroot, "new-squad", "squad.yaml"), "name: new-squad\nversion: 1.0.0\n");
+    fs.writeFileSync(path.join(oroot, "new-squad", "README.md"), PASSING_MD);
+    fs.writeFileSync(path.join(oroot, "new-squad", "agents", "writer.md"), PASSING_MD);
 
     const gated = gateableFiles(oroot, new Set()).map(f => path.relative(oroot, f)).sort();
-    expect(gated).toEqual([path.join("novo-squad", "README.md"), path.join("novo-squad", "agents", "writer.md")]);
+    expect(gated).toEqual([path.join("new-squad", "README.md"), path.join("new-squad", "agents", "writer.md")]);
   });
 });
 
@@ -214,8 +214,8 @@ describe("runDelivery — outcomes", () => {
     const oroot = path.join(tmp, "out-haiku");
     const proj = path.join(tmp, "proj-haiku");
     fs.mkdirSync(oroot); fs.mkdirSync(proj);
-    const haiku = path.join(oroot, "haiku-mar.md");
-    fs.writeFileSync(haiku, "# Mapa de sal\n\nManhã de verão:\no mar desenha no cais\num mapa de sal.\n");
+    const haiku = path.join(oroot, "haiku-sea.md");
+    fs.writeFileSync(haiku, "# Salt map\n\nSummer morning:\nthe sea draws on the pier\na map of salt.\n");
     expect(fs.statSync(haiku).size).toBeLessThan(200);
     fs.writeFileSync(path.join(oroot, "_SUMMARY.md"), "# Summary\n" + "x".repeat(400));
     // Undeclared, the brief not naming it: the floor still holds.
@@ -226,7 +226,7 @@ describe("runDelivery — outcomes", () => {
     const res = runDelivery(args);
     expect(res.exitCode).not.toBe(1);
     expect(calls.map(x => x.event)).not.toContain("verify_failed");
-    expect(res.gatedFiles.map(f => path.basename(f))).toEqual(["haiku-mar.md"]);
+    expect(res.gatedFiles.map(f => path.basename(f))).toEqual(["haiku-sea.md"]);
   }, spawnBudgetMs(3));
 
   test("zero gateable artifacts → exit 3, NO gate_passed, NO delivered", () => {
@@ -247,7 +247,7 @@ describe("runDelivery — outcomes", () => {
   test("gate fail with revisions exhausted → exit 2, x_delivery_withheld, NO delivered", () => {
     const oroot = path.join(tmp, "out-fail");
     fs.mkdirSync(oroot);
-    fs.writeFileSync(path.join(oroot, "nota.md"), FAILING_MD);
+    fs.writeFileSync(path.join(oroot, "note.md"), FAILING_MD);
     const { args, calls } = baseArgs(oroot, { gateExhaustedPolicy: "withhold" }); // maxRevisions: 0 — no revision runs; strict mode is the contract under test
     const res = runDelivery(args);
     expect(res.exitCode).toBe(2);
@@ -262,7 +262,7 @@ describe("runDelivery — outcomes", () => {
   test("--force-deliver escape → delivered with gate:'fail-forced', exit 0", () => {
     const oroot = path.join(tmp, "out-force");
     fs.mkdirSync(oroot);
-    fs.writeFileSync(path.join(oroot, "nota.md"), FAILING_MD);
+    fs.writeFileSync(path.join(oroot, "note.md"), FAILING_MD);
     const { args, calls } = baseArgs(oroot, { forceDeliver: true });
     const res = runDelivery(args);
     expect(res.exitCode).toBe(0);
@@ -289,7 +289,7 @@ describe("runDelivery — outcomes", () => {
   test("revision seam: a failing artifact fixed by the revision run passes on re-gate", () => {
     const oroot = path.join(tmp, "out-revise");
     fs.mkdirSync(oroot);
-    const artifact = path.join(oroot, "nota.md");
+    const artifact = path.join(oroot, "note.md");
     fs.writeFileSync(artifact, FAILING_MD);
     let revisions = 0;
     const { args, calls } = baseArgs(oroot, {
@@ -316,7 +316,7 @@ describe("runDelivery — outcomes", () => {
   test("a session that does not resume is retried cold, once, with the brief, full paths, the producer's role and its squad env", () => {
     const oroot = path.join(tmp, "out-cold");
     fs.mkdirSync(oroot);
-    const artifact = path.join(oroot, "nota.md");
+    const artifact = path.join(oroot, "note.md");
     fs.writeFileSync(artifact, FAILING_MD);
     const seen: any[] = [];
     const { args, calls } = baseArgs(oroot, {
@@ -339,8 +339,8 @@ describe("runDelivery — outcomes", () => {
     expect(seen[0].sessionId).toBe("sess-expired");
     expect(seen[1].sessionId).toBeUndefined();
     // The resumed round had the conversation; the cold one gets what it lacked.
-    expect(seen[0].prompt).not.toContain("Produza a entrega de teste.");
-    expect(seen[1].prompt).toContain("Produza a entrega de teste.");
+    expect(seen[0].prompt).not.toContain("Produce the test delivery.");
+    expect(seen[1].prompt).toContain("Produce the test delivery.");
     for (const call of seen) {
       expect(call.prompt).toContain(path.resolve(artifact));
       expect(call.prompt).toContain(path.resolve(oroot));
@@ -356,7 +356,7 @@ describe("runDelivery — outcomes", () => {
   test("a correction the runtime ran in a NEW conversation is warned about, audited, never re-run, and the new id kept", () => {
     const oroot = path.join(tmp, "out-resume-lost");
     fs.mkdirSync(oroot);
-    const artifact = path.join(oroot, "nota.md");
+    const artifact = path.join(oroot, "note.md");
     fs.writeFileSync(artifact, FAILING_MD);
     const seen: any[] = [];
     const warned: string[] = [];
@@ -385,7 +385,7 @@ describe("runDelivery — outcomes", () => {
   test("no producer role, no stamp: the revision carries what the producer carried", () => {
     const oroot = path.join(tmp, "out-norole");
     fs.mkdirSync(oroot);
-    const artifact = path.join(oroot, "nota.md");
+    const artifact = path.join(oroot, "note.md");
     fs.writeFileSync(artifact, FAILING_MD);
     const seen: any[] = [];
     const { args } = baseArgs(oroot, {
@@ -415,7 +415,7 @@ describe("runDelivery — outcomes", () => {
 
     const orootFail = path.join(tmp, "out-hook-fail");
     fs.mkdirSync(orootFail);
-    fs.writeFileSync(path.join(orootFail, "nota.md"), FAILING_MD);
+    fs.writeFileSync(path.join(orootFail, "note.md"), FAILING_MD);
     const failCase = baseArgs(orootFail, { gateExhaustedPolicy: "withhold", afterGate: () => { hookRuns++; return {}; } });
     const resFail = runDelivery(failCase.args);
     expect(resFail.exitCode).toBe(2);
@@ -552,7 +552,7 @@ describe("runDelivery — completenessCeiling", () => {
   test("ceiling + gate FAIL → withheld for QUALITY; ceiling is not the binding reason", () => {
     const oroot = path.join(tmp, "out-ceil-gatefail");
     fs.mkdirSync(oroot);
-    fs.writeFileSync(path.join(oroot, "nota.md"), FAILING_MD);
+    fs.writeFileSync(path.join(oroot, "note.md"), FAILING_MD);
     const { args, calls } = baseArgs(oroot, { gateExhaustedPolicy: "withhold", completenessCeiling: { reason: CEILING_REASON } });
     const res = runDelivery(args);
     expect(res.exitCode).toBe(2);
@@ -566,7 +566,7 @@ describe("runDelivery — completenessCeiling", () => {
   test("ceiling outranks --force-deliver (that flag overrides a QUALITY verdict, not completeness)", () => {
     const oroot = path.join(tmp, "out-ceil-force");
     fs.mkdirSync(oroot);
-    fs.writeFileSync(path.join(oroot, "nota.md"), FAILING_MD);
+    fs.writeFileSync(path.join(oroot, "note.md"), FAILING_MD);
     const { args, calls } = baseArgs(oroot, { forceDeliver: true, completenessCeiling: { reason: CEILING_REASON } });
     const res = runDelivery(args);
     expect(res.exitCode).toBe(2);
@@ -684,7 +684,7 @@ describe("deliverAfterRuntimeError — a not-ok run with artifacts is still judg
     const led = openTestRun();
     const { args, calls } = baseArgs(oroot, { ledger: led, gateExhaustedPolicy: "withhold" }); // maxRevisions: 0
     const runner = () => {
-      fs.writeFileSync(path.join(oroot, "nota.md"), FAILING_MD);
+      fs.writeFileSync(path.join(oroot, "note.md"), FAILING_MD);
       return { ok: false, error: RUNTIME_ERROR };
     };
     const out = execThenDeliver(runner, args);
@@ -720,11 +720,11 @@ describe("deliverAfterRuntimeError — a not-ok run with artifacts is still judg
     const oroot = path.join(tmp, "out-err-stub");
     fs.mkdirSync(oroot, { recursive: true });
     fs.mkdirSync(path.join(oroot, "assets"));
-    fs.writeFileSync(path.join(oroot, "stub.md"), "oi\n");                        // < 200 bytes
+    fs.writeFileSync(path.join(oroot, "stub.md"), "hi\n");                        // < 200 bytes
     fs.writeFileSync(path.join(oroot, "assets", "hero.png"), Buffer.alloc(4096)); // nested, real
-    expect(candidateArtifacts(oroot, "Produza a entrega.").map(f => path.basename(f))).toEqual(["hero.png"]);
+    expect(candidateArtifacts(oroot, "Produce the delivery.").map(f => path.basename(f))).toEqual(["hero.png"]);
     // …unless the brief named the small file explicitly.
-    expect(candidateArtifacts(oroot, "escreva stub.md").map(f => path.basename(f)).sort()).toEqual(["hero.png", "stub.md"]);
+    expect(candidateArtifacts(oroot, "write stub.md").map(f => path.basename(f)).sort()).toEqual(["hero.png", "stub.md"]);
   });
 });
 
@@ -746,7 +746,7 @@ describe("runDelivery — ledger terminal states (never-stall guarantee)", () =>
   test("gate fail → ledger withheld (terminal), NOT delivered", () => {
     const oroot = path.join(tmp, "out-led-fail");
     fs.mkdirSync(oroot);
-    fs.writeFileSync(path.join(oroot, "nota.md"), FAILING_MD);
+    fs.writeFileSync(path.join(oroot, "note.md"), FAILING_MD);
     const led = openTestRun();
     const { args } = baseArgs(oroot, { ledger: led, gateExhaustedPolicy: "withhold" });
     const res = runDelivery(args);
@@ -776,7 +776,7 @@ describe("runDelivery — gate exhausted: accepted with reservations", () => {
   test("default policy delivers the last attempt, writes _QA-RESERVATIONS.md, emits the event", () => {
     const oroot = path.join(tmp, "out-reservations");
     fs.mkdirSync(oroot);
-    fs.writeFileSync(path.join(oroot, "nota.md"), FAILING_MD);
+    fs.writeFileSync(path.join(oroot, "note.md"), FAILING_MD);
     const { args, calls } = baseArgs(oroot); // no policy arg, no env → default "accept"
     const res = runDelivery(args);
     expect(res.exitCode).toBe(0);
@@ -784,7 +784,7 @@ describe("runDelivery — gate exhausted: accepted with reservations", () => {
     expect(res.gateOutcome).toBe("fail-accepted");
     const note = fs.readFileSync(path.join(oroot, "_QA-RESERVATIONS.md"), "utf8");
     expect(note).toContain("retry ceiling");
-    expect(note).toContain("nota.md");
+    expect(note).toContain("note.md");
     const events = calls.map(x => x.event);
     expect(events).toContain("x_delivered_with_reservations");
     expect(events).toContain("delivered");
@@ -795,11 +795,11 @@ describe("runDelivery — gate exhausted: accepted with reservations", () => {
   test("a reservation the producer already wrote survives the gate's own", () => {
     const oroot = path.join(tmp, "out-reservations-merge");
     fs.mkdirSync(oroot);
-    fs.writeFileSync(path.join(oroot, "nota.md"), FAILING_MD);
+    fs.writeFileSync(path.join(oroot, "note.md"), FAILING_MD);
     // What a chain writes when a seat failed twice and the run went on without
     // it. Overwriting this told the reader the gate was unresolved and nothing
     // else — the missing seat vanished from the only file that mentioned it.
-    fs.writeFileSync(path.join(oroot, "_QA-RESERVATIONS.md"), "# Lacunas da cadeia\n\n- **writer** não entregou (2 tentativas).");
+    fs.writeFileSync(path.join(oroot, "_QA-RESERVATIONS.md"), "# Chain gaps\n\n- **writer** did not deliver (2 attempts).");
     const { args } = baseArgs(oroot);
     runDelivery(args);
     const note = fs.readFileSync(path.join(oroot, "_QA-RESERVATIONS.md"), "utf8");
@@ -810,7 +810,7 @@ describe("runDelivery — gate exhausted: accepted with reservations", () => {
   test("the completeness ceiling outranks the acceptance (reservations never cover a missing deliverable)", () => {
     const oroot = path.join(tmp, "out-reservations-ceiling");
     fs.mkdirSync(oroot);
-    fs.writeFileSync(path.join(oroot, "nota.md"), FAILING_MD);
+    fs.writeFileSync(path.join(oroot, "note.md"), FAILING_MD);
     const { args } = baseArgs(oroot, { completenessCeiling: { reason: CEILING_REASON } });
     const res = runDelivery(args);
     expect(res.delivered).toBe(false);
@@ -821,7 +821,7 @@ describe("runDelivery — gate exhausted: accepted with reservations", () => {
   test("explicit withhold policy keeps the strict exit 2", () => {
     const oroot = path.join(tmp, "out-reservations-strict");
     fs.mkdirSync(oroot);
-    fs.writeFileSync(path.join(oroot, "nota.md"), FAILING_MD);
+    fs.writeFileSync(path.join(oroot, "note.md"), FAILING_MD);
     const { args, calls } = baseArgs(oroot, { gateExhaustedPolicy: "withhold" });
     const res = runDelivery(args);
     expect(res.exitCode).toBe(2);
@@ -849,7 +849,7 @@ describe("producesForRubric — delivery.produces_to_rubric", () => {
 // other failure ships with reservations. Every outcome lands in _STATUS.json.
 
 // Unparseable: json-valid fails, which is serious.
-const INVALID_JSON = '{"items": [' + '"valor", '.repeat(40);
+const INVALID_JSON = '{"items": [' + '"value", '.repeat(40);
 const VALID_JSON = JSON.stringify({ items: Array.from({ length: 30 }, (_, i) => `item ${i}`) });
 
 function statusOf(oroot: string): Record<string, any> {
@@ -864,14 +864,14 @@ function auditLines(): any[] {
 }
 
 const WORK_BRIEF = [
-  "## Request (verbatim)", "Quero uma página de entrega.", "",
+  "## Request (verbatim)", "I want a delivery page.", "",
   "## Decisions", "None.", "",
-  "## Your part", "A página.", "",
+  "## Your part", "The page.", "",
   "## Inputs", "None.", "",
   "## Done when",
-  "- A página existe e abre no navegador (bloqueante)",
-  "  - um detalhe aninhado que não é critério",
-  "- Tem um título claro",
+  "- The page exists and opens in the browser (blocking)",
+  "  - a nested detail that is not a criterion",
+  "- It has a clear title",
   "", "## Output", "page.html", "",
 ].join("\n");
 
@@ -912,7 +912,7 @@ describe("runDelivery — _STATUS.json and the state field", () => {
   test("a style failure after the corrections: delivered WITH RESERVATIONS, exit 0, the note named in _STATUS.json", () => {
     const oroot = path.join(tmp, "st-reservations");
     fs.mkdirSync(oroot);
-    fs.writeFileSync(path.join(oroot, "nota.md"), FAILING_MD);
+    fs.writeFileSync(path.join(oroot, "note.md"), FAILING_MD);
     const res = runDelivery(baseArgs(oroot).args);
     expect(res.exitCode).toBe(0);
     expect(res.state).toBe("delivered_with_reservations");
@@ -975,7 +975,7 @@ describe("runDelivery — a serious finding (rule A)", () => {
   test("a correction that leaves the same serious finding ends the extra rounds: no progress, WITHHELD", () => {
     const oroot = path.join(tmp, "se-stuck");
     fs.mkdirSync(oroot);
-    fs.writeFileSync(path.join(oroot, "dados.json"), INVALID_JSON);
+    fs.writeFileSync(path.join(oroot, "data.json"), INVALID_JSON);
     let runs = 0;
     const warned: string[] = [];
     const { args, calls } = baseArgs(oroot, {
@@ -986,7 +986,7 @@ describe("runDelivery — a serious finding (rule A)", () => {
     expect(runs).toBe(1);                      // the normal round runs; no extra round follows it
     expect(res.revisionsUsed).toBe(1);
     expect(res.state).toBe("withheld");
-    expect(res.serious).toEqual(["dados.json: json-valid failed"]);
+    expect(res.serious).toEqual(["data.json: json-valid failed"]);
     expect(calls.find(x => x.event === "x_delivery_withheld")?.payload.no_progress).toBe(true);
     expect(warned.some(l => l.includes("no progress"))).toBe(true);
     expect(fs.readFileSync(path.join(oroot, GATE_FINDINGS_FILE), "utf8")).toContain("No progress: round 1 carries the same serious findings as round 0");
@@ -1014,7 +1014,7 @@ describe("runDelivery — a serious finding (rule A)", () => {
   test("the normal rounds always run, whatever they change", () => {
     const oroot = path.join(tmp, "se-normal");
     fs.mkdirSync(oroot);
-    fs.writeFileSync(path.join(oroot, "dados.json"), INVALID_JSON);
+    fs.writeFileSync(path.join(oroot, "data.json"), INVALID_JSON);
     let runs = 0;
     const { args } = baseArgs(oroot, { maxRevisions: 2, runHeadlessImpl: ((opts: any) => { runs++; return okRun(opts); }) as any });
     runDelivery(args);
@@ -1024,7 +1024,7 @@ describe("runDelivery — a serious finding (rule A)", () => {
   test("a serious finding the correction fixes falls back to the normal outcome", () => {
     const oroot = path.join(tmp, "se-fixed");
     fs.mkdirSync(oroot);
-    const file = path.join(oroot, "dados.json");
+    const file = path.join(oroot, "data.json");
     fs.writeFileSync(file, INVALID_JSON);
     const { args } = baseArgs(oroot, {
       maxRevisions: 1,
@@ -1038,7 +1038,7 @@ describe("runDelivery — a serious finding (rule A)", () => {
   test("--force-deliver overrides a quality verdict, never a serious finding", () => {
     const oroot = path.join(tmp, "se-force");
     fs.mkdirSync(oroot);
-    fs.writeFileSync(path.join(oroot, "dados.json"), INVALID_JSON);
+    fs.writeFileSync(path.join(oroot, "data.json"), INVALID_JSON);
     const { args, calls } = baseArgs(oroot, { forceDeliver: true });
     const res = runDelivery(args);
     expect(res.exitCode).toBe(2);
@@ -1048,7 +1048,7 @@ describe("runDelivery — a serious finding (rule A)", () => {
   test("maxRevisions 0 (an unattended caller) runs no correction at all, serious or not", () => {
     const oroot = path.join(tmp, "se-zero");
     fs.mkdirSync(oroot);
-    fs.writeFileSync(path.join(oroot, "dados.json"), INVALID_JSON);
+    fs.writeFileSync(path.join(oroot, "data.json"), INVALID_JSON);
     const res = runDelivery(baseArgs(oroot).args); // runHeadless throws if called
     expect(res.revisionsUsed).toBe(0);
     expect(res.state).toBe("withheld");
@@ -1060,10 +1060,10 @@ describe("runDelivery — a serious finding (rule A)", () => {
     const saved = process.env.NRV_TEST_PIPELINE_API_KEY;
     process.env.NRV_TEST_PIPELINE_API_KEY = "nrv-fixture-9f3c2a7d1e";
     try {
-      fs.writeFileSync(path.join(oroot, "nota.md"), PASSING_MD + "\nA chave usada foi nrv-fixture-9f3c2a7d1e.\n");
+      fs.writeFileSync(path.join(oroot, "note.md"), PASSING_MD + "\nThe key used was nrv-fixture-9f3c2a7d1e.\n");
       const res = runDelivery(baseArgs(oroot).args);
       expect(res.state).toBe("withheld");
-      expect(res.serious).toEqual(["nota.md: secret-leak failed"]);
+      expect(res.serious).toEqual(["note.md: secret-leak failed"]);
     } finally {
       if (saved === undefined) delete process.env.NRV_TEST_PIPELINE_API_KEY; else process.env.NRV_TEST_PIPELINE_API_KEY = saved;
     }
@@ -1096,11 +1096,11 @@ describe("runDelivery — the claims check of a business delivery", () => {
   test("no _CLAIMS.json: the blocking criterion is unproven, so the delivery is withheld", () => {
     const { res } = claimsCase("cl-none", null);
     expect(res.state).toBe("withheld");
-    expect(res.serious).toEqual(["blocking criterion d1 (A página existe e abre no navegador): _CLAIMS.json is missing or not a JSON array"]);
+    expect(res.serious).toEqual(["blocking criterion d1 (The page exists and opens in the browser): _CLAIMS.json is missing or not a JSON array"]);
   }, spawnBudgetMs(2));
 
   test("evidence that names a file which does not exist is no proof", () => {
-    const { res } = claimsCase("cl-missing", [{ id: "d1", evidence: "site/inexistente.html:1-20, a página" }]);
+    const { res } = claimsCase("cl-missing", [{ id: "d1", evidence: "site/missing.html:1-20, the page" }]);
     expect(res.state).toBe("withheld");
     expect(res.serious[0]).toContain("names no file that exists under the outputs root");
   }, spawnBudgetMs(2));
@@ -1112,8 +1112,8 @@ describe("runDelivery — the claims check of a business delivery", () => {
   }, spawnBudgetMs(2));
 
   test("only BLOCKING criteria are checked, and only nested-free top-level bullets are criteria", () => {
-    // d2 ("Tem um título claro") is not blocking; the nested bullet is no criterion at all.
-    const { res } = claimsCase("cl-blocking-only", [{ id: "d1", evidence: "`site/page.html`, inteira" }]);
+    // d2 ("It has a clear title") is not blocking; the nested bullet is no criterion at all.
+    const { res } = claimsCase("cl-blocking-only", [{ id: "d1", evidence: "`site/page.html`, whole" }]);
     expect(res.state).toBe("delivered");
   }, spawnBudgetMs(2));
 
@@ -1136,7 +1136,7 @@ describe("runDelivery — the claims check of a business delivery", () => {
     expect(seen[0].dispatchRole).toBe("solo");
     expect(seen[0].env).toEqual({ NODE_PATH: "/env/carded/node_modules" });
     expect(seen[0].appendSystemPrompt).toBe(soloDirective("\nRULES"));
-    expect(seen[0].prompt).toContain("d1 (A página existe e abre no navegador)");
+    expect(seen[0].prompt).toContain("d1 (The page exists and opens in the browser)");
     expect(seen[0].prompt).toContain("_SUMMARY.md and _CLAIMS.json");
     expect(res.state).toBe("delivered");
   }, spawnBudgetMs(3));
@@ -1152,7 +1152,7 @@ console.log(JSON.stringify({ status: "PASS", mode, results: [] }));
 `, "utf8");
     const oroot = path.join(tmp, "mode-mixed");
     fs.mkdirSync(oroot);
-    fs.writeFileSync(path.join(oroot, "nota.md"), PASSING_MD);
+    fs.writeFileSync(path.join(oroot, "note.md"), PASSING_MD);
     fs.writeFileSync(path.join(oroot, "page.html"), PASSING_HTML);
     const { args, calls } = baseArgs(oroot, { gateScript: fakeGate });
     runDelivery(args);
@@ -1222,7 +1222,7 @@ describe("deliverAfterRuntimeError — a worker that crashed is never a full pas
   test("a serious finding after a crash is withheld", () => {
     const oroot = path.join(tmp, "rt-serious");
     fs.mkdirSync(oroot);
-    fs.writeFileSync(path.join(oroot, "dados.json"), INVALID_JSON);
+    fs.writeFileSync(path.join(oroot, "data.json"), INVALID_JSON);
     const outcome = deliverAfterRuntimeError({ ...baseArgs(oroot).args, runtimeError: "killed" });
     expect(outcome.result!.state).toBe("withheld");
     expect(outcome.exitCode).toBe(2);
@@ -1252,8 +1252,8 @@ describe("runDelivery — _GATE-FINDINGS.md, the gate's round-by-round record", 
   test("every round is recorded with rubric, file, reasoning, fixes and seriousness; the file is run state", () => {
     const oroot = path.join(tmp, "gf-rounds");
     fs.mkdirSync(oroot);
-    fs.writeFileSync(path.join(oroot, "dados.json"), INVALID_JSON);
-    fs.writeFileSync(path.join(oroot, "nota.md"), FAILING_MD);
+    fs.writeFileSync(path.join(oroot, "data.json"), INVALID_JSON);
+    fs.writeFileSync(path.join(oroot, "note.md"), FAILING_MD);
     const { args } = baseArgs(oroot, { maxRevisions: 1, runHeadlessImpl: okRun as any });
     const res = runDelivery(args);
     const file = path.join(oroot, GATE_FINDINGS_FILE);
@@ -1262,12 +1262,12 @@ describe("runDelivery — _GATE-FINDINGS.md, the gate's round-by-round record", 
     expect(text).toContain("## Gate run · proj-delivery-test");
     expect(text).toContain("### Round 0 (first gate) · FAIL");
     expect(text).toContain("### Round 1 (after correction 1) · FAIL");
-    expect(text).toMatch(/- \*\*SERIOUS\*\* `dados\.json` · `json-valid`: \S/);
-    expect(text).toMatch(/- `nota\.md` · `wiki-lint`: \S/);
+    expect(text).toMatch(/- \*\*SERIOUS\*\* `data\.json` · `json-valid`: \S/);
+    expect(text).toMatch(/- `note\.md` · `wiki-lint`: \S/);
     expect(text).toContain("  - fix: ");
     // Serious first within a round.
     const round0 = text.slice(text.indexOf("### Round 0"), text.indexOf("### Round 1"));
-    expect(round0.indexOf("**SERIOUS**")).toBeLessThan(round0.indexOf("`nota.md`"));
+    expect(round0.indexOf("**SERIOUS**")).toBeLessThan(round0.indexOf("`note.md`"));
     // Never a deliverable: not produced, not gated, not a candidate.
     expect(isRunStateFile(GATE_FINDINGS_FILE)).toBe(true);
     expect(isRunStateFile(`sub\\${GATE_FINDINGS_FILE}`, "win32")).toBe(true);
@@ -1295,7 +1295,7 @@ describe("runDelivery — _GATE-FINDINGS.md, the gate's round-by-round record", 
   test("a non-serious failure names its limit's source too", () => {
     const oroot = path.join(tmp, "gf-style");
     fs.mkdirSync(oroot);
-    fs.writeFileSync(path.join(oroot, "nota.md"), FAILING_MD);
+    fs.writeFileSync(path.join(oroot, "note.md"), FAILING_MD);
     const warned: string[] = [];
     runDelivery(baseArgs(oroot, { maxRevisions: 1, warn: (l: string) => warned.push(l), runHeadlessImpl: okRun as any }).args);
     expect(warned.find(l => l.includes("auto-revision"))).toContain("auto-revision 1/1 (max_revisions 1)");
@@ -1353,7 +1353,7 @@ describe("runDelivery — a run stopped under the pipeline spends nothing more",
   test("stopped during a correction: no cold retry, no gate after it, nothing more spawned", () => {
     const oroot = path.join(tmp, "stop-revision");
     fs.mkdirSync(oroot);
-    fs.writeFileSync(path.join(oroot, "dados.json"), INVALID_JSON);
+    fs.writeFileSync(path.join(oroot, "data.json"), INVALID_JSON);
     const led = openTestRun();
     let runs = 0;
     const { args, calls } = baseArgs(oroot, {
@@ -1376,7 +1376,7 @@ describe("runDelivery — a run stopped under the pipeline spends nothing more",
   test("stopped after a correction finished: the gate does not run again", () => {
     const oroot = path.join(tmp, "stop-after");
     fs.mkdirSync(oroot);
-    fs.writeFileSync(path.join(oroot, "dados.json"), INVALID_JSON);
+    fs.writeFileSync(path.join(oroot, "data.json"), INVALID_JSON);
     const led = openTestRun();
     const { args } = baseArgs(oroot, {
       ledger: led, maxRevisions: 2,

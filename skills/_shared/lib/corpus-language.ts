@@ -18,6 +18,7 @@
  * two halves that are genuinely far apart, and a wrong call on a handful of
  * entities moves a percentage point rather than a decision.
  */
+// Portuguese marker words: the library and many users write in Portuguese. i18n-user-facing
 export const PT_MARKERS = /\b(para|com|uma|dos|das|não|criar|fazer|sobre|meu|minha|nossa|nosso|que|quero|preciso|empresa|conteúdo|vendas|entrega|cliente|também|já|até|pelo|pela)\b/gi;
 export const EN_MARKERS = /\b(the|for|with|and|create|build|make|write|our|my|need|want|about|from|into|report|content|sales|delivery|client|also|already|until|through)\b/gi;
 

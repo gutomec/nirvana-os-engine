@@ -25,8 +25,8 @@ export type CloneHit = {
   /** True when coverage sits in the router's out-of-domain / confirm bands
    *  (bm25.coverageBelowGate). Consumers MUST NOT inject a below-gate clone:
    *  BM25's max-normalization makes `normalized` vacuous as a usefulness gate
-   *  (the top hit is 1.0 by construction even on "consertar a bomba hidráulica
-   *  do trator"), while coverage separates with an empty band — measured
+   *  (the top hit is 1.0 by construction even on an off-domain query such as "fix the
+   *  tractor hydraulic pump"), while coverage separates with an empty band — measured
    *  2026-08-05: 10/10 legit need-queries clear it, 0/3 out-of-domain do. */
   below_gate: boolean;
   one_liner: string | null;
@@ -56,14 +56,14 @@ function cloneDoc(c: any) {
 
   // `refuses` overrides everything indexed, wherever the term comes from. The
   // manifest tags predate the routing block and sometimes contradict it:
-  // `nicholas-felton` carries the tag "hábitos" while declaring it refuses
+  // `nicholas-felton` carries the tag "hábitos" (Portuguese for habits) while declaring it refuses
   // habit change — and the tag alone was enough for it to contest queries that
   // belong to clones with a habit method. Hand-editing 542 manifests for this
   // would be recurring manual work; applying the refusal as a filter solves it
   // once and keeps a single rule.
   const norm = (s: string) => String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
-  const recusados = new Set(refuses.map(norm));
-  const tags = (Array.isArray(c.tags) ? c.tags : []).filter((t: string) => !recusados.has(norm(t)));
+  const refused = new Set(refuses.map(norm));
+  const tags = (Array.isArray(c.tags) ? c.tags : []).filter((t: string) => !refused.has(norm(t)));
 
   // KNOWN DEBT — person names in the need corpus.
   //

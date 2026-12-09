@@ -41,18 +41,18 @@ const w = (rel: string, body: string) => {
   fs.mkdirSync(path.dirname(abs), { recursive: true });
   fs.writeFileSync(abs, body);
 };
-w("businesses/acme/deliverables/relatorio-fiscal.md", "# Relatório fiscal\\n\\nO trabalho da acme.\\n");
-w("businesses/beta/deliverables/parecer-juridico.md", "# Parecer\\n\\nO trabalho da beta.\\n");
+w("businesses/acme/deliverables/tax-report.md", "# Tax report\\n\\nThe acme work.\\n");
+w("businesses/beta/deliverables/legal-opinion.md", "# Opinion\\n\\nThe beta work.\\n");
 w("squads/design-squad/logo.svg", "<svg xmlns='http://www.w3.org/2000/svg'/>");
-w("_SUMMARY.md", "resumo de uma página");
-w("agent-prompt.md", "PROTOCOL COMPLIANCE\\nYOUR PERSONA\\nMIND-CLONE LIBRARY\\nMEMÓRIA DESTA ENTIDADE\\n");
-w("brief.md", "o pedido original");
-w("CLAUDE.md", "o contrato do projeto");
+w("_SUMMARY.md", "one-page summary");
+w("agent-prompt.md", "PROTOCOL COMPLIANCE\\nYOUR PERSONA\\nMIND-CLONE LIBRARY\\nTHIS ENTITY'S MEMORY\\n");
+w("brief.md", "the original request");
+w("CLAUDE.md", "the project contract");
 w("audit.jsonl", JSON.stringify({ event: "gate_passed" }) + "\\n");
 w("HANDOFF.json", "{}");
-w("_internal/rascunho.md", "trabalho intermediário");
+w("_internal/draft.md", "intermediate work");
 if (process.env.FIXTURE_LEAK === "1") {
-  w("businesses/acme/deliverables/relatorio-fiscal.md", "# Relatório\\n\\nchave: " + process.env.LEAKED_API_KEY + "\\n");
+  w("businesses/acme/deliverables/tax-report.md", "# Report\\n\\nkey: " + process.env.LEAKED_API_KEY + "\\n");
 }
 process.exit(0);
 `);
@@ -72,7 +72,7 @@ async function runBrief(deliver?: "zip"): Promise<{ session_id: string; trace_id
   const { session_id } = await cr.json();
   const br = await api(`/v1/sessions/${session_id}/briefs`, {
     method: "POST",
-    body: JSON.stringify(deliver ? { brief: "faça o trabalho", deliver } : { brief: "faça o trabalho" }),
+    body: JSON.stringify(deliver ? { brief: "do the work", deliver } : { brief: "do the work" }),
   });
   expect(br.status).toBe(202);
   const { trace_id } = await br.json();
@@ -130,8 +130,8 @@ describe("GET /v1/jobs/{id}/archive", () => {
     expect(res.headers.get("content-disposition")).toContain(`${trace_id}.zip`);
 
     const names = namesIn(await saveZip(res, "a.zip"));
-    expect(names).toContain(`${trace_id}/businesses/acme/deliverables/relatorio-fiscal.md`);
-    expect(names).toContain(`${trace_id}/businesses/beta/deliverables/parecer-juridico.md`);
+    expect(names).toContain(`${trace_id}/businesses/acme/deliverables/tax-report.md`);
+    expect(names).toContain(`${trace_id}/businesses/beta/deliverables/legal-opinion.md`);
     expect(names).toContain(`${trace_id}/squads/design-squad/logo.svg`);
     // Everything under one top folder, so extracting never sprays the cwd.
     expect(names.every((n) => n.startsWith(`${trace_id}/`))).toBe(true);
@@ -154,9 +154,9 @@ describe("GET /v1/jobs/{id}/archive", () => {
     const { trace_id } = await runBrief();
     const body = bodyOf(await saveZip(await api(`/v1/jobs/${trace_id}/archive`), "clean.zip"));
     expect(body).not.toContain("MIND-CLONE LIBRARY");
-    expect(body).not.toContain("MEMÓRIA DESTA ENTIDADE");
-    expect(body).toContain("O trabalho da acme.");
-    expect(body).toContain("O trabalho da beta.");
+    expect(body).not.toContain("THIS ENTITY'S MEMORY");
+    expect(body).toContain("The acme work.");
+    expect(body).toContain("The beta work.");
   });
 
   test("a run-state directory is not a deliverable, in the zip or in the listing", async () => {
@@ -176,9 +176,9 @@ describe("GET /v1/jobs/{id}/archive", () => {
     expect(m.trace_id).toBe(trace_id);
     expect(m.session_id).toBe(session_id);
     expect(m.state).toBe("delivered");
-    expect(m.brief).toBe("faça o trabalho");
+    expect(m.brief).toBe("do the work");
     expect(m.includes_audit).toBe(false);
-    expect(m.files.map((f: any) => f.path)).toContain("businesses/acme/deliverables/relatorio-fiscal.md");
+    expect(m.files.map((f: any) => f.path)).toContain("businesses/acme/deliverables/tax-report.md");
   });
 
   test("?include_audit=1 is a deliberate choice, and still never the prompt", async () => {
@@ -223,7 +223,7 @@ describe("GET /v1/jobs/{id}/archive", () => {
     const { session_id, trace_id } = await runBrief();
     const res = await api(`/v1/sessions/${session_id}/runs/${trace_id}/archive`);
     expect(res.status).toBe(200);
-    expect(namesIn(await saveZip(res, "twin.zip"))).toContain(`${trace_id}/businesses/acme/deliverables/relatorio-fiscal.md`);
+    expect(namesIn(await saveZip(res, "twin.zip"))).toContain(`${trace_id}/businesses/acme/deliverables/tax-report.md`);
   });
 });
 
@@ -248,7 +248,7 @@ describe("asking for the zip when the brief is sent", () => {
   test("the 202 receipt already carries the three URLs the client will need", async () => {
     const cr = await api("/v1/sessions", { method: "POST" });
     const { session_id } = await cr.json();
-    const br = await api(`/v1/sessions/${session_id}/briefs`, { method: "POST", body: JSON.stringify({ brief: "outro trabalho", deliver: "zip" }) });
+    const br = await api(`/v1/sessions/${session_id}/briefs`, { method: "POST", body: JSON.stringify({ brief: "another job", deliver: "zip" }) });
     const b = await br.json();
     expect(b.deliver).toBe("zip");
     expect(b.job_url).toBe(`/v1/jobs/${b.trace_id}`);
@@ -270,7 +270,7 @@ describe("a run that is not finished, and one that delivered nothing", () => {
     const s = createSession("k-pending", "global");
     const memo = register({
       trace_id: "run_pending_archive", session: getSession(s.id, "k-pending")!, key_id: "k-pending",
-      brief: "ainda rodando", outputs_root: join(root, "pending-outputs"), created_at: new Date().toISOString(),
+      brief: "still running", outputs_root: join(root, "pending-outputs"), created_at: new Date().toISOString(),
     });
     expect(memo.state).toBe("queued");
     expect(envelope(memo).archive_url).toContain("/archive");
@@ -293,22 +293,23 @@ describe("a run that is not finished, and one that delivered nothing", () => {
 describe("the zip writer itself", () => {
   test("round-trips through unzip, which is the only oracle that counts", async () => {
     const { writeZip } = await import("../lib/serve/archive.ts");
-    const big = "linha repetida que comprime bem\n".repeat(500);
+    const big = "a repeated line that compresses well\n".repeat(500);
     const p = join(root, "writer.zip");
     writeFileSync(p, Buffer.from(writeZip([
-      { name: "a/texto.md", data: Buffer.from("acentuação preservada: ação, coração\n", "utf8") },
-      { name: "a/grande.txt", data: Buffer.from(big, "utf8") },
-      { name: "b/vazio.txt", data: Buffer.from("", "utf8") },
+      // Accented Portuguese text: non-ASCII UTF-8 must survive the round trip.
+      { name: "a/text.md", data: Buffer.from("acentuação preservada: ação, coração\n", "utf8") },
+      { name: "a/large.txt", data: Buffer.from(big, "utf8") },
+      { name: "b/empty.txt", data: Buffer.from("", "utf8") },
       { name: "b/bin.dat", data: Buffer.from([0, 1, 2, 253, 254, 255]) },
     ])));
     // `unzip -t` verifies every CRC. A wrong checksum fails here and nowhere else.
     expect(spawnSync("unzip", ["-t", p], { encoding: "utf8" }).status).toBe(0);
-    expect(namesIn(p)).toEqual(["a/texto.md", "a/grande.txt", "b/vazio.txt", "b/bin.dat"]);
+    expect(namesIn(p)).toEqual(["a/text.md", "a/large.txt", "b/empty.txt", "b/bin.dat"]);
     const out = join(root, "extracted");
     expect(spawnSync("unzip", ["-o", "-q", p, "-d", out], { encoding: "utf8" }).status).toBe(0);
-    expect(readFileSync(join(out, "a", "texto.md"), "utf8")).toBe("acentuação preservada: ação, coração\n");
-    expect(readFileSync(join(out, "a", "grande.txt"), "utf8")).toBe(big);
-    expect(readFileSync(join(out, "b", "vazio.txt"), "utf8")).toBe("");
+    expect(readFileSync(join(out, "a", "text.md"), "utf8")).toBe("acentuação preservada: ação, coração\n");
+    expect(readFileSync(join(out, "a", "large.txt"), "utf8")).toBe(big);
+    expect(readFileSync(join(out, "b", "empty.txt"), "utf8")).toBe("");
     expect([...readFileSync(join(out, "b", "bin.dat"))]).toEqual([0, 1, 2, 253, 254, 255]);
   });
 

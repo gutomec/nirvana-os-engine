@@ -1,41 +1,41 @@
-# Nirvana-OS na OpenAI Agents API
+# Nirvana-OS on the OpenAI Agents API
 
-**Status:** parcialmente verificado. Medido nesta máquina em 19/09/2026 contra a
-Agents API em beta, com `codex-cli 0.153.4` e engine 0.13.18.
+**Status:** partially verified. Measured on this machine on 2026-09-19 against the
+Agents API in beta, with `codex-cli 0.153.4` and engine 0.13.18.
 
-A Agents API declara compatibilidade com o padrão Agent Skills, e a `nirvana` é
-uma skill desse padrão. Então a pergunta não é se ela cabe, é o que de fato foi
-observado funcionando ponta a ponta. Esta página separa as duas coisas e nomeia
-o que ainda bloqueia.
+The Agents API declares compatibility with the Agent Skills standard, and `nirvana` is
+a skill of that standard. So the question is not whether it fits; it is what was actually
+observed working end to end. This page separates the two and names
+what still blocks.
 
-## O que foi verificado
+## What was verified
 
-| Item | Resultado |
+| Item | Result |
 |---|---|
-| Endpoint de criação de sessão | `POST https://api.openai.com/v1/agents/sessions` com o header `OpenAI-Beta: agents=v1` → **201**. Os SDKs expõem o mesmo como `client.beta.agents.sessions.create`. |
-| Sessão self-hosted aceita | `environment.type: "self_hosted"` com `workspace_directory` e `capability_directories` absolutos → aceito, com `environment.id` e `environment.remote_url` devolvidos. |
-| Diretório de capability aceito | `["/Users/<user>/nirvana-spike/capabilities"]`, contendo só `nirvana/`, volta intacto no corpo da sessão. |
-| Tamanho da skill contra os tetos | 5 arquivos e 44 KB. Os tetos publicados são 500 arquivos por versão de skill e 25 MB descompactados. Folga de duas ordens de grandeza. |
-| Limite de diretórios | 32 por sessão. A `nirvana` é **uma** entrada, então um diretório basta. |
-| Executor conectado | `codex exec-server --remote … --environment-id …` com a chave de ambiente em `CODEX_API_KEY`: conecta e fica de pé. |
-| Descoberta da skill | O agente abriu dizendo que usou a skill `nirvana`, rodou `command -v nrv`, checou `NIRVANA_DISPATCH_DEPTH` e leu o `SKILL.md`. |
-| Turno de discovery | `nrv list-businesses` executado de verdade, 68 empresas com nomes e caminhos reais, nenhuma inventada. |
-| `agents/openai.yaml` | Embarca na skill desde a 0.13.10 e é instalado junto. Carrega `interface.display_name`, `short_description`, `default_prompt` e `policy.allow_implicit_invocation`. |
+| Session creation endpoint | `POST https://api.openai.com/v1/agents/sessions` with the header `OpenAI-Beta: agents=v1` → **201**. The SDKs expose the same as `client.beta.agents.sessions.create`. |
+| Self-hosted session accepted | `environment.type: "self_hosted"` with absolute `workspace_directory` and `capability_directories` → accepted, with `environment.id` and `environment.remote_url` returned. |
+| Capability directory accepted | `["/Users/<user>/nirvana-spike/capabilities"]`, containing only `nirvana/`, comes back intact in the session body. |
+| Skill size against the ceilings | 5 files and 44 KB. The published ceilings are 500 files per skill version and 25 MB uncompressed. Two orders of magnitude of headroom. |
+| Directory limit | 32 per session. `nirvana` is **one** entry, so one directory is enough. |
+| Executor connected | `codex exec-server --remote … --environment-id …` with the environment key in `CODEX_API_KEY`: connects and stays up. |
+| Skill discovery | The agent opened by saying it used the `nirvana` skill, ran `command -v nrv`, checked `NIRVANA_DISPATCH_DEPTH` and read `SKILL.md`. |
+| Discovery turn | `nrv list-businesses` actually ran, 68 businesses with real names and paths, none invented. |
+| `agents/openai.yaml` | Ships with the skill since 0.13.10 and is installed with it. Carries `interface.display_name`, `short_description`, `default_prompt` and `policy.allow_implicit_invocation`. |
 
-## O que ainda NÃO foi verificado
+## What has NOT been verified yet
 
-Nada abaixo foi observado. Não é "deve funcionar": é não medido.
+Nothing below was observed. It is not "should work": it is unmeasured.
 
-| Item | Por que não |
+| Item | Why not |
 |---|---|
-| Um despacho com cadeia em `audit.jsonl` | Tentado em 19/09/2026: o roteador falhou por herança de `CODEX_API_KEY` (ver a armadilha abaixo). O engine degradou para `agent-x` como devia. Não refeito com o ambiente corrigido. |
-| Cold-start só com a skill fina | Não tentado: nesta máquina o `nrv` já existia, então a seção 1 do SKILL.md seguiu adiante em vez de rodar o bootstrap. |
-| Se o Codex lê `agents/openai.yaml` sem aviso | Nenhum aviso apareceu nos dois turnos, o que é indício e não prova. |
-| Se a descoberta é recursiva abaixo do diretório registrado | A doc mostra um nível (`<capability_dir>/<skill>/SKILL.md`); mais fundo não foi testado. |
+| A dispatch with a chain in `audit.jsonl` | Tried on 2026-09-19: the router failed because it inherited `CODEX_API_KEY` (see the trap below). The engine degraded to `agent-x` as it should. Not redone with the corrected environment. |
+| Cold start with only the thin skill | Not tried: on this machine `nrv` already existed, so section 1 of SKILL.md moved on instead of running the bootstrap. |
+| Whether Codex reads `agents/openai.yaml` without a warning | No warning appeared in the two turns, which is a hint, not proof. |
+| Whether discovery is recursive below the registered directory | The docs show one level (`<capability_dir>/<skill>/SKILL.md`); deeper was not tested. |
 
-## O bloqueio, com precisão
+## The blocker, precisely
 
-O executor exige uma **chave de ambiente separada**, e ela não sai por API.
+The executor requires a **separate environment key**, and it cannot be issued through the API.
 
 ```
 $ codex exec-server --remote "<remote_url>" --environment-id "<env_id>"
@@ -44,38 +44,38 @@ Error: environment registry authentication error:
        missing required scope api.agents.environments.connect
 ```
 
-A chave de aplicação (`OPENAI_API_KEY`) não tem esse escopo e não pode ganhá-lo:
-ela cria a sessão (201) e lista sessões (200), mas registrar um ambiente é outro
-escopo. O caminho alternativo que o CLI documenta também está fechado nesta
-máquina:
+The application key (`OPENAI_API_KEY`) does not have that scope and cannot get it:
+it creates the session (201) and lists sessions (200), but registering an environment is a different
+scope. The alternative path the CLI documents is also closed on this
+machine:
 
 ```
-$ codex exec-server … --use-agent-identity-auth     # lê CODEX_ACCESS_TOKEN
+$ codex exec-server … --use-agent-identity-auth     # reads CODEX_ACCESS_TOKEN
 Error: Agent Identity authentication is unavailable
 ```
 
-E não há endpoint para emitir a chave: `/v1/agents/environment_keys` responde
-404, `/v1/organization/projects` exige `api.management.read`.
+And there is no endpoint to issue the key: `/v1/agents/environment_keys` returns
+404, `/v1/organization/projects` requires `api.management.read`.
 
-**O passo que falta é de navegador.** Em
-`platform.openai.com/agents?tab=environments&environment_view=keys`, criar uma
-chave de ambiente na mesma organização, projeto e conta que é dona da sessão,
-com todas as outras permissões em **None**. Depois:
+**The missing step happens in a browser.** At
+`platform.openai.com/agents?tab=environments&environment_view=keys`, create an
+environment key in the same organization, project and account that owns the session,
+with every other permission set to **None**. Then:
 
 ```bash
-export CODEX_API_KEY="<a chave de ambiente>"
+export CODEX_API_KEY="<the environment key>"
 codex exec-server --remote "<remote_url>" --environment-id "<env_id>"
 ```
 
-A doc é explícita sobre a separação: a chave de ambiente fica DENTRO do sandbox
-e só serve para conectar ambientes; a `OPENAI_API_KEY` da aplicação fica fora.
-Código gerado pelo agente consegue ler a chave de ambiente, e é por isso que ela
-não pode autorizar mais nada.
+The docs are explicit about the separation: the environment key stays INSIDE the sandbox
+and only serves to connect environments; the application's `OPENAI_API_KEY` stays outside.
+Code generated by the agent can read the environment key, which is why it
+must not authorize anything else.
 
-## Como montar, quando a chave existir
+## How to set it up, once the key exists
 
-Um diretório de capability contendo **apenas** a `nirvana`. Apontar para uma raiz
-de skills compartilhada mistura a medição com tudo o que mora lá.
+A capability directory containing **only** `nirvana`. Pointing at a shared skills
+root mixes the measurement with everything that lives there.
 
 ```bash
 SPIKE=~/nirvana-spike
@@ -84,9 +84,9 @@ cp -R ~/.nirvana/skills/nirvana "$SPIKE/capabilities/nirvana"
 nrv init "$SPIKE/workspace"
 ```
 
-Nunca registrar `~/.nirvana/skills` como diretório de capability: a raiz contém
-`node_modules` apontando para a loja de dependências compartilhada, e o loader de
-skills do Codex percorre symlinks e desiste ao cruzar 20.000 entradas.
+Never register `~/.nirvana/skills` as a capability directory: the root contains
+`node_modules` pointing at the shared dependency store, and Codex's skill loader
+follows symlinks and gives up after crossing 20,000 entries.
 
 ```json
 {
@@ -99,21 +99,21 @@ skills do Codex percorre symlinks e desiste ao cruzar 20.000 entradas.
 }
 ```
 
-Requisitos do campo, pela doc: caminhos absolutos, únicos, sem `.` nem `..`,
-apontando para diretórios que já existem no ambiente, no máximo 32 por sessão.
+Field requirements, per the docs: absolute, unique paths, with no `.` or `..`,
+pointing at directories that already exist in the environment, at most 32 per session.
 
-Rede de saída necessária: `https://api.openai.com` para registrar o ambiente e
-`wss://codex-cloud-environments.chatgpt.com` para comandos e resultados. Todas as
-conexões partem de dentro.
+Required outbound network: `https://api.openai.com` to register the environment and
+`wss://codex-cloud-environments.chatgpt.com` for commands and results. All
+connections start from inside.
 
-Para o agente enxergar o `nrv`, o executor precisa herdar o PATH:
+For the agent to see `nrv`, the executor has to inherit the PATH:
 
 ```bash
 codex exec-server --remote … --environment-id … \
   -c shell_environment_policy.inherit=all
 ```
 
-Mandar trabalho é um evento na sessão, não um endpoint próprio:
+Sending work is an event on the session, not its own endpoint:
 
 ```
 POST /v1/agents/sessions/{session_id}/events
@@ -122,56 +122,56 @@ POST /v1/agents/sessions/{session_id}/events
                              "content": [ { "type": "input_text", "text": "…" } ] } ] } ] }
 ```
 
-O stream da sessão reporta `agent.session.environment.pending`, `.connected` e
-`.failed`. O agente só começa quando o ambiente está conectado **e** existe
-entrada do usuário.
+The session stream reports `agent.session.environment.pending`, `.connected` and
+`.failed`. The agent only starts when the environment is connected **and** there is
+user input.
 
-## A armadilha: a chave de ambiente não pode vazar para o trabalho
+## The trap: the environment key must not leak into the work
 
-Medido em 19/09/2026, e custa uma execução inteira quando acontece.
+Measured on 2026-09-19, and it costs a whole run when it happens.
 
-O executor recebe a chave de ambiente em `CODEX_API_KEY`. Com
-`-c shell_environment_policy.inherit=all`, **tudo que nasce abaixo dele herda
-essa variável** — e o roteador agêntico do Nirvana-OS roda um `codex exec` como
-processo filho. Esse filho encontra `CODEX_API_KEY` no ambiente, usa a chave de
-ambiente para inferência, e a chave de ambiente por desenho tem todas as outras
-permissões em **None**:
+The executor receives the environment key in `CODEX_API_KEY`. With
+`-c shell_environment_policy.inherit=all`, **everything spawned below it inherits
+that variable**, and the Nirvana-OS agentic router runs a `codex exec` as a
+child process. That child finds `CODEX_API_KEY` in the environment, uses the environment
+key for inference, and the environment key by design has every other
+permission set to **None**:
 
 ```
 ⚠ agentic router failed (401 Unauthorized:
   Missing scopes: api.responses.write, url: https://api.openai.com/v1/responses)
 ```
 
-As duas pontas, isoladas:
+The two ends, isolated:
 
-| Comando | Resultado |
+| Command | Result |
 |---|---|
-| `CODEX_API_KEY=<chave de ambiente> codex exec` | `401` em `wss://api.openai.com/v1/responses` |
-| `env -u CODEX_API_KEY -u OPENAI_API_KEY codex exec` | roda normal, pela assinatura do ChatGPT |
+| `CODEX_API_KEY=<environment key> codex exec` | `401` on `wss://api.openai.com/v1/responses` |
+| `env -u CODEX_API_KEY -u OPENAI_API_KEY codex exec` | runs normally, on the ChatGPT subscription |
 
-O sintoma engana: parece falta de escopo na chave de aplicação, e não é. A chave
-de aplicação está certa; o filho é que está usando a errada.
+The symptom is misleading: it looks like a missing scope on the application key, and it is not.
+The application key is right; the child is using the wrong one.
 
-Dê `CODEX_API_KEY` **apenas** ao processo do `exec-server` e limpe-a para os
-filhos, ou não herde o ambiente inteiro. E note o que isso implica para o
-despacho: o Nirvana-OS despacha para runtimes locais, então o que o agente da
-Agents API enxerga é o ambiente que VOCÊ montou para ele — a doutrina de
-`~/.nirvana` e a lista de ambiente do filho valem ali dentro igual.
+Give `CODEX_API_KEY` **only** to the `exec-server` process and clear it for the
+children, or do not inherit the whole environment. And note what this implies for
+dispatch: Nirvana-OS dispatches to local runtimes, so what the Agents API agent
+sees is the environment YOU set up for it. The `~/.nirvana` doctrine and the child's
+environment list apply inside it just the same.
 
-## Uma correção ao plano original
+## A correction to the original plan
 
-O roteiro escrito em setembro mandava afirmar a descoberta de quatro skills
-(`nirvana`, `harness`, `squads`, `businesses`). Isso deixou de valer na 0.13.10:
-`RUNTIME_ENTRIES = ["nirvana"]`, e `harness`, `squads`, `businesses` e `_shared`
-são internos do engine em `~/.nirvana/skills`, nunca expostos a um runtime. O
-critério certo é **uma** skill descoberta, e a partir dela o caminho absoluto
-para o harness.
+The plan written in September said to assert the discovery of four skills
+(`nirvana`, `harness`, `squads`, `businesses`). That stopped being true in 0.13.10:
+`RUNTIME_ENTRIES = ["nirvana"]`, and `harness`, `squads`, `businesses` and `_shared`
+are engine internals in `~/.nirvana/skills`, never exposed to a runtime. The
+right criterion is **one** discovered skill, and from it the absolute path
+to the harness.
 
-## O que a skill faz quando o engine não está lá
+## What the skill does when the engine is not there
 
-A `nirvana` não carrega o engine. Num ambiente novo ela roda o próprio
-`scripts/bootstrap.sh` (ou `.ps1`), que garante o Bun em espaço de usuário, baixa
-o tarball da release e chama o instalador oficial. `--dry-run` imprime a lista de
-mudanças sem tocar em nada. Num sandbox sem rede de saída para `bun.sh` e para o
-GitHub, isso não acontece, e aí a skill responde discovery e nada mais — o que é
-o comportamento certo, não uma falha.
+`nirvana` does not carry the engine. In a new environment it runs its own
+`scripts/bootstrap.sh` (or `.ps1`), which ensures Bun in user space, downloads
+the release tarball and calls the official installer. `--dry-run` prints the list of
+changes without touching anything. In a sandbox with no outbound network to `bun.sh` and
+GitHub, that does not happen, and then the skill answers discovery and nothing else, which is
+the right behavior, not a failure.

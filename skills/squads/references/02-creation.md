@@ -72,9 +72,9 @@ request into the right squad:
    of the art, not from the model's memory: the domain's CURRENT best tools,
    libraries, practices, and services, with date and source. What the research
    decides becomes: stack choices in the agents/tasks, real domain vocabulary
-   in the `capabilities[]` (keywords a domain user would type, PT and
-   EN), and citable references in the README. Record the choices in a
-   `## Escolhas de stack` block of the plan — same discipline as the harness
+   in the `capabilities[]` (keywords a domain user would type, in English
+   and in any other language the library's users write in), and citable references in the README. Record the choices in a
+   `## Stack choices` block of the plan — same discipline as the harness
    freshness gate (Phase 2 of SKILL.md).
 
 Only then run the wizard — with the questions already reduced to what the
@@ -141,22 +141,22 @@ capabilities:
     domains: [marketing, sales]
     invoke: { type: workflow, ref: workflows/main-pipeline }   # §28.6: no extension
     examples:
-      - "criar funil de vendas completo"
-      - "construir funil end-to-end com lead magnet"
+      - "create a complete sales funnel"
+      - "build an end-to-end funnel with a lead magnet"
     # Routing metadata (ROUTING_METADATA_CONTRACT.md) — all four, always:
     produces: [funnel-blueprint, landing-page-copy]
     keywords:
       - "sales funnel"
-      - "funil de vendas"
+      - "funil de vendas"          # the Portuguese form, for a PT-BR library
       - "value ladder"
-      - "escada de valor"
+      - "lead magnet"
     example_briefs:
-      - "Preciso de um funil completo para lançar meu curso de confeitaria"
+      - "I need a complete funnel to launch my baking course"
       - "Build me an end-to-end funnel with a lead magnet for a B2B SaaS"
-      - "quero estruturar a jornada de compra do meu produto digital"
+      - "map out the buying journey for my digital product"
     not_for:
-      - "copy isolada"            # §33: ≤25 chars, 2-4 content words,
-      - "isolated copy task"      # no "(use X)" suffix, PT and EN separate
+      - "isolated copy task"      # §33: ≤25 chars, 2-4 content words,
+      - "pricing only"            # no "(use X)" suffix, one language per entry
     outputs:
       - name: funnel_blueprint
         type: markdown
@@ -235,12 +235,12 @@ in `templates/capability-block.tmpl`.
       - "<NL phrase 3>"
     produces: [<artifact-type-slug>]           # kebab-case (contract §3)
     keywords:                                  # multilingual synonym groups (§4):
-      - "<concept in English>"                 # EN + PT, accented AND unaccented
-      - "<conceito em português>"
-      - "<conceito em portugues>"
-    example_briefs:                            # ≥3; ≥1 EN and ≥1 PT; symptom-phrased (§5)
+      - "<concept in English>"                 # English first; then the users' other
+      - "<same concept, users' language>"     # languages, accented AND unaccented
+      - "<same concept, unaccented>"
+    example_briefs:                            # ≥3; ≥1 in English, plus the users' languages; symptom-phrased (§5)
       - "<real user ask, conjugated verb>"
-      - "<brief como o dono escreveria em pânico>"
+      - "<brief as the owner would type it in a panic>"
       - "<forma no infinitivo>"
     not_for:                                   # §33: ≤25 chars, 2-4 content words,
       - "<short refusal>"                      # no sentences, no "(use X)" suffix
@@ -260,8 +260,8 @@ in `templates/capability-block.tmpl`.
   id; the harness picks by the `score_boost + fidelity_status` combination.
 - `description` is the strong signal for BM25. Be concrete.
 - `examples[]` ≥1, ideally 3-5. Cover linguistic variations.
-- `not_for[]` ≤25 chars per entry — a short token list, never a sentence. EN
-  and PT are separate entries; accented and unaccented are separate entries.
+- `not_for[]` ≤25 chars per entry — a short token list, never a sentence. Each
+  language is a separate entry; accented and unaccented are separate entries.
 - `acceptance[]` (§29) states how the output is judged; without it the judge
   falls back to the acceptance criteria of the invoked task.
 
@@ -401,7 +401,7 @@ blocking:
    brief) — never "the router's". Diagnose individual briefs with
    `nrv find --no-amplify "<brief>"`. Also test 2-3 SYMPTOM briefs a user
    would type in a panic, not just the jargon (measured on 2026-07-27:
-   entities existed in EN jargon and vanished in the PT symptom). And confirm
+   entities existed in English jargon and vanished in the Portuguese symptom). And confirm
    that the home briefs of the Phase 0 neighbor squads still route to their
    owners. **Do not report the squad as created while this gate is red.**
 3. **Audit score.** `bun ~/.nirvana/skills/squads/scripts/audit-squads-score.ts

@@ -1,6 +1,6 @@
 ---
 name: nirvana-os-hermes
-description: Hermes runtime ONLY — the Nirvana-OS bridge for Hermes Agent. Every other runtime loads the first-class `nirvana` skill instead and must ignore this one. Lists and inspects the user's Nirvana-OS businesses (empresas) and squads and routes production briefs to the harness orchestrator via `nrv dispatch`. Trigger when the user asks "quais são minhas empresas", "quais squads eu tenho", "what businesses/squads do I have", "liste minhas empresas", "o que o nirvana pode fazer", or wants to orchestrate / dispatch / produzir work through Nirvana-OS.
+description: Hermes runtime ONLY — the Nirvana-OS bridge for Hermes Agent. Every other runtime loads the first-class `nirvana` skill instead and must ignore this one. Lists and inspects the user's Nirvana-OS businesses and squads and routes production briefs to the harness orchestrator via `nrv dispatch`. Trigger when the user asks "what businesses/squads do I have", "list my businesses", "what can Nirvana do", the same in any language (e.g. "quais são minhas empresas", a Portuguese request), or wants to orchestrate / dispatch / produce work through Nirvana-OS.
 version: 1.0.0
 author: nirvana-os
 license: SUL-1.0
@@ -28,27 +28,27 @@ links into every runtime's skills directory, so runtimes that discover
 precisely so it can never collide with the first-class `nirvana` skill, which is
 the one every non-Hermes runtime must load.
 
-The user runs Nirvana-OS, a Bun-native multi-agent orchestrator with three pillars: **businesses** (empresas — autonomous multi-agent organizations with org charts of employees), **squads** (portable agent teams with workflows), and **mind-clones** (persona DNA injected into employees). The `nrv` CLI is the single entry point. It reads the global registry at `~/businesses/` and `~/squads/`.
+The user runs Nirvana-OS, a Bun-native multi-agent orchestrator with three pillars: **businesses** (autonomous multi-agent organizations with org charts of employees), **squads** (portable agent teams with workflows), and **mind-clones** (persona DNA injected into employees). The `nrv` CLI is the single entry point. It reads the global registry at `~/businesses/` and `~/squads/`.
 
-Always answer in the user's language (default PT-BR). Run the commands below with your shell tool, then summarize the output for the user. Never invent business or squad names — only report what `nrv` actually prints.
+Always answer in the user's language, detected from their messages; English when it is unknown. Run the commands below with your shell tool, then summarize the output for the user. Never invent business or squad names — only report what `nrv` actually prints.
 
 ## Discovery — run the command, then report
 
-- "Quais são minhas empresas?" / "What businesses do I have?" / "liste empresas"
+- "What businesses do I have?" / "list businesses"
   → `nrv list-businesses`            (add `--format=json` only if you need to parse)
 
-- "Quais são meus squads?" / "What squads do I have?" / "liste squads"
+- "What squads do I have?" / "list squads"
   → `nrv list-squads`                (supports `--format=table|json`)
 
-- "Quais mind-clones eu tenho?" / "list mind-clones" / "minhas personas/DNA"
+- "Which mind-clones do I have?" / "list mind-clones" / "my personas/DNA"
   → `nrv list-clones`                (aliases: `list-mind-clones`; `--format=table|json`)
   → `nrv inspect-clone <slug>`       (details; add `--dna` for DNA layer counts)
-  → `nrv ask <clone-slug> "<pergunta>"`  (consult one mind-clone with its DNA injected)
+  → `nrv ask <clone-slug> "<question>"`  (consult one mind-clone with its DNA injected)
 
-- "O que o Nirvana pode fazer sobre X?" / capability search across all three pillars
+- "What can Nirvana do about X?" / capability search across all three pillars
   → `nrv search "<topic>"`           (filter with `--kind=business|squad|mind-clone`; `nrv find "<need>"` for routing)
 
-- Web cockpit / visão geral
+- Web cockpit / overview
   → `nrv glance`
 
 - Anything else / full command surface

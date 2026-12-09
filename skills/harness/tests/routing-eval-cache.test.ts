@@ -39,8 +39,8 @@ const registries = () => ({
   },
 });
 
-const cases = [{ brief: "crie a identidade visual da marca", expected: "brandcraft" }];
-const negatives = [{ brief: "que horas são", expected: "NO_MATCH" }];
+const cases = [{ brief: "create the brand visual identity", expected: "brandcraft" }];
+const negatives = [{ brief: "what time is it", expected: "NO_MATCH" }];
 
 describe("the eval cache key notices everything that moves the numbers", () => {
   test("same inputs, same key", () => {

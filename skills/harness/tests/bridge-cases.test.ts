@@ -83,6 +83,8 @@ d("amplification bridge — golden bridge cases (live corpus, amplify OFF)", () 
     // Fixture aliases through the context hook (no dependency on the emitted
     // file): the ebook group bridges "ebook"-briefs to "livro/book"-declared
     // docs; the out-of-domain brief has no groups and must not be rescued.
+    // The briefs are Portuguese on purpose: the bridge exists for cross-language
+    // matches, and the library declares books as "livro".
     const aliases = [["ebook", "e-book", "livro", "book", "publishing", "publicação"]];
     const rIn = await router.route("criar um ebook sobre emagrecimento com copy persuasiva", {
       registries: all, amplify: false, keywordAliases: aliases,

@@ -69,8 +69,9 @@ The `routing:` block is not optional for a new clone: measured, a clone with
 the block routes at MRR 1.000 and without it at MRR 0.05
 (`MIND_CLONE_ROUTING_CONTRACT.md`; summary in
 `ROUTING_METADATA_CONTRACT.md` §8). Follow `MIND_CLONE_ROUTING_CONTRACT.md`
-to the letter: `one_liner` ≤120 chars; 20-30 `domains` as EN + PT pairs
-(separate items); rule 3d (symptom in the owner's voice, NO intent verb) and
+to the letter: `one_liner` ≤120 chars; 20-30 `domains`, each concept in English plus, as a
+separate item, the form in the language the library's users write in (Portuguese
+for a PT-BR library); rule 3d (symptom in the owner's voice, NO intent verb) and
 rule 3e (length: `serves` beyond ~500 tokens costs more than it earns).
 Always the new schema: `serves` / `not_for` / `refuses` (`delegates_to` is retired; name the neighbor in `not_for` prose).
 

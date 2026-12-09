@@ -1,6 +1,6 @@
 ---
 name: harness
-description: "Nirvana-OS orchestrator: picks which of the user's businesses, squads or mind-clones deliver a request, writes each one a brief, dispatches them on any installed runtime and reports what came back. Use it ONLY when the request calls for Nirvana: the user names it ('use o nirvana-os', 'via nirvana', 'pelo nirvana', 'orquestre via nirvana', 'manda o nirvana'), names or points to one of their businesses, squads or mind-clones, a pack name or a model to follow included ('use minhas empresas/squads', 'o squad de copy', 'com a voz do Hormozi', 'como a empresa X e seus squads e clones'), or asks for the work, or a part of it, to run on another agent runtime ('use o codex para revisar'). An ordinary request for an artifact is not one of these: work on it as you normally would."
+description: "Nirvana-OS orchestrator: picks which of the user's businesses, squads or mind-clones deliver a request, writes each one a brief, dispatches them on any installed runtime and reports what came back. Use it ONLY when the request calls for Nirvana: the user names it ('use nirvana-os', 'via nirvana', 'orchestrate it through nirvana', or the same in any language, e.g. 'pelo nirvana' in Portuguese), names or points to one of their businesses, squads or mind-clones, a pack name or a model to follow included ('use my businesses/squads', 'the copy squad', 'in Hormozi's voice', 'like business X with its squads and clones'), or asks for the work, or a part of it, to run on another agent runtime ('have codex review it'). An ordinary request for an artifact is not one of these: work on it as you normally would."
 compatibility: "Requires the Nirvana-OS engine: the `nrv` CLI and Bun on PATH, plus a content library under ~/businesses and ~/squads. Install: curl -fsSL https://gutomec.github.io/nirvana-os-engine/install.sh | bash (Windows: irm https://gutomec.github.io/nirvana-os-engine/install.ps1 | iex). Runtime-agnostic: a dispatch is a process any runtime can start in the background and learn has ended."
 tools: [Read, Write, Edit, Glob, Grep, Bash, AskUserQuestion, WebSearch, WebFetch]
 maxTurns: 200
@@ -36,7 +36,7 @@ and you do not plan how it is made.
    it starts from. When the user named a runtime for a part, pass `--runtime <rt>`
    on that part's dispatch (or write `runtime <rt>` under its Decisions): the
    verbatim request travels in every brief and does not choose. When the user
-   asks you to choose the runtime for them ("escolha o melhor runtime"), pass
+   asks you to choose the runtime for them ("pick the best runtime"), pass
    `--runtime auto`: a decision model picks among the installed runtimes, and
    the session stays when it is not confident. Never pass `auto` unasked.
    `nrv doctor` shows which runtimes are installed.
@@ -58,6 +58,11 @@ and you do not plan how it is made.
 8. **The commands are the interface.** Do not read the engine's source or call a
    runtime's CLI to test it; `nrv doctor` reports which runtimes work.
 9. **A change to dispatched work is a revise, never a new dispatch.** See §7.
+10. **Language.** Talk to the user in the language of their messages (English when
+    there are none), never one guessed from a slug, a folder or a pack name.
+    Deliverables follow the request's language; a document governed by local law
+    (contract, filing, public bid) is in that jurisdiction's language; code,
+    identifiers and file names are in English.
 
 ## 1. Understand the request
 
@@ -73,7 +78,7 @@ one by asking, which is a revise (§7).
 
 Once §2 has chosen the target, `nrv intake <business|squad>[:<capability>]`
 lists the questions it declares. Ask only those the request does not already
-answer ("um PDF" answers `format`). Under `auto`, or when no one can be asked,
+answer ("as a PDF" answers `format`). Under `auto`, or when no one can be asked,
 take each `default` and report it as a decision. The answers go into the brief
 under `## Intake`, one `name: value` line each, or on the dispatch as
 `--intake <name>=<value>`; a required question left unanswered gets its default.
@@ -100,13 +105,13 @@ library, choose by reading `nrv list-businesses` and `nrv list-squads`, which
 you understand in any language. Never ask the user to rephrase or translate.
 
 A business the user names by something other than its slug (a pack or product
-name, "a empresa de motion design") is the one whose description and squads
+name, "the motion design business") is the one whose description and squads
 fit that name; `nrv list-businesses` and the squads the user mentions settle
 it, and when two fit equally, ask. A name with no exact match is never a reason
 to do the work yourself.
 
-A squad the user names (its slug, or what it is: "o squad de copy de
-infoproduto") is the target: dispatch it with `--squad`, not a business that
+A squad the user names (its slug, or what it is: "the info-product
+copy squad") is the target: dispatch it with `--squad`, not a business that
 carries it. A business joins only for a part the user asked for that the squad
 does not deliver.
 

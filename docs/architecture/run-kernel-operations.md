@@ -1,136 +1,136 @@
-# Operação do Run Kernel
+# Run Kernel operations
 
-## Escopo desta implementação
+## Scope of this implementation
 
-O módulo `skills/harness/lib/run-kernel/` implementa a fundação canônica descrita nos ADRs 001, 002, 003 e 008. Ele mantém o dispatch atual intacto. A adoção ocorre por uma facade explícita, portanto nenhum caller legado muda de comportamento apenas ao atualizar o engine.
+The `skills/harness/lib/run-kernel/` module implements the canonical foundation described in ADRs 001, 002, 003 and 008. It leaves the current dispatch intact. Adoption happens through an explicit facade, so no legacy caller changes behavior just because the engine was updated.
 
-O kernel contém:
+The kernel contains:
 
-- journal append-only com sequência monotônica por Project;
-- identidade e idempotência de events;
-- causalidade confinada ao mesmo Project;
-- lifecycle canônico de Run;
-- projections reconstruíveis por replay;
-- outbox durável no mesmo commit do event;
-- transcript separado, limitado a mensagens visíveis;
-- `ArtifactRef` imutável com digest, tamanho, media type, producer e URI publicada;
-- facade opcional para o audit JSONL e o run ledger existentes.
-- scopes aninhados com authority monotônica e descarte LIFO idempotente.
+- an append-only journal with a monotonic sequence per Project;
+- event identity and idempotency;
+- causality confined to the same Project;
+- the canonical Run lifecycle;
+- projections rebuildable by replay;
+- a durable outbox in the same commit as the event;
+- a separate transcript, limited to visible messages;
+- an immutable `ArtifactRef` with digest, size, media type, producer and published URI;
+- an optional facade for the existing JSONL audit and run ledger.
+- nested scopes with monotonic authority and idempotent LIFO disposal.
 
 ## Storage
 
-Cada instância usa um arquivo SQLite definido pelo caller. O schema inicial tem versão `1` e cria as tabelas `project_sequences`, `run_events`, `run_projections`, `kernel_outbox`, `transcript_messages` e `artifact_refs`. `busy_timeout`, WAL, foreign keys e `synchronous=FULL` são configurados na abertura, nessa ordem: `journal_mode = WAL` pega lock exclusivo e devolve `SQLITE_BUSY` sem consultar o busy handler, então o timeout é o primeiro pragma e a conversão para WAL tem retry próprio até o modo do arquivo ler `wal`, tenha sido este processo ou outro a convertê-lo. Toda transação de escrita do kernel (journal, projections, store do Gauntlet e leases multi-target) começa com `BEGIN IMMEDIATE`: uma transação deferred que lê antes de escrever recebe `SQLITE_BUSY` imediato, sem passar pelo busy handler, quando outro processo gravou entre a leitura e a escrita, e é exatamente isso que acontece entre o servidor do Glance e o filho de dispatch no mesmo arquivo.
+Each instance uses an SQLite file chosen by the caller. The initial schema is version `1` and creates the tables `project_sequences`, `run_events`, `run_projections`, `kernel_outbox`, `transcript_messages` and `artifact_refs`. `busy_timeout`, WAL, foreign keys and `synchronous=FULL` are set on open, in that order. `journal_mode = WAL` takes an exclusive lock and returns `SQLITE_BUSY` without consulting the busy handler, so the timeout is the first pragma and the switch to WAL has its own retry until the file's mode reads `wal`, whether this process or another one converted it. Every kernel write transaction (journal, projections, Gauntlet store and multi-target leases) starts with `BEGIN IMMEDIATE`. A deferred transaction that reads before writing gets an immediate `SQLITE_BUSY`, bypassing the busy handler, when another process wrote between the read and the write, and that is exactly what happens between the Glance server and the dispatch child on the same file.
 
-O journal e a outbox não devem ser apagados em rollback. Desativar o writer novo basta para retornar aos readers legados. A facade mantém o ledger atual no formato existente e adiciona somente eventos `x_run_kernel_projection` ao audit.
+The journal and the outbox must not be deleted on rollback. Disabling the new writer is enough to go back to the legacy readers. The facade keeps the current ledger in its existing format and only adds `x_run_kernel_projection` events to the audit.
 
-## Escopo de projeto do ledger
+## Ledger project scope
 
-O arquivo do ledger é um só na máquina (`<NIRVANA_HOME>/.nirvana/run-ledger.sqlite`), e continua sendo. O que deixou de ser global é a **visibilidade**: cada linha guarda o `project_root` a que pertence, e toda leitura e toda escrita do `run-ledger.ts` filtram pela raiz que o processo chamador está servindo.
+There is one ledger file on the machine (`<NIRVANA_HOME>/.nirvana/run-ledger.sqlite`), and that stays. What stopped being global is **visibility**: each row stores the `project_root` it belongs to, and every read and every write in `run-ledger.ts` filters by the root the calling process is serving.
 
-A raiz é resolvida como o resto do engine resolve: `NIRVANA_PROJECT_ROOT` quando existe, senão o ancestral mais próximo do cwd que foi declarado projeto (`.nirvana/project.yaml`, escrito pelo `nrv init` ou pelo `nrv init --adopt`). `.env`, `.git`, `package.json`, `pyproject.toml` e um `.nirvana/` sem esse arquivo não fazem um projeto. `HOME` e a raiz do sistema de arquivos nunca contam como projeto — um marcador solto em qualquer um dos dois colapsaria a máquina inteira num escopo só. O caminho é normalizado pelo resolvedor do sistema (`realpathSync.native`), porque o mesmo diretório tem mais de um nome: no macOS aparece como `/var/folders/…` e `/private/var/folders/…`, e no Windows como caminho curto 8.3 (`C:\Users\RUNNER~1\…`) e como forma longa (`C:\Users\runneradmin\…`) — o `mkdtemp` sob `%TEMP%` devolve a forma curta num runner do GitHub. O `realpathSync` do JS resolve o primeiro alias e não o segundo; só o `.native` resolve os dois. Comparar as strings cruas parte um projeto em dois.
+The root is resolved the way the rest of the engine resolves it: `NIRVANA_PROJECT_ROOT` when set, otherwise the nearest ancestor of the cwd that was declared a project (`.nirvana/project.yaml`, written by `nrv init` or `nrv init --adopt`). `.env`, `.git`, `package.json`, `pyproject.toml` and a `.nirvana/` without that file do not make a project. `HOME` and the filesystem root never count as a project, because a stray marker in either would collapse the whole machine into one scope. The path is normalized by the system resolver (`realpathSync.native`), because the same directory has more than one name. On macOS it shows up as `/var/folders/…` and `/private/var/folders/…`; on Windows as an 8.3 short path (`C:\Users\RUNNER~1\…`) and as the long form (`C:\Users\runneradmin\…`), and `mkdtemp` under `%TEMP%` returns the short form on a GitHub runner. JS's `realpathSync` resolves the first alias but not the second; only `.native` resolves both. Comparing the raw strings splits one project into two.
 
-Por que a regra existe: uma sessão trabalhando num projeto rodou `nrv run-track list`, viu linhas de dois outros projetos — o ledger mostrava a máquina toda — e **fechou uma delas**. Um run de outro projeto, encerrado por um estranho, recuperável só por `x_audit_correction`. O raciocínio que justificava o banco global valia apenas para o supervisor, e vazava para todos os leitores.
+Why the rule exists: a session working in one project ran `nrv run-track list`, saw rows from two other projects (the ledger showed the whole machine) and **closed one of them**. A run from another project, ended by a stranger, recoverable only through `x_audit_correction`. The reasoning that justified the global database held only for the supervisor, and it leaked to every reader.
 
-### O que passa a filtrar
+### What now filters
 
-| Ponto | Comportamento |
+| Point | Behavior |
 |---|---|
-| `findNonTerminal`, `countNonTerminal`, `findExpired` | linhas do projeto do chamador; `{ allProjects: true }` é a porta do supervisor |
-| `findRelatedRuns` | linhas da raiz **da própria linha** consultada, não da do chamador — a pergunta é "o que mais este projeto está fazendo", e o supervisor a faz varrendo projetos alheios |
-| `beatAgenticRuns` | só bate no projeto do chamador, inclusive quando um `runId` de fora é nomeado explicitamente |
-| `nrv run-track list` | só os runs deste projeto |
-| `nrv run-track beat` e `close` | recusam uma linha de outro projeto com exit 4, nomeando o projeto dono |
-| varredura e salvage do supervisor | a lista de candidatos vem de `findNonTerminal`, então herda o escopo |
-| `adoptOrphans` (control plane do `serve`) | conta os órfãos do projeto que o servidor atende |
+| `findNonTerminal`, `countNonTerminal`, `findExpired` | rows of the caller's project; `{ allProjects: true }` is the supervisor's door |
+| `findRelatedRuns` | rows of the root **of the queried row itself**, not the caller's. The question is "what else is this project doing", and the supervisor asks it while sweeping other projects |
+| `beatAgenticRuns` | beats only in the caller's project, even when a `runId` from outside is named explicitly |
+| `nrv run-track list` | only this project's runs |
+| `nrv run-track beat` and `close` | refuse a row from another project with exit 4, naming the owning project |
+| supervisor sweep and salvage | the candidate list comes from `findNonTerminal`, so it inherits the scope |
+| `adoptOrphans` (the `serve` control plane) | counts the orphans of the project the server serves |
 
-O `project_id` sozinho não separava nada: ele é o *basename* de um diretório, e dois projetos colidem nele com facilidade (`cliente`, `site`, `landing`). É a raiz que distingue.
+`project_id` alone separated nothing: it is the *basename* of a directory, and two projects collide on it easily (`cliente`, `site`, `landing`). The root is what tells them apart.
 
-### Linhas legadas
+### Legacy rows
 
-A coluna `project_root` chegou depois da tabela. A migração é idempotente por `PRAGMA table_info`, e o backfill roda uma única vez, na abertura que adiciona a coluna: cada linha antiga é colocada a partir de `meta.project_root`, `meta.project_dir` ou `meta.cwd`, ancorando o valor relativo no `meta.cwd` e subindo dali até o projeto. Nesse caminho o `meta.project_root` guarda um diretório de *outputs*, não a raiz — por isso o valor é caminhado para cima, e um diretório de outputs já apagado ainda nomeia o projeto sob o qual viveu.
+The `project_root` column arrived after the table. The migration is idempotent through `PRAGMA table_info`, and the backfill runs once, on the open that adds the column. Each old row is placed from `meta.project_root`, `meta.project_dir` or `meta.cwd`, anchoring the relative value at `meta.cwd` and walking up from there to the project. On that path `meta.project_root` holds an *outputs* directory, not the root, which is why the value is walked upward, and an outputs directory that was already deleted still names the project it lived under.
 
-O que não dá para colocar fica em `NULL`, que se lê como "legado": invisível para um projeto, presente no modo `--all-projects` e no histórico. Um projeto errado seria pior do que um "não sei" honesto. Uma linha legada consultada por `findRelatedRuns` mantém o casamento antigo, só por id, para que a atualização nunca cegue a prova de vida quanto aos próprios filhos de um run; a tolerância é de mão única, e uma linha que conhece o seu projeto nunca aceita um irmão sem raiz.
+What cannot be placed stays `NULL`, which reads as "legacy": invisible to a project, present in `--all-projects` mode and in the history. A wrong project would be worse than an honest "I don't know". A legacy row queried by `findRelatedRuns` keeps the old matching, by id only, so the upgrade never blinds the liveness proof to a run's own children. The tolerance is one-way: a row that knows its project never accepts a rootless sibling.
 
-### A exceção do supervisor
+### The supervisor exception
 
-Recuperação não funciona com escopo: um run cuja sessão morreu não tem mais ninguém no projeto dele para varrer. O supervisor é a única exceção, e ele passa a pedi-la em voz alta.
+Recovery does not work with scope: a run whose session died has no one left in its project to sweep it. The supervisor is the only exception, and it now asks for it out loud.
 
-- `--all-projects` varre a máquina inteira. É assim que um operador roda `watch` ou um `sweep` manual pedindo a visão da máquina toda em vez de um projeto só.
-- Sem a flag, com projeto resolvível, ele varre só o projeto em que está — o caso da varredura preguiçosa pendurada num `nrv` do usuário.
-- Sem a flag e sem projeto algum, ele fica global e diz por quê no stderr — o caso de `sweep`/`watch` iniciado de um diretório sem marcador de projeto (`HOME`, `/`, um diretório temporário qualquer).
+- `--all-projects` sweeps the whole machine. That is how an operator runs `watch` or a manual `sweep` asking for the whole-machine view instead of a single project.
+- Without the flag, with a resolvable project, it sweeps only the project it is in. This is the lazy sweep hanging off a user's `nrv`.
+- Without the flag and with no project at all, it stays global and says why on stderr. This is `sweep`/`watch` started from a directory with no project marker (`HOME`, `/`, any temporary directory).
 
-Nenhuma dessas engatilha um serviço do sistema operacional: o próprio engine não registra nada em launchd, systemd ou Agendador de Tarefas em nenhuma plataforma. "A sessão é o supervisor" — três gatilhos, todos dentro de uma sessão já em execução: o `maybeSweep()` pendurado em todo `nrv dispatch`, o mesmo `maybeSweep()` disparado de novo quando um dispatch retorna (`dispatch.ts`, `process.on("exit")`), e `nrv supervisor watch`, o loop de primeiro plano para o caso desatendido. Consultas (`nrv find`, `nrv route`) nunca disparam a varredura: uma recuperação abre workers de runtime e gasta cota, e uma pergunta não pode começar trabalho.
+None of these triggers an operating system service: the engine itself registers nothing in launchd, systemd or Task Scheduler on any platform. "The session is the supervisor", with three triggers, all inside an already running session: the `maybeSweep()` hanging off every `nrv dispatch`, the same `maybeSweep()` fired again when a dispatch returns (`dispatch.ts`, `process.on("exit")`), and `nrv supervisor watch`, the foreground loop for the unattended case. Queries (`nrv find`, `nrv route`) never trigger the sweep: a recovery opens runtime workers and spends quota, and a question must not start work.
 
-`sweep`, `status` e `watch` aceitam a flag; `maybeSweep` conta no mesmo escopo que o filho vai varrer, porque contar um escopo e varrer outro é como um run pendente passa a ser pulado para sempre.
+`sweep`, `status` and `watch` accept the flag; `maybeSweep` counts in the same scope the child will sweep, because counting one scope and sweeping another is how a pending run ends up skipped forever.
 
-### O que isto não é
+### What this is not
 
-Não é controle de acesso a arquivos. Ler e escrever fora do projeto continua permitido quando o trabalho pedir, e nada aqui toca no `scope-guard` nem em permissão de diretório: a correção é sobre **enxergar runs de outros projetos**.
+It is not file access control. Reading and writing outside the project is still allowed when the work calls for it, and nothing here touches `scope-guard` or directory permissions: the fix is about **seeing other projects' runs**.
 
-O Glance também não muda. Ele nunca leu o ledger — o `/api/runs` dele é derivado do audit em `~/.harness-logs` — e as suas visões de consumo (Runs, Cost, Memory, Agents, Activity) já abrem no escopo do projeto por padrão, com "all" como escolha explícita do usuário.
+Glance does not change either. It never read the ledger (its `/api/runs` is derived from the audit in `~/.harness-logs`), and its consumption views (Runs, Cost, Memory, Agents, Activity) already open in project scope by default, with "all" as an explicit user choice.
 
 ## Recovery
 
-Um event e sua linha de outbox são gravados na mesma transação. Se a publicação falhar, a linha permanece pendente e uma chamada posterior a `publishOutbox` tenta novamente com o mesmo `eventId`. O consumer precisa deduplicar pelo `eventId`, pois uma falha após o side effect remoto e antes da confirmação local pode produzir nova entrega.
+An event and its outbox row are written in the same transaction. If publishing fails, the row stays pending and a later call to `publishOutbox` retries with the same `eventId`. The consumer has to deduplicate by `eventId`, because a failure after the remote side effect and before the local confirmation can produce a new delivery.
 
-As projections podem ser descartadas e reconstruídas com `rebuildProjections`. O snapshot canônico antes e depois do replay deve ser idêntico.
+Projections can be discarded and rebuilt with `rebuildProjections`. The canonical snapshot before and after the replay must be identical.
 
-## Compatibilidade e cutover
+## Compatibility and cutover
 
-`RunKernelCompatibilityFacade` centraliza o dual-write. `createHarnessLegacyAdapter` projeta apenas transições representáveis pelo ledger atual. Estados canônicos sem equivalente exato continuam preservados no kernel e aparecem no audit; a facade não força uma transição ilegal no ledger. O mapa canônico → legado é fixo: `prepared` → `dispatched`; `running`, `waiting`, `revising` e `cancelling` → `running`; `verifying` → `verifying`; `completed` e `delivered_with_reservations` → `delivered` (a reserva fica em `meta.canonical_state`); `withheld` → `withheld`; `failed`, `rolled_back` e `cancelled` → `failed`, com o `error` da transição, senão a `reason` e os `errors` dela, em `last_error`, inclusive no rollback antes do producer de um canário Gauntlet, que abre ou adota a linha pelo mesmo adapter; `abandoned` não é projetado, porque o ledger só chega lá por `abandon()`.
+`RunKernelCompatibilityFacade` centralizes the dual-write. `createHarnessLegacyAdapter` projects only the transitions the current ledger can represent. Canonical states with no exact equivalent are still kept in the kernel and appear in the audit; the facade does not force an illegal transition into the ledger. The canonical → legacy map is fixed: `prepared` → `dispatched`; `running`, `waiting`, `revising` and `cancelling` → `running`; `verifying` → `verifying`; `completed` and `delivered_with_reservations` → `delivered` (the reservation goes in `meta.canonical_state`); `withheld` → `withheld`; `failed`, `rolled_back` and `cancelled` → `failed`, with the transition's `error`, or else its `reason` and `errors`, in `last_error`. That includes the rollback before the producer of a Gauntlet canary, which opens or adopts the row through the same adapter. `abandoned` is not projected, because the ledger only gets there through `abandon()`.
 
-O cutover recomendado é vertical:
+The recommended cutover is vertical:
 
-1. abrir o kernel em shadow mode;
-2. habilitar a facade para um fluxo;
-3. comparar projection canônica, ledger e audit;
-4. promover um reader por vez;
-5. manter o fallback legado durante a janela de paridade.
+1. open the kernel in shadow mode;
+2. enable the facade for one flow;
+3. compare the canonical projection, ledger and audit;
+4. promote one reader at a time;
+5. keep the legacy fallback during the parity window.
 
-## Publicação do modo standard
+## Standard mode publication
 
-O modo `standard` do `dispatch.ts` publica cada execução com `--exec` como Run canônico pelo módulo `standard-publication.ts`, em vez da facade: o run-ledger legado já é aberto pelo próprio dispatch, e a facade com adapter legado criaria uma segunda linha sem heartbeat. As branches chamam quatro operações e nada mais.
+The `standard` mode of `dispatch.ts` publishes each `--exec` run as a canonical Run through the `standard-publication.ts` module, instead of the facade: the legacy run-ledger is already opened by dispatch itself, and the facade with a legacy adapter would create a second row with no heartbeat. The branches call four operations and nothing else.
 
-1. `openStandardPublication` abre o kernel do projeto, cria o Run tipado (`{kind: "business", slug}`, `{kind: "squad", slug, capabilityId}` ou `{kind: "agent-x", slug: "agent-x"}`) ou adota o Run que o Glance preparou com `--run-id`, grava `runtime.selection_snapshot` com o snapshot congelado pelo broker e deriva `policySnapshotRef` do digest desse snapshot. Um Run adotado mantém o trace e o `policySnapshotRef` com que foi preparado, e não recebe um segundo `run.prepared`. A adoção segue a regra da seção seguinte: um Run já terminal sob o id recebido é recusado, e a publicação devolve `collided` para o dispatch sair com 1 antes de qualquer producer (a branch business marca a linha do run-ledger como `failed`).
-2. `start` transiciona `prepared → running` antes do executor.
-3. `verify` transiciona `running → verifying` antes da delivery pipeline.
-4. `finish` aplica o estado terminal pelo resultado da entrega: `completed` (exit 0, gate `pass`), `delivered_with_reservations` (exit 0 com `fail-forced` ou `fail-accepted`), `withheld` (exit 2 ou 3) ou `failed` (exit 1 ou erro de runtime, com `payload.error`). O payload terminal registra `exitCode`, `gateOutcome` e `outputsRoot`.
+1. `openStandardPublication` opens the project's kernel, creates the typed Run (`{kind: "business", slug}`, `{kind: "squad", slug, capabilityId}` or `{kind: "agent-x", slug: "agent-x"}`) or adopts the Run Glance prepared with `--run-id`, writes `runtime.selection_snapshot` with the snapshot frozen by the broker and derives `policySnapshotRef` from that snapshot's digest. An adopted Run keeps the trace and the `policySnapshotRef` it was prepared with, and does not get a second `run.prepared`. Adoption follows the rule in the next section: a Run that is already terminal under the received id is refused, and the publication returns `collided` so dispatch exits with 1 before any producer (the business branch marks the run-ledger row as `failed`).
+2. `start` transitions `prepared → running` before the executor.
+3. `verify` transitions `running → verifying` before the delivery pipeline.
+4. `finish` applies the terminal state from the delivery result: `completed` (exit 0, gate `pass`), `delivered_with_reservations` (exit 0 with `fail-forced` or `fail-accepted`), `withheld` (exit 2 or 3) or `failed` (exit 1 or a runtime error, with `payload.error`). The terminal payload records `exitCode`, `gateOutcome` and `outputsRoot`.
 
-As chaves idempotentes usam o prefixo `standard:<runId>:` (`create`, `execution-snapshot`, `running`, `verifying`, `terminal`), então repetir um dispatch sobre o mesmo Run não duplica eventos. Snapshot com erros do broker encerra o Run em `rolled_back` com `reason: runtime_incompatible` antes do producer, e o dispatch sai com 1.
+Idempotency keys use the `standard:<runId>:` prefix (`create`, `execution-snapshot`, `running`, `verifying`, `terminal`), so repeating a dispatch on the same Run does not duplicate events. A snapshot with broker errors closes the Run in `rolled_back` with `reason: runtime_incompatible` before the producer, and dispatch exits with 1.
 
-A publicação é fail-open. Kernel que não abre ou não aceita a transição (disco, permissão, Run adotado num estado que recusa a transição, como um Run ainda `running`) gera `x_run_kernel_unavailable` no audit legado, com `stage` e `error`, e a publicação fica inerte: exit codes, artifacts, audit e session file seguem idênticos ao fluxo anterior. Sem `--exec`, ou com argumentos inválidos, nenhum Run é criado. Uma rota com vários Squads publica sob o primeiro; depois de um rollback do canário Business, o fallback legado não publica um segundo Run, porque o kernel já guarda o estado terminal daquele `runId`.
+The publication is fail-open. A kernel that does not open or does not accept the transition (disk, permission, an adopted Run in a state that refuses the transition, such as a Run still `running`) produces `x_run_kernel_unavailable` in the legacy audit, with `stage` and `error`, and the publication goes inert: exit codes, artifacts, audit and session file stay identical to the previous flow. Without `--exec`, or with invalid arguments, no Run is created. A route with several Squads publishes under the first one; after a Business canary rollback, the legacy fallback does not publish a second Run, because the kernel already holds the terminal state of that `runId`.
 
-## Regra de adoção
+## Adoption rule
 
-Um Run só é adotado (continuado por outro processo sob o mesmo id, via `--run-id`) enquanto não terminou. A regra vale para a publicação do modo `standard` e para o cutover Gauntlet (`runAgentXGauntlet`), que leem o Run antes de qualquer escrita no kernel. Sob um id cujo Run é terminal (`completed`, `withheld`, `delivered_with_reservations`, `failed`, `rolled_back`, `cancelled`, `abandoned`), nada é recriado nem transicionado: a publicação `standard` avisa `run '<id>' is already terminal (<estado>); pass a fresh --run-id` e devolve `collided`; o cutover lança `RunAlreadyTerminalError` (`lib/run-kernel/lifecycle.ts`) e os três canários saem com 1, sendo que o canário Business nunca converte essa recusa em rollback para o produtor legado, que rodaria sob o mesmo id. Nos dois casos o audit legado recebe `x_run_id_collision` com `run_id`, `state`, `target_kind` do dispatch recusado, `run_target` do Run existente, `mode` (`standard` ou `gauntlet`) e, na publicação, `kernel_path`.
+A Run is adopted (continued by another process under the same id, through `--run-id`) only while it has not finished. The rule applies to `standard` mode publication and to the Gauntlet cutover (`runAgentXGauntlet`), which read the Run before any write to the kernel. Under an id whose Run is terminal (`completed`, `withheld`, `delivered_with_reservations`, `failed`, `rolled_back`, `cancelled`, `abandoned`), nothing is recreated or transitioned. The `standard` publication warns `run '<id>' is already terminal (<state>); pass a fresh --run-id` and returns `collided`. The cutover throws `RunAlreadyTerminalError` (`lib/run-kernel/lifecycle.ts`) and the three canaries exit with 1; the Business canary never turns that refusal into a rollback to the legacy producer, which would run under the same id. In both cases the legacy audit receives `x_run_id_collision` with `run_id`, `state`, the refused dispatch's `target_kind`, the existing Run's `run_target`, `mode` (`standard` or `gauntlet`) and, in the publication, `kernel_path`.
 
-A regra nasceu de um plano multi-target cujos nós derivavam todos `run_<projectId>` de `--project`: a onda 1 concluiu o Run, a onda 2 reproduziu os eventos dele e a onda 3 adotou o Run `completed`, produziu um candidato e morreu em `illegal transition completed -> completed`. Cada nó passou a receber o próprio `--run-id` ([adapters multi-target](gauntlet-multi-target-adapters.md)); a recusa cobre qualquer outro caminho que repita um id.
+The rule came from a multi-target plan whose nodes all derived `run_<projectId>` from `--project`: wave 1 completed the Run, wave 2 replayed its events and wave 3 adopted the `completed` Run, produced a candidate and died on `illegal transition completed -> completed`. Each node now receives its own `--run-id` ([multi-target adapters](gauntlet-multi-target-adapters.md)); the refusal covers any other path that repeats an id.
 
-Um Run adotado que ainda não terminou ganha, na adoção pelo cutover, a linha do run-ledger legado sob o mesmo `run_id`. Só `facade.create` a abria: um Run preparado pelo Glance chegava ao cutover sem linha, o dual-write lançava `legacy run '<id>' is missing` na primeira transição e `recordSession` registrava `run '<id>' not found` depois de cada produtor. O `openRun` do adapter legado é idempotente sobre uma linha existente, então a adoção o chama sem duplicar nada.
+An adopted Run that has not finished yet gets, on adoption by the cutover, the legacy run-ledger row under the same `run_id`. Only `facade.create` used to open it: a Run prepared by Glance reached the cutover with no row, the dual-write threw `legacy run '<id>' is missing` on the first transition and `recordSession` logged `run '<id>' not found` after each producer. The legacy adapter's `openRun` is idempotent over an existing row, so adoption calls it without duplicating anything.
 
-## Prova de vida de runs agênticos
+## Liveness proof for agentic runs
 
-O supervisor (`skills/harness/scripts/supervisor.ts`) só retém por stall uma linha agêntica do ledger legado (`meta.path = "agentic"`, sem pid, aberta por `brief-business`, `brief-squad` ou `nrv run-track open`) quando nada no trace dela mostra vida dentro da janela do lease agêntico (`AGENTIC_LEASE_SEC`, 1800 s). A leitura é de `resolveAgenticLiveness` (`skills/harness/lib/run-ledger.ts`), na ordem mais barata, e o primeiro sinal encontrado encerra a busca:
+The supervisor (`skills/harness/scripts/supervisor.ts`) withholds an agentic row of the legacy ledger for stalling (`meta.path = "agentic"`, no pid, opened by `brief-business`, `brief-squad` or `nrv run-track open`) only when nothing in its trace shows life within the agentic lease window (`AGENTIC_LEASE_SEC`, 1800 s). The check is done by `resolveAgenticLiveness` (`skills/harness/lib/run-ledger.ts`), cheapest first, and the first signal found ends the search:
 
-1. `heartbeat_at` da própria linha: um `nrv run-track beat`, ou o beat que `updateHandoffPhase` (`skills/_shared/lib/handoff.js`) e `brief-squad` fazem como efeito colateral, sem comando novo. O `x_ledger_lease_renewed` desses beats leva `source` (`handoff_phase_advanced`, `brief-squad`).
-2. Um run filho no mesmo `project_id` ou `trace_id` (a linha que `nrv dispatch --exec --project <id>` ou `brief-squad --project <id>` abre): em estado `dispatched`, `running`, `verifying` ou `gated`, com `updated_at` ou `heartbeat_at` dentro da janela (`child_run`); ou `delivered` com `terminal_at` dentro da janela (`child_delivered`). O segundo caso é o período de graça para o funcionário integrar a entrega: dura uma janela a partir da entrega, e depois a regra normal volta a valer. Filhos em `failed` ou `stalled` não contam.
-3. Um evento de hook do trace no audit diário (`tool_invoked`, `artifact_touched`, `bash_completed`), lido com `audit.readRecent` no root de `HOME` (onde `audit-emit-from-hook.ts` grava) e no root do projeto quando difere. O evento pertence ao run quando traz o mesmo `run_id`, `project_id` ou `trace_id`, ou quando `file_path` ou `cwd` cai sob o diretório do projeto (`dirname` de `meta.brief_path`), o que cobre a pasta do squad e os handoffs que a mtime do `outputs_root` nunca vê.
-4. Atividade de arquivo sob `meta.outputs_root` (a regra anterior, agora a última).
+1. The row's own `heartbeat_at`: an `nrv run-track beat`, or the beat that `updateHandoffPhase` (`skills/_shared/lib/handoff.js`) and `brief-squad` do as a side effect, with no new command. The `x_ledger_lease_renewed` of these beats carries `source` (`handoff_phase_advanced`, `brief-squad`).
+2. A child run in the same `project_id` or `trace_id` (the row that `nrv dispatch --exec --project <id>` or `brief-squad --project <id>` opens): in state `dispatched`, `running`, `verifying` or `gated`, with `updated_at` or `heartbeat_at` inside the window (`child_run`); or `delivered` with `terminal_at` inside the window (`child_delivered`). The second case is the grace period for the employee to integrate the delivery: it lasts one window from the delivery, and then the normal rule applies again. Children in `failed` or `stalled` do not count.
+3. A hook event of the trace in the daily audit (`tool_invoked`, `artifact_touched`, `bash_completed`), read with `audit.readRecent` at the `HOME` root (where `audit-emit-from-hook.ts` writes) and at the project root when it differs. The event belongs to the run when it carries the same `run_id`, `project_id` or `trace_id`, or when `file_path` or `cwd` falls under the project directory (`dirname` of `meta.brief_path`), which covers the squad folder and the handoffs that the `outputs_root` mtime never sees.
+4. File activity under `meta.outputs_root` (the previous rule, now the last one).
 
-Com vida, a linha ganha mais um lease e o audit recebe `x_ledger_grace_extended` com `liveness_source` (`heartbeat`, `child_run`, `child_delivered`, `hook_activity`, `file_activity`), `liveness_at` e, nos casos de filho, `child_run_id`. Sem sinal algum, a linha é escalada como antes, com `last_error` `supervisor: agentic run stopped reporting (no heartbeat, no child run, no hook activity, no file activity)`, e o salvage a leva a `withheld` preservando esse motivo. `x_ledger_state_changed` passou a levar `last_error` além de `error`: uma linha `withheld` com `last_error` do supervisor foi retida por stall; sem ele, foi retida pelo gate (`meta.gate`).
+With life, the row gets one more lease and the audit receives `x_ledger_grace_extended` with `liveness_source` (`heartbeat`, `child_run`, `child_delivered`, `hook_activity`, `file_activity`), `liveness_at` and, in the child cases, `child_run_id`. With no signal at all, the row is escalated as before, with `last_error` `supervisor: agentic run stopped reporting (no heartbeat, no child run, no hook activity, no file activity)`, and salvage takes it to `withheld` keeping that reason. `x_ledger_state_changed` now carries `last_error` in addition to `error`: a `withheld` row with a supervisor `last_error` was withheld for stalling; without it, it was withheld by the gate (`meta.gate`).
 
-A medição que motivou a regra (26/08/2026, `~/.nirvana/run-ledger.sqlite`): de 39 runs de empresa retidos desde 01/08, 35 tinham esse `last_error`, em 15 empresas e 10 dias, sem falha de gate. A empresa delegava a um squad e escrevia fora do próprio `outputs_root`. O limiar `supervisor.stall_threshold_ms` e o `AGENTIC_LEASE_SEC` não mudaram.
+The measurement that motivated the rule (2026-08-26, `~/.nirvana/run-ledger.sqlite`): of 39 business runs withheld since 2026-08-01, 35 had that `last_error`, across 15 businesses and 10 days, with no gate failure. The business delegated to a squad and wrote outside its own `outputs_root`. The `supervisor.stall_threshold_ms` threshold and `AGENTIC_LEASE_SEC` did not change.
 
-## O que o heartbeat relata
+## What the heartbeat reports
 
-O sidecar de heartbeat (`heartbeatMain` em `skills/harness/lib/run-ledger.ts`, lançado desanexado por `runWithLedgerHeartbeat` em `skills/_shared/lib/host-agent-driver.ts`) já varria o diretório de `--watch` a cada tick para responder "há atividade?". A varredura agora devolve as duas respostas de uma vez, por `scanDir`: a mtime mais nova, que decide o lease, e **quais** arquivos se moveram desde o tick anterior. Cada arquivo novo vira um `artifact_touched` com `file_path`, `size_bytes`, `cwd`, `source: "ledger-heartbeat"` e o `trace_id` da linha do run, que é o que a Glance lê para dizer onde o run está.
+The heartbeat sidecar (`heartbeatMain` in `skills/harness/lib/run-ledger.ts`, launched detached by `runWithLedgerHeartbeat` in `skills/_shared/lib/host-agent-driver.ts`) already scanned the `--watch` directory on every tick to answer "is there activity?". The scan now returns both answers at once, through `scanDir`: the newest mtime, which decides the lease, and **which** files moved since the previous tick. Each new file becomes an `artifact_touched` with `file_path`, `size_bytes`, `cwd`, `source: "ledger-heartbeat"` and the run row's `trace_id`, which is what Glance reads to say where the run is.
 
-A medição que motivou isso (27/08/2026, trace `70341260-ff80-4c9b-9dd4-6925a36c6b99`): um squad rodou 418 s no Codex escrevendo 113 arquivos e o audit do dia guardou dezesseis eventos, onze deles `x_ledger_lease_renewed`. O disco sabia a ordem exata dos passos; o log dizia "vivo", onze vezes.
+The measurement that motivated this (2026-08-27, trace `70341260-ff80-4c9b-9dd4-6925a36c6b99`): a squad ran for 418 s on Codex writing 113 files, and that day's audit kept sixteen events, eleven of them `x_ledger_lease_renewed`. The disk knew the exact order of the steps; the log said "alive", eleven times.
 
-Três limites nascem com a regra. O intervalo do tick (15 s por padrão) é a janela de coalescência, e dentro dela valem um teto de 25 eventos e o teto por execução de `supervisor.touch_events_max` (500; `0` desliga o relato sem tocar no lease). Um tick truncado carrega `omitted` no último evento em vez de sumir com a diferença. A ação é sempre `modify`: uma varredura por mtime vê que o arquivo se moveu, nunca que ele nasceu, e afirmar `create` a partir disso seria a alegação sem evidência que o sinal existe para substituir. E a lista de ruído (`.git`, `node_modules`, `.nirvana`, `dist`, `build`, tempfiles de editor) filtra só o **relato**: a varredura continua descendo nesses diretórios, porque podá-los mudaria a `latestMs` e com ela a prova de vida da seção anterior.
+Three limits come with the rule. The tick interval (15 s by default) is the coalescing window, and inside it there is a cap of 25 events, plus the per-run cap `supervisor.touch_events_max` (500; `0` turns off the reporting without touching the lease). A truncated tick carries `omitted` on its last event instead of silently dropping the difference. The action is always `modify`: an mtime scan sees that a file moved, never that it was born, and claiming `create` from that would be the unsupported claim the signal exists to replace. The noise list (`.git`, `node_modules`, `.nirvana`, `dist`, `build`, editor tempfiles) filters only the **report**: the scan still descends into those directories, because pruning them would change `latestMs` and with it the liveness proof from the previous section.
 
-Nenhum processo novo entra em cena, e é o ponto: o ciclo de vida do sidecar já tem quatro saídas independentes (sentinela `--done`, pid do pai morto, linha do run ausente, run em estado terminal), então um despacho que termina normalmente e um que morre de `SIGKILL` fecham o observador do mesmo jeito. `nrv watch-fs` continua existindo para o que não passa por despacho: um projeto tocado por Cursor, Aider ou qualquer agente sem hooks.
+No new process enters the picture, and that is the point. The sidecar's lifecycle already has four independent exits (the `--done` sentinel, a dead parent pid, a missing run row, a run in a terminal state), so a dispatch that ends normally and one that dies from `SIGKILL` close the observer the same way. `nrv watch-fs` still exists for what does not go through dispatch: a project touched by Cursor, Aider or any agent without hooks.
 
-## Limites conhecidos
+## Known limits
 
-Esta fundação não altera Gauntlet, runtime providers nem supervisor; o dispatch escreve no kernel apenas pela publicação do modo `standard` descrita acima. A outbox oferece entrega pelo menos uma vez, com identidade estável para deduplicação, porque exatamente uma vez entre SQLite e um side effect externo exige cooperação do consumer. A publicação atômica de artifacts além da verificação de `ArtifactRef` fica para o marco próprio previsto no plano incremental.
+This foundation does not change Gauntlet, runtime providers or the supervisor; dispatch writes to the kernel only through the `standard` mode publication described above. The outbox offers at-least-once delivery, with a stable identity for deduplication, because exactly-once between SQLite and an external side effect requires cooperation from the consumer. Atomic artifact publication beyond `ArtifactRef` verification is left for its own milestone in the incremental plan.

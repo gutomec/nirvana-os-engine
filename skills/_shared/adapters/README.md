@@ -60,11 +60,11 @@
 Instead of deciding by hand on every dispatch, the user declares the rules in natural language in the project's `.env` (or in `~/.claude/.env`):
 
 ```dotenv
-USE_CODEX="Quando precisar gerar imagens ou refinar visuais"
-USE_ANTIGRAVITY="Quando for fazer deep research na internet"
-NOT_USE_ANTIGRAVITY="Quando for análise de codebase"   # veto: beats the positive rule
-USE_HERMES="Quando precisar interagir com o usuário via mensageria"
-USE_PI="Quando precisar de modelos locais (Ollama/llama.cpp) ou de um provider fora dos CLIs oficiais"
+USE_CODEX="When the work needs image generation or visual refinement"
+USE_ANTIGRAVITY="When the work is deep research on the web"
+NOT_USE_ANTIGRAVITY="When the work is codebase analysis"   # veto: beats the positive rule
+USE_HERMES="When the work needs to talk to the user over messaging"
+USE_PI="When the work needs local models (Ollama/llama.cpp) or a provider no official CLI covers"
 ```
 
 `nrv dispatch --exec` picks the runtime preferred by the rule that matches the brief (a zero-token BM25 match of the brief against the rules; the rules also go verbatim into the agentic router's and the maestro's prompt, and the maestro respects them when delegating sub-tasks). An explicit flag (`--exec=<rt>`/`--runtime`) always wins; with no match, it stays on the runtime the user is already using. Quota resilience stays in `LLM_CASCADE`. Details: `project-skeleton/.env.example`.

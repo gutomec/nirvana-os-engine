@@ -192,9 +192,10 @@ const out = {
   mind_clones: clones,
 };
 // A clone must not be summoned by what it refuses. The canonical case is
-// `saul-steinberg`, which declared "cartum" in domains while the AGENT.md opens
-// with "Não-cartunista" and treats cartoons as the failure mode: whoever routes
-// by that domain gets a refusal, and the dispatch dies after it has already cost.
+// `saul-steinberg`, which declared "cartum" (Portuguese for cartoon) in domains
+// while the AGENT.md opens with "Não-cartunista" ("not a cartoonist") and treats
+// cartoons as the failure mode: whoever routes by that domain gets a refusal, and
+// the dispatch dies after it has already cost.
 //
 // Detecting this by reading the prose is unfeasible — two regex attempts over the
 // refusal sections gave 716 false positives, because "never cast purely by
@@ -205,37 +206,37 @@ const out = {
 // Warning, not error: it blocks nothing until the criterion is calibrated against
 // human judgement. A gate failing on false positives teaches everyone to ignore warnings.
 // A `domains` item that is not a string left the corpus without warning. The usual
-// cause is a colon inside the item (`- margem de segurança: desconto sobre o valor`),
+// cause is a colon inside the item (`- margin of safety: discount to value`),
 // which YAML reads as a map instead of text — the domain vanishes from the index and
-// the author only notices because "o score não mexe entre reindexações". Noisy on
+// the author only notices because the score does not move between reindexes. Noisy on
 // purpose: it is invisible coverage loss, not a matter of style.
-const malformados: string[] = [];
+const malformed: string[] = [];
 for (const [slug, c] of Object.entries(clones) as Array<[string, any]>) {
   for (const d of c.match?.domains || []) {
     if (typeof d !== "string") {
-      malformados.push(`${slug}: a domains item is not text (${JSON.stringify(d).slice(0, 60)}) — use a comma, not a colon`);
+      malformed.push(`${slug}: a domains item is not text (${JSON.stringify(d).slice(0, 60)}) — use a comma, not a colon`);
     }
   }
 }
-if (malformados.length && !quiet) {
-  console.warn(`[index-clones] ${malformados.length} domain(s) left out of the corpus, malformed:`);
-  for (const m of malformados.slice(0, 20)) console.warn(`  ! ${m}`);
+if (malformed.length && !quiet) {
+  console.warn(`[index-clones] ${malformed.length} domain(s) left out of the corpus, malformed:`);
+  for (const m of malformed.slice(0, 20)) console.warn(`  ! ${m}`);
 }
 
-const contradicoes: string[] = [];
+const contradictions: string[] = [];
 for (const [slug, c] of Object.entries(clones) as Array<[string, any]>) {
   const refuses: string[] = c.match?.refuses || [];
   const domains: string[] = c.match?.domains || [];
   if (!refuses.length || !domains.length) continue;
   const norm = (s: string) => String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
-  const recusados = new Set(refuses.map(norm));
+  const refused = new Set(refuses.map(norm));
   for (const d of domains) {
-    if (recusados.has(norm(d))) contradicoes.push(`${slug}: domain "${d}" is also in refuses`);
+    if (refused.has(norm(d))) contradictions.push(`${slug}: domain "${d}" is also in refuses`);
   }
 }
-if (contradicoes.length && !quiet) {
-  console.warn(`[index-clones] ${contradicoes.length} domain(s) contradict their own refusal:`);
-  for (const c of contradicoes.slice(0, 20)) console.warn(`  ! ${c}`);
+if (contradictions.length && !quiet) {
+  console.warn(`[index-clones] ${contradictions.length} domain(s) contradict their own refusal:`);
+  for (const c of contradictions.slice(0, 20)) console.warn(`  ! ${c}`);
 }
 
 /** How many clones the registry at `p` currently describes. -1 when absent. */

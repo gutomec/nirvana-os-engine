@@ -22,6 +22,8 @@ import {
 
 const BUILDER = path.join(import.meta.dir, "..", "scripts", "build-routing-digest.ts");
 
+// Keywords and clone domains pair Portuguese and English forms on purpose: the
+// library writes in both, and the alias groups are built from those pairs.
 function fixtureInput(): DigestInput {
   return {
     businesses: {
@@ -33,12 +35,12 @@ function fixtureInput(): DigestInput {
         capabilities: ["web.landing.build", "web.site.build"],
         example_briefs: [
           "Build a landing page for my dental clinic with online booking",
-          "Quero uma página de vendas para meu curso de fotografia",
+          "I want a sales page for my photography course",
         ],
         keywords: ["landing page", "página de destino", "pagina de destino", "sales page", "página de vendas"],
         // Business-level not_for (Business Protocol 2.0 §6.9). The registry now
         // carries it, so the digest's `not:` segment finally has an input.
-        not_for: ["fiction ghostwriting", "video promocional"],
+        not_for: ["fiction ghostwriting", "promotional video"],
       },
       "acme-books": {
         name: "Acme Books",
@@ -46,7 +48,7 @@ function fixtureInput(): DigestInput {
         domains: ["book_creation"],
         produces: ["ebook"],
         capabilities: [],
-        example_briefs: ["Write an ebook about personal finance for couples", "Escreva um ebook sobre finanças pessoais"],
+        example_briefs: ["Write an ebook about personal finance for couples", "Write an ebook about saving for retirement"],
         keywords: ["ebook", "e-book", "livro digital"],
       },
     },
@@ -58,7 +60,7 @@ function fixtureInput(): DigestInput {
         domains: ["design", "engineering", "seo", "copywriting", "analytics", "conversion", "frontend", "content", "research", "accessibility", "extra-domain"],
         produces: ["landing-page", "seo-report", "copy-deck", "style-guide", "analytics-setup", "sitemap", "extra-artifact"],
         capabilities: ["web.landing.build", "seo.audit.run"],
-        example_briefs: ["Preciso de uma landing page premium", "Audit my page for SEO issues"],
+        example_briefs: ["I need a premium landing page", "Audit my page for SEO issues"],
       },
       "squad-b": {
         description: "Alternative landing-page provider focused on webflow exports.",
@@ -68,7 +70,7 @@ function fixtureInput(): DigestInput {
     },
     capabilities: {
       "web.landing.build": [
-        { squad: "squad-a", description: "Full landing-page build with copy and analytics baked in from the brief", not_for: ["fiction ghostwriting", "video promocional"], keywords: ["landing page", "página de destino"] },
+        { squad: "squad-a", description: "Full landing-page build with copy and analytics baked in from the brief", not_for: ["fiction ghostwriting", "promotional video"], keywords: ["landing page", "página de destino"] },
         { squad: "squad-b", description: "Webflow-flavored landing build", keywords: [] },
       ],
       "seo.audit.run": [
@@ -181,7 +183,7 @@ describe("routing digest — format grammar", () => {
 
   test("business not_for renders as the not: segment (Business Protocol 2.0)", () => {
     const acme = sectionLines(r.text, "businesses").find((l) => l.startsWith("acme-web"))!;
-    expect(acme).toContain("not: fiction ghostwriting; video promocional");
+    expect(acme).toContain("not: fiction ghostwriting; promotional video");
     // A business without fences gains no empty segment.
     const books = sectionLines(r.text, "businesses").find((l) => l.startsWith("acme-books"))!;
     expect(books).not.toContain("not:");
@@ -248,7 +250,7 @@ describe("routing digest — budget degradation ladder", () => {
     expect(l0.degradationLevel).toBe(0);
     const acme = sectionLines(l0.text, "businesses").find((l) => l.startsWith("acme-web"))!;
     expect(acme).toContain("dental clinic");
-    expect(acme).toContain("curso de fotografia"); // 2nd brief present
+    expect(acme).toContain("photography course"); // 2nd brief present
     const squadA = sectionLines(l0.text, "squads").find((l) => l.startsWith("squad-a"))!;
     expect(squadA).toContain("web.landing.build — Full landing-page build");
   });
@@ -258,9 +260,9 @@ describe("routing digest — budget degradation ladder", () => {
     expect(r.degradationLevel).toBe(1);
     const acme = sectionLines(r.text, "businesses").find((l) => l.startsWith("acme-web"))!;
     expect(acme).toContain("dental clinic");
-    expect(acme).not.toContain("curso de fotografia");
+    expect(acme).not.toContain("photography course");
     const squadA = sectionLines(r.text, "squads").find((l) => l.startsWith("squad-a"))!;
-    expect(squadA).toContain("landing page premium");
+    expect(squadA).toContain("premium landing page");
     expect(squadA).not.toContain("SEO issues");
     expect(squadA).toContain(" — "); // one-liners survive L1
   });

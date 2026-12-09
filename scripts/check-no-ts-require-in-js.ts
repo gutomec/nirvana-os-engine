@@ -94,7 +94,6 @@ const WALK_IMPLEMENTATION_ALLOWLIST: Record<string, string> = {
   // Forcing project-root.js's strict HOME exclusion would drop that without
   // a replacement, and zero tests exist to verify the change either way —
   // reported, not fixed, in this cut.
-  "skills/_shared/lib/locale-resolver.ts": "low-stakes heuristic with a safe default fallback; HOME exclusion may be an intentional global-config path; no test coverage to safely verify a behavior change — reported, not fixed",
   // Same reasoning: an audit-scoping label (inNirvanaScope), not a write
   // location. Different semantics from the fixed instances (12-level cap,
   // its own "1st level under HOME" fallback) and zero test coverage.

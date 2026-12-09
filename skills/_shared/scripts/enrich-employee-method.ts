@@ -84,9 +84,10 @@ export function existingHeadings(content: string): Set<string> {
   return out;
 }
 
-/** The language the generated method must be written in: the existing body
- *  decides when it says anything; the frontmatter description is the fallback;
- *  PT-BR is the house default (employee content is user-language). */
+/** The language the generated method must be written in: English, unless the
+ *  seat's own text is written in another language (the existing body decides
+ *  when it says anything; the frontmatter description is the fallback), so the
+ *  appended sections match the seat they extend. */
 export function expectedLang(seatContent: string): "pt" | "en" {
   const body = stripFrontmatter(seatContent).trim();
   if (body) {
@@ -98,15 +99,15 @@ export function expectedLang(seatContent: string): "pt" | "en" {
     const l = detectLang(desc[1]);
     if (l !== "other") return l;
   }
-  return "pt";
+  return "en";
 }
 
 // TWO regexes on purpose: TODO/FIXME are markers only in UPPERCASE — a
 // case-insensitive \bTODO\b matches "todo", one of the most common words in
-// Portuguese ("todo indicador resolve até a origem" sits in a real seat's own
-// frontmatter), and the first live run burned $5.86 rejecting three honest
-// PT-BR generations for exactly that.
+// Portuguese (a real seat's own frontmatter uses it), and the first live run
+// burned $5.86 rejecting three honest Portuguese generations for exactly that.
 const PLACEHOLDER_MARKER_RE = /\b(TODO|FIXME)\b/;
+// "preencher aqui" is the Portuguese "fill in here". i18n-user-facing
 const PLACEHOLDER_PROSE_RE = /\b(placeholder|replace with|lorem ipsum|preencher aqui)\b/i;
 const hasPlaceholder = (s: string) => PLACEHOLDER_MARKER_RE.test(s) || PLACEHOLDER_PROSE_RE.test(s);
 /** Appended-content budget: a seat is a working method, not a book — and the
@@ -228,7 +229,7 @@ WHAT IS BANNED:
 - Restating the role or description in different words. The frontmatter already says who the seat is.
 - Inventing facts: no metrics presented as measured, no clients, partners, tools or
   history the business never declared. A threshold is the seat's own working rule, stated as a rule.
-- Generic filler that would fit any business ("garanta a qualidade", "seja estratégico").
+- Generic filler that would fit any business ("ensure quality", "be strategic").
   Every rule must use THIS business's vocabulary.
 - Placeholders, TODOs, headings that duplicate existing sections.
 `.trim();
@@ -254,7 +255,7 @@ export function buildSeatPrompt(
     "",
     '{ "sections": [ { "heading": string, "body": string } ] }',
     "",
-    `3-5 sections. Headings are plain text (no # marks). Bodies are markdown, written in ${lang === "pt" ? "Brazilian Portuguese (PT-BR, diacritics intact)" : "English"} — the seat's own language.`,
+    `3-5 sections. Headings are plain text (no # marks). Bodies are markdown, written in ${lang === "pt" ? "Brazilian Portuguese (diacritics intact)" : "English"} — the seat's own language.`,
     "The sections are APPENDED after the existing body: never repeat what it already says, never duplicate its headings.",
     "",
     METHOD_CONTRACT_DIGEST,

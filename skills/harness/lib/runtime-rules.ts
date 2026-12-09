@@ -49,7 +49,7 @@ export interface RuntimeRule {
 export interface RuntimeDecision {
   runtime: Runtime;
   /** flag = CLI (--exec=<rt>/--runtime); brief = explicit mention in the brief
-   *  text ("use o agy para..."); rule = USE_*; default = session host;
+   *  text ("use agy to..."); rule = USE_*; default = session host;
    *  decision = a decision model picked it on the last rung (decision-runtime.ts). */
   source: "flag" | "brief" | "rule" | "default" | "decision";
   rule?: RuntimeRule;
@@ -166,9 +166,10 @@ const RUNTIME_ALIASES: Record<string, RoutableRuntime> = (() => {
 // driver owns the list; everyone else asks it.
 const EXEC_RUNTIMES: ReadonlyArray<Runtime> = listRuntimes().map((r) => r.name);
 
-// PT-BR + EN stopwords removed before BM25: with short rules, function words
-// ("um", "o", "quando", "when") produce false matches — "escreva um
-// poema" must not match "um milhão de tokens" on "um" alone.
+// Portuguese and English stopwords removed before BM25: with short rules,
+// function words ("a", "the", "when") produce false matches — "write a poem"
+// must not match "a million tokens" on "a" alone.
+// i18n-user-facing: PT stopword data matched against user input
 const STOPWORDS = new Set([
   "a", "o", "as", "os", "um", "uma", "uns", "umas", "de", "do", "da", "dos", "das",
   "em", "no", "na", "nos", "nas", "por", "para", "pra", "com", "sem", "sobre",
@@ -450,8 +451,9 @@ export function loadRuntimeRules(projectRoot: string | null, env: NodeJS.Process
   return rules;
 }
 
-// EXPLICIT runtime mention in the brief ("Use o agy para pesquisar...").
-// Requires an instrumental cue before the name (use/via/pelo/com o/no/using/with...)
+// EXPLICIT runtime mention in the brief ("Use agy to research...").
+// Requires an instrumental cue before the name (use/via/using/with..., plus
+// their Portuguese forms)
 // so CONTENT is not confused with INSTRUCTION — a brief ABOUT the statue of
 // Hermes must not route to Hermes. The runtime name alone is not enough.
 // DERIVED from the same identity table as detection and USE_*, for one reason
@@ -474,8 +476,9 @@ const MENTION_ALTERNATION = MENTION_PAIRS
   .join("|");
 // The cue is an instruction VERB (optionally followed by a preposition), or a
 // preposition that only counts right after such a verb. Bare prepositions
-// ("com", "no", "with", "on") are NOT cues: "landing page com Claude Code como
-// assunto" and "using pi to 5 digits" are content, not an order.
+// ("with", "on", and their Portuguese forms) are NOT cues: "a landing page with
+// Claude Code as its subject" and "using pi to 5 digits" are content, not an order.
+// i18n-user-facing: PT cue verbs in the pattern below are matched against user input
 const MENTION_CUE = new RegExp(
   "\\b(?:"
   + "(?:use|using|usa|usar|usando|utilize|utilizar|utilizando|rode|rodar|rodando|execute|executar|executando|despache|despachar)(?:\\s+(?:isso|it|this|tudo|esse|essa))?(?:\\s+(?:via|pelo|pela|com|no|na|em|on|with|through))?" // i18n-user-facing: PT cue data matched against user input
@@ -547,7 +550,8 @@ export function detectRuntimeMention(brief: string): { runtime: RoutableRuntime;
     const name = m[1];
     for (const [re, rt] of MENTION_NAMES) {
       if (re.test(name)) {
-        // "using pi to 5 digits": pi the number, not the CLI.
+        // "using pi to 5 digits": pi the number, not the CLI. The pattern also
+        // holds the Portuguese words for digits/decimals. i18n-user-facing
         if (rt === "pi" && /^\s*(?:\S+\s+){0,2}?(?:\d|digits?\b|decimals?\b|d[ií]gitos?\b|casas\b|decimais\b)/i.test(words.slice((m.index ?? 0) + m[0].length))) break; if (!found.has(rt)) found.set(rt, m[0].trim()); break; }
     }
   }
@@ -640,7 +644,7 @@ export function decideRuntime(opts: {
       : { runtime: opts.explicitRuntime, source: "flag", unavailable: true };
   }
 
-  // Explicit mention in the BRIEF ("Use o agy para pesquisar...") = the user
+  // Explicit mention in the BRIEF ("Use agy to research...") = the user
   // speaking directly. Beats vetoes and rules (config); loses only to the flag.
   // hermes named → delegation only (the maestro sees it via directive); flow continues.
   const mention = detectRuntimeMention(opts.brief);

@@ -1,4 +1,4 @@
-# Máquinas de estado
+# State machines
 
 ## 1. Run
 
@@ -21,17 +21,17 @@ stateDiagram-v2
   Waiting --> Failed
 ```
 
-Terminais: `rolled_back`, `completed`, `withheld`, `delivered_with_reservations`, `cancelled`, `failed`, `abandoned`. `delivered_with_reservations` nunca projeta `gate_passed`.
+Terminal states: `rolled_back`, `completed`, `withheld`, `delivered_with_reservations`, `cancelled`, `failed`, `abandoned`. `delivered_with_reservations` never projects `gate_passed`.
 
 ## 2. Target chains
 
-| Target | Dispatch | Evidência mínima | Gate | Terminal |
+| Target | Dispatch | Minimum evidence | Gate | Terminal |
 |---|---|---|---|---|
-| Business | `dispatch_business` | invocation ou child Run | obrigatório em entrega | terminal discriminado |
-| Squad | `dispatch_squad` | workflow ou agent terminal | obrigatório em entrega | terminal discriminado |
-| `agent-x` | `dispatch_agent_x` | AgentHandle terminal | obrigatório em entrega | terminal discriminado |
+| Business | `dispatch_business` | invocation or child Run | required on delivery | discriminated terminal |
+| Squad | `dispatch_squad` | terminal workflow or agent | required on delivery | discriminated terminal |
+| `agent-x` | `dispatch_agent_x` | terminal AgentHandle | required on delivery | discriminated terminal |
 
-Fases empresariais só são obrigatórias quando o workflow as declara. Child Run não satisfaz automaticamente obrigações do parent.
+Business phases are required only when the workflow declares them. A child Run does not automatically satisfy the parent's obligations.
 
 ## 3. Artifact revision
 
@@ -40,7 +40,7 @@ declared → staged → hashed → verified → gated → published
                            ↘ rejected
 ```
 
-Uma revision publicada é imutável. Correção cria nova revision. Publish externo registra origem, destino e digest após publicação.
+A published revision is immutable. A correction creates a new revision. An external publish records origin, destination and digest after publication.
 
 ## 4. Gauntlet
 
@@ -62,7 +62,7 @@ stateDiagram-v2
   Evaluating --> Stopped: no progress or disagreement
 ```
 
-O controller avalia stop conditions antes de cada fan-out e depois de cada evaluation. Cost reservation precede dispatch.
+The controller evaluates stop conditions before each fan-out and after each evaluation. Cost reservation comes before dispatch.
 
 ## 5. Project
 
@@ -72,13 +72,13 @@ planned → materializing → active → archived
 legacy_discovered → adoption_planned → active
 ```
 
-Abrir Project legado não muda estado. Adoption exige preview, `plan_hash`, revalidação e execução idempotente.
+Opening a legacy Project does not change state. Adoption requires a preview, a `plan_hash`, revalidation and idempotent execution.
 
-## 6. Conversation e command
+## 6. Conversation and command
 
-Conversation: `active → archived`; fork cria outra Conversation com ancestry. Message aceita é imutável. Correction é nova Message.
+Conversation: `active → archived`; a fork creates another Conversation with ancestry. An accepted Message is immutable. A correction is a new Message.
 
-Command: `received → authorized → accepted → executing → succeeded|failed|cancelled`. Repetir idempotency key com payload igual retorna receipt anterior. Payload divergente retorna conflito.
+Command: `received → authorized → accepted → executing → succeeded|failed|cancelled`. Repeating an idempotency key with the same payload returns the earlier receipt. A diverging payload returns a conflict.
 
 ## 7. Negotiation
 
@@ -88,4 +88,4 @@ discovering → probing → filtering → ranking → planned → executing
                                      ↘ awaiting_approval → rejected|planned
 ```
 
-Todo fallback volta a `filtering`. Nenhum fallback pula policy, modality ou capability checks.
+Every fallback goes back to `filtering`. No fallback skips policy, modality or capability checks.

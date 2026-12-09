@@ -236,6 +236,7 @@ function c9_readme({ businessDir }) {
   const text = fs.readFileSync(chosen, 'utf8');
   const lines = text.split('\n').length;
   const lower = text.toLowerCase();
+  // README keywords in English and Portuguese: the library writes in both. i18n-user-facing
   const wantGroups = [
     ['#'], ['## '],
     ['description', 'descrição', 'sobre', 'overview'],

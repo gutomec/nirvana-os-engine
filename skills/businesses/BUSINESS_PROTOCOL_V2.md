@@ -281,8 +281,8 @@ The router picks a business by BM25 over a document built from the manifest, so 
 | Field | Cardinality | Rule |
 |---|---|---|
 | `produces[]` | 1-60 | Artifact-type slugs, kebab-case, 3 to 80 characters. What leaves the business, not what it does. |
-| `keywords[]` | at most 100 | Multilingual synonym groups, 2 to 60 characters each: EN and PT (and ES when natural), with and without accents as separate entries. |
-| `example_briefs[]` | 3-30 | Symptom phrases as the owner would write them, 20 to 1000 characters. At least one English and one Portuguese; conjugated and infinitive forms. |
+| `keywords[]` | at most 100 | Synonym groups, 2 to 60 characters each: English first, plus the forms of any other language the business's users write in, with and without accents as separate entries. |
+| `example_briefs[]` | 3-30 | Symptom phrases as the owner would write them, 20 to 1000 characters. At least one in English; other languages optional. Cover the verb forms people type. |
 | `not_for[]` | at most 40 | Exclusion fences, 5 to 80 characters, 2 to 4 content words, no parentheses, no explanatory suffix. |
 
 `not_for` is loaded by the registry, indexed in the business's routing document and printed in the routing digest.
@@ -698,7 +698,7 @@ The worker then:
 1. Works in **phases** and keeps `_work/PROGRESS.md` current: decisions taken, what is done (with paths), what is next. If its context is compacted, the brief and `PROGRESS.md` are how it continues.
 2. **Reads with purpose**: it locates with a search, reads the part it needs, batches independent reads, and does not print back a file it just wrote.
 3. Writes **deliverables under the outputs root** and working files under `_work/`. Work the brief places in another folder (a project to review or fix, a new project to create) is done there, and every path it created or changed is listed in the summary. `participation.json` sits in the run folder on purpose.
-4. Writes deliverables in the **language of the request**.
+4. Writes deliverables in the **language of the request**; a document governed by local law (a contract, a filing, a public bid) in the language of that jurisdiction. Code, identifiers and file names are in English.
 5. Delivers the whole of its part and nothing beyond it. Anything beyond goes into the summary as a note.
 6. Plays seats by opening their files, writes in a clone's voice only after loading its persona, and uses squads through their cards (§13.3).
 

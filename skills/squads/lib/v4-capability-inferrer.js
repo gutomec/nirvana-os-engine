@@ -127,11 +127,11 @@ function inferDomains(squadName, workflowName) {
  * `master`/`elite`/`premium`/`cinematic`/`studio`/`forge` → 1.2. A brand prefix
  * is not evidence that a capability answers a brief, and the effect was exactly
  * what you would predict: `nirvana-turismo`, a tourism squad, took rank 1 on
- * "criar um ebook sobre emagrecimento com copy persuasiva" over a copywriting
+ * "write a weight-loss ebook with persuasive copy" over a copywriting
  * squad that scored 14.79 to its 11.67.
  *
  * It also stopped discriminating long ago. 291 of 352 boosted capabilities in
- * the owner's library carried the same 1.5, so the boost had inverted: it no
+ * the live library carried the same 1.5, so the boost had inverted: it no
  * longer lifted the curated few, it sank the 56% that never copied the field.
  *
  * The owner's decision (2026-09-21) is that every score_boost is 1. The field
@@ -252,7 +252,7 @@ function inferCapabilities(manifest, manifestDir) {
     // ROOT CAUSE FIX: awwwards-singularity-studio was losing to
     // nirvana-landingpage on "landing page" queries because the inferrer
     // only read workflow yaml — the squad description
-    // ("Squad de elite para criação de landing pages e experiências web cinematográficas")
+    // ("an elite squad for landing pages and cinematic web experiences")
     // never reached BM25.
     const richDesc = wfDesc && squadDescription
       ? `${wfDesc} — ${squadDescription}`

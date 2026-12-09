@@ -201,7 +201,7 @@ describe("nrv dispatch writes the sections into the worker's brief", () => {
       HARNESS_LOGS_DIR: path.join(root, "logs"), NIRVANA_NO_UPDATE_CHECK: "1", NIRVANA_SCOPE_QUIET: "1", NRV_PREFLIGHT: "0",
       ELEVENLABS_API_KEY: "secret-value-never-printed",
     });
-    const r = spawnSync(process.execPath, [DISPATCH, "--squad", "intake-squad:docs.report.create", "Escreva o relatório trimestral.",
+    const r = spawnSync(process.execPath, [DISPATCH, "--squad", "intake-squad:docs.report.create", "Write the quarterly report.",
       "--intake", "audience=the board", "--project", "proj-intake", "--scaffold-only"], { cwd: projectRoot, encoding: "utf8", env });
     expect(r.status, r.stdout + r.stderr).toBe(3);
     const brief = fs.readFileSync(path.join(projectRoot, "outputs", "proj-intake", "brief.md"), "utf8");

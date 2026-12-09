@@ -37,18 +37,18 @@ afterEach(() => {
 });
 
 const PASSING_MD = [
-  "# Relatório de entrega", "",
-  "Este documento descreve a entrega final do projeto com clareza e sem enfeites.",
-  "O conteúdo cobre o escopo combinado, os arquivos produzidos e as decisões que",
-  "foram tomadas durante a execução, cada uma registrada com a sua justificativa.", "",
+  "# Delivery report", "",
+  "This document describes the final delivery of the project, plainly and without ornament.",
+  "It covers the agreed scope, the files that were produced and the decisions that",
+  "were taken along the way, each one recorded together with the reason behind it.", "",
 ].join("\n");
-const INVALID_JSON = '{"items": [' + '"valor", '.repeat(40);
+const INVALID_JSON = '{"items": [' + '"value", '.repeat(40);
 
 type Call = { event: string; payload: Record<string, any> };
 function baseArgs(oroot: string, over: Partial<DeliveryArgs> = {}): { args: DeliveryArgs; calls: Call[] } {
   const calls: Call[] = [];
   const args: DeliveryArgs = {
-    brief: "Produza a entrega de teste.", outputsRoot: oroot, pid: "proj-incident", slug: "test-biz", targetKind: "business",
+    brief: "Produce the test delivery.", outputsRoot: oroot, pid: "proj-incident", slug: "test-biz", targetKind: "business",
     runtime: "codex", projectDir: tmp, projectRoot: tmp, workingDir: tmp, maxRevisions: 0,
     config: judgeOff(loadHarnessConfig(path.join(tmp, "no-config.yaml"))),
     audit: (event, payload) => calls.push({ event, payload }), gateScript: GATE, log: () => {}, warn: () => {},
@@ -113,7 +113,7 @@ describe("a correction whose runtime failed is not a round", () => {
 
   test("a quota on the correction: no cold retry, no no-progress, not counted, the delivery waits", () => {
     const oroot = path.join(tmp, "out");
-    write(path.join(oroot, "dados.json"), INVALID_JSON);
+    write(path.join(oroot, "data.json"), INVALID_JSON);
     const led = openTestRun();
     let runs = 0;
     const { args, calls } = baseArgs(oroot, { ledger: led, maxRevisions: 1, sessionId: "sess-1", runHeadlessImpl: ((o: any) => { runs++; return failing(QUOTA)(o); }) as any });
@@ -134,7 +134,7 @@ describe("a correction whose runtime failed is not a round", () => {
 
   test("a transport failure on the correction ends the corrections without counting a round or no-progress", () => {
     const oroot = path.join(tmp, "out");
-    write(path.join(oroot, "dados.json"), INVALID_JSON);
+    write(path.join(oroot, "data.json"), INVALID_JSON);
     let runs = 0;
     const { args, calls } = baseArgs(oroot, { maxRevisions: 1, runHeadlessImpl: ((o: any) => { runs++; return failing("stream disconnected before completion: error sending request")(o); }) as any });
     const res = runDelivery(args);

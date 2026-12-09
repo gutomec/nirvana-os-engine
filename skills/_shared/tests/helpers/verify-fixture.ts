@@ -62,6 +62,7 @@ export function writeSurfaceFor(dir: string, kind: ArtifactKind): void {
   writeSurface(dir, extractSurface(dir, kind));
 }
 
+// Bilingual on purpose: the library writes routing domains in Portuguese and English.
 const DOMAINS = [
   "tom de voz de marca", "brand tone of voice", "narrativa de marca", "brand narrative", "manifesto de marca", "brand manifesto",
   "posicionamento", "positioning", "arquétipo de marca", "brand archetype", "slogan", "tagline", "identidade verbal", "verbal identity",
@@ -149,6 +150,7 @@ export function cloneFixture(root: string, slug: string, o: CloneOpts = {}): str
   fs.writeFileSync(path.join(dir, "agent", "AGENT.md"), [
     "---",
     `name: ${slug}`,
+    // The Portuguese clone markers below (invoke-for / do-not-use-for) are forms the engine parses.
     'description: "Use quando precisar de identidade verbal de marca. Invocar para: tom de voz, manifesto. NÃO usar para: identidade visual."',
     "---",
     "",
@@ -250,7 +252,7 @@ export function squadFixture(root: string, slug: string, o: SquadOpts = {}): str
     '    keywords: [fixture, artifact, build, construir]',
     "    example_briefs:",
     '      - "build the fixture artifact from this brief"',
-    '      - "preciso construir o artefato de fixture a partir deste brief"',
+    '      - "preciso construir o artefato de fixture a partir deste brief"', // a Portuguese brief: other languages are welcome
     '      - "make the fixture artifact for our team"',
     '    not_for: ["logo design", "tax filing", "video editing"]',
     "    invoke:",
@@ -336,7 +338,7 @@ export function businessFixture(root: string, slug: string, o: BusinessOpts = {}
     "keywords: [fixture, report, relatorio, relatório, brief]",
     "example_briefs:",
     '  - "turn this brief into the fixture report our team can read"',
-    '  - "preciso do relatório de fixture a partir deste brief"',
+    '  - "preciso do relatório de fixture a partir deste brief"', // a Portuguese brief: other languages are welcome
     '  - "write the fixture report and review it before delivery"',
     'not_for: ["logo design", "tax filing"]',
     "run_budget_usd: 0",

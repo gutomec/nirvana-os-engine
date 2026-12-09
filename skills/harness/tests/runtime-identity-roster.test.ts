@@ -140,7 +140,7 @@ describe("what the user called it", () => {
 
   test("a USE_ rule is accepted for every runtime on the roster", () => {
     const suffix = (r: Runtime) => r.toUpperCase().replace(/-/g, "_");
-    const env = Object.fromEntries(ROSTER.map((r) => [`USE_${suffix(r)}`, `regra de ${r}`]));
+    const env = Object.fromEntries(ROSTER.map((r) => [`USE_${suffix(r)}`, `rule for ${r}`]));
     const rules = loadRuntimeRules(null, env as NodeJS.ProcessEnv);
     expect(rules.map((r) => r.runtime).sort()).toEqual([...ROSTER].sort());
   });
@@ -158,29 +158,30 @@ describe("what the user called it", () => {
 
 describe("did the brief name one", () => {
   test.each([
-    ["claude-code", "use o claude para isso"],
+    ["claude-code", "use claude for this"],
     ["codex", "run it on codex"],
-    ["antigravity-cli", "use o agy para pesquisar"],
-    ["pi", "rode no pi"],
-    ["kimi-cli", "use o kimi para isso"],
+    ["antigravity-cli", "use agy to research"],
+    ["pi", "run it on pi"],
+    ["kimi-cli", "use kimi for this"],
+    // A Portuguese cue: a runtime is named in any language.
     ["grok-cli", "despache via grok"],
-    ["qwen-code", "use o qwen para isso"],
-    ["opencode", "use o opencode para isso"],
-    ["muse-code", "use o muse para isso"],
+    ["qwen-code", "use qwen for this"],
+    ["opencode", "use opencode for this"],
+    ["muse-code", "use muse for this"],
     ["muse-code", "run it on muse code"],
-    ["hermes", "avise pelo hermes"],
+    ["hermes", "notify via hermes"],
   ] as Array<[string, string]>)("%s, from: %s", (expected, brief) => {
     expect(detectRuntimeMention(brief)?.runtime).toBe(expected as Runtime);
   });
 
   test("the name alone is content, not an instruction", () => {
-    expect(detectRuntimeMention("escreva sobre a estátua de Hermes")).toBeNull();
-    expect(detectRuntimeMention("um artigo sobre o número pi")).toBeNull();
-    expect(detectRuntimeMention("um livro sobre o codex de Leonardo")).toBeNull();
+    expect(detectRuntimeMention("write about the statue of Hermes")).toBeNull();
+    expect(detectRuntimeMention("an article about the number pi")).toBeNull();
+    expect(detectRuntimeMention("a book about Leonardo's codex")).toBeNull();
   });
 
   test("two runtimes named is ambiguous, and nothing is guessed", () => {
-    expect(detectRuntimeMention("use o codex e depois use o qwen")).toBeNull();
+    expect(detectRuntimeMention("use codex and then use qwen")).toBeNull();
   });
 });
 

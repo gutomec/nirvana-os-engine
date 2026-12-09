@@ -88,8 +88,8 @@ describe("readEntityMemory", () => {
     const root = project();
     const dir = entityMemoryDir("businesses", "acme", "project", root);
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, "permanent.md"), "- O cliente aprova por WhatsApp. PERM-MARKER");
-    fs.writeFileSync(path.join(dir, "learned.md"), "- Nunca prometer prazo em dezembro. LEARN-MARKER");
+    fs.writeFileSync(path.join(dir, "permanent.md"), "- The client approves over WhatsApp. PERM-MARKER");
+    fs.writeFileSync(path.join(dir, "learned.md"), "- Never promise a deadline in December. LEARN-MARKER");
 
     const mem = readEntityMemory("businesses", "acme", { projectRoot: root });
     const proj = mem.scopes.find((x) => x.scope === "project")!;
@@ -114,6 +114,7 @@ describe("readEntityMemory", () => {
     const dir = entityMemoryDir("businesses", "acme", "project", root);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, "permanent.md"), "# Permanent memory");
+    // `(vazio)` is the Portuguese stub marker older seeds carry; the reader knows both forms.
     fs.writeFileSync(path.join(dir, "learned.md"), "# Learned memory\n\n_(vazio)_");
     expect(readEntityMemory("businesses", "acme", { projectRoot: root }).block).toBe("");
   });
@@ -125,7 +126,7 @@ describe("readEntityMemory", () => {
     const root = project();
     const dir = entityMemoryDir("businesses", "big", "project", root);
     fs.mkdirSync(dir, { recursive: true });
-    const body = "- decisão registrada em execução anterior.\n".repeat(600);
+    const body = "- decision recorded in an earlier run.\n".repeat(600);
     fs.writeFileSync(path.join(dir, "permanent.md"), body + "TAIL-MARKER");
 
     const mem = readEntityMemory("businesses", "big", { projectRoot: root, noticeBytes: 8_000 });
@@ -141,7 +142,7 @@ describe("readEntityMemory", () => {
 describe("seedFromEntity — a shipped memory populates the home once, then stops mattering", () => {
   test("the seed fills an empty home and the read comes from the home", () => {
     const root = project();
-    const bizDir = business("acme", { "permanent.md": "- fato sazonal. SEED-MARKER" });
+    const bizDir = business("acme", { "permanent.md": "- seasonal fact. SEED-MARKER" });
 
     const mem = readEntityMemory("businesses", "acme", { projectRoot: root, entityDir: bizDir });
     expect(mem.seeded).toEqual(["permanent.md"]);
@@ -158,7 +159,7 @@ describe("seedFromEntity — a shipped memory populates the home once, then stop
 
     // The owner edits their memory; then a pack update rewrites the seed.
     const home = path.join(entityMemoryDir("businesses", "acme", "global"), "permanent.md");
-    fs.writeFileSync(home, "- OWNER-MARKER, escrito depois da instalação");
+    fs.writeFileSync(home, "- OWNER-MARKER, written after the install");
     fs.writeFileSync(path.join(bizDir, "memory", "permanent.md"), "- SEED-V2-MARKER");
 
     const after = readEntityMemory("businesses", "acme", { projectRoot: root, entityDir: bizDir });
@@ -189,12 +190,12 @@ describe("an entity copy edited after the seed is named, not silently ignored", 
   test("the home is what is read, and the block says the entity copy differs", () => {
     const entity = path.join(tmp, "biz-drift");
     fs.mkdirSync(path.join(entity, "memory"), { recursive: true });
-    fs.writeFileSync(path.join(entity, "memory", "permanent.md"), "- Decisão original. SEED-MARKER\n");
+    fs.writeFileSync(path.join(entity, "memory", "permanent.md"), "- Original decision. SEED-MARKER\n");
     expect(seedFromEntity("businesses", "biz-drift", entity)).toEqual(["permanent.md"]);
     expect(seedDivergence("businesses", "biz-drift", entity)).toEqual([]);
 
     // The author keeps editing the shipped copy: the home does not change.
-    fs.writeFileSync(path.join(entity, "memory", "permanent.md"), "- Decisão original. SEED-MARKER\n- Linha nova que ninguém lê. EDIT-MARKER\n");
+    fs.writeFileSync(path.join(entity, "memory", "permanent.md"), "- Original decision. SEED-MARKER\n- A new line nobody reads. EDIT-MARKER\n");
     expect(seedDivergence("businesses", "biz-drift", entity)).toEqual(["permanent.md"]);
     const mem = readEntityMemory("businesses", "biz-drift", { entityDir: entity });
     expect(mem.diverged).toEqual(["permanent.md"]);

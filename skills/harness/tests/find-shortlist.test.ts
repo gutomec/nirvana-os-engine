@@ -113,7 +113,7 @@ describe("a request whose words do not meet the library", () => {
     const { renderShortlist, wordsBarelyMeet } = await import("../scripts/find.ts");
     const good: any = { ...base, businesses: [line("4/5")], squads: [{ ...line("1/4"), capability: null }] };
     expect(wordsBarelyMeet(good)).toBe(false);
-    expect(renderShortlist("campanha de anúncios", good)).not.toContain("Choose by meaning");
+    expect(renderShortlist("ad campaign", good)).not.toContain("Choose by meaning");
     expect(wordsBarelyMeet({ ...base, businesses: [], squads: [] } as any)).toBe(false);
   });
 });

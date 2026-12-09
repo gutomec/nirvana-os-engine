@@ -7,7 +7,7 @@
 ## What this rubric is for
 
 You will be given N documents that are supposed to live together coherently
-(brand book + landing page + panfleto, or research thesis + 4 source notes,
+(brand book + landing page + flyer, or research thesis + 4 source notes,
 or business org-chart + employee personas). Your job is to find **factual
 contradictions** between them — places where Doc A claims X about a thing and
 Doc B claims something incompatible about the same thing.
@@ -17,10 +17,10 @@ Doc B claims something incompatible about the same thing.
 For each contradiction you find, classify it:
 
 - **naming** — different names/labels for the same entity (e.g. brand-book
-  says "Verde Tatá", panfleto says "Molho Verde")
+  says "Green Tata", the flyer says "Green Sauce")
 - **strategy** — incompatible strategic claims (e.g. brand-book commits to
-  ES-base, panfleto is PT-only)
-- **fact** — numeric or factual divergence (e.g. one doc says 10 sabores,
+  a Spanish-speaking base, the flyer is Portuguese-only)
+- **fact** — numeric or factual divergence (e.g. one doc says 10 flavors,
   another says 12)
 - **temporal** — date/sequence mismatch (e.g. one doc says wave 2 ships in
   june, another says july)
@@ -35,7 +35,7 @@ Severity:
 ## What is NOT a contradiction
 
 - Stylistic differences (formal vs casual tone)
-- Synonyms (e.g. "10 sabores" vs "dez sabores")
+- Synonyms (e.g. "10 flavors" vs "ten flavors")
 - Different levels of detail (a summary vs a deep dive)
 - Older docs marked as historical/archived
 

@@ -218,14 +218,14 @@ hooks:
 
 ```
 hermes chat
-> Quais são minhas empresas e squads?
+> What businesses and squads do I have?
 # The bridge skill routes to `nrv list-businesses` / `nrv list-squads`.
 ```
 
 ### Example 2: Deterministic dispatch (Tier 2)
 
 ```
-hermes -z "Use a skill nirvana-os-hermes: despache este brief — <brief>" --accept-hooks
+hermes -z "Use the nirvana-os-hermes skill: dispatch this brief — <brief>" --accept-hooks
 # The bridge calls `nrv dispatch --auto --exec "<brief>"` (brief-business + DNA + headless execution + audit).
 ```
 
@@ -245,7 +245,7 @@ hermes -z "<persona alex-hormozi + DNA + context + JSON contract>" ... \
 
 ```bash
 # Wrapper detects budget_violation → Hermes notifies via a channel
-hermes send -t "slack:#nirvana-ops" "Escalação: budget_violation no trace <id>"
+hermes send -t "slack:#nirvana-ops" "Escalation: budget_violation in trace <id>"
 # `hermes send` needs no model and no running gateway; `hermes slack` only writes the app manifest.
 ```
 

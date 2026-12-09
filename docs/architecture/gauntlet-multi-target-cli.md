@@ -1,21 +1,21 @@
-# Comando multi-target
+# Multi-target command
 
-## Estado
+## Status
 
-`nrv multi-target plan|run|status` é a entrada pública do engine multi-target. O comando lê um plano declarado em arquivo, compila manifest, política Gauntlet e reserva agregada, e executa o resultado com `coordinateMultiTargetPlan` sobre as portas do Run Kernel e os adapters de dispatch por subprocesso. A implementação está em `skills/harness/scripts/multi-target.ts`; o alias é `nrv mt`.
+`nrv multi-target plan|run|status` is the public entry point of the multi-target engine. The command reads a plan declared in a file, compiles the manifest, the Gauntlet policy and the aggregate reservation, and executes the result with `coordinateMultiTargetPlan` over the Run Kernel ports and the per-subprocess dispatch adapters. The implementation is in `skills/harness/scripts/multi-target.ts`; the alias is `nrv mt`.
 
-Nenhuma rota existente do dispatch muda. Cada nó continua executando `scripts/dispatch.ts` como subprocesso, com os mesmos exit codes, artifacts, audit e canários. O protocolo em prosa de `references/04-multi-target.md` segue sendo o caminho padrão nos runtimes interativos; o comando cobre execução headless, runtimes cujo único primitivo de delegação é o shell e retomada depois de uma queda.
+No existing dispatch route changes. Each node still runs `scripts/dispatch.ts` as a subprocess, with the same exit codes, artifacts, audit and canaries. The prose protocol in `references/04-multi-target.md` remains the default path in interactive runtimes; the command covers headless execution, runtimes whose only delegation primitive is the shell, and resuming after a crash.
 
-## Arquivo de plano
+## Plan file
 
-Schema `nirvana.multi-target-plan/v1alpha1`, em JSON, por convenção em `.nirvana/plans/<trace_id>.json`:
+Schema `nirvana.multi-target-plan/v1alpha1`, in JSON, by convention at `.nirvana/plans/<trace_id>.json`:
 
 ```json
 {
   "schemaVersion": "nirvana.multi-target-plan/v1alpha1",
-  "projectId": "proj-lancamento",
-  "brief": "# Brief completo\n...",
-  "briefs": { "business-a": "Entregue a parte A.", "squad-c": "Monte C a partir de A e B." },
+  "projectId": "proj-launch",
+  "brief": "# Full brief\n...",
+  "briefs": { "business-a": "Deliver part A.", "squad-c": "Build C from A and B." },
   "graph": { "nodes": [], "edges": [] },
   "policy": { "scope": "each-target-and-final", "intensity": "light", "synthesisNodeId": "final-output", "limits": { "maxCostUsd": 10 } },
   "runtime": "claude-code",
@@ -23,22 +23,22 @@ Schema `nirvana.multi-target-plan/v1alpha1`, em JSON, por convenção em `.nirva
 }
 ```
 
-| Campo | Obrigatório | Significado |
+| Field | Required | Meaning |
 | --- | --- | --- |
-| `schemaVersion` | sim | literal `nirvana.multi-target-plan/v1alpha1` |
-| `projectId` | não | trace id; `--project` vence, e sem ambos vale o nome do arquivo sem extensão |
-| `brief` | sim | conteúdo de `brief-enriched.md`, lido por todo target |
-| `briefs` | sim | sub-brief por nó; todo nó `company`, `squad` ou `agent` precisa de um; `deliverable` é opcional |
-| `graph` | sim | `DependencyGraph` com nós `company`, `squad`, `agent`, `deliverable` e `brief` |
-| `policy` | não | `MultiTargetGauntletPolicy`, repassada ao compilador sem reinterpretação |
-| `runtime` | não | runtime passado a cada subprocesso; `--runtime` vence |
-| `budgetUsd` | não | teto por nó em USD, combinado com a concessão da reserva (vale o menor) |
+| `schemaVersion` | yes | the literal `nirvana.multi-target-plan/v1alpha1` |
+| `projectId` | no | trace id; `--project` wins, and with neither the file name without extension applies |
+| `brief` | yes | the content of `brief-enriched.md`, read by every target |
+| `briefs` | yes | sub-brief per node; every `company`, `squad` or `agent` node needs one; `deliverable` is optional |
+| `graph` | yes | `DependencyGraph` with `company`, `squad`, `agent`, `deliverable` and `brief` nodes |
+| `policy` | no | `MultiTargetGauntletPolicy`, passed to the compiler without reinterpretation |
+| `runtime` | no | the runtime passed to each subprocess; `--runtime` wins |
+| `budgetUsd` | no | per-node ceiling in USD, combined with the reservation grant (the smaller applies) |
 
-A validação é estrita (`zod`): chave desconhecida, tipo de nó fora da lista, sub-brief ausente para nó executável, chave de `briefs` ou `budgetUsd` sem nó correspondente. Ciclos, referências e limites inválidos da política vêm do compilador no mesmo formato, e uma reserva rejeitada também invalida o plano. Cada problema sai como `path: message` e o comando termina com exit 4.
+Validation is strict (`zod`): an unknown key, a node type outside the list, a missing sub-brief for an executable node, a `briefs` or `budgetUsd` key with no matching node. Cycles, references and invalid policy limits come from the compiler in the same format, and a rejected reservation also invalidates the plan. Each problem is printed as `path: message` and the command ends with exit 4.
 
-### Nó `agent`
+### The `agent` node
 
-Um papel sem squad especializado (a copy de um lançamento entre o squad de pesquisa e o de design) entra no plano como nó `agent`. O `id` é o nome do papel, um slug livre que não precisa existir em registro nenhum. O nó é briefado, depende e produz (`briefs`, `depends_on`, `yields`) como um squad; compila para `target: "agent/<id>"`, `outputs_path: "agents/<id>/outputs/"` e decisão de tipo `agent-x`; entra em todo escopo da política, em `criticalTargetIds`, em `targets` e na reserva agregada como um squad ([política](gauntlet-multi-target-policy.md)); e executa como `dispatch.ts --agent-x` com o sub-brief do nó, obrigatório como para squads ([adapters](gauntlet-multi-target-adapters.md)). A síntese continua sendo o nó `deliverable`.
+A role with no specialized squad (the copy for a launch, between the research squad and the design squad) enters the plan as an `agent` node. The `id` is the role's name, a free slug that does not need to exist in any registry. The node is briefed, depends and produces (`briefs`, `depends_on`, `yields`) like a squad; it compiles to `target: "agent/<id>"`, `outputs_path: "agents/<id>/outputs/"` and an `agent-x` type decision; it enters every policy scope, `criticalTargetIds`, `targets` and the aggregate reservation like a squad ([policy](gauntlet-multi-target-policy.md)); and it runs as `dispatch.ts --agent-x` with the node's sub-brief, required as for squads ([adapters](gauntlet-multi-target-adapters.md)). The synthesis is still the `deliverable` node.
 
 ```json
 {
@@ -73,11 +73,11 @@ Um papel sem squad especializado (a copy de um lançamento entre o squad de pesq
 }
 ```
 
-As ondas são `brief-main`, `squad-research`, `role-copywriter`, `squad-design` e `final-output`, uma por vez. O `DISPATCH-INSTRUCTION.md` de `agents/role-copywriter/` apresenta o executor como o agent-x no papel `role-copywriter`, aponta o `_SUMMARY.md` de `squads/squad-research/outputs/` e nomeia `squad-design` como consumidor. É o plano que `skills/harness/tests/multi-target-cli.test.ts` executa de ponta a ponta com o dispatch falso.
+The waves are `brief-main`, `squad-research`, `role-copywriter`, `squad-design` and `final-output`, one at a time. The `DISPATCH-INSTRUCTION.md` in `agents/role-copywriter/` presents the executor as agent-x in the `role-copywriter` role, points at the `_SUMMARY.md` in `squads/squad-research/outputs/` and names `squad-design` as consumer. This is the plan that `skills/harness/tests/multi-target-cli.test.ts` runs end to end with the fake dispatch.
 
-### Limites da síntese
+### Synthesis limits
 
-A síntese (o nó `deliverable` em `synthesisNodeId`) pede à reserva agregada `min(teto, limite próprio)`; sem limite próprio ela pede o teto inteiro e deixa os outros targets Gauntlet no piso. `policy.synthesis` declara intensidade e limites só dela, e `policy.targets[<synthesisNodeId>]` é um alias com o mesmo significado, sem `mode`, porque o modo da síntese é do escopo ([política](gauntlet-multi-target-policy.md)). Um plano com teto USD 32, squad limitado a USD 20 e síntese limitada a USD 10:
+The synthesis (the `deliverable` node in `synthesisNodeId`) asks the aggregate reservation for `min(ceiling, own limit)`; with no limit of its own it asks for the whole ceiling and leaves the other Gauntlet targets at the floor. `policy.synthesis` declares intensity and limits for the synthesis alone, and `policy.targets[<synthesisNodeId>]` is an alias with the same meaning, without `mode`, because the synthesis's mode belongs to the scope ([policy](gauntlet-multi-target-policy.md)). A plan with a USD 32 ceiling, a squad limited to USD 20 and a synthesis limited to USD 10:
 
 ```json
 "policy": {
@@ -93,113 +93,113 @@ A síntese (o nó `deliverable` em `synthesisNodeId`) pede à reserva agregada `
 }
 ```
 
-`nrv multi-target plan` imprime a alocação: `landing-page-nirvana` na onda 2 com USD 20 solicitados e concedidos, `final-output` na onda 3 com USD 10 solicitados e concedidos, saldo USD 2. Sem `synthesis`, o mesmo plano concede USD 31 à síntese e USD 1 ao squad.
+`nrv multi-target plan` prints the allocation: `landing-page-nirvana` in wave 2 with USD 20 requested and granted, `final-output` in wave 3 with USD 10 requested and granted, USD 2 left. Without `synthesis`, the same plan grants USD 31 to the synthesis and USD 1 to the squad.
 
-## Comandos
+## Commands
 
-### `plan <arquivo> [--project <id>]`
+### `plan <file> [--project <id>]`
 
-Compila e imprime ondas, decisões por nó, alocações da reserva e os digests do plano e da reserva. Grava `manifest.json` e `brief-enriched.md` em `<projectRoot>/.nirvana/outputs/<projectId>/` e emite `x_multi_target_plan_compiled`. Não executa nada. Exit 0, ou 4 para plano inválido ou reserva rejeitada.
+Compiles and prints waves, per-node decisions, reservation allocations and the digests of the plan and the reservation. Writes `manifest.json` and `brief-enriched.md` to `<projectRoot>/.nirvana/outputs/<projectId>/` and emits `x_multi_target_plan_compiled`. Executes nothing. Exit 0, or 4 for an invalid plan or a rejected reservation.
 
-### `run <arquivo> [--project <id>] [--runtime <rt>] [--owner <id>] [--retry-failed] [--json]`
+### `run <file> [--project <id>] [--runtime <rt>] [--owner <id>] [--retry-failed] [--json]`
 
-Faz tudo do `plan` e então:
+Does everything `plan` does and then:
 
-1. abre `<projectRoot>/.nirvana/run-kernel.sqlite`, o mesmo kernel que o Glance lê (`NIRVANA_PROJECT_ROOT`, senão o diretório atual);
-2. localiza o Run mais recente da cadeia do plano (`run_mt_<projectId>`, depois `run_mt_<projectId>_r2`, `_r3`, enquanto existirem) ou cria o primeiro com `target: { kind: "agent-x", slug: "agent-x" }`, `planId: plan_<runId>` e `policySnapshotRef: snapshot_<prefixo do digest do plano>`, sob chave idempotente;
-3. transiciona `prepared → running` antes da primeira onda;
-4. executa o coordenador com `createRunKernelMultiTargetPorts` e `createDispatchMultiTargetAdapters`; cada nó roda sob o próprio Run canônico, `run_<projectId>_<nó>_a<tentativa>`, no mesmo kernel ([adapters](gauntlet-multi-target-adapters.md));
-5. transiciona `running → verifying → completed|withheld|failed` conforme o estado terminal do coordenador.
+1. opens `<projectRoot>/.nirvana/run-kernel.sqlite`, the same kernel Glance reads (`NIRVANA_PROJECT_ROOT`, otherwise the current directory);
+2. finds the most recent Run in the plan's chain (`run_mt_<projectId>`, then `run_mt_<projectId>_r2`, `_r3`, while they exist) or creates the first one with `target: { kind: "agent-x", slug: "agent-x" }`, `planId: plan_<runId>` and `policySnapshotRef: snapshot_<plan digest prefix>`, under an idempotency key;
+3. transitions `prepared → running` before the first wave;
+4. runs the coordinator with `createRunKernelMultiTargetPorts` and `createDispatchMultiTargetAdapters`; each node runs under its own canonical Run, `run_<projectId>_<node>_a<attempt>`, in the same kernel ([adapters](gauntlet-multi-target-adapters.md));
+5. transitions `running → verifying → completed|withheld|failed` according to the coordinator's terminal state.
 
-`--owner` identifica o dono das leases por nó; o padrão é `hostname:pid`. `--json` imprime apenas `{ projectId, runId, run, projection, exitCode }` no stdout.
+`--owner` identifies the owner of the per-node leases; the default is `hostname:pid`. `--json` prints only `{ projectId, runId, run, projection, exitCode }` to stdout.
 
-O resumo do `run` mostra, por nó, o custo reportado; um nó que executou sem deixar evento de custo no audit aparece com `custo não observado`, e o rodapé lista esses nós. O custo real deles é desconhecido, não zero: a proteção de orçamento do Gauntlet ficou cega para aquele nó. Um `run` que termina `failed` ou `withheld` imprime o comando de retomada.
+The `run` summary shows the reported cost per node; a node that ran without leaving a cost event in the audit shows `cost not observed`, and the footer lists those nodes. Their real cost is unknown, not zero: the Gauntlet budget guard was blind for that node. A `run` that ends `failed` or `withheld` prints the resume command.
 
 #### `--retry-failed`
 
-Reabre um plano cujo Run mais recente terminou `failed` ou `withheld`, depois que a causa foi corrigida (um manifesto inválido, um runtime fora do PATH, uma credencial ausente). Sem a flag, o comportamento continua o de antes: um Run terminal devolve o resultado sem executar nada.
+Reopens a plan whose most recent Run ended `failed` or `withheld`, once the cause is fixed (an invalid manifest, a runtime off the PATH, a missing credential). Without the flag, behavior is as before: a terminal Run returns the result without executing anything.
 
-O que a retomada faz, nesta ordem:
+What the retry does, in this order:
 
-1. recusa com exit 4 quando o plano nunca executou, quando o Run mais recente não é terminal (repita `run` sem a flag para retomar uma queda), quando ele é terminal mas não é `failed` nem `withheld`, ou quando o plano ou a reserva mudaram desde o Run (o `policySnapshotRef` do Run e os digests gravados no snapshot do coordenador têm que bater com o arquivo atual; restaure o arquivo original ou use outro `--project`);
-2. lê o último snapshot do coordenador do Run anterior e deriva o snapshot de retomada (`retryMultiTargetSnapshot`): os nós `delivered` ficam como estão, com outputs e marcadores intactos; `failed`, `withheld`, `skipped` e `stalled` voltam a `pending`; o estado do plano volta a `ready`, a `attempt` é incrementada e a `version` é a do snapshot anterior mais um;
-3. cria um Run canônico novo, `run_mt_<projectId>_r<attempt>`, com `parentRunId` apontando para o Run anterior e o mesmo `policySnapshotRef`, congela o `runtime.selection_snapshot` dele como em qualquer Run novo e transiciona `prepared → running`;
-4. grava no journal do Run novo `multi_target.plan_retried { previousRunId, resetNodes }` e o snapshot de retomada, e emite `x_multi_target_plan_retried` no audit;
-5. executa o coordenador: ele carrega o snapshot, pula os nós entregues e executa só os que voltaram a `pending`, com chaves idempotentes que carregam a tentativa (`multi-target:<digest>:<nó>:attempt-<n>`), então o marcador `.multi-target-result.json` da tentativa falha nunca responde pela nova; cada nó reexecutado recebe um Run canônico novo, `run_<projectId>_<nó>_a<n>`, e os nós entregues mantêm o Run da tentativa em que foram entregues.
+1. refuses with exit 4 when the plan never ran, when the most recent Run is not terminal (repeat `run` without the flag to resume after a crash), when it is terminal but neither `failed` nor `withheld`, or when the plan or the reservation changed since the Run (the Run's `policySnapshotRef` and the digests recorded in the coordinator snapshot must match the current file; restore the original file or use another `--project`);
+2. reads the last coordinator snapshot of the previous Run and derives the retry snapshot (`retryMultiTargetSnapshot`): `delivered` nodes stay as they are, with outputs and markers intact; `failed`, `withheld`, `skipped` and `stalled` go back to `pending`; the plan state goes back to `ready`, `attempt` is incremented and `version` is the previous snapshot's plus one;
+3. creates a new canonical Run, `run_mt_<projectId>_r<attempt>`, with `parentRunId` pointing at the previous Run and the same `policySnapshotRef`, freezes its `runtime.selection_snapshot` as in any new Run and transitions `prepared → running`;
+4. records `multi_target.plan_retried { previousRunId, resetNodes }` and the retry snapshot in the new Run's journal, and emits `x_multi_target_plan_retried` in the audit;
+5. runs the coordinator: it loads the snapshot, skips delivered nodes and runs only those back in `pending`, with idempotency keys that carry the attempt (`multi-target:<digest>:<node>:attempt-<n>`), so the `.multi-target-result.json` marker of the failed attempt never answers for the new one; each re-executed node gets a new canonical Run, `run_<projectId>_<node>_a<n>`, and delivered nodes keep the Run of the attempt in which they were delivered.
 
-Por que um Run novo, e não o mesmo: a máquina de estados do Run (`lib/run-kernel/lifecycle.ts`) não tem transição a partir de nenhum estado terminal; `failed`, `withheld`, `completed`, `rolled_back`, `cancelled` e `abandoned` têm lista de transições vazia, e `assertTransition` recusa `failed → running`. Reabrir o mesmo Run exigiria mudar a máquina de estados, e um Run que ora é terminal, ora não, quebraria o Glance, a recuperação após restart e todo leitor que confia em `TERMINAL_RUN_STATES`. O Run novo encadeado por `parentRunId` (campo que `RunProjection` já tinha) preserva a história: o Run anterior continua `failed` com seu journal, e o novo começa do snapshot herdado. `run` e `status` por arquivo de plano sempre resolvem o Run mais recente da cadeia; `status <runId>` lê um Run específico.
+Why a new Run, and not the same one: the Run state machine (`lib/run-kernel/lifecycle.ts`) has no transition out of any terminal state; `failed`, `withheld`, `completed`, `rolled_back`, `cancelled` and `abandoned` have an empty transition list, and `assertTransition` refuses `failed → running`. Reopening the same Run would require changing the state machine, and a Run that is sometimes terminal and sometimes not would break Glance, recovery after a restart and every reader that trusts `TERMINAL_RUN_STATES`. The new Run chained by `parentRunId` (a field `RunProjection` already had) preserves history: the previous Run stays `failed` with its journal, and the new one starts from the inherited snapshot. `run` and `status` by plan file always resolve the most recent Run in the chain; `status <runId>` reads a specific Run.
 
-O custo observado de um nó retomado soma o que o audit tem para aquele trace e alvo, em todas as tentativas: um nó que gastou USD 0,25 antes de falhar e USD 0,25 na retomada reporta USD 0,50. Nós entregues em snapshots gravados antes do campo `costObserved` existir, com custo zero, passam a `costObserved: false` na retomada: eles executaram e nada foi encontrado.
+The observed cost of a resumed node sums what the audit has for that trace and target, across every attempt: a node that spent USD 0.25 before failing and USD 0.25 on the retry reports USD 0.50. Nodes delivered in snapshots recorded before the `costObserved` field existed, with zero cost, become `costObserved: false` on the retry: they ran and nothing was found.
 
-Um exemplo. O plano `.nirvana/plans/smoke-cafe-solar.json` teve o nó `nirvana-pesquisa-mercado` entregue e o nó `high-conversion-copy` falho por manifesto inválido do squad. Corrigido o manifesto:
+An example. The plan `.nirvana/plans/smoke-cafe-solar.json` had the `nirvana-pesquisa-mercado` node delivered and the `high-conversion-copy` node failed because of an invalid squad manifest. With the manifest fixed:
 
 ```bash
 nrv multi-target run .nirvana/plans/smoke-cafe-solar.json --retry-failed
 ```
 
-cria `run_mt_smoke-cafe-solar_r2`, mantém `nirvana-pesquisa-mercado` e executa só `high-conversion-copy` e `final-output`.
+creates `run_mt_smoke-cafe-solar_r2`, keeps `nirvana-pesquisa-mercado` and runs only `high-conversion-copy` and `final-output`.
 
-Foi essa retomada que expôs a colisão de ids: `high-conversion-copy` foi entregue, e `final-output` (síntese, Gauntlet `light`) falhou com `[run-ledger] recordSession: run 'run_smoke-cafe-solar' not found` seguido de `illegal transition completed -> completed`, porque os três nós derivavam o mesmo `run_smoke-cafe-solar` de `--project` e a onda 1 já o tinha concluído. Com o id por nó e tentativa, `nrv multi-target run .nirvana/plans/smoke-cafe-solar.json --retry-failed` cria `run_mt_smoke-cafe-solar_r3`, mantém as ondas 1 e 2 e executa só `final-output`, sob `run_smoke-cafe-solar_final-output_a3`. O teste de CLI reproduz a cadeia com o dispatch falso: um squad `standard` na onda 1, a síntese `gauntlet` na onda 2, duas tentativas em que a síntese falha e uma terceira que cria `_r3` e executa um único nó.
+That retry is what exposed the id collision: `high-conversion-copy` was delivered, and `final-output` (synthesis, Gauntlet `light`) failed with `[run-ledger] recordSession: run 'run_smoke-cafe-solar' not found` followed by `illegal transition completed -> completed`, because all three nodes derived the same `run_smoke-cafe-solar` from `--project` and wave 1 had already completed it. With the id per node and attempt, `nrv multi-target run .nirvana/plans/smoke-cafe-solar.json --retry-failed` creates `run_mt_smoke-cafe-solar_r3`, keeps waves 1 and 2 and runs only `final-output`, under `run_smoke-cafe-solar_final-output_a3`. The CLI test reproduces the chain with the fake dispatch: a `standard` squad in wave 1, the `gauntlet` synthesis in wave 2, two attempts in which the synthesis fails and a third that creates `_r3` and runs a single node.
 
-### `status <arquivo|runId> [--project <id>] [--json]`
+### `status <file|runId> [--project <id>] [--json]`
 
-Lê o Run e `projectMultiTargetRun` sem side effects: estado do Run, estado do plano, onda atual, custo e cada nó com tipo do alvo (`business`, `squad`, `agent-x`, `synthesis`, `support`), modo, estado, custo concedido e reportado, razão e bloqueios. Por arquivo de plano, o Run mostrado é o mais recente da cadeia; um Run reaberto imprime `reaberto de <parentRunId>` e `tentativa <n>`. Um nó cujo custo não foi observado carrega a nota `custo não observado`. Com um `runId` em vez de arquivo, `--project` é obrigatório. Sem kernel no projeto ou sem o Run, exit 1.
+Reads the Run and `projectMultiTargetRun` without side effects: Run state, plan state, current wave, cost and each node with its target kind (`business`, `squad`, `agent-x`, `synthesis`, `support`), mode, state, granted and reported cost, reason and blockers. By plan file, the Run shown is the most recent in the chain; a reopened Run prints `reopened from <parentRunId>` and `attempt <n>`. A node whose cost was not observed carries the note `cost not observed`. With a `runId` instead of a file, `--project` is required. With no kernel in the project or no Run, exit 1.
 
 ## Exit codes
 
 | Exit | `run` | `plan` | `status` |
 | --- | --- | --- | --- |
-| 0 | plano `delivered`, Run `completed` | compilado | Run encontrado |
-| 1 | plano `failed`, erro do coordenador ou do kernel | | kernel ou Run ausentes |
-| 2 | plano `withheld` | | |
-| 4 | plano inválido, engine desligado, Run existente com outro plano, `--retry-failed` recusado (nada a reabrir, Run não terminal ou não `failed`/`withheld`, plano ou reserva mudaram) | plano inválido | plano inválido ou `--project` ausente |
+| 0 | plan `delivered`, Run `completed` | compiled | Run found |
+| 1 | plan `failed`, coordinator or kernel error | | kernel or Run missing |
+| 2 | plan `withheld` | | |
+| 4 | invalid plan, engine off, existing Run with another plan, `--retry-failed` refused (nothing to reopen, Run not terminal or not `failed`/`withheld`, plan or reservation changed) | invalid plan | invalid plan or `--project` missing |
 
 ## Kill switch
 
-`run` executa sem variável de ambiente. `NIRVANA_MULTI_TARGET_KILL_SWITCH=1` (ou `true`, `on`) desliga o engine; `NIRVANA_MULTI_TARGET_ENGINE=0` (ou `false`, `off`) também desliga, para quem já configurava a flag das primeiras releases assim, e `NIRVANA_MULTI_TARGET_ENGINE=1` continua aceito sem efeito. Desligado, o comando nomeia a variável e o valor no stderr, grava `x_multi_target_disabled` no audit e termina com exit 4, sem abrir o kernel nem gravar o workspace. `plan` e `status` funcionam sempre.
+`run` executes with no environment variable. `NIRVANA_MULTI_TARGET_KILL_SWITCH=1` (or `true`, `on`) turns the engine off; `NIRVANA_MULTI_TARGET_ENGINE=0` (or `false`, `off`) also turns it off, for those who already set the early-release flag that way, and `NIRVANA_MULTI_TARGET_ENGINE=1` is still accepted with no effect. When off, the command names the variable and the value on stderr, records `x_multi_target_disabled` in the audit and ends with exit 4, without opening the kernel or writing the workspace. `plan` and `status` always work.
 
-| Ambiente | `run` |
+| Environment | `run` |
 | --- | --- |
-| nenhuma variável | executa |
-| `NIRVANA_MULTI_TARGET_KILL_SWITCH=1`, `true` ou `on` | exit 4, mesmo com `NIRVANA_MULTI_TARGET_ENGINE=1` |
-| `NIRVANA_MULTI_TARGET_ENGINE=0`, `false` ou `off` | exit 4 |
-| `NIRVANA_MULTI_TARGET_ENGINE=1` | executa; aceito por compatibilidade, sem efeito |
+| no variable | executes |
+| `NIRVANA_MULTI_TARGET_KILL_SWITCH=1`, `true` or `on` | exit 4, even with `NIRVANA_MULTI_TARGET_ENGINE=1` |
+| `NIRVANA_MULTI_TARGET_ENGINE=0`, `false` or `off` | exit 4 |
+| `NIRVANA_MULTI_TARGET_ENGINE=1` | executes; accepted for compatibility, no effect |
 
-Para testes, `NIRVANA_DISPATCH_SCRIPT` aponta os adapters para outro script de dispatch; a variável só é honrada quando definida.
+For tests, `NIRVANA_DISPATCH_SCRIPT` points the adapters at another dispatch script; the variable is honored only when set.
 
 ## Audit
 
-O comando escreve no audit legado (`lib/audit.js`) com `trace_id` e `project_id` iguais ao `projectId`:
+The command writes to the legacy audit (`lib/audit.js`) with `trace_id` and `project_id` equal to `projectId`:
 
-| Evento | Quando | Payload |
+| Event | When | Payload |
 | --- | --- | --- |
-| `x_multi_target_disabled` | `run` recusado pelo kill switch | `plan_file`, `variable`, `value`, exit |
-| `x_multi_target_plan_compiled` | `plan` e `run` | digests, ondas, quantidade de nós, workspace |
-| `x_multi_target_run_started` | `run` | `run_id`, owner, runtime, `resumed`, `retried_from` (Run anterior numa retomada, senão `null`) |
+| `x_multi_target_disabled` | `run` refused by the kill switch | `plan_file`, `variable`, `value`, exit |
+| `x_multi_target_plan_compiled` | `plan` and `run` | digests, waves, node count, workspace |
+| `x_multi_target_run_started` | `run` | `run_id`, owner, runtime, `resumed`, `retried_from` (the previous Run on a retry, otherwise `null`) |
 | `x_multi_target_plan_retried` | `run --retry-failed` | `run_id`, `previous_run_id`, `reset_nodes`, `attempt`, `snapshot_version` |
-| `x_multi_target_node_terminal` | por nó terminal | nó, onda, tipo do alvo (`target_kind`; `null` em snapshots anteriores ao campo), modo, estado, custo reportado e concedido, `cost_observed` (`false` quando o adapter não achou evento de custo; `null` para nós de suporte), razão, bloqueios |
-| `x_multi_target_cost_unobserved` | por nó que executou sem evento de custo | nó, onda, modo, estado, `logs_dir` lido pelo coordenador |
-| `x_multi_target_terminal` | fim do `run` | estado do plano, estado do Run, custo total, `cost_unobserved_nodes`, razão, exit |
+| `x_multi_target_node_terminal` | per terminal node | node, wave, target kind (`target_kind`; `null` in snapshots older than the field), mode, state, reported and granted cost, `cost_observed` (`false` when the adapter found no cost event; `null` for support nodes), reason, blockers |
+| `x_multi_target_cost_unobserved` | per node that ran without a cost event | node, wave, mode, state, the `logs_dir` the coordinator read |
+| `x_multi_target_terminal` | end of `run` | plan state, Run state, total cost, `cost_unobserved_nodes`, reason, exit |
 
-Os subprocessos de cada nó seguem emitindo a própria cadeia legada (`dispatch_business`, `dispatch_squad`, `dispatch_agent_x`, `gate_passed`, `delivered`) no mesmo log: os adapters passam `HARNESS_LOGS_DIR` ao filho apontando para o diretório que o coordenador lê, então o `agent_executed` de cada nó chega onde o custo é somado ([adapters](gauntlet-multi-target-adapters.md)). Um nó que encontra um Run já terminal sob o `--run-id` recebido grava `x_run_id_collision` e sai com 1 antes do produtor ([Operação do Run Kernel](run-kernel-operations.md)). O journal canônico (`multi_target.*`, `run.transitioned`), o Run do plano e o Run de cada nó ficam no mesmo kernel e aparecem no Glance.
+Each node's subprocesses keep emitting their own legacy chain (`dispatch_business`, `dispatch_squad`, `dispatch_agent_x`, `gate_passed`, `delivered`) in the same log: the adapters pass `HARNESS_LOGS_DIR` to the child pointing at the directory the coordinator reads, so each node's `agent_executed` arrives where the cost is summed ([adapters](gauntlet-multi-target-adapters.md)). A node that finds an already terminal Run under the `--run-id` it received records `x_run_id_collision` and exits with 1 before the producer ([Run Kernel operations](run-kernel-operations.md)). The canonical journal (`multi_target.*`, `run.transitioned`), the plan's Run and each node's Run live in the same kernel and show up in Glance.
 
-## Retomada
+## Resume
 
-Repetir `run` com o mesmo plano retoma. O coordenador carrega o último snapshot do kernel e reaplica os eventos posteriores; nós terminais não executam de novo, e o marcador `.multi-target-result.json` do adapter impede um segundo spawn para a mesma chave idempotente. Um Run terminal devolve o resultado sem executar nada; se ele terminou `failed` ou `withheld`, o comando indica `--retry-failed`.
+Repeating `run` with the same plan resumes. The coordinator loads the last snapshot from the kernel and reapplies later events; terminal nodes do not run again, and the adapter's `.multi-target-result.json` marker prevents a second spawn for the same idempotency key. A terminal Run returns the result without executing anything; if it ended `failed` or `withheld`, the command points to `--retry-failed`.
 
-Um nó que estava `running` no momento da queda só é reenviado quando a lease continua do mesmo owner e dentro do prazo (30 s por padrão, renovada enquanto o adapter roda). Por isso, para retomar logo depois de uma queda, repita o comando com o mesmo `--owner`. Lease expirada ou de outro owner marca o nó como `stalled` e o plano como `failed`, sem takeover automático; `--retry-failed` reabre esse plano e executa o nó `stalled` de novo, junto com o que dependia dele.
+A node that was `running` at the time of the crash is resubmitted only when the lease still belongs to the same owner and is within its deadline (30 s by default, renewed while the adapter runs). So to resume right after a crash, repeat the command with the same `--owner`. An expired lease, or one held by another owner, marks the node `stalled` and the plan `failed`, with no automatic takeover; `--retry-failed` reopens that plan and runs the `stalled` node again, along with whatever depended on it.
 
-Um plano diferente sob o mesmo `projectId` é recusado com exit 4, porque o Run existente aponta para outro `policySnapshotRef`. Vale também para a retomada: ela só reabre o plano que originou o Run.
+A different plan under the same `projectId` is refused with exit 4, because the existing Run points at another `policySnapshotRef`. This applies to the retry too: it only reopens the plan that originated the Run.
 
-## Seleção explícita no dispatch
+## Explicit selection in the dispatch
 
-`dispatch.ts` aceita `--business <slug>`, `--squad <slug>` e `--agent-x`, mutuamente exclusivos entre si e com `--auto`. `--business` equivale ao positional; `--squad` preenche `explicitTarget` em `resolveDispatchPlan` e segue pela rota squad-only; `--agent-x` vai direto ao branch agent-x. Nenhum deles consulta o roteador. Os adapters usam essas flags, então nenhum nó paga chamada de LLM para ser selecionado. Sem as flags, o dispatch se comporta exatamente como antes.
+`dispatch.ts` accepts `--business <slug>`, `--squad <slug>` and `--agent-x`, mutually exclusive with each other and with `--auto`. `--business` is equivalent to the positional argument; `--squad` fills `explicitTarget` in `resolveDispatchPlan` and follows the squad-only route; `--agent-x` goes straight to the agent-x branch. None of them consults the router. The adapters use these flags, so no node pays an LLM call to be selected. Without the flags, the dispatch behaves exactly as before.
 
-## Limitações
+## Limitations
 
-- O `manifest.json` gravado no workspace é o manifest compilado, com todas as fases `pending`; o estado vivo está no kernel e em `status`.
-- O endpoint `/api/v1/runs/:run/multi-target` do Glance valida `project_id` com prefixo `prj_` ou `proj-`; um trace id fora desse padrão aparece só por `status`.
-- Retomar um nó em execução depende de owner e lease; não há recovery humano nem cancelamento conjunto.
-- `--retry-failed` reexecuta um nó `withheld` com o mesmo sub-brief; ele paga de novo por esse nó, e os outputs retidos são sobrescritos pela nova execução.
-- Interromper o comando não encerra os subprocessos de dispatch em andamento; a lease expira e o próximo `run` marca o nó como `stalled`.
-- Um nó `agent` em modo `gauntlet` é julgado como qualquer produtor agent-x: o avaliador precisa ser independente (`evaluator-registry.ts`), então sem squad instalado que declare `quality.specification_conformance` a rodada cai na heurística, auditada em `x_gauntlet_evaluator_fallback`. Um `judge-x` independente é outro corte.
+- The `manifest.json` written to the workspace is the compiled manifest, with every phase `pending`; the live state is in the kernel and in `status`.
+- Glance's `/api/v1/runs/:run/multi-target` endpoint validates `project_id` with a `prj_` or `proj-` prefix; a trace id outside that pattern shows up only through `status`.
+- Resuming a running node depends on owner and lease; there is no human recovery and no joint cancellation.
+- `--retry-failed` re-executes a `withheld` node with the same sub-brief; it pays again for that node, and the withheld outputs are overwritten by the new execution.
+- Interrupting the command does not end the dispatch subprocesses in flight; the lease expires and the next `run` marks the node `stalled`.
+- An `agent` node in `gauntlet` mode is judged like any agent-x producer: the evaluator must be independent (`evaluator-registry.ts`), so with no installed squad declaring `quality.specification_conformance` the round falls back to the heuristic, audited in `x_gauntlet_evaluator_fallback`. An independent `judge-x` is a separate cut.

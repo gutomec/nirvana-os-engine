@@ -37,8 +37,8 @@ describe("deprescribeTask", () => {
   test("a weak description falls back to the paragraph after the title, then to output plus criterion, then to the placeholder", () => {
     expect(descriptionIsWeak("")).toBe(true);
     expect(descriptionIsWeak("What this accomplishes")).toBe(true);
-    expect(descriptionIsWeak("Gerar roadmap")).toBe(true);
-    expect(descriptionIsWeak("Gerar roadmap de produto trimestral baseado em priorização")).toBe(false);
+    expect(descriptionIsWeak("Build roadmap")).toBe(true);
+    expect(descriptionIsWeak("Build a quarterly product roadmap based on prioritization")).toBe(false);
 
     const para = deprescribeTask("---\nname: x\ndescription: \"Short one\"\n---\n\n# X\n\nProduce the outline the writer needs.\nOne page.\n\n## Steps\n1. a\n")!;
     expect(para.outcome_source).toBe("title-paragraph");

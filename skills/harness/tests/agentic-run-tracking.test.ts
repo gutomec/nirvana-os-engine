@@ -4,7 +4,7 @@
 // The agentic path — an agent orchestrating a dispatch inside its own session —
 // was not: it emitted audit events and opened no ledger run, so the supervisor
 // had nothing to sweep and the owner was never told the work had ended. A real
-// project (teste-novo-brandcraft) ran 5 dispatches to 8 gate_passed with ZERO
+// project (test-new-brandcraft) ran 5 dispatches to 8 gate_passed with ZERO
 // ledger rows.
 //
 // These tests pin the fix at both ends:
@@ -73,7 +73,7 @@ afterAll(() => { try { fs.rmSync(TMP, { recursive: true, force: true }); } catch
 
 describe("brief-squad opens the ledger run by itself", () => {
   const home = path.join(TMP, "home");
-  const projectRoot = path.join(TMP, "meu-projeto-com-hifens");
+  const projectRoot = path.join(TMP, "my-hyphenated-project");
   const ledger = path.join(TMP, "brief-squad.sqlite");
 
   beforeAll(() => {
@@ -107,7 +107,7 @@ describe("brief-squad opens the ledger run by itself", () => {
   test("the mandatory prep step is enough: one running agentic row, no agent cooperation", () => {
     const r = spawnSync(process.execPath, [
       path.join(SKILLS, "squads", "scripts", "brief-squad.ts"),
-      "fixture-squad", "Uma landing page para uma clínica veterinária", "--project", "meu-projeto-com-hifens",
+      "fixture-squad", "A landing page for a veterinary clinic", "--project", "my-hyphenated-project",
     ], {
       encoding: "utf8",
       cwd: projectRoot,
@@ -142,8 +142,8 @@ describe("brief-squad opens the ledger run by itself", () => {
     expect(row.meta?.opened_by).toBe("brief-squad");
 
     // The project id keeps its hyphens. The old cwd-derived id turned
-    // `teste-novo-brandcraft` into `teste/novo/brandcraft`, which no lookup matched.
-    expect(row.project_id).toBe("meu-projeto-com-hifens");
+    // `test-new-brandcraft` into `test/new/brandcraft`, which no lookup matched.
+    expect(row.project_id).toBe("my-hyphenated-project");
 
     // No pid: nothing here is a child of ours, and a recycled pid would put a
     // stranger's process in range of the sweep's SIGTERM.
@@ -165,7 +165,7 @@ describe("brief-squad opens the ledger run by itself", () => {
     const scriptedLedger = path.join(TMP, "brief-squad-scripted.sqlite");
     const r = spawnSync(process.execPath, [
       path.join(SKILLS, "squads", "scripts", "brief-squad.ts"),
-      "fixture-squad", "Uma landing page para uma clínica veterinária", "--project", "projeto-scriptado",
+      "fixture-squad", "A landing page for a veterinary clinic", "--project", "scripted-project",
     ], {
       encoding: "utf8",
       cwd: projectRoot,
@@ -362,12 +362,12 @@ describe("nrv run-track", () => {
     const outputs = path.join(TMP, "rt-outputs-2");
     fs.mkdirSync(outputs, { recursive: true });
     const runId = runTrack(["open", "--target", "x", "--kind", "agent-x", "--project", "p-rt2", "--outputs", outputs]).stdout.trim();
-    runTrack(["close", runId, "--state", "failed", "--error", "runtime sem cota"]);
+    runTrack(["close", runId, "--state", "failed", "--error", "runtime out of quota"]);
     const row = getRun(openLedger(ledger), runId)!;
     // A close is final: the declared failure ends in `abandoned`, reason kept.
     expect(row.state).toBe("abandoned");
     expect(row.last_error).toContain("failed");
-    expect(row.last_error).toContain("cota");
+    expect(row.last_error).toContain("quota");
   }, spawnBudgetMs(2));
 
   test("a run closed as failed is never resumed by the supervisor", () => {

@@ -1,20 +1,20 @@
-# ADR-005: RuntimeProvider e Model Broker
+# ADR-005: RuntimeProvider and Model Broker
 
-**Status:** proposto
-**Requisitos:** RT-001 a RT-006
+**Status:** proposed
+**Requirements:** RT-001 to RT-006
 
-## Contexto
+## Context
 
-Runtimes conhecidos aparecem em unions, aliases e schemas divergentes. Runtime e modelo estão acoplados, embora tenham capabilities, providers e ciclos de atualização diferentes.
+Known runtimes appear in unions, aliases and divergent schemas. Runtime and model are coupled, even though they have different capabilities, providers and update cycles.
 
-## Decisão
+## Decision
 
-O contrato primário é `RuntimeProvider`, que prepara e retoma `AgentHandle`. Runtime e model descriptors são separados. `active` usa o host atual sem allowlist obrigatória. `negotiate` é opt-in e filtra capabilities, enforcement, trust, policy e constraints. Catálogos e aliases pertencem a plugins ou snapshots, não ao core.
+The primary contract is `RuntimeProvider`, which prepares and resumes an `AgentHandle`. Runtime and model descriptors are separate. `active` uses the current host with no mandatory allowlist. `negotiate` is opt-in and filters capabilities, enforcement, trust, policy and constraints. Catalogs and aliases belong to plugins or snapshots, not to the core.
 
-## Consequências
+## Consequences
 
-Runtime novo pode entrar sem alteração do core após conformance. Troca de provider é decisão sensível. Descriptors não concedem autorização. O driver atual será wrapped durante a migração.
+A new runtime can enter without a core change once it passes conformance. Switching provider is a sensitive decision. Descriptors grant no authorization. The current driver will be wrapped during the migration.
 
-## Alternativas rejeitadas
+## Rejected alternatives
 
-Allowlist central; nome do produto como prova; MCP como runtime universal; leaderboard global de modelos.
+A central allowlist; the product name as proof; MCP as the universal runtime; a global model leaderboard.

@@ -1,20 +1,20 @@
-# ADR-001: lifecycle canônico do Run
+# ADR-001: canonical Run lifecycle
 
-**Status:** proposto
-**Requisitos:** RK-001, RK-002
+**Status:** proposed
+**Requirements:** RK-001, RK-002
 
-## Contexto
+## Context
 
-Ledger, audit, validator e delivery podem interpretar o mesmo trace de formas diferentes. Validators atuais também impõem forma empresarial a squad e `agent-x`.
+Ledger, audit, validator and delivery can interpret the same trace in different ways. Current validators also force a business shape onto squad and `agent-x`.
 
-## Decisão
+## Decision
 
-Adotar uma state machine discriminada por `TargetRef`. O Run Kernel é a única autoridade de transição. Ledger, audit compatível, gate e Glance são projections. Run é preparado e validado antes de commit; falha anterior executa rollback, falha posterior produz terminal compensatório.
+Adopt a state machine discriminated by `TargetRef`. The Run Kernel is the only transition authority. Ledger, compatible audit, gate and Glance are projections. A Run is prepared and validated before commit; a failure before that point triggers rollback, and a failure after it produces a compensating terminal state.
 
-## Consequências
+## Consequences
 
-Business, squad e `agent-x` compartilham envelope e estados, mas mantêm cadeias de execução próprias. Delivery com reservas é terminal distinto de gate aprovado. A migração exige dual-write e corpus de traces.
+Business, squad and `agent-x` share the envelope and states but keep their own execution chains. Delivery with reservations is a terminal state distinct from an approved gate. The migration requires dual-write and a trace corpus.
 
-## Alternativas rejeitadas
+## Rejected alternatives
 
-Manter validator empresarial; tornar ledger autoridade sem journal; aceitar qualquer sequência que termine em `delivered`.
+Keeping the business validator; making the ledger the authority without a journal; accepting any sequence that ends in `delivered`.

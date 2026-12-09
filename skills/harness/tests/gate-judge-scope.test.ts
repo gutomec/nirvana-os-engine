@@ -49,9 +49,9 @@ afterEach(() => { fs.rmSync(GATE_LOG, { force: true }); });
 function outputs(name: string): string {
   const dir = path.join(R, name);
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, "report.md"), "# Relatório\n\n" + "Conteúdo do relatório com corpo suficiente para contar como entrega. ".repeat(8), "utf8");
-  fs.writeFileSync(path.join(dir, "notes.txt"), "Notas da entrega com corpo suficiente para o gate. ".repeat(8), "utf8");
-  fs.writeFileSync(path.join(dir, "report.html"), "<!doctype html><html><body><main><h1>Relatório</h1>" + "<p>Conteúdo do relatório em HTML.</p>".repeat(10) + "</main></body></html>", "utf8");
+  fs.writeFileSync(path.join(dir, "report.md"), "# Report\n\n" + "Report content with enough body to count as a deliverable. ".repeat(8), "utf8");
+  fs.writeFileSync(path.join(dir, "notes.txt"), "Delivery notes with enough body for the gate. ".repeat(8), "utf8");
+  fs.writeFileSync(path.join(dir, "report.html"), "<!doctype html><html><body><main><h1>Report</h1>" + "<p>Report content in HTML.</p>".repeat(10) + "</main></body></html>", "utf8");
   fs.writeFileSync(path.join(dir, "app.ts"), "export const answer = 42;\n".repeat(20), "utf8");
   fs.writeFileSync(path.join(dir, "cover.png"), Buffer.alloc(4096, 1));
   return dir;
@@ -61,7 +61,7 @@ function gateCalls(judgeEnabled: HarnessConfig["quality_gate"]["judge_enabled"],
   const oroot = outputs(name);
   const base = loadHarnessConfig(path.join(R, "no-config.yaml"));
   const args: DeliveryArgs = {
-    brief: "Entregue o relatório.", outputsRoot: oroot, pid: `proj-${name}`, slug: "fixture-biz", targetKind: "business",
+    brief: "Deliver the report.", outputsRoot: oroot, pid: `proj-${name}`, slug: "fixture-biz", targetKind: "business",
     runtime: "claude-code", projectDir: oroot, projectRoot: R, workingDir: R, maxRevisions: 0,
     config: { ...base, quality_gate: { ...base.quality_gate, judge_enabled: judgeEnabled } },
     audit: () => {}, gateScript: FAKE_GATE, log: () => {}, warn: () => {},
@@ -108,7 +108,7 @@ describe("a research report is judged by the research rubric", () => {
   const artifact = path.join(R, "market.md");
   const argvLog = path.join(R, "judge-argv.json");
   beforeAll(() => {
-    fs.writeFileSync(artifact, "# Pesquisa de mercado\n\nO mercado cresceu no último ano.\n", "utf8");
+    fs.writeFileSync(artifact, "# Market research\n\nThe market grew over the last year.\n", "utf8");
     // The judge's persona (the rubric) rides the argv of `claude -p`.
     writeFakeCli(BIN, "claude", `
 import * as fs from "node:fs";
@@ -146,7 +146,7 @@ console.log(JSON.stringify({ type: "result", result: JSON.stringify({ verdict: "
 describe("the judge's verdict never replaces secret-leak", () => {
   const artifact = path.join(R, "leaky.md");
   beforeAll(() => {
-    fs.writeFileSync(artifact, "# Relatório\n\nA chave da integração é nrv-fixture-7c1d9e4b2a, use com cuidado.\n", "utf8");
+    fs.writeFileSync(artifact, "# Report\n\nThe integration key is nrv-fixture-7c1d9e4b2a, handle it with care.\n", "utf8");
     // A judge that passes everything.
     writeFakeCli(BIN, "claude", `
 await Bun.stdin.text();

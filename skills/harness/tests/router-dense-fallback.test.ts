@@ -26,26 +26,26 @@ const REG = {
     capabilities: {
       "book.ebook.write": [{
         squad: "ebook-squad",
-        description: "Escreve ebooks e livros digitais completos",
-        examples: ["escreva um ebook sobre produtividade"],
+        description: "Writes complete ebooks and digital books",
+        examples: ["write an ebook about productivity"],
         domains: ["publishing"],
-        keywords: ["ebook", "livro", "escrita"],
-        example_briefs: ["Escreva um ebook completo sobre produtividade"],
+        keywords: ["ebook", "book", "writing"],
+        example_briefs: ["Write a complete ebook about productivity"],
       }],
       "brand.identity.create": [{
         squad: "brand-squad",
-        description: "Cria identidade visual e sistema de marca",
-        examples: ["crie a identidade visual da marca"],
+        description: "Creates visual identity and brand system",
+        examples: ["create the brand visual identity"],
         domains: ["branding"],
-        keywords: ["logo", "marca", "identidade visual"],
-        example_briefs: ["Desenvolva a identidade visual da minha startup"],
+        keywords: ["logo", "brand", "visual identity"],
+        example_briefs: ["Develop the visual identity of my startup"],
       }],
     },
     // Per-squad doc (id `squad:ebook-squad`) — exercises the same-destination
     // dedupe of the fallback suggestions.
     squads: {
       "ebook-squad": {
-        description: "Squad de livros digitais",
+        description: "Digital books squad",
         domains: ["publishing"],
         capabilities: ["book.ebook.write"],
       },
@@ -57,7 +57,7 @@ const REG = {
 // Out-of-corpus brief — deterministic NO_MATCH on this fixture (zero overlap).
 const NO_MATCH_BRIEF = "schreibe ein digitales Buch über gesunde Ernährung";
 // In-corpus brief — dispatches HIGH; the fallback must never be consulted.
-const HIGH_BRIEF = "escreva um ebook sobre produtividade";
+const HIGH_BRIEF = "write an ebook about productivity";
 
 const baseCtx = { registries: REG, amplify: false };
 

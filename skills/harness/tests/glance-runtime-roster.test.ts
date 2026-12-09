@@ -47,37 +47,37 @@ describe("the rules editor round-trips what it read", () => {
 
   test("the two runtimes the old maps never learned are read as themselves, not as claude-code", () => {
     const app = editor([
-      { key: "USE_QWEN", value: "contexto enorme" },
-      { key: "NOT_USE_OPENCODE", value: "nunca para isso" },
+      { key: "USE_QWEN", value: "huge context" },
+      { key: "NOT_USE_OPENCODE", value: "never for this" },
     ]);
     expect(app.rulesDraft.map((r: any) => [r.mode, r.runtime]))
       .toEqual([["use", "qwen-code"], ["not", "opencode"]]);
-    expect(app.rulesToEnv()).toEqual({ USE_QWEN: "contexto enorme", NOT_USE_OPENCODE: "nunca para isso" });
+    expect(app.rulesToEnv()).toEqual({ USE_QWEN: "huge context", NOT_USE_OPENCODE: "never for this" });
   });
 
   test("a short alias keeps the exact key it was read from — no churn in the user's .env", () => {
-    const app = editor([{ key: "USE_AGY", value: "contexto gigante" }]);
+    const app = editor([{ key: "USE_AGY", value: "giant context" }]);
     expect(app.rulesDraft[0].runtime).toBe("antigravity-cli");
     expect(Object.keys(app.rulesToEnv())).toEqual(["USE_AGY"]);   // not USE_ANTIGRAVITY_CLI
   });
 
   test("a USE_GEMINI rule (Gemini CLI, no longer a runtime) is not mapped and travels back untouched", () => {
-    const app = editor([{ key: "USE_GEMINI", value: "contexto gigante" }]);
+    const app = editor([{ key: "USE_GEMINI", value: "giant context" }]);
     expect(app.rulesDraft[0].runtime).toBe("");
-    expect(app.rulesToEnv()).toEqual({ USE_GEMINI: "contexto gigante" });
+    expect(app.rulesToEnv()).toEqual({ USE_GEMINI: "giant context" });
   });
 
   test("a key this build does not recognise travels back untouched", () => {
     // The previous behaviour renamed it to USE_CLAUDE_CODE and deleted it.
-    const app = editor([{ key: "USE_MISTERIO", value: "seja lá o que for" }]);
+    const app = editor([{ key: "USE_MYSTERY", value: "whatever that is" }]);
     expect(app.rulesDraft[0].runtime).toBe("");
-    expect(app.rulesToEnv()).toEqual({ USE_MISTERIO: "seja lá o que for" });
+    expect(app.rulesToEnv()).toEqual({ USE_MYSTERY: "whatever that is" });
   });
 
   test("changing the runtime on a row DOES rewrite the key — that is the edit", () => {
-    const app = editor([{ key: "USE_QWEN", value: "contexto enorme" }]);
+    const app = editor([{ key: "USE_QWEN", value: "huge context" }]);
     app.rulesDraft[0].runtime = "codex";
-    expect(app.rulesToEnv()).toEqual({ USE_CODEX: "contexto enorme" });
+    expect(app.rulesToEnv()).toEqual({ USE_CODEX: "huge context" });
   });
 
   test("switching a rule to a veto rewrites the prefix", () => {

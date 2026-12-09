@@ -36,16 +36,16 @@ function destinationOf(m: any): string | null {
 }
 
 // ── Fixture A — borderline ebook brief ──────────────────────────────────────
-// Brief content tokens: {escreva, ebook, produtividade, empreendedores}.
+// Brief content tokens: {write, ebook, productivity, entrepreneurs}.
 // The ebook capability covers 2 of 4 (confirm band) → the bridge engages and,
 // with no alias file, falls through to arm (c) — the LLM amplifier.
-const BRIEF_A = "escreva um ebook sobre produtividade para empreendedores";
+const BRIEF_A = "write an ebook about productivity for entrepreneurs";
 const registriesA = () =>
   makeRegistries({
-    "book.epub.write": [
+    "book.epub.produce": [
       {
         squad: "ebook-squad",
-        description: "produção de ebook digital sobre produtividade",
+        description: "digital ebook production about productivity",
         domains: ["ebook"],
       },
     ],
@@ -53,7 +53,7 @@ const registriesA = () =>
       {
         squad: "social-squad",
         description:
-          "estratégia de conteúdo para redes sociais posts engajamento marketing",
+          "content strategy for social media posts engagement marketing",
         domains: ["social"],
       },
     ],
@@ -61,8 +61,8 @@ const registriesA = () =>
       {
         squad: "mentor-squad",
         description:
-          "mentoria e consultoria de negócios para aceleração de empreendedores",
-        domains: ["mentoria"],
+          "business mentoring and consulting for the acceleration of entrepreneurs",
+        domains: ["mentoring"],
       },
     ],
   });
@@ -79,7 +79,7 @@ describe("Stage 2.7 post-amplify guard (drift protection)", () => {
         ok: true,
         via: "stub",
         amplified:
-          "planeje a estratégia de conteúdo para redes sociais com posts de engajamento e marketing",
+          "plan the content strategy for social media with engagement posts and marketing",
       };
     };
 
@@ -101,7 +101,7 @@ describe("Stage 2.7 post-amplify guard (drift protection)", () => {
   });
 
   test("guard (b): amplified pass ends NO_MATCH (nonzero coverage) → pre-amplify result returned", async () => {
-    // Rewrite keeps ONE original token ("empreendedores") so guard (a) stays
+    // Rewrite keeps ONE original token ("entrepreneurs") so guard (a) stays
     // silent, but the re-run winner (mentor-squad) covers 1/4 of the original
     // brief → Stage 3 NO_MATCH on the amplified pass. The pre-amplify pass had
     // the ebook candidate (2/4, confirm band) — that result must win.
@@ -109,7 +109,7 @@ describe("Stage 2.7 post-amplify guard (drift protection)", () => {
       ok: true,
       via: "stub",
       amplified:
-        "estruture mentoria e consultoria de negócios com aceleração para empreendedores",
+        "structure business mentoring and consulting with acceleration for entrepreneurs",
     });
 
     const r = await router.route(BRIEF_A, {
@@ -130,27 +130,27 @@ describe("Stage 2.7 post-amplify guard (drift protection)", () => {
     // (NO_MATCH band). A faithful rewrite that KEEPS the user's words and adds
     // the specialist's editorial vocabulary lifts the specialist to the top —
     // its coverage vs the ORIGINAL brief is 3/4, clearing the gate → HIGH.
-    const brief = "escreva um ebook digital sobre produtividade";
+    const brief = "write a digital ebook about productivity";
     const filler = (junk: string) => [
-      { squad: `filler-${junk}`, description: `escreva ebook produtividade ${junk}` },
+      { squad: `filler-${junk}`, description: `write ebook productivity ${junk}` },
     ];
     const registries = makeRegistries({
       "assets.kit.make": [
-        { squad: "kit-squad", description: "kit digital de templates" },
+        { squad: "kit-squad", description: "digital templates kit" },
       ],
       "book.epub.write": [
         {
           squad: "ebook-squad",
           description:
-            "escreva seu ebook sobre produtividade: produção editorial de livro, escrita de capítulos, publicação",
+            "write your ebook about productivity: editorial book production, chapter writing, publishing",
         },
       ],
-      "filler.one.x": filler("curso aula"),
-      "filler.two.x": filler("workshop apostila"),
-      "filler.three.x": filler("resumo esquema"),
-      "filler.four.x": filler("planilha modelo"),
-      "filler.five.x": filler("roteiro slides"),
-      "filler.six.x": filler("checklist guia"),
+      "filler.one.x": filler("course lesson"),
+      "filler.two.x": filler("workshop handout"),
+      "filler.three.x": filler("summary outline"),
+      "filler.four.x": filler("spreadsheet template"),
+      "filler.five.x": filler("script slides"),
+      "filler.six.x": filler("checklist guide"),
     });
 
     // Pre-amplify sanity: the bridge must engage (top below the coverage gate)
@@ -163,7 +163,7 @@ describe("Stage 2.7 post-amplify guard (drift protection)", () => {
       ok: true,
       via: "stub",
       amplified:
-        "escreva um ebook sobre produtividade: produção editorial de livro com escrita de capítulos e publicação",
+        "write an ebook about productivity: editorial book production with chapter writing and publishing",
     });
     const r = await router.route(brief, { registries, amplifier: goodAmplifier });
 
@@ -208,10 +208,10 @@ describe("Stage 2.7 post-amplify guard (drift protection)", () => {
     let calls = 0;
     const amplifier = async () => {
       calls++;
-      return { ok: true, via: "stub", amplified: BRIEF_A + " com plano de capítulos" };
+      return { ok: true, via: "stub", amplified: BRIEF_A + " with a chapter plan" };
     };
     // 3 tokens + vague marker → WEAK → upfront amplification fires.
-    const r = await router.route("faz aquilo la", {
+    const r = await router.route("do that thing", {
       registries: registriesA(),
       amplifier,
     });

@@ -116,6 +116,7 @@ export function isTruncatedDescription(desc: string): boolean {
   return /[\p{L}\p{N}]$/u.test(d) && !/[.!?…"'»)\]]$/.test(d);
 }
 
+// Portuguese forms: the library and many users write in it. i18n-user-facing
 const PT_STOPWORDS = /(^|\s)(de|da|do|das|dos|para|por|com|sem|meu|minha|nosso|nossa|que|como|uma|um|não|nao|está|esta|são|sao|ção|preciso|quero)(\s|$)/i;
 
 /** Cheap language heuristic used only for soft distribution checks. */
@@ -126,6 +127,23 @@ export function detectLang(s: string): "pt" | "en" | "other" {
   return "other";
 }
 
+/** The language an entity's source material is written in, by line majority:
+ *  a single loanword or accented name in an English file does not flip it.
+ *  Decides which non-English forms the generated routing metadata must cover. */
+export function sourceLang(text: string): "pt" | "en" {
+  let pt = 0;
+  let en = 0;
+  for (const line of (text || "").split("\n")) {
+    const t = line.trim();
+    if (t.length < 12) continue;
+    const l = detectLang(t);
+    if (l === "pt") pt++;
+    else if (l === "en") en++;
+  }
+  return pt > en ? "pt" : "en";
+}
+
+// English and Portuguese negations: rule 3a applies to both index languages. i18n-user-facing
 const NEGATION_RE = /(^|\s)(sem|não|nao|nunca|never|not|without)(\s|$)|em vez de|instead of/i;
 
 /**
@@ -136,6 +154,7 @@ const NEGATION_RE = /(^|\s)(sem|não|nao|nunca|never|not|without)(\s|$)|em vez d
  * Matched accent-folded on the whole item, so only the term itself passes —
  * a sentence that merely contains it still trips the rule.
  */
+// English and Portuguese terms, matched against library data. i18n-user-facing
 const NEGATION_CANONICAL_TERMS = new Set([
   "influence without authority",
   "influencia sem autoridade",
@@ -164,7 +183,7 @@ const normTerm = (s: string) =>
 
 export function validateCloneBlock(
   raw: unknown,
-  opts: { knownSlugs?: Set<string>; selfSlug?: string } = {},
+  opts: { knownSlugs?: Set<string>; selfSlug?: string; sourceLang?: "pt" | "en" } = {},
 ): { ok: boolean; errors: string[]; cleaned?: CloneRoutingBlock } {
   const errors: string[] = [];
   const b = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -183,13 +202,16 @@ export function validateCloneBlock(
     if (domains.length < 20 || domains.length > 30) errors.push(`domains: ${domains.length} items — contract requires 20-30`);
     for (const d of domains) {
       if (d.length < 3 || d.length > 90) errors.push(`domains: item length out of 3-90: "${d.slice(0, 40)}"`);
-      if (d.includes("/")) errors.push(`domains: no slashes — PT and EN are SEPARATE items: "${d.slice(0, 40)}"`);
+      if (d.includes("/")) errors.push(`domains: no slashes — each language form is a SEPARATE item: "${d.slice(0, 40)}"`);
       if (/:\s/.test(d)) errors.push(`domains: colon+space breaks YAML list parsing: "${d.slice(0, 40)}"`);
       if (NEGATION_RE.test(d) && !isCanonicalNegationTerm(d)) errors.push(`domains: negation leaks into the index (rule 3a): "${d.slice(0, 40)}"`);
     }
     const pt = domains.filter((d) => detectLang(d) === "pt").length;
     const en = domains.filter((d) => detectLang(d) === "en").length;
-    if (pt < 6 || en < 6) errors.push(`domains: EN+PT pairs required — detected pt=${pt} en=${en} (need >=6 each)`);
+    if (en < 6) errors.push(`domains: English forms required — detected en=${en} (need >=6)`);
+    else if (opts.sourceLang === "pt" && pt < 6) {
+      errors.push(`domains: EN+PT pairs required for a Portuguese-authored clone — detected pt=${pt} en=${en} (need >=6 each)`);
+    }
   }
 
   const serves = typeof b.serves === "string" ? b.serves.trim() : "";
@@ -294,7 +316,7 @@ export function validateBusinessGenerated(
     const pt = briefs.filter((x) => detectLang(x) === "pt").length;
     const en = briefs.filter((x) => detectLang(x) === "en").length;
     if (briefs.length < 3) errors.push(`example_briefs: ${briefs.length} — contract requires >=3`);
-    if (pt < 1 || en < 1) errors.push(`example_briefs: need at least one PT and one EN (pt=${pt} en=${en})`);
+    if (en < 1) errors.push(`example_briefs: need at least one English brief (en=${en}, pt=${pt}); other languages are optional`);
     if (!errors.some((e) => e.startsWith("example_briefs"))) cleaned.example_briefs = briefs.slice(0, 30);
   }
 
@@ -730,27 +752,28 @@ THE CONTRACT (MIND_CLONE_ROUTING_CONTRACT.md, distilled — each rule exists bec
 1. A domain enters ONLY with material backing: a framework, heuristic, methodology or playbook visible in the
    source material below. Famous-for-X without method-of-X means X stays out.
 2. Never make the clone routable by what it REFUSES. Read the refusal sections (Limitations,
-   "What You Refuse to Do", "NÃO use quando", "O que NUNCA diz") before writing. Refused territory goes in
+   "What You Refuse to Do", or their Portuguese titles in Portuguese-authored clones) before writing. Refused territory goes in
    not_for / refuses ONLY.
 3. BM25 has no negation. one_liner, domains and serves are INDEXED and must carry ONLY affirmation.
    not_for and refuses are NEVER indexed — write every refusal there, with any wording.
 3a. Name a method by what it IS, never by what it avoids. Banned inside domains and serves:
-   "em vez de", "sem", "não", "nunca", "never", "not", "without", "instead of".
-3b. Cover vocabulary variants as SEPARATE domain items: PT and EN forms, acronym and spelled-out form,
-   the layperson's word next to the practitioner's, and the inflection a user actually types (no stemming).
+   "never", "not", "without", "instead of", and the Portuguese negations the validator also catches.
+3b. Cover vocabulary variants as SEPARATE domain items: English forms first, plus the forms in the clone's
+   own language when its source is not English; acronym and spelled-out form, the layperson's word next
+   to the practitioner's, and the inflection a user actually types (no stemming).
 3d. Declare the SYMPTOM, not the scaffold: 3-4 domain items phrased as the owner describes the problem
-   ("o app está confuso e ninguém completa a tarefa", "a margem caiu 2 meses seguidos"), with zero intent
-   verbs ("quero", "preciso", "want") — state the problem, never the wish.
+   ("the app is confusing and nobody finishes the task", "margin fell 2 months in a row"), with zero intent
+   verbs ("want", "need") — state the problem, never the wish.
 3d-bis. SYMPTOMS ARE THE TRAP FOR RULE 3a: the natural way to describe a problem is negative, as in
-   "o espectador NÃO sente que está dentro da cena" or "a equipe NÃO documenta requisitos", and every such
+   "the viewer does NOT feel inside the scene" or "the team does NOT document requirements", and every such
    item poisons the index — the clone then wins the very query it should repel. Rewrite each symptom as
    the positive state that is missing or the observable fact:
-     BAD  "o espectador não sente que está dentro da cena"
-     GOOD "a cena parece distante e o espectador assiste de fora"
-     BAD  "a equipe não documenta requisitos não funcionais"
-     GOOD "requisitos de performance e segurança chegam ao time só depois do incidente"
-     BAD  "metade da equipe usa IA escondido e a liderança não sabe"
-     GOOD "metade da equipe usa IA escondido e a liderança descobre pelo resultado"
+     BAD  "the viewer does not feel inside the scene"
+     GOOD "the scene feels distant and the viewer watches from outside"
+     BAD  "the team does not document non-functional requirements"
+     GOOD "performance and security requirements reach the team only after the incident"
+     BAD  "half the team uses AI in secret and leadership does not know"
+     GOOD "half the team uses AI in secret and leadership finds out from the results"
    Re-read every domain item and the serves paragraph for the banned words BEFORE answering; a single
    leak invalidates the whole block.
 3e. serves must stay concise (<= ~350 words). BM25 normalizes by length: longer dilutes. Numbers as digits,
@@ -759,7 +782,13 @@ THE CONTRACT (MIND_CLONE_ROUTING_CONTRACT.md, distilled — each rule exists bec
    When a neighbor owns adjacent territory, name the boundary from this side inside not_for.
 `.trim();
 
-function buildClonePrompt(slug: string, dir: string, retryFeedback: string | null, neighbors: Array<{ slug: string; one_liner: string | null }>): string {
+function buildClonePrompt(
+  slug: string,
+  dir: string,
+  retryFeedback: string | null,
+  neighbors: Array<{ slug: string; one_liner: string | null }>,
+  lang: "pt" | "en",
+): string {
   const manifestText = readCapped(path.join(dir, "MANIFEST.yaml"), 8000);
   const agent = readCapped(firstExisting(dir, ["agent/AGENT.md", "AGENT.md"]), 14000);
   const soul = readCapped(firstExisting(dir, ["agent/SOUL.md", "SOUL.md"]), 5000);
@@ -774,12 +803,15 @@ function buildClonePrompt(slug: string, dir: string, retryFeedback: string | nul
     "",
     CLONE_CONTRACT_DIGEST,
     "",
-    "OUTPUT SHAPE (single JSON object, UTF-8, PT-BR diacritics intact, no trailing commas):",
+    `SOURCE LANGUAGE of this clone: ${lang === "pt" ? "Portuguese" : "English"}.`,
+    "OUTPUT SHAPE (single JSON object, UTF-8, diacritics intact, no trailing commas):",
     "{",
-    '  "one_liner": string,      // PT-BR, HARD MAX 120 characters. Who the clone is + the choice it is THE answer for. Include the signature method or credential that makes it unique.',
-    '  "domains": string[],      // 20-30 items. Each concept TWICE: one PT item and one EN item. Include 3-4 symptom items in the owner\'s voice. No slashes, no ": ", no negation words.',
-    '  "serves": string,         // PT-BR paragraph: when to choose this clone. Affirmation only, <= 350 words, digits for numbers, framework names preserved.',
-    '  "not_for": string,        // PT-BR prose: what it does NOT do, and who does it instead — name the neighbor IN PROSE (delegates_to is retired: a slug list breaks in every pack subset; a name in prose degrades into a live search).',
+    '  "one_liner": string,      // English, HARD MAX 120 characters. Who the clone is + the choice it is THE answer for. Include the signature method or credential that makes it unique.',
+    lang === "pt"
+      ? '  "domains": string[],      // 20-30 items. Each concept TWICE: one English item and one Portuguese item (the clone\'s own language). Include 3-4 symptom items in the owner\'s voice. No slashes, no ": ", no negation words.'
+      : '  "domains": string[],      // 20-30 items, English. Include 3-4 symptom items in the owner\'s voice. No slashes, no ": ", no negation words.',
+    '  "serves": string,         // English paragraph: when to choose this clone. Affirmation only, <= 350 words, digits for numbers, framework names preserved.',
+    '  "not_for": string,        // English prose: what it does NOT do, and who does it instead — name the neighbor IN PROSE (delegates_to is retired: a slug list breaks in every pack subset; a name in prose degrades into a live search).',
     '  "refuses": string[]       // 5-15 short canonical terms (2-4 words each) it refuses. These filter contradicting manifest tags.',
     "}",
     "",
@@ -811,15 +843,17 @@ THE CONTRACT (ROUTING_METADATA_CONTRACT.md, distilled):
   what the business refuses (BM25 has no negation).
 - capabilities: dot-separated snake_case ids, >= 3 segments (e.g. "fintech.regulatory_strategy.assess"),
   naming the concrete service areas the employees actually cover.
-- keywords: multilingual synonym GROUPS — for each concept: EN form, PT form, accented AND unaccented spellings,
-  layperson + practitioner words, the inflections users type. Item 2-60 chars.
-- example_briefs: >= 3, at least one EN and one PT, phrased as a REAL user would (symptom language, first
-  person, panic wording), covering conjugated AND infinitive verb forms. 20-1000 chars each. NEVER contain the
-  business's own slug.
-- auto_routes: regex patterns derived from the example_briefs. Match infinitive AND conjugated forms with verb
-  stems (escrev\\w* covers escrever/escreva/escrevendo), EN and PT in one alternation, unaccented variants where
-  diacritics occur (código|codigo). Anchor on content nouns + verb stems, never scaffold words (quero, preciso,
-  please). No (?i) prefix — the router compiles with 'i'. Every pattern MUST fire on at least one example_brief.
+- keywords: synonym GROUPS — for each concept: the English form first, plus the form in the business's own
+  language when its source is not English (accented AND unaccented spellings), layperson + practitioner words,
+  the inflections users type. Item 2-60 chars.
+- example_briefs: >= 3, at least one in English (other languages optional, welcome when the source is not
+  English), phrased as a REAL user would (symptom language, first person, panic wording), covering conjugated
+  AND infinitive verb forms. 20-1000 chars each. NEVER contain the business's own slug.
+- auto_routes: regex patterns derived from the example_briefs. Match every verb form with a stem
+  (translat\\w* covers translate/translated/translating), the English and the source-language forms in one
+  alternation, unaccented variants where diacritics occur (café|cafe). Anchor on content nouns + verb stems,
+  never scaffold words (want, need, please). No (?i) prefix — the router compiles with 'i'. Every pattern MUST
+  fire on at least one example_brief.
 `.trim();
 
 function buildBusinessPrompt(
@@ -841,8 +875,8 @@ function buildBusinessPrompt(
   const wanted: string[] = [];
   if (plan.needDescription) wanted.push('"description": string  // rewrite of the truncated description, ENGLISH, complete, 20-2000 chars');
   if (plan.needCapabilities) wanted.push('"capabilities": string[]  // 6-20 capability ids, dot.snake_case with >= 3 segments, from what the employees actually do');
-  if (plan.needKeywords) wanted.push('"keywords": string[]  // 20-60 items in multilingual synonym groups');
-  if (plan.needExampleBriefs) wanted.push('"example_briefs": string[]  // >= 5 real-user briefs, EN + PT mix');
+  if (plan.needKeywords) wanted.push('"keywords": string[]  // 20-60 items in synonym groups, English first');
+  if (plan.needExampleBriefs) wanted.push('"example_briefs": string[]  // >= 5 real-user briefs, English first, plus the source language when it is not English');
   if (plan.needAutoRoutes) wanted.push('"auto_routes": [{"pattern": string, "route_to": string}]  // 2-5 routes; route_to MUST be one of the employee slugs listed below; every pattern MUST fire on at least one example_brief of the business');
 
   return [
@@ -851,12 +885,14 @@ function buildBusinessPrompt(
     "",
     BUSINESS_CONTRACT_DIGEST,
     "",
+    `SOURCE LANGUAGE of this business: ${sourceLang(bizText + "\n" + employees) === "pt" ? "Portuguese" : "English"}.`,
+    "",
     "FIELDS TO GENERATE (JSON object with exactly these keys):",
     "{",
     wanted.map((w) => "  " + w).join(",\n"),
     "}",
     "",
-    "Rules: UTF-8, PT-BR diacritics intact where PT text occurs. No trailing commas.",
+    "Rules: UTF-8, diacritics intact where non-English text occurs. No trailing commas.",
     retryFeedback ? `\nPREVIOUS ATTEMPT FEEDBACK (fix this):\n${retryFeedback}\n` : "",
     "SOURCE MATERIAL:",
     "=== business.yaml ===",
@@ -956,21 +992,23 @@ async function enrichClone(slug: string, ctx: RunCtx): Promise<{ report: EntityR
 
   const backup = backupFile(ctx.backupRoot, manifestPath);
   let retryFeedback: string | null = null;
+  const agentFile = firstExisting(dir, ["agent/AGENT.md", "AGENT.md"]);
+  const lang = sourceLang(agentFile ? fs.readFileSync(agentFile, "utf8") : originalText);
 
   for (let attempt = 1; attempt <= ctx.attempts; attempt++) {
     report.attempts = attempt;
     const tGen = Date.now();
-    const prompt = buildClonePrompt(slug, dir, retryFeedback, neighbors);
+    const prompt = buildClonePrompt(slug, dir, retryFeedback, neighbors, lang);
     let gen = generateJson(prompt, ctx.gen);
     report.cost_usd += gen.costUsd || 0;
 
     // One in-attempt shape repair: feed validation errors back once.
-    let validation = validateCloneBlock(gen.json, { knownSlugs: ctx.knownCloneSlugs, selfSlug: slug });
+    let validation = validateCloneBlock(gen.json, { knownSlugs: ctx.knownCloneSlugs, selfSlug: slug, sourceLang: lang });
     if (gen.ok && !validation.ok) {
       const repairPrompt = prompt + "\n\nYOUR PREVIOUS ANSWER FAILED SHAPE VALIDATION:\n- " + validation.errors.join("\n- ") + "\n\nAnswer again with a corrected JSON object only.";
       gen = generateJson(repairPrompt, ctx.gen);
       report.cost_usd += gen.costUsd || 0;
-      validation = validateCloneBlock(gen.json, { knownSlugs: ctx.knownCloneSlugs, selfSlug: slug });
+      validation = validateCloneBlock(gen.json, { knownSlugs: ctx.knownCloneSlugs, selfSlug: slug, sourceLang: lang });
     }
     report.timings_ms[`generate_attempt_${attempt}`] = Date.now() - tGen;
 

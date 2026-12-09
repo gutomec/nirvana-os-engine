@@ -10,9 +10,10 @@
 // confident dispatch whenever the winner explained half a brief or less —
 // correct against 223 competing squads, and wrong alone, where the same rule
 // asked a caller to "confirm" with exactly one destination on the list. Measured
-// against a single nutrition squad, the brief
-// `"monte um plano alimentar de 1800 kcal para ganho de massa magra"` — the most
-// obvious brief that squad will ever get — came back AMBIGUOUS.
+// against a single nutrition squad, the Portuguese brief
+// `"monte um plano alimentar de 1800 kcal para ganho de massa magra"` (an
+// 1800 kcal meal plan for lean mass gain), the most obvious brief that squad
+// will ever get, came back AMBIGUOUS.
 //
 // The principle these tests hold: A SQUAD MUST BE COMPLETE ON ITS OWN. What the
 // router decides among INSTALLED neighbours is a runtime question and may differ
@@ -47,25 +48,25 @@ function registryOf(squads: Array<{ slug: string; caps: Array<Record<string, unk
 }
 
 const NUTRI = {
-  slug: "fixture-nutricao",
+  slug: "fixture-nutrition",
   caps: [{
     id: "health.meal_plan.execute",
-    description: "Plano alimentar individualizado: cálculo de calorias e macronutrientes, cardápio semanal, substituições e orientação de suplementação para pacientes.",
+    description: "Individual meal plan: calorie and macronutrient calculation, weekly menu, substitutions and supplement guidance for patients.",
     domains: ["health"],
     examples: [
-      "Monte um plano alimentar semanal com cálculo de calorias e macronutrientes para o paciente",
-      "Cardápio com substituições e orientação de suplementação",
+      "Build a weekly meal plan with calorie and macronutrient calculation for the patient",
+      "A menu with substitutions and supplement guidance",
     ],
   }],
 };
 
-const TREINO = {
-  slug: "fixture-treino",
+const TRAINING = {
+  slug: "fixture-training",
   caps: [{
     id: "health.training_plan.execute",
-    description: "Periodização de treino de força e hipertrofia: divisão semanal, séries, repetições, progressão de carga e orientação de execução.",
+    description: "Strength and hypertrophy training periodization: weekly split, sets, reps, load progression and form guidance.",
     domains: ["health"],
-    examples: ["Monte uma periodização de treino de hipertrofia com progressão de carga semanal"],
+    examples: ["Build a hypertrophy training periodization with weekly load progression"],
   }],
 };
 
@@ -73,16 +74,16 @@ describe("a squad installed alone does its own work", () => {
   const solo = registryOf([NUTRI]);
 
   test.each([
-    "monte um plano alimentar de 1800 kcal para ganho de massa magra",
-    "preciso de um cardápio semanal com substituições para o paciente",
-    "calcule os macronutrientes e monte a orientação de suplementação",
+    "build an 1800 kcal meal plan for lean mass gain",
+    "I need a weekly menu with substitutions for the patient",
+    "calculate the macronutrients and build the supplement guidance",
   ])("dispatches %p instead of asking which of its one destination", async (brief) => {
     const r = await router.route(brief, { registries: solo, amplify: false });
     expect(r.stage3?.signal).toBe("HIGH");
   });
 
   test("AMBIGUOUS is never returned with a single destination — there is nothing to confirm", async () => {
-    const r = await router.route("monte um plano alimentar de 1800 kcal para ganho de massa magra", { registries: solo, amplify: false });
+    const r = await router.route("build an 1800 kcal meal plan for lean mass gain", { registries: solo, amplify: false });
     if (r.stage3?.signal === "AMBIGUOUS") {
       const destinations = new Set((r.stage3.alternatives || [])
         .map((m: any) => { const x = (m.meta || (m.doc && m.doc.meta)) || {}; return x.squad || x.slug; })
@@ -92,21 +93,21 @@ describe("a squad installed alone does its own work", () => {
   });
 
   test("and still abstains on a brief that is not its work at all", async () => {
-    const r = await router.route("me empresta vinte reais até sexta-feira", { registries: solo, amplify: false });
+    const r = await router.route("lend me twenty dollars until Friday", { registries: solo, amplify: false });
     expect(r.stage3?.signal).not.toBe("HIGH");
   });
 });
 
 describe("the same squad with a neighbour", () => {
-  const pair = registryOf([NUTRI, TREINO]);
+  const pair = registryOf([NUTRI, TRAINING]);
 
   test("a brief that is clearly one squad's work still dispatches", async () => {
-    const r = await router.route("monte um plano alimentar de 1800 kcal com cardápio semanal", { registries: pair, amplify: false });
+    const r = await router.route("build an 1800 kcal meal plan with a weekly menu", { registries: pair, amplify: false });
     expect(["HIGH", "AMBIGUOUS"]).toContain(r.stage3?.signal);
   });
 
   test("a brief spanning both may ask, and that question is answerable", async () => {
-    const r = await router.route("monte o plano alimentar e a periodização de treino do paciente", { registries: pair, amplify: false });
+    const r = await router.route("build the patient's meal plan and training periodization", { registries: pair, amplify: false });
     if (r.stage3?.signal === "AMBIGUOUS") expect((r.stage3.alternatives || []).length).toBeGreaterThan(0);
   });
 });

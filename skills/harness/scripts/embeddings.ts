@@ -113,7 +113,7 @@ function reindex() {
     for (const f of fs.readdirSync(CACHE_DIR)) {
       if (f.startsWith("dense-")) { fs.rmSync(path.join(CACHE_DIR, f)); n++; }
     }
-  } catch { /* sem cache */ }
+  } catch { /* no cache */ }
   console.log(`Dense index cache cleared (${n} file(s)). Recomputed on the next find.`);
 }
 

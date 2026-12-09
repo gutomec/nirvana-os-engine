@@ -33,7 +33,8 @@ interface RenameRow {
   reason: string;
 }
 
-/** Bilingual (PT-BR/EN) description stems → canonical namespace prefix. */
+/** Description stems in English and Portuguese (the library writes in both) →
+ *  canonical namespace prefix. i18n-user-facing */
 const KEYWORD_TO_PREFIX: Array<[RegExp, string]> = [
   [/whatsapp/i, "whatsapp"],
   [/podcast/i, "podcasting"],
@@ -108,7 +109,7 @@ function suggestFor(
     }
   }
 
-  // 2. Description keywords (PT-BR/EN stems).
+  // 2. Description keywords (English and Portuguese stems).
   const desc = String(provider.description || "");
   for (const [re, target] of KEYWORD_TO_PREFIX) {
     if (catalog.namespaces.has(target) && re.test(desc)) {
@@ -142,7 +143,7 @@ WHAT IT DOES
   Reads the live squads registry (scope-aware) and, for every capability id
   whose namespace prefix is NOT in CAPABILITY_CATALOG_V1.yaml (e.g. the
   general.* ids), proposes a canonical rename: best-guess namespace from the
-  capability's declared domains first, then from its description (PT-BR/EN
+  capability's declared domains first, then from its description (English/Portuguese
   keyword stems). REPORT-ONLY: no file is ever modified.
 `);
     process.exit(EXIT.OK);

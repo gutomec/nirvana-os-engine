@@ -57,7 +57,7 @@ beforeAll(() => {
         capabilities: [],
         keywords: ["landing-page"],
         produces: ["landing-page"],
-        example_briefs: ["Criar landing page para o produto X"],
+        example_briefs: ["Create a landing page for product X"],
       },
     },
   }));

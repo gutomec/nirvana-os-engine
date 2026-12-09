@@ -10,6 +10,8 @@ import { runGate, resolveEntity } from "../scripts/self-retrieval-gate.ts";
 import { spawnBudgetMs } from "../../harness/tests/helpers/test-budgets.ts";
 
 // ── fixture registries ──────────────────────────────────────────────────────
+// Briefs, keywords and domains mix English and Portuguese, the way the
+// library does: the gate must hold whatever language an entity is written in.
 
 function capability(squad: string, over: Record<string, any> = {}) {
   return {

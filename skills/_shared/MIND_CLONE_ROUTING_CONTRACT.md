@@ -4,7 +4,7 @@ The orchestrator does not know anyone's name. It knows it needs "a casting direc
 
 This document is the contract of the block and the record of what has already gone wrong. Each rule below exists because a real defect was measured, not out of stylistic taste.
 
-The Portuguese phrases quoted in the examples are data: real domain items and real queries from a PT-BR library.
+Write the block in English. The Portuguese phrases quoted in the measured cases below are data: real domain items and real queries from a library written largely in Portuguese, each with its English meaning.
 
 ## The schema
 
@@ -12,15 +12,15 @@ The Portuguese phrases quoted in the examples are data: real domain items and re
 routing:
   # ── INDEXED: what this clone serves ─────────────────────────────────
   one_liner: "..."      # 1 sentence: who it is + the choice for what
-  domains:              # 20-30 items, each in PT and EN as SEPARATE items
-    - tom de voz de marca
-    - brand tone of voice
+  domains:              # 20-30 items, English first; a clone authored in another
+    - brand tone of voice  # language also carries that language's form as a SEPARATE item
+    - brand voice guidelines
   serves: "..."         # paragraph: when to choose it. Affirmation only.
 
   # ── NEVER INDEXED: read by the orchestrator AFTER retrieval ─────────
   not_for: "..."        # what it does not do, and WHO does (name the neighbor in prose)
   refuses:              # short terms for what it refuses
-    - resposta direta
+    - direct answer
 ```
 
 > **`delegates_to` was retired (2026-08-18).** A clone is knowledge, not an
@@ -64,17 +64,17 @@ The index scores term overlap. "Do not use for direct answer" indexes as a vote 
 
 ### 3a: the negation fits in a three-word `domains` item
 
-A trickier variant, because it looks like a well-behaved domain. `billy-wilder` declared `sugerir em vez de explicar` (suggest instead of explaining) and `escalar até o clímax e parar sem epílogo` (escalate to the climax and stop with no epilogue). The index read `explicar` and `epílogo` as votes in favor, and he started winning "exposição explícita e didática" and "epílogo longo depois do clímax", the exact opposite of what he declared.
+A trickier variant, because it looks like a well-behaved domain. `billy-wilder` declared `sugerir em vez de explicar` (suggest instead of explaining) and `escalar até o clímax e parar sem epílogo` (escalate to the climax and stop with no epilogue). The index read `explicar` and `epílogo` as votes in favor, and he started winning "exposição explícita e didática" (explicit, didactic exposition) and "epílogo longo depois do clímax" (a long epilogue after the climax), the exact opposite of what he declared.
 
-Name the method by what it **is** (`subtexto`, `Lubitsch Touch`, `escalada do terceiro ato até o clímax`), never by what it avoids. Forbidden in `domains` and in `serves`: "em vez de", "sem", "não", "nunca" (and their English equivalents: "instead of", "without", "not", "never").
+Name the method by what it **is** (`subtext`, `Lubitsch Touch`, `third-act escalation to the climax`), never by what it avoids. Forbidden in `domains` and in `serves`: "instead of", "without", "not", "never", and their Portuguese forms, which the validator also catches.
 
 ### 3b: cover the vocabulary variants
 
-BM25 matches tokens, not meaning. `IA` and `inteligência artificial` are strangers to each other; `diretora de elenco` and `casting` too. A clone that declared only one of the forms is invisible to whoever wrote the other.
+BM25 matches tokens, not meaning. `AI` and `artificial intelligence` are strangers to each other; `casting director` and `casting` too. A clone that declared only one of the forms is invisible to whoever wrote the other.
 
-Include the acronym and the long form, the synonym a layperson would use, and the Portuguese form even when the source material is all in English: 21 of the 542 clones have mostly English material and depend on the block to exist in a PT-BR query.
+Include the acronym and the long form, the synonym a layperson would use, and the English form even when the source material is in another language. A clone authored in another language also declares that language's forms, because its readers query in it: a Portuguese-authored clone carries `inteligência artificial` (a Portuguese form) next to `artificial intelligence`.
 
-Also cover inflections, because the tokenizer does no stemming: `buy` and `buying` are distinct tokens, as are `sentiria` and `sentiriam`, `screen` and `screens`, `fontes` and `tipografia`. Declare the form the person will type, not only the canonical one.
+Also cover inflections, because the tokenizer does no stemming: `buy` and `buying` are distinct tokens, as are `screen` and `screens`, `font` and `typography`. Declare the form the person will type, not only the canonical one.
 
 ### 3d: declare the symptom, not only the method
 
@@ -84,17 +84,17 @@ Seven UX clones had a block (heuristic evaluation, severity rating, forms, micro
 
 Whoever searches does not know the method's name: if they did, they would search by the specialist's name. Declare at least three or four items in the register of someone who has the problem:
 
-- the **symptom** (`app confuso`, `usuário abandona no meio`, `time repete a mesma discussão`, `a margem caiu dois meses seguidos`)
-- the **consequence** (`ninguém completa a tarefa`, `perdemos o cliente na renovação`)
-- the **broad request** the owner would make (`melhorar a experiência do produto`, `organizar a área de RH`)
+- the **symptom** (`confusing app`, `users drop off halfway`, `the team keeps having the same argument`, `margin fell two months in a row`)
+- the **consequence** (`nobody finishes the task`, `we lose the client at renewal`)
+- the **broad request** the owner would make (`improve the product experience`, `organize the HR department`)
 
-This does not conflict with rule 3c: the ceiling of 20-30 items stays, and the cut comes from redundant technical domains. If `avaliação heurística` and `heuristic evaluation` are already there, the third technical synonym is worth less than a symptom.
+This does not conflict with rule 3c: the ceiling of 20-30 items stays, and the cut comes from redundant technical domains. If `heuristic evaluation` and `heuristic review` are already there, the third technical synonym is worth less than a symptom.
 
 Test before delivering: write the query the way a non-technical owner would write it, with no jargon at all, and check that it lands on someone in the right cluster.
 
-Real case: `reuven-avi-yonah` won "transfer pricing Pillar Two BEPS" in English and was invisible to "preços de transferência e imposto mínimo global", leaving the query to fall on a VAT clone that only matched the word `imposto`.
+Real case: `reuven-avi-yonah` won "transfer pricing Pillar Two BEPS" in English and was invisible to "preços de transferência e imposto mínimo global" (the same request in Portuguese), leaving the query to fall on a VAT clone that only matched the word `imposto` (tax).
 
-**Declare the symptom, not the scaffolding.** Write `o app está confuso e ninguém completa a tarefa`, never `quero consertar o app que está confuso`. The intent verb is the frame of the sentence and not its subject; and since almost no block declares it, it is rare in the corpus, and IDF pays for rarity. `quero` came to weigh 4.28 against 1.40 for `marca`: three times the weight of the noun that names the domain. The tokenizer now discards `quero`, `quer`, `queria`, `gostaria`, `want` and `need`, but the list does not cover everything (`preciso` and `ajuda` were left out because they are also an adjective and a noun). It works as a writing discipline, not only as an engine fix.
+**Declare the symptom, not the scaffolding.** Write `the app is confusing and nobody finishes the task`, never `I want to fix the confusing app`. The intent verb is the frame of the sentence and not its subject; and since almost no block declares it, it is rare in the corpus, and IDF pays for rarity. In the Portuguese library, `quero` (I want) came to weigh 4.28 against 1.40 for `marca` (brand): three times the weight of the noun that names the domain. The tokenizer now discards `quero`, `quer`, `queria`, `gostaria`, `want` and `need`, but the list does not cover everything (`preciso` and `ajuda` were left out because they are also an adjective and a noun). It works as a writing discipline, not only as an engine fix.
 
 ### 3e: a long `serves` gets diluted
 
@@ -132,7 +132,7 @@ When two clones share a body of work (co-authors, or the same person in differen
 
 ## Mandatory verification
 
-**Integrity**: the YAML parses, `domains` has no item with a slash (PT and EN are separate items), no other MANIFEST section was touched, the diff is insertion only.
+**Integrity**: the YAML parses, `domains` has no item with a slash (each language's form is a separate item), no other MANIFEST section was touched, the diff is insertion only.
 
 **Reindex in both scopes**: the registry is a derived cache; without reindexing, the search does not see the new block. The write is atomic, so it can run with other agents working.
 
@@ -145,21 +145,21 @@ cd ~            && bun nirvana-os/skills/_shared/scripts/index-clones.ts   # glo
 
 The first writes to `~/nirvana-os/.nirvana/`, the second to `~/.nirvana/`, which is the install of whoever actually uses the system. Running only the first leaves the block invisible to the install, and that has already happened: the global registry sat stale for five days while dozens of blocks went into the project one. Run both.
 
-**Search by need**: 3 natural-language queries (2 PT, 1 EN) that describe the need **without naming the clone**. The clone must come 1st. Use the whole, realistic query; a keyword fragment proves nothing, and shortening the query changes the test.
+**Search by need**: 3 natural-language queries (at least one in English, plus the clone's own language when it is not English) that describe the need **without naming the clone**. The clone must come 1st. Use the whole, realistic query; a keyword fragment proves nothing, and shortening the query changes the test.
 
 **Negative control**: a query about a subject the clone refuses. It must **not** come 1st. If it does, the problem is almost always rule 3 (refusal vocabulary leaking) or 3c (density). Fix it and repeat.
 
 ## What the engine does for you
 
 - **Accents are folded** in the tokenizer, so `perícia` and `pericia` match. Before, the accent was a separator and `hábito` became `h`+`bito`, which penalized domains written in Portuguese.
-- **PT/EN function words are discarded.** In a mostly Portuguese collection English stopwords are rare, and IDF rewards rarity: `and` came to weigh more than `marca`.
-- **`refuses` filters manifest tags.** A tag from before the block that contradicts the refusal does not enter the corpus; that is how `lex-fridman` closed the leak of the tags `tecnologia` and `ia-filosofia-politica`. Matching is by **normalized exact equality**, so write a canonical term, not boundary prose: `pesquisa de palavras-chave` in the plural never filters a singular tag. The boundary in prose goes in `not_for`; `refuses` is a list of terms.
+- **Portuguese and English function words are discarded.** In a mostly Portuguese collection English stopwords are rare, and IDF rewards rarity: `and` came to weigh more than `marca`.
+- **`refuses` filters manifest tags.** A tag from before the block that contradicts the refusal does not enter the corpus; that is how `lex-fridman` closed the leak of the tags `tecnologia` and `ia-filosofia-politica`. Matching is by **normalized exact equality**, so write a canonical term, not boundary prose: `keyword research tools` in the plural never filters a singular tag. The boundary in prose goes in `not_for`; `refuses` is a list of terms.
 - **The discarded function words include the intent verb**: `quero`, `quer`, `queria`, `gostaria`, `want`, `need` and inflections. See 3d.
 - **A spelled-out numeral in `serves` prose becomes a high-IDF token.** `kevin-indig` won a query about traffic drop after an update without matching `google`, `atualização` or `recuperar`; it scored on `cento`, coming from "as citações sobem cento e vinte" (citations rise a hundred and twenty). Write the number in digits, or rephrase.
 - **A `domains ∩ refuses` contradiction becomes a warning** on reindex. It is a warning, not an error: a gate that fails on a false positive teaches everyone to ignore warnings.
 
 ## Known debt
 
-`slug` and `display_name` are indexed, and a surname collides with a common Portuguese noun: "meu filho desiste na primeira dificuldade" falls on `mario-filho-data`, "a rocha da estratégia" on `melina-rocha`. There are 8 collisions hitting 15 clones.
+`slug` and `display_name` are indexed, and a surname collides with a common Portuguese noun: "meu filho desiste na primeira dificuldade" (my son gives up at the first difficulty) falls on `mario-filho-data`, "a rocha da estratégia" (the rock of the strategy) on `melina-rocha`. There are 8 collisions hitting 15 clones.
 
 The fix is to take the name out of the need corpus: search by name runs earlier, in the orchestrator's REQUESTED step. It is not safe while there are clones without a block: `billy-wilder` did not even have tags, and the name was his only anchor. Do it when the enrichment closes.

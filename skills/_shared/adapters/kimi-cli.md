@@ -220,7 +220,7 @@ Fail-open means a hook is an alert and a light guard, never the only barrier. Th
 ### Example 1: Squad capability
 
 ```bash
-# User: "transcrever vídeo do Instagram https://..."
+# User: "transcribe this Instagram video https://..."
 kimi -p "You are instagram-intelligence. Analyze video: https://..." \
   --output-format stream-json -m kimi-code/k3 --add-dir "$PROJECT"
 ```

@@ -20,14 +20,14 @@ import * as path from "node:path";
 
 const bm25 = require(path.join(import.meta.dir, "..", "..", "harness", "lib", "bm25.js"));
 
-test("o tokenizer dobra acento em vez de partir a palavra", () => {
+test("the tokenizer folds Portuguese accents instead of splitting the word", () => {
   expect(bm25.tokenize("perícia contábil")).toEqual(["pericia", "contabil"]);
   expect(bm25.tokenize("mudança de hábito")).toEqual(["mudanca", "habito"]); // "de" is a stopword
   // Accented and unaccented spellings of the same word have to match.
   expect(bm25.tokenize("liderança")).toEqual(bm25.tokenize("lideranca"));
 });
 
-test("palavra acentuada não vira fragmento de IDF nulo", () => {
+test("an accented Portuguese word does not become a null-IDF fragment", () => {
   // The old defect broke every accented word in two, and the second half was
   // usually a lone letter: `visualização` -> `visualiza`+`o`,
   // `liderança` -> `lideran`+`a`. One word has to yield ONE token.
@@ -36,7 +36,7 @@ test("palavra acentuada não vira fragmento de IDF nulo", () => {
   expect(bm25.tokenize("visualização e liderança")).toHaveLength(2); // the conjunction drops out as a stopword
 });
 
-test("singular e plural acentuados compartilham a raiz", () => {
+test("accented Portuguese singular and plural share the stem", () => {
   const [sing] = bm25.tokenize("hábito");
   const [plur] = bm25.tokenize("hábitos");
   expect(plur.startsWith(sing)).toBe(true); // before: `bito` vs `bitos` already diverged at the cut
@@ -51,69 +51,69 @@ const CLONE = {
   display_name: "Fixture",
   tags: [],
   match: {
-    one_liner: "Escreve identidade verbal de marca.",
-    domains: ["tom de voz de marca", "brand tone of voice"],
-    serves: "Escolha para manifesto e tom de voz.",
-    not_for: "Não faz resposta direta nem copy de conversão para funil de venda.",
-    refuses: ["resposta direta", "copy de conversão"],
+    one_liner: "Writes a brand's verbal identity.",
+    domains: ["brand tone of voice", "brand narrative"],
+    serves: "Pick for a manifesto and tone of voice.",
+    not_for: "Does not write direct response or conversion copy for a sales funnel.",
+    refuses: ["direct response", "conversion copy"],
     delegates_to: ["gary-halbert"],
   },
 };
 
-test("o corpus indexa o positivo e ignora recusa, delegação e refuses", () => {
+test("the corpus indexes the positive and ignores refusal, delegation and refuses", () => {
   const doc = buildCloneDocForTest(CLONE);
-  expect(doc.text).toContain("tom de voz");
+  expect(doc.text).toContain("tone of voice");
   expect(doc.text).toContain("manifesto");
   // What the clone refuses cannot become a signal that it serves for that.
-  expect(doc.text).not.toContain("resposta direta");
-  expect(doc.text).not.toContain("conversão");
+  expect(doc.text).not.toContain("direct response");
+  expect(doc.text).not.toContain("conversion");
   expect(doc.text).not.toContain("gary-halbert");
 });
 
-test("os campos negativos seguem disponíveis para quem chama", () => {
+test("the negative fields stay available to the caller", () => {
   // Out of the index, but not lost: the post-retrieval filter depends on them.
   const doc = buildCloneDocForTest(CLONE);
-  expect(doc.refuses).toEqual(["resposta direta", "copy de conversão"]);
+  expect(doc.refuses).toEqual(["direct response", "conversion copy"]);
   expect(doc.delegates_to).toEqual(["gary-halbert"]);
-  expect(doc.not_for).toContain("resposta direta");
+  expect(doc.not_for).toContain("direct response");
 });
 
-test("bloco legado sem `serves` continua indexando `when_to_use`", () => {
+test("a legacy block with no `serves` still indexes `when_to_use`", () => {
   // 171 blocks were written before the split and mix the two voices in a single
   // field. Discarding them outright would lose the positive signal they carry.
-  const legado = { ...CLONE, match: { ...CLONE.match, serves: null, when_to_use: "Escolha para naming e tagline." } };
-  expect(buildCloneDocForTest(legado).text).toContain("naming");
+  const legacy = { ...CLONE, match: { ...CLONE.match, serves: null, when_to_use: "Pick for naming and a tagline." } };
+  expect(buildCloneDocForTest(legacy).text).toContain("naming");
 });
 
-test("`serves` tem precedência sobre `when_to_use` quando ambos existem", () => {
-  const ambos = { ...CLONE, match: { ...CLONE.match, when_to_use: "texto legado que nao deve entrar" } };
-  const doc = buildCloneDocForTest(ambos);
+test("`serves` takes precedence over `when_to_use` when both exist", () => {
+  const both = { ...CLONE, match: { ...CLONE.match, when_to_use: "legacy text that must stay out" } };
+  const doc = buildCloneDocForTest(both);
   expect(doc.text).toContain("manifesto");
-  expect(doc.text).not.toContain("legado");
+  expect(doc.text).not.toContain("legacy");
 });
 
-test("tag do manifesto que contradiz `refuses` não é indexada", () => {
+test("a manifest tag that contradicts `refuses` is not indexed", () => {
   // Tags predate the routing block and sometimes contradict it.
-  // `nicholas-felton` carries the tag `hábitos` and declares refusing habit
+  // `nicholas-felton` carries the tag `hábitos` (habits) and declares refusing habit
   // change; without this filter the tag alone let it contest queries from
   // whoever has a habit method. Refusal rules over all that enters the corpus.
   const clone = {
     slug: "fixture-tags",
     display_name: "Fixture",
-    tags: ["hábitos", "dataviz", "registro"],
+    tags: ["habits", "dataviz", "logging"],
     match: {
-      one_liner: "Registra a própria vida em números.",
-      domains: ["relatório anual pessoal"],
-      refuses: ["hábitos", "mudança de hábito"],
+      one_liner: "Logs his own life in numbers.",
+      domains: ["personal annual report"],
+      refuses: ["habits", "habit change"],
     },
   };
   const doc = buildCloneDocForTest(clone);
   expect(doc.text).toContain("dataviz");   // conflict-free tag survives
-  expect(doc.text).toContain("registro");
-  expect(doc.text).not.toContain("hábitos"); // the one contradicting the refusal does not
+  expect(doc.text).toContain("logging");
+  expect(doc.text).not.toContain("habits"); // the one contradicting the refusal does not
 });
 
-test("o filtro de tag ignora acento e caixa", () => {
+test("the tag filter ignores accents and case (a Portuguese tag)", () => {
   const clone = {
     slug: "fixture-acento", display_name: "F", tags: ["Hábitos"],
     match: { one_liner: "x", domains: ["y"], refuses: ["habitos"] },
@@ -121,7 +121,7 @@ test("o filtro de tag ignora acento e caixa", () => {
   expect(buildCloneDocForTest(clone).text.toLowerCase()).not.toContain("bitos");
 });
 
-test("palavra funcional não pontua como palavra de conteúdo", () => {
+test("a function word does not score as a content word", () => {
   // IDF rewards rarity. In a mostly Portuguese collection the ENGLISH function
   // words are rare, so they scored as if they carried meaning: measured over
   // 542 clones, `and` (df 40) weighed 2.60 and `the` (df 53) weighed 2.32,
@@ -129,6 +129,7 @@ test("palavra funcional não pontua como palavra de conteúdo", () => {
   // document that just repeated "The Making of a Manager", matching `the`,
   // `of` and `a` — no content term in common.
   expect(bm25.tokenize("the making of a manager")).toEqual(["making", "manager"]);
+  // Portuguese function words drop out too: the library writes in both languages.
   expect(bm25.tokenize("para o time de criação")).toEqual(["time", "criacao"]);
   // A content word with a short spelling still gets in.
   expect(bm25.tokenize("uso de dados")).toContain("uso");

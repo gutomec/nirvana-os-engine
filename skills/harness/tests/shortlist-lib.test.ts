@@ -28,7 +28,7 @@ const registries = {
       "token-forge": { description: "Solana tokens.", capabilities: ["crypto.token.design"] },
     },
     capabilities: {
-      "investigation.case": [provider("sherlock-holmes-nirvana", "Investigate a case from fragments", ["investigar", "investigation", "evidence"])],
+      "investigation.case": [provider("sherlock-holmes-nirvana", "Investigate a case from fragments", ["investigate", "investigation", "evidence"])],
       "crypto.token.design": [provider("token-forge", "Design a token and its tokenomics", ["token", "tokenomics", "solana"])],
     },
     domains: {},
@@ -37,10 +37,12 @@ const registries = {
 
 describe("the named target", () => {
   const briefs = [
-    "roda o sherlock-holmes-nirvana para investigar o vazamento",
+    "run sherlock-holmes-nirvana to investigate the leak",
+    "use the investigation-bureau business on this case",
+    // A Portuguese request: a named target is found in any language.
     "use a empresa investigation-bureau neste caso",
-    "quero lançar meu jogo na Steam",
-    "use o token-forge e o sherlock-holmes-nirvana",
+    "I want to launch my game on Steam",
+    "use token-forge and sherlock-holmes-nirvana",
   ];
   for (const brief of briefs) {
     test(`matches the full router's Stage 0.5: ${brief}`, async () => {
@@ -53,8 +55,8 @@ describe("the named target", () => {
   }
 
   test("a squad named by slug is the target, and two named targets are none", () => {
-    expect(namedTarget("roda o sherlock-holmes-nirvana", registries)).toEqual({ kind: "squad", slug: "sherlock-holmes-nirvana" });
-    expect(namedTarget("use o token-forge e o sherlock-holmes-nirvana", registries)).toBeNull();
+    expect(namedTarget("run sherlock-holmes-nirvana", registries)).toEqual({ kind: "squad", slug: "sherlock-holmes-nirvana" });
+    expect(namedTarget("use token-forge and sherlock-holmes-nirvana", registries)).toBeNull();
   });
 
   test("the router no longer runs whole inside shortlist()", async () => {
@@ -62,7 +64,7 @@ describe("the named target", () => {
     let calls = 0;
     router.route = (...a: unknown[]) => { calls++; return original(...a); };
     try {
-      const s = await shortlist("roda o sherlock-holmes-nirvana para investigar", registries, { cloneRegistry: {} });
+      const s = await shortlist("run sherlock-holmes-nirvana to investigate", registries, { cloneRegistry: {} });
       expect(s.named).toEqual({ kind: "squad", slug: "sherlock-holmes-nirvana" });
       expect(s.squads.map((q) => q.slug)).toContain("sherlock-holmes-nirvana");
     } finally {
@@ -73,7 +75,7 @@ describe("the named target", () => {
 
   test("the clones the request names come from the registry it is given", async () => {
     const cloneRegistry = { "alex-hormozi": { slug: "alex-hormozi", display_name: "Alex Hormozi" } };
-    const s = await shortlist("uma oferta estilo Hormozi", registries, { cloneRegistry });
+    const s = await shortlist("an offer like Hormozi would write", registries, { cloneRegistry });
     expect(s.clones.named).toEqual(["alex-hormozi"]);
     expect(peopleFor(cloneRegistry)).toBe(peopleFor(cloneRegistry));
   });

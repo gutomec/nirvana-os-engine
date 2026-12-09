@@ -89,7 +89,7 @@ produces:
   - chain-indexer
   - deployment-runbook
   - jurisdiction-obligation-matrix
-keywords:
+keywords:   # Portuguese forms kept beside the English ones: discovery matches requests in either language
   - web3, web 3.0, blockchain, on-chain, onchain
   - smart contract, contrato inteligente, contratos inteligentes
   - solana, anchor, spl, program derived address, pda
@@ -103,11 +103,11 @@ keywords:
   - auditoria de contrato, contract audit, invariante, invariant
   - reentrância, reentrancia, reentrancy, overflow, oracle manipulation
 example_briefs:
-  - "Quero um marketplace onde o comprador só libera o pagamento quando recebe, e a taxa da plataforma sai automática"
+  - "Quero um marketplace onde o comprador só libera o pagamento quando recebe, e a taxa da plataforma sai automática"   # a Portuguese request
   - "Build a marketplace with escrow where funds release on delivery confirmation and the platform fee is taken on settlement"
-  - "Preciso de uma loja que aceite pagamento em cripto e entregue o produto digital na hora"
+  - "I need a store that takes crypto payments and delivers the digital product instantly"
   - "We need a system of accounts with balances on chain, where every movement reconciles against an off-chain ledger"
-  - "Quero tokenizar cotas de um fundo e controlar quem pode transferir para quem"
+  - "Tokenize a fund's shares and control who can transfer to whom"
   - "Same contract set, but deploy it on Solana instead of EVM"
   - "Audit this contract before we put real money in it"
 ```
@@ -219,7 +219,7 @@ The refusal is a feature and belongs in `not_for`, short enough to fire
 (≤25 chars each):
 
 ```
-not_for:
+not_for:   # Portuguese and English pairs: the guard fires in either language
   - novo mecanismo de consenso
   - new consensus mechanism
   - curva de amm inédita

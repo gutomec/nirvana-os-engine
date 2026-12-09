@@ -113,18 +113,20 @@ function getSegmenter() {
  *
  * The intent verbs are the same defect one layer up, and they arrived by way of
  * a rule meant to help. The routing contract asks each clone to declare the
- * symptom in the owner's own voice, and the owner's voice opens with "quero" or
- * "preciso" — so the scaffolding of the sentence entered the index. It is rare
+ * symptom in the owner's own voice, and in Portuguese that voice opens with
+ * "quero" (I want) or "preciso" (I need) — so the scaffolding of the sentence entered the index. It is rare
  * there, and IDF pays for rarity: measured over 542 clones, `quero` (df 7) weighed
  * 4.28 against 1.40 for `marca` (df 134). Three times the weight of the noun that
- * names the domain. A clone of search experimentation took second place on "quero
- * uma segunda opinião sobre uma escolha" — it owns none of those words except the
+ * names the domain. A clone of search experimentation took second place on "I want
+ * a second opinion on a choice" (a Portuguese brief) — it owns none of those words except the
  * verb, and vanishes from the top four once the verb is dropped.
  *
  * These are scaffolding in a query and never the subject of one. Ambiguous forms
- * stay in on purpose: `precisa` and `preciso` also read as adjectives ("uma
- * medição precisa"), `ajuda` and `help` are nouns in their own right.
+ * stay in on purpose: `precisa` and `preciso` also read as adjectives ("precise"),
+ * `ajuda` and `help` are nouns in their own right.
  */
+// Portuguese, English and Spanish function words: the library and many users
+// write in Portuguese. i18n-user-facing: stopword data matched against input
 const STOPWORDS = new Set([
   // pt
   'a', 'o', 'as', 'os', 'um', 'uma', 'uns', 'umas', 'de', 'do', 'da', 'dos', 'das',

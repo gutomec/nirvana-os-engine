@@ -108,26 +108,26 @@ export function runEval(): EvalResult {
     selfN++;
     const hits = bm25.query(idx, d.one_liner, { topK: 1 });
     if (hits[0]?.doc.slug === d.slug) selfOk++;
-    else selfFail.push(`${d.slug} -> ${hits[0]?.doc.slug ?? "(nada)"}`);
+    else selfFail.push(`${d.slug} -> ${hits[0]?.doc.slug ?? "(none)"}`);
   }
 
   // axis 2: need
   let needOk = 0;
   const needFail: string[] = [];
-  for (const [alvo, q] of NEED) {
+  for (const [target, q] of NEED) {
     const hits = bm25.query(idx, q, { topK: 1 });
-    if (hits[0]?.doc.slug === alvo) needOk++;
-    else needFail.push(`${alvo} <- perdeu para ${hits[0]?.doc.slug ?? "(nada)"} | ${q.slice(0, 55)}`);
+    if (hits[0]?.doc.slug === target) needOk++;
+    else needFail.push(`${target} <- lost to ${hits[0]?.doc.slug ?? "(none)"} | ${q.slice(0, 55)}`);
   }
 
   // axis 3: scaffold
   let scaffoldOk = 0;
   const scaffoldFail: string[] = [];
-  for (const [comV, semV] of SCAFFOLD) {
-    const a = bm25.query(idx, comV, { topK: 3 }).map((h: any) => h.doc.slug).join(",");
-    const b = bm25.query(idx, semV, { topK: 3 }).map((h: any) => h.doc.slug).join(",");
+  for (const [withVerb, withoutVerb] of SCAFFOLD) {
+    const a = bm25.query(idx, withVerb, { topK: 3 }).map((h: any) => h.doc.slug).join(",");
+    const b = bm25.query(idx, withoutVerb, { topK: 3 }).map((h: any) => h.doc.slug).join(",");
     if (a === b) scaffoldOk++;
-    else scaffoldFail.push(`COM[${a}] != SEM[${b}] | ${semV.slice(0, 45)}`);
+    else scaffoldFail.push(`WITH[${a}] != WITHOUT[${b}] | ${withoutVerb.slice(0, 45)}`);
   }
 
   return {

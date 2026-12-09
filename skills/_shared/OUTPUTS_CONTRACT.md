@@ -13,7 +13,7 @@ If a previous run wrote outputs into the squad dir (e.g. `<slug>/outputs/<run_id
 
 ```
 <projectRoot>/
-  outputs/<run_id>/                  ← ALL run artifacts go here. VISÍVEL (default), project-local. Never copied.
+  outputs/<run_id>/                  ← ALL run artifacts go here. VISIBLE (default), project-local. Never copied.
     brief.md
     HANDOFF.json
     audit.jsonl

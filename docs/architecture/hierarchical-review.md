@@ -250,10 +250,11 @@ deliberately weak artifact: six lines, a slugline and one sentence of
 description, `usou_referencia: none`. It returned
 `confirmed: []` and an `unconfirmed` entry citing the criterion by id, with:
 the line count and byte size, a quote of the offending line, the observation
-that "algo engraçado" is *the promise of a joke, not the joke*, and — the part
-that matters — **the criterion's own words turned back on the artifact**: *"o
-próprio critério declarado diz que 'a summary or an outline instead of a scene
-fails'; é exatamente esse o caso."* Its note caught that `usou_referencia: none`
+that "something funny" (the artifact was in Portuguese) is *the promise of a
+joke, not the joke*, and — the part that matters — **the criterion's own words
+turned back on the artifact**: *"the declared criterion itself says that 'a
+summary or an outline instead of a scene fails'; that is exactly the case here."*
+(translated from the seat's Portuguese). Its note caught that `usou_referencia: none`
 means the researcher's file was never read: a placeholder, not a weak draft.
 
 Thirty seconds. Fed through `team verdict`: score 0.00, blocking unconfirmed,

@@ -140,7 +140,7 @@ Forbidden in \`${squadDir}\`: edit, create, delete, rename or move any file, not
 the brief
 
 ## YOUR SUB-TASK
-Run YOUR specialty applied to the brief above. Write your deliverables under \`/out/dir\`, in the format your specialty calls for. When the brief's work lives in another folder (a project to review or fix, a new project to create), do that work there and list every path you created or changed. If the deliverable includes images, they are really generated images, never a placeholder or a generic SVG. Method and tools are yours. Deliverables follow the language of the request. Do not invoke the harness skill, and do not run \`nrv run\`/\`nrv dispatch\` for this same brief (anti-loop).
+Run YOUR specialty applied to the brief above. Write your deliverables under \`/out/dir\`, in the format your specialty calls for. When the brief's work lives in another folder (a project to review or fix, a new project to create), do that work there and list every path you created or changed. If the deliverable includes images, they are really generated images, never a placeholder or a generic SVG. Method and tools are yours. Deliverables follow the language of the request. A document governed by local law (a contract, a filing, a public bid) is in that jurisdiction's language; code, identifiers and file names are in English. Do not invoke the harness skill, and do not run \`nrv run\`/\`nrv dispatch\` for this same brief (anti-loop).
 
 If the brief mentions you by name (e.g. "use the brandcraft squad"), prioritize doing EXACTLY what the user asked in that paragraph. The user decides.
 
@@ -288,7 +288,7 @@ describe("buildSquadPrompt — the manifest the executor reads", () => {
       expect(fs.readFileSync(yamlPath, "utf8")).toContain(marker);
     }
     const p = buildSquadPrompt({
-      squadSlug: "guided", squadDir, brief: "analise a conta", outDir: "/out/dir",
+      squadSlug: "guided", squadDir, brief: "analyse the account", outDir: "/out/dir",
       cloneInjection: { block: "", decision: "DEFAULT" }, capabilityId: "analysis.report.produce",
     });
     const identity = p.slice(p.indexOf("## YOUR IDENTITY"), p.indexOf("## YOUR CAPABILITY"));
@@ -310,7 +310,7 @@ describe("buildSquadPrompt — the event-contract block (event-contract cut)", (
   test("a prompt built for a squad with a resolved capability contains the contract", () => {
     const squadDir = scaffoldCapabilitySquad(path.join(tmp, "squads"));
     const p = buildSquadPrompt({
-      squadSlug: "guided", squadDir, brief: "analise a conta", outDir: "/out/dir",
+      squadSlug: "guided", squadDir, brief: "analyse the account", outDir: "/out/dir",
       cloneInjection: { block: "", decision: "DEFAULT" },
       capabilityId: "analysis.report.produce", traceId: "01HZ-trace-x",
     });
@@ -351,7 +351,7 @@ describe("buildSquadPrompt — with a resolved capability", () => {
   test("the capability, its workflow and only the referenced components reach the prompt", () => {
     const squadDir = scaffoldCapabilitySquad(path.join(tmp, "squads"));
     const p = buildSquadPrompt({
-      squadSlug: "guided", squadDir, brief: "analise a conta", outDir: "/out/dir",
+      squadSlug: "guided", squadDir, brief: "analyse the account", outDir: "/out/dir",
       cloneInjection: { block: "", decision: "DEFAULT" },
       capabilityId: "analysis.report.produce",
     });

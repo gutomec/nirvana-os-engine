@@ -6,6 +6,17 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.25 — 2026-12-09
+
+O inglês é o idioma padrão do engine. Código, comentários, prompts, instruções de agentes, protocolos, exemplos, nomes de teste e o site público estão em inglês; o engine fala com cada pessoa no idioma dela, lido das mensagens dela (inglês quando não há nenhuma), e nunca o adivinha por um slug, uma pasta ou o locale da máquina.
+
+- **O que os workers recebem.** As entregas seguem o idioma do pedido. Um documento regido por lei local (contrato, petição, edital, formulário fiscal ou trabalhista) é escrito no idioma daquela jurisdição. Código, identificadores e nomes de arquivo ficam em inglês, a menos que a pessoa peça outro idioma.
+- **Sem padrões em português.** O resolvedor de locale sem uso, que caía em `pt-BR`, saiu, e o contrato de locale agora tem `en` como padrão. Os metadados de roteamento gerados para um mind-clone (`one_liner`, `serves`, `not_for`) saem em inglês; o método de uma cadeira é escrito no idioma da própria cadeira, inglês por padrão. O ativador de squads e o adaptador do Hermes tiram o idioma das mensagens do usuário.
+- **Os metadados de roteamento pedem inglês.** `example_briefs`, `keywords` e os `domains` de clone exigem inglês; outros idiomas são opcionais. Uma entidade da biblioteca escrita só em português continua validando, com o mesmo aviso de antes, que pode ir para o baseline.
+- **Entrada em qualquer idioma continua funcionando.** O português que o engine usa para casar entradas (stopwords, dobra de acentos, os marcadores dos clones, as palavras de aprovação) fica, rotulado como dado, então a biblioteca atual e os pedidos em português roteiam como antes. Pedidos de voz em inglês agora reconhecem a pessoa como o inglês escreve: "a Hormozi-style offer", "in the Hormozi style", "the Olivetto way".
+- **O site.** `index.html`, `install.html` e `beta.html` estão em inglês, com cópias em português (`*.pt-BR.html`) e um seletor de idioma; o inglês é o padrão. As páginas agora mostram a release estável atual.
+- **O gate de inglês ficou mais rígido.** O `check-english-source.ts` agora também lê `docs/`, `examples/`, os markdown da raiz e os títulos dos testes.
+
 ## 0.19.24 — 2026-12-09
 
 Uma entrega que o juiz não conseguiu avaliar deixa de ser dada como aprovada. Quando o juiz falha, estoura o tempo ou responde algo que não é veredito, o gate registra `not_assessed` com os arquivos e o motivo; a execução termina, mas nunca é selada nem anunciada como aprovada, e o cockpit não mostra mais uma entrega forçada como limpa. Com vários vereditos, vale o mais severo (`fail` acima de `not_assessed`, acima de `pass`). O status da entrega também traz `own_calls`: as escolhas que o brief não fez e o worker fez por conta própria, lidas das seções de premissas da entrega, das linhas do brief marcadas "(assumed)" e das premissas que um squad declara.

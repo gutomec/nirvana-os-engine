@@ -20,57 +20,57 @@ const require_ = createRequire(import.meta.url);
 const { seatSufficiency, sufficiencyOfFile, stripFrontmatter } = require_("../lib/seat-sufficiency.js");
 
 const DENSE_SHORT = `
-## Identidade
-Antagonista de qualidade. Derrubo entregas fracas antes do cliente.
+## Identity
+Quality antagonist. I knock down weak deliverables before the client sees them.
 
-## O que eu procuro
-1. Capacidade exposta sem evidência que a sustente no relatório final.
-2. Número redondo demais para ser medido — 90% sem denominador declarado.
-3. Conclusão que o próprio corpo do documento contradiz duas seções antes.
-4. Recomendação sem dono, sem prazo e sem critério de pronto verificável.
-5. Gráfico cujo eixo não começa em zero sem aviso explícito ao leitor.
+## What I look for
+1. A capability claimed with no evidence to back it in the final report.
+2. A number too round to have been measured: 90% with no stated denominator.
+3. A conclusion the document's own body contradicts two sections earlier.
+4. A recommendation with no owner, no deadline and no verifiable definition of done.
+5. A chart whose axis does not start at zero, with no explicit warning to the reader.
 
-## Como eu opero
-Nunca aprovo na primeira leitura. Sempre exijo a fonte primária.
+## How I operate
+I never approve on the first read. I always demand the primary source.
 `;
 
 const ROLE_LABEL = `
 # Traffic Specialist
-Crie o plano detalhado de tráfego com segmentação e orçamento.
+Create the detailed traffic plan with targeting and budget.
 `;
 
 const NOUN_CHECKLIST = `
 # Strategy Director
-Responsável pelo plano estratégico.
-1. Posicionamento
+Owns the strategic plan.
+1. Positioning
 2. Persona
-3. Funil
-4. Canais
-5. Orçamento
-6. Cronograma
-7. Métricas
-8. Riscos
-9. Concorrência
+3. Funnel
+4. Channels
+5. Budget
+6. Schedule
+7. Metrics
+8. Risks
+9. Competition
 10. Roadmap
 11. Stakeholders
-12. Relatórios
+12. Reports
 `;
 
 const PROSE_METHOD = `
-## Identidade
-${"Analiso alarmes falsos separando o padrão do ruído com método próprio. ".repeat(6)}
+## Identity
+${"I analyse false alarms by separating the pattern from the noise with my own method. ".repeat(6)}
 
-## Como decido
-${"A primeira pergunta é se o sinal se repete sob as mesmas condições de contorno. ".repeat(6)}
+## How I decide
+${"The first question is whether the signal repeats under the same boundary conditions. ".repeat(6)}
 
-## O que entrego
-${"Um laudo que qualquer engenheiro reproduz sem falar comigo, com a trilha completa. ".repeat(6)}
+## What I deliver
+${"A report any engineer can reproduce without talking to me, with the full trail. ".repeat(6)}
 
-## Limites
-${"Não estendo o laudo a domínios onde o sensor não foi calibrado por nós mesmos. ".repeat(6)}
+## Limits
+${"I do not extend the report to domains where we did not calibrate the sensor ourselves. ".repeat(6)}
 
-## Postura
-${"Escrevo para o operador de plantão, na língua do turno, sem jargão de comitê. ".repeat(6)}
+## Stance
+${"I write for the operator on duty, in the shift's language, with no committee jargon. ".repeat(6)}
 `;
 
 describe("the four calibration shapes", () => {
@@ -86,8 +86,8 @@ describe("the four calibration shapes", () => {
   });
 
   test("a noun checklist is thin — twelve numbered nouns carry no decisions", () => {
-    // The 30-char substance floor is what separates "1. Posicionamento" from
-    // "1. Capacidade exposta sem evidência…".
+    // The 30-char substance floor is what separates "1. Positioning" from
+    // "1. A capability claimed with no evidence…".
     const r = seatSufficiency(NOUN_CHECKLIST);
     expect(r.verdict).toBe("thin");
     expect(r.signals.decisionLines).toBe(0);
@@ -102,13 +102,13 @@ describe("the four calibration shapes", () => {
 });
 
 describe("the decision-line detectors", () => {
-  test("PT decimal comma counts as a threshold — rich files write 'F1 0,63'", () => {
+  test("a Portuguese decimal comma counts as a threshold — rich files write 'F1 0,63'", () => {
     const r = seatSufficiency("## Método\n## Critério\nAceito o modelo quando o F1 passa de 0,63 no conjunto de validação.\nRejeito abaixo disso.\nSempre com denominador.\nNunca sem baseline.\nMeço 2 vezes antes de reportar.");
     expect(r.verdict).toBe("sufficient");
   });
 
   test("table data rows count; separator rows do not", () => {
-    const body = "## Matriz\n## Uso\n| sinal | ação |\n|---|---|\n| queda > 20% | pausar campanha |\n| CPA acima do teto | trocar criativo |\n| ROAS < 1,2 | escalar para CEO |\n| fadiga 3 dias | rotacionar |\n| erro de pixel | abrir ticket |";
+    const body = "## Matrix\n## Use\n| signal | action |\n|---|---|\n| drop > 20% | pause campaign |\n| CPA above the ceiling | swap creative |\n| ROAS < 1.2 | escalate to CEO |\n| fatigue 3 days | rotate |\n| pixel error | open ticket |";
     const r = seatSufficiency(body);
     expect(r.verdict).toBe("sufficient");
   });
@@ -121,7 +121,7 @@ describe("the decision-line detectors", () => {
   });
 
   test("bold-line pseudo-headings count as structure", () => {
-    const body = "**Identidade**\nFaço o corte final.\n**Regras**\n1. Nunca aprovo sem ver a fonte primária do dado citado.\n2. Sempre confiro o denominador antes do percentual reportado.\n3. Rejeito média sem desvio quando a distribuição é assimétrica.\n4. Exijo critério de pronto por escrito antes de começar.\n5. Recuso escopo que muda depois do preço fechado.";
+    const body = "**Identity**\nI make the final cut.\n**Rules**\n1. I never approve without seeing the primary source of the cited data.\n2. I always check the denominator before the reported percentage.\n3. I reject a mean with no deviation when the distribution is skewed.\n4. I require a written definition of done before starting.\n5. I refuse scope that changes after the price is agreed.";
     expect(seatSufficiency(body).verdict).toBe("sufficient");
   });
 });

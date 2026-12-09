@@ -215,7 +215,7 @@ original's full path, and listed the decisions the squad made. The audit
 showed `brief_received`, `dispatch_squad` and `gate_passed` for each run.
 
 On 2026-11-25, same machine, the calls of section 4b, made with the app's own `openbot-cli` before `nrv bot` existed. "Estúdio de
-Imagem" is an agent on the ChatGPT provider (`gpt-6-luna`) that generates
+Imagem" (the agent's own Portuguese name, "Image Studio") is an agent on the ChatGPT provider (`gpt-6-luna`) that generates
 images with the provider's own image tool.
 
 | Call | Result | Time |

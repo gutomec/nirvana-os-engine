@@ -40,7 +40,7 @@ function project(id: string, files: Record<string, string>): string {
   return root;
 }
 
-const PROMPT = "PROTOCOL COMPLIANCE\nYOUR PERSONA\nMIND-CLONE LIBRARY\nMEMÓRIA DESTA ENTIDADE\n";
+const PROMPT = "PROTOCOL COMPLIANCE\nYOUR PERSONA\nMIND-CLONE LIBRARY\nTHIS ENTITY'S MEMORY\n";
 
 function zipOf(id: string, extra: string[] = []): { names: string[]; body: string } {
   const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "nrv-zip-")), `${id}.zip`);
@@ -55,35 +55,35 @@ function zipOf(id: string, extra: string[] = []): { names: string[]; body: strin
 describe("the run shape the API produces: artifacts flat, no deliverables folder", () => {
   const id = "nrv-test-flat-run";
   const files = {
-    "checklist-fechamento.md": "o trabalho real",
-    "plano-fiscal.md": "segunda entrega",
+    "closing-checklist.md": "the real work",
+    "tax-plan.md": "second deliverable",
     "agent-prompt.md": PROMPT,
-    "brief.md": "o pedido",
-    "CLAUDE.md": "o contrato do projeto",
-    "AGENTS.md": "o contrato do projeto",
-    "_SUMMARY.md": "promovido para campo do envelope",
+    "brief.md": "the request",
+    "CLAUDE.md": "the project contract",
+    "AGENTS.md": "the project contract",
+    "_SUMMARY.md": "promoted to an envelope field",
     "HANDOFF.json": "{}",
     "session.json": "{}",
     "_CLAIMS.json": "[]",
     "_STATUS.json": "{}",
     "solo-prompt.md": PROMPT,
     "participation.json": "{}",
-    "_work/rascunho.md": "o rascunho do próprio worker",
-    "_review/answer-0.txt": "o parecer do revisor",
+    "_work/draft.md": "the worker's own draft",
+    "_review/answer-0.txt": "the reviewer's opinion",
   };
 
   test("ships the work and nothing else", () => {
     project(id, files);
     const { names } = zipOf(id);
-    expect(names.map((n) => path.basename(n)).sort()).toEqual(["checklist-fechamento.md", "plano-fiscal.md"]);
+    expect(names.map((n) => path.basename(n)).sort()).toEqual(["closing-checklist.md", "tax-plan.md"]);
   });
 
   test("the employee prompt never leaves, which is the whole point", () => {
     project(id, files);
     const { body } = zipOf(id);
     expect(body).not.toContain("MIND-CLONE LIBRARY");
-    expect(body).not.toContain("MEMÓRIA DESTA ENTIDADE");
-    expect(body).toContain("o trabalho real");
+    expect(body).not.toContain("THIS ENTITY'S MEMORY");
+    expect(body).toContain("the real work");
   });
 
   test.each(["agent-prompt.md", "brief.md", "CLAUDE.md", "AGENTS.md", "_SUMMARY.md", "HANDOFF.json", "session.json",
@@ -97,7 +97,7 @@ describe("the run shape the API produces: artifacts flat, no deliverables folder
 
   test("the worker's scratch folder stays behind too", () => {
     project(id, files);
-    expect(zipOf(id).names.join(" ")).not.toContain("rascunho");
+    expect(zipOf(id).names.join(" ")).not.toContain("draft");
   });
 });
 
@@ -105,30 +105,30 @@ describe("the org chart's own shape", () => {
   test("one business: the deliverables folder is the product, rooted at itself", () => {
     const id = "nrv-test-one-biz";
     project(id, {
-      "businesses/acme/deliverables/relatorio.md": "a entrega",
-      "businesses/acme/deliverables/_SUMMARY.md": "o resumo do worker",
-      "businesses/acme/cards/copy.md": "o card de um squad",
+      "businesses/acme/deliverables/report.md": "the deliverable",
+      "businesses/acme/deliverables/_SUMMARY.md": "the worker's summary",
+      "businesses/acme/cards/copy.md": "a squad's card",
       "businesses/acme/solo-prompt.md": PROMPT,
       "agent-prompt.md": PROMPT,
-      "brief.md": "o pedido",
+      "brief.md": "the request",
     });
     const { names, body } = zipOf(id);
-    expect(names).toEqual(["deliverables/relatorio.md"]);
+    expect(names).toEqual(["deliverables/report.md"]);
     expect(body).not.toContain("MIND-CLONE LIBRARY");
   });
 
   test("several businesses: every one of them ships, and the scaffold still does not", () => {
     const id = "nrv-test-multi-biz";
     project(id, {
-      "businesses/acme/deliverables/relatorio.md": "entrega da acme",
-      "businesses/beta/deliverables/parecer.md": "entrega da beta",
+      "businesses/acme/deliverables/report.md": "acme's deliverable",
+      "businesses/beta/deliverables/opinion.md": "beta's deliverable",
       "agent-prompt.md": PROMPT,
-      "CLAUDE.md": "contrato",
+      "CLAUDE.md": "contract",
     });
     const { names, body } = zipOf(id);
     const base = names.map((n) => path.basename(n));
-    expect(base).toContain("relatorio.md");
-    expect(base).toContain("parecer.md");
+    expect(base).toContain("report.md");
+    expect(base).toContain("opinion.md");
     expect(base).not.toContain("agent-prompt.md");
     expect(base).not.toContain("CLAUDE.md");
     expect(body).not.toContain("MIND-CLONE LIBRARY");
@@ -138,7 +138,7 @@ describe("the org chart's own shape", () => {
 describe("--include-audit is a deliberate choice, not a hole", () => {
   test("it returns the audit trail and still never the prompt", () => {
     const id = "nrv-test-audit";
-    project(id, { "entrega.md": "o trabalho", "audit.jsonl": '{"event":"gate_passed"}', "agent-prompt.md": PROMPT });
+    project(id, { "deliverable.md": "the work", "audit.jsonl": '{"event":"gate_passed"}', "agent-prompt.md": PROMPT });
     const { names, body } = zipOf(id, ["--include-audit"]);
     const base = names.map((n) => path.basename(n));
     expect(base).toContain("audit.jsonl");
@@ -150,13 +150,13 @@ describe("--include-audit is a deliberate choice, not a hole", () => {
 describe("the tarball ships exactly what the zip ships", () => {
   test("--format=tgz: the same member list, run state left behind", () => {
     const id = "nrv-test-tgz";
-    project(id, { "relatorio.md": "o trabalho", "brief.md": "o pedido", "_SUMMARY.md": "resumo", "_work/rascunho.md": "rascunho", "site/index.html": "<p>ok</p>" });
+    project(id, { "report.md": "the work", "brief.md": "the request", "_SUMMARY.md": "summary", "_work/draft.md": "draft", "site/index.html": "<p>ok</p>" });
     const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "nrv-tgz-")), `${id}.tgz`);
     made.push(path.dirname(out));
     const r = spawnSync(process.execPath, [SCRIPT, id, "--format=tgz", `--output=${out}`], { encoding: "utf8", cwd: CWD });
     expect(r.status, r.stderr).toBe(0);
     // Relative name + cwd, as export.ts does: GNU tar (Git Bash) reads the ":" of `C:\...` as a remote host.
     const names = spawnSync("tar", ["-tzf", path.basename(out)], { encoding: "utf8", cwd: path.dirname(out) }).stdout.split(/\r?\n/).filter(Boolean).sort();
-    expect(names).toEqual([`${id}/relatorio.md`, `${id}/site/index.html`]);
+    expect(names).toEqual([`${id}/report.md`, `${id}/site/index.html`]);
   });
 });

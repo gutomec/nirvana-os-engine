@@ -4,6 +4,9 @@
   "use strict";
   var root = document.documentElement;
   var KEY = "nrv-theme";
+  /* Labels follow the page language: Portuguese on the pt-BR pages, English
+     everywhere else. i18n-user-facing */
+  var PT = /^pt\b/i.test(root.lang || "");
   try {
     var saved = localStorage.getItem(KEY);
     if (saved === "dark" || saved === "light") root.setAttribute("data-theme", saved);
@@ -15,7 +18,9 @@
     return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   }
   function label(btn) {
-    btn.setAttribute("aria-label", current() === "dark" ? "Mudar para o tema claro" : "Mudar para o tema escuro");
+    btn.setAttribute("aria-label", current() === "dark"
+      ? (PT ? "Mudar para o tema claro" : "Switch to light theme")
+      : (PT ? "Mudar para o tema escuro" : "Switch to dark theme"));
   }
   document.addEventListener("DOMContentLoaded", function () {
     var btn = document.getElementById("tt");

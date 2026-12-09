@@ -43,7 +43,7 @@ export function botsDir(): string {
   return envPath("BOTS_DIR") || path.join(envPath("NIRVANA_HOME") || os.homedir(), "bots");
 }
 
-/** A name as an id: "Estúdio de Imagem" → "estudio-de-imagem". */
+/** A name as an id: "Café Studio" → "cafe-studio". */
 export function botIdFor(name: string): string {
   return name.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48).replace(/-+$/, "");
 }

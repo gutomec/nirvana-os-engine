@@ -25,7 +25,7 @@ function adapter(available = true): GlanceAgentXCanaryAdapter {
     execute({ candidateRoot, signal }) {
       if (signal.aborted) return { ok: false, sessionId: null, error: "cancelled" };
       fs.mkdirSync(candidateRoot, { recursive: true });
-      fs.writeFileSync(path.join(candidateRoot, "result.md"), "# Resultado canário\n", "utf8");
+      fs.writeFileSync(path.join(candidateRoot, "result.md"), "# Canary result\n", "utf8");
       return { ok: true, sessionId: "session_test" };
     },
     evaluator: {
@@ -122,13 +122,13 @@ describe("Glance agent-x light canary", () => {
   test("message prepares one linked run, executes through adapter and survives restart", async () => {
     const { root, project, base } = await start(adapter());
     const conversation = await fetch(`${base}/api/v1/projects/${project.project_id}/conversations`, { method: "POST", headers: headers(base, "conversation"), body: "{}" }).then(r => r.json()) as any;
-    const response = await fetch(`${base}/api/v1/conversations/${conversation.conversation_id}/messages`, { method: "POST", headers: headers(base, "message-one"), body: JSON.stringify({ project_id: project.project_id, role: "user", content: "Produza o artifact", mode: "run" }) });
+    const response = await fetch(`${base}/api/v1/conversations/${conversation.conversation_id}/messages`, { method: "POST", headers: headers(base, "message-one"), body: JSON.stringify({ project_id: project.project_id, role: "user", content: "Produce the artifact", mode: "run" }) });
     expect(response.status).toBe(202);
     const receipt = await response.json() as any;
     expect(receipt.run.target).toEqual({ kind: "agent-x", slug: "agent-x" });
     expect(receipt.run.policySnapshotRef).toBe("gauntlet-light-canary");
     expect(receipt.message.run_id).toBe(receipt.run.runId);
-    const retry = await fetch(`${base}/api/v1/conversations/${conversation.conversation_id}/messages`, { method: "POST", headers: headers(base, "message-one"), body: JSON.stringify({ project_id: project.project_id, role: "user", content: "Produza o artifact", mode: "run" }) }).then(r => r.json()) as any;
+    const retry = await fetch(`${base}/api/v1/conversations/${conversation.conversation_id}/messages`, { method: "POST", headers: headers(base, "message-one"), body: JSON.stringify({ project_id: project.project_id, role: "user", content: "Produce the artifact", mode: "run" }) }).then(r => r.json()) as any;
     expect(retry.run.runId).toBe(receipt.run.runId);
     const transcript = await fetch(`${base}/api/v1/conversations/${conversation.conversation_id}`).then(r => r.json()) as any;
     expect(transcript.messages).toHaveLength(1);
@@ -160,7 +160,7 @@ describe("Glance agent-x light canary", () => {
   test("queued run can be cancelled without invoking the adapter", async () => {
     const { project, base } = await start(adapter());
     const conversation = await fetch(`${base}/api/v1/projects/${project.project_id}/conversations`, { method: "POST", headers: headers(base, "c3"), body: "{}" }).then(r => r.json()) as any;
-    const receipt = await fetch(`${base}/api/v1/conversations/${conversation.conversation_id}/messages`, { method: "POST", headers: headers(base, "cancel-me"), body: JSON.stringify({ project_id: project.project_id, content: "Brief cancelável", mode: "run" }) }).then(r => r.json()) as any;
+    const receipt = await fetch(`${base}/api/v1/conversations/${conversation.conversation_id}/messages`, { method: "POST", headers: headers(base, "cancel-me"), body: JSON.stringify({ project_id: project.project_id, content: "Cancellable brief", mode: "run" }) }).then(r => r.json()) as any;
     const cancelled = await fetch(`${base}/api/v1/runs/${receipt.run.runId}:cancel`, { method: "POST", headers: headers(base, "cancel-command"), body: JSON.stringify({ project_id: project.project_id }) });
     expect(cancelled.status).toBe(202);
     expect(((await cancelled.json()) as any).state).toBe("rolled_back");
@@ -173,7 +173,7 @@ describe("Glance child-process execution", () => {
     const projectId = project.project_id;
     const cnv = await conversation(base, projectId, "c-stream");
     const streaming = readStream(base, projectId, 0, seen => seen.some(event => event.type === "glance.child_exited"));
-    const { status, receipt } = await send(base, projectId, cnv, "m-stream", "Produza o relatório final");
+    const { status, receipt } = await send(base, projectId, cnv, "m-stream", "Produce the final report");
     expect(status).toBe(202);
     expect(receipt.capability).toBe("agent-x.gauntlet.light");
     const { seen, ids } = await streaming;
@@ -201,7 +201,7 @@ describe("Glance child-process execution", () => {
   test("the server answers while the child is running", async () => {
     const { project, base, state } = await startWithChild({ FAKE_CHILD_HOLD: "1" });
     const cnv = await conversation(base, project.project_id, "c-responsive");
-    const { receipt } = await send(base, project.project_id, cnv, "m-responsive", "Produza devagar");
+    const { receipt } = await send(base, project.project_id, cnv, "m-responsive", "Produce it slowly");
     const child = state(receipt.run.runId);
     await child.waitFor("holding");
     expect((await waitFor(base, project.project_id, receipt.run.runId, "running")).state).toBe("running");
@@ -221,7 +221,7 @@ describe("Glance child-process execution", () => {
   test("cancel during execution kills the child and settles cancelled", async () => {
     const { project, base, state } = await startWithChild({ FAKE_CHILD_HOLD: "1" });
     const cnv = await conversation(base, project.project_id, "c-cancel");
-    const { receipt } = await send(base, project.project_id, cnv, "m-cancel", "Produza e cancele");
+    const { receipt } = await send(base, project.project_id, cnv, "m-cancel", "Produce and cancel");
     const child = state(receipt.run.runId);
     await child.waitFor("holding");
     const cancelled = await fetch(`${base}/api/v1/runs/${receipt.run.runId}:cancel`, { method: "POST", headers: headers(base, "cancel-running"), body: JSON.stringify({ project_id: project.project_id }) });
@@ -265,7 +265,7 @@ describe("Glance child-process execution", () => {
     // The Message names the capability, so the Run's provenance does not depend on
     // which squads this machine has installed; the resolver's other rungs are proved
     // in capability-resolver.test.ts and glance-message-route.test.ts.
-    const squad = await send(base, projectId, cnv, "m-squad", "use squad brandcraft:branding.pdf_document.create: produza o manifesto");
+    const squad = await send(base, projectId, cnv, "m-squad", "use squad brandcraft:branding.pdf_document.create: produce the manifesto");
     expect(squad.status).toBe(202);
     expect(squad.receipt.run.target).toEqual({ kind: "squad", slug: "brandcraft", capabilityId: "branding.pdf_document.create" });
     expect(squad.receipt.run.policySnapshotRef).toBe("gauntlet-light-canary");
@@ -307,7 +307,7 @@ describe("Glance child-process execution", () => {
     const runner: GlanceExecutionRunner = { available: () => false, start() { throw new Error("must not start"); } };
     const { project, base } = await start(undefined, runner);
     const cnv = await conversation(base, project.project_id, "c-unavailable");
-    const { status, receipt } = await send(base, project.project_id, cnv, "m-unavailable", "Produza sem runtime");
+    const { status, receipt } = await send(base, project.project_id, cnv, "m-unavailable", "Produce with no runtime");
     expect(status).toBe(200);
     expect(receipt.queued).toBe(false);
     expect(receipt.run.state).toBe("rolled_back");

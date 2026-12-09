@@ -96,12 +96,13 @@ capabilities:
       ref: ii-media-analyst-analyze-video
       agent: ii-media-analyst
     examples:
-      - "transcrever vídeo do Instagram"
-      - "analisar criativos de campanha em vídeo"
-      - "extrair textos da tela de um Reel"
+      - "transcribe an Instagram video"
+      - "analyze video ad creatives"
+      - "extract the on-screen text from a Reel"
+      - "transcrever vídeo do Instagram"   # a Portuguese request: examples may be in any language
     not_for:
-      - "análise de vídeo de aula educacional com slides (use media.video.educational)"
-      - "transcrição puramente de áudio sem visual (use media.audio.transcribe)"
+      - "analysis of an educational lecture video with slides (use media.video.educational)"
+      - "audio-only transcription with no visuals (use media.audio.transcribe)"
     fidelity:
       ground_truth_dir: capabilities/media.video.analyze/ground-truth/
       eval_results: capabilities/media.video.analyze/eval-results.json
@@ -325,8 +326,8 @@ The registry is **cache, not source-of-truth**. Source of truth remains the `squ
         "squad": "instagram-intelligence-nirvana",
         "description": "Analyze video file with multimodal LLM...",
         "domains": ["media", "content"],
-        "examples": ["transcrever vídeo do Instagram", "analisar criativos..."],
-        "not_for": ["análise de aula longa..."],
+        "examples": ["transcribe an Instagram video", "analyze video ad creatives..."],
+        "not_for": ["analysis of a long lecture..."],
         "fidelity_status": "validated",
         "invoke": {"type": "task", "ref": "...", "agent": "..."},
         "score_boost": 1.0
@@ -491,15 +492,15 @@ v5 makes failure-modes explicit. The discovery protocol MUST emit a clearly type
 
 The original v4 failure case ("user asks for video analysis, system silently invokes wrong squad") becomes impossible in v5 because:
 
-1. The capability `media.video.analyze` has explicit `not_for` entries excluding "aula educacional".
-2. Tier 1 BM25 match against "vídeo de aula educacional" returns score < 0.80 because of penalty from `not_for`.
+1. The capability `media.video.analyze` has explicit `not_for` entries excluding "educational lecture".
+2. Tier 1 BM25 match against "educational lecture video" returns score < 0.80 because of penalty from `not_for`.
 3. Discovery emits `NO_MATCH` with suggestion: "Create capability `media.video.educational` or use `media.video.analyze` with adaptation."
 4. The harness shows this to the user instead of guessing.
 
 ### 24.6 Discovery CLI
 
 ```bash
-$ squads find "transcrever vídeo do Instagram"
+$ squads find "transcribe an Instagram video"
 {
   "signal": "MATCH_HIGH",
   "capability": "media.video.analyze",
@@ -508,14 +509,14 @@ $ squads find "transcrever vídeo do Instagram"
   "invoke": {"type": "task", "ref": "ii-media-analyst-analyze-video", "agent": "ii-media-analyst"}
 }
 
-$ squads find "preciso analisar vídeo de aula educacional com slides"
+$ squads find "I need to analyze an educational lecture video with slides"
 {
   "signal": "NO_MATCH",
   "best_score": 0.62,
   "suggestion": "No capability indexed for educational video analysis. Closest match was 'media.video.analyze' but it explicitly excludes this case (see not_for). Consider creating capability 'media.video.educational' or invoking 'media.video.analyze' with explicit override."
 }
 
-$ squads find "fazer copy de página de vendas"
+$ squads find "write sales page copy"
 {
   "signal": "MATCH_AMBIGUOUS",
   "candidates": [
@@ -1010,21 +1011,21 @@ Capabilities are atomic. Business workflows that span multiple capabilities belo
 
 ## §27 Output Humanization (P11)
 
-P11 estende os princípios do v4 (P1-P10):
+P11 extends the v4 principles (P1-P10):
 
-> **P11 Output Humanization** — Outputs voltados a humanos saem humanizados **na origem**, sem marcadores típicos de texto gerado por IA (em-dash excessivo, palavras órfãs em quebras de linha, "rule of three", parallelismos negativos, vocabulário inflacionado). O conteúdo factual permanece intacto; o estilo já nasce ajustado.
+> **P11 Output Humanization**: human-facing outputs come out humanized **at the source**, without the typical markers of machine-generated text (excessive em dashes, orphan words at line breaks, "rule of three", negative parallelisms, inflated vocabulary). The factual content stays intact; the style is right from the start.
 
-### 27.1 Mecanismo (writing contract)
+### 27.1 Mechanism (writing contract)
 
-A humanização **não é** um passo posterior à geração, nem um campo por capability, nem uma skill. As regras de escrita (writing contract) vivem nos memory files de runtime (`CLAUDE.md` / `AGENTS.md` / `GEMINI.md`) e entram no contexto de **todo agente despachado**, que produz prosa humanizada desde o primeiro token. Não existe `humanize` em `capabilities[]` (o schema enforced rejeita o campo), nem pós-processamento de adapter, nem a antiga skill `humanizer`.
+Humanization is **not** a step after generation, nor a per-capability field, nor a skill. The writing rules (the writing contract) live in the runtime memory files (`CLAUDE.md` / `AGENTS.md` / `GEMINI.md`) and enter the context of **every dispatched agent**, which writes humanized prose from the first token. There is no `humanize` in `capabilities[]` (the enforced schema rejects the field), no adapter post-processing, and no longer a `humanizer` skill.
 
-### 27.2 Por que na origem
+### 27.2 Why at the source
 
-Prevenção em vez de correção. O contrato fica no prefixo estável carregado pelo runtime: custo zero de tokens por dispatch (cache hit) e sem a etapa frágil de "reescrever depois". Texto que nasce certo dispensa passada de limpeza.
+Prevention instead of correction. The contract sits in the stable prefix the runtime loads: zero tokens per dispatch (cache hit) and no fragile "rewrite later" step. Text that is born right needs no cleanup pass.
 
 ### 27.3 Cross-protocol
 
-A política completa fica em **Business Protocol v1 §10.7** (BP13). Squads herdam essa política quando rodam dentro de uma business; squads standalone aplicam o mesmo writing contract via memory file do runtime.
+The full policy is in **Business Protocol v1 §10.7** (BP13). Squads inherit it when they run inside a business; standalone squads apply the same writing contract through the runtime's memory file.
 
 ---
 

@@ -42,11 +42,11 @@ if (state) {
 }
 const emit = (event) => process.stdout.write(JSON.stringify(event) + "\n");
 emit({ type: "system", subtype: "init", session_id: sessionId, cwd: process.cwd() });
-const reply = (resumed ? "Continuando a sessão " + resumed + ". " : "") + "Resposta para: " + prompt.trim();
+const reply = (resumed ? "Continuing session " + resumed + ". " : "") + "Reply to: " + prompt.trim();
 for (const word of reply.split(" ")) {
   emit({ type: "stream_event", session_id: sessionId, event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: word + " " } } });
 }
-emit({ type: "assistant", session_id: sessionId, message: { role: "assistant", content: [{ type: "tool_use", id: "toolu_fake", name: "Bash", input: { command: ${JSON.stringify(FAKE_CLAUDE_TOOL_COMMAND)}, description: "Busca no catálogo" } }] } });
+emit({ type: "assistant", session_id: sessionId, message: { role: "assistant", content: [{ type: "tool_use", id: "toolu_fake", name: "Bash", input: { command: ${JSON.stringify(FAKE_CLAUDE_TOOL_COMMAND)}, description: "Searches the catalog" } }] } });
 if (state && fs.existsSync(path.join(state, "hold"))) {
   process.on("SIGTERM", () => { mark("killed"); process.exit(143); });
   fs.writeFileSync(path.join(state, "pid"), String(process.pid));

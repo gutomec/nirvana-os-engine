@@ -66,40 +66,43 @@ unless a project override says otherwise.
 
 ## 4. `keywords` — multilingual synonym groups
 
-BM25 does no stemming and no translation: `ebook` and `livro digital` are
-strangers, `revisão` and `revisao` converge only inside the BM25 tokenizer
-(accent folding) but **not** in the substring matchers (`not_for` penalty,
-auto_routes). So:
+BM25 does no stemming and no translation: `ebook` and `digital book` are
+strangers, and an accented spelling converges with its unaccented form only
+inside the BM25 tokenizer (accent folding), **not** in the substring matchers
+(`not_for` penalty, auto_routes). So:
 
-- **Each concept ships as a group**: the EN form, the PT form (and ES where the
-  audience makes it natural), and the accented **and** unaccented spellings when
-  diacritics occur. Example group for one concept:
-  `["ebook", "e-book", "livro digital", "libro digital"]`; for another:
-  `["code review", "revisão de código", "revisao de codigo"]`.
+- **Each concept ships as a group**: the English form is required; add the
+  forms of other languages the entity's audience types (optional, welcome),
+  with the accented **and** unaccented spellings when diacritics occur. Example
+  group: `["ebook", "e-book", "digital book"]`; with a Portuguese audience,
+  the same group also carries `"livro digital"` (a Portuguese form).
 - Include the layperson's word next to the practitioner's: `casting` **and**
-  `diretora de elenco`; `IA` **and** `inteligência artificial` **and** `AI`.
+  `casting director`; `AI` **and** `artificial intelligence` **and** `machine learning`.
 - Cover the inflections users actually type (no stemming): `screen`/`screens`,
-  `fontes`/`tipografia`.
+  `font`/`fonts`/`typography`.
 - Item length 2–60 chars. Capability ≤60 items (`capability_keywords_max`),
   business ≤100 (`business_keywords_max`). Keywords are indexed with weight ×3 —
   the strongest signal you control; spend the budget on distinct concepts, not
   on a fourth synonym of a concept already covered twice.
 
-## 5. `example_briefs` — real user asks, both languages, both verb forms
+## 5. `example_briefs` — real user asks, English first, both verb forms
 
 `example_briefs` are indexed verbatim (weight ×2), they build the eval golden
 set (`harness/scripts/build-golden-set.ts`), and they are the input of the
 self-retrieval gate (§9). They are the single highest-leverage field.
 
-- **At least 3 briefs; at least one EN and one PT.**
+- **At least 3 briefs; at least one in English.** Briefs in other languages are
+  optional and welcome when the entity's audience writes in them.
 - **Phrase them as a real user would** — symptom language, first person, the
-  panic wording: "meu app está confuso e ninguém completa a tarefa", "our
+  panic wording: "my app is confusing and nobody finishes the checkout", "our
   organic traffic dropped 60% after the last Google update". Not catalog
   language ("execute heuristic evaluation workflow").
-- **Cover conjugated AND infinitive verb forms** across the set: one brief with
-  "escreva um ebook…", another with "quero escrever um ebook…" / "write an
-  ebook…". The BM25 tokenizer discards bare intent verbs (`quero`, `want`,
-  `need`) but not conjugations of content verbs — declare the forms people type.
+- **Cover the verb forms people type** across the set: one brief with "write an
+  ebook…", another with "I'm writing an ebook and need…". The BM25 tokenizer
+  discards bare intent verbs (`want`, `need`) but not inflections of content
+  verbs — declare the forms people type. Languages with rich conjugation need
+  this most: "escreva um ebook" and "escrever um ebook" (Portuguese) are
+  different tokens.
 - Each brief 20–1000 chars (`*_example_briefs_item_max`). Business ≤30 briefs
   (`business_example_briefs_max`), capability ≤20 (`capability_example_briefs_max`).
 - **Never put the entity's own slug inside an example brief.** The router's
@@ -116,10 +119,10 @@ is **not** BM25-indexed — it is metadata read after retrieval — so it is saf
 name refused territory here (and only here).
 
 - **Each entry: 2–4 content words** (min 5 chars), exactly the substring a brief
-  would contain: `"fiction ghostwriting"`, `"video promocional"`, `"código"`.
-- **One concept per entry.** EN and PT forms are separate entries. Accented and
-  unaccented forms are separate entries (substring matching does NOT fold
-  accents): `"revisão de código"` and `"revisao de codigo"`.
+  would contain: `"fiction ghostwriting"`, `"promo video"`, `"source code"`.
+- **One concept per entry.** Each language's form is a separate entry. Accented
+  and unaccented forms are separate entries (substring matching does NOT fold
+  accents): `"café menu"` and `"cafe menu"`.
 - No parentheses, no "(use X instead)" suffixes, no arrows — anything appended
   makes the whole entry unmatchable. If users need to know who owns the refused
   territory, that owner's own metadata is where they will find it; the agentic
@@ -133,15 +136,16 @@ on the brief** — a conjugation-brittle pattern silently disables the route.
 
 - **Derive each pattern from the example_briefs**, then verify: every
   example_brief the route should catch must make the regex fire.
-- **Match infinitive AND conjugated forms** with stems, never a single form:
-  `\b(escrev\w*|redig\w*|write|writing)\b.*\b(ebook|e-?book|livro)\b` — the stem
-  `escrev\w*` covers escrever / escreva / escrevo / escrevendo.
-- Cover EN and PT in the same pattern (alternation), plus unaccented variants
-  where diacritics occur (`código|codigo`).
+- **Match every verb form** with stems, never a single form:
+  `\b(writ\w*|draft\w*)\b.*\b(ebook|e-?book)\b` — the stem `writ\w*` covers
+  write / writes / writing / written.
+- Cover the English form and every other language the example_briefs use in the
+  same pattern (alternation), plus unaccented variants where diacritics occur:
+  `\b(writ\w*|escrev\w*)\b` also catches the Portuguese escrever / escreva.
 - Do not write the `(?i)` inline flag — the router compiles with `i` already and
   strips the prefix for JS compatibility. Write plain patterns.
 - Anchor patterns on **content nouns + verb stems**, never on scaffold words
-  ("quero", "preciso", "please") — scaffolding is what varies most across users.
+  ("want", "need", "please") — scaffolding is what varies most across users.
 
 ## 8. Mind-clones — the `routing:` block is mandatory
 
@@ -150,8 +154,9 @@ is mandatory. The full contract is `MIND_CLONE_ROUTING_CONTRACT.md`; creation
 flows enforce at minimum:
 
 - `one_liner` ≤120 chars — who the clone is + the choice it is *the* answer for.
-- `domains`: 20–30 items, each concept as **EN + PT pairs (separate items)**,
-  including symptom-phrased items in the owner's voice (clone contract rule 3d).
+- `domains`: 20–30 items, English first; a clone authored in another language
+  also carries that language's form of each concept as a separate item.
+  Include symptom-phrased items in the owner's voice (clone contract rule 3d).
 - `serves`: affirmation only, ≤~500 tokens (rule 3e — longer dilutes).
 - `not_for`, `refuses`: never indexed; write refusals there and nowhere else
   (rule 3). Name the better-fitting neighbor IN PROSE inside `not_for` —

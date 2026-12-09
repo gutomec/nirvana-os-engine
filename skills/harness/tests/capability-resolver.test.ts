@@ -25,19 +25,19 @@ function registry(): SquadsCapabilityRegistry {
     capabilities: {
       "branding.pdf_document.create": [{
         squad: "brandcraft", description: "Produce a branded PDF document from a manifesto.",
-        keywords: ["pdf", "documento"], examples: ["brand book in PDF"], produces: ["pdf"], domains: ["branding"],
+        keywords: ["pdf", "document"], examples: ["brand book in PDF"], produces: ["pdf"], domains: ["branding"],
       }],
       "branding.pptx_deck.create": [{
         squad: "brandcraft", description: "Produce a branded PowerPoint deck for a pitch.",
-        keywords: ["pptx", "deck", "apresentacao"], examples: ["investor deck"], produces: ["pptx"], domains: ["branding"],
+        keywords: ["pptx", "deck", "presentation"], examples: ["investor deck"], produces: ["pptx"], domains: ["branding"],
       }],
       "branding.brand.audit": [{
         squad: "brandcraft", description: "Audit an existing brand against its own guidelines.",
-        keywords: ["auditoria"], examples: ["audit the brand"], produces: ["report"], domains: ["branding"],
+        keywords: ["audit"], examples: ["audit the brand"], produces: ["report"], domains: ["branding"],
       }],
       "commerce.storefront.build": [{
         squad: "solo-shop", description: "Build a storefront for a single-owner shop.",
-        keywords: ["loja"], examples: ["open a store"], produces: ["site"], domains: ["commerce"],
+        keywords: ["store"], examples: ["open a store"], produces: ["site"], domains: ["commerce"],
       }],
     },
   };
@@ -70,7 +70,7 @@ describe("parseSquadTarget — the `<slug>[:<capabilityId>]` grammar", () => {
 describe("resolveSquadCapability — the ladder", () => {
   test("explicit: the user's capability wins over every other rung", () => {
     const { events, audit } = sink();
-    const r = resolveSquadCapability({ slug: "brandcraft", brief: "faça uma auditoria de marca", explicit: "branding.pptx_deck.create", registry: registry(), audit });
+    const r = resolveSquadCapability({ slug: "brandcraft", brief: "run a brand audit", explicit: "branding.pptx_deck.create", registry: registry(), audit });
     expect(r.capabilityId).toBe("branding.pptx_deck.create");
     expect(r.source).toBe("explicit");
     expect(r.warning).toBeUndefined();
@@ -95,16 +95,16 @@ describe("resolveSquadCapability — the ladder", () => {
 
   test("bm25: the brief picks among the squad's own capabilities, and only its own", () => {
     const { events, audit } = sink();
-    const deck = resolveSquadCapability({ slug: "brandcraft", brief: "monte o deck pptx da apresentação para investidores", registry: registry(), audit });
+    const deck = resolveSquadCapability({ slug: "brandcraft", brief: "build the pptx deck for the investor presentation", registry: registry(), audit });
     expect(deck).toMatchObject({ capabilityId: "branding.pptx_deck.create", source: "bm25" });
     expect(deck.score).toBeGreaterThan(0);
     expect(events[0].payload).toMatchObject({ source: "bm25", capability_id: "branding.pptx_deck.create" });
 
-    const audited = resolveSquadCapability({ slug: "brandcraft", brief: "quero uma auditoria da marca", registry: registry() });
+    const audited = resolveSquadCapability({ slug: "brandcraft", brief: "I want an audit of the brand", registry: registry() });
     expect(audited.capabilityId).toBe("branding.brand.audit");
 
     // A brief that would win another squad's capability never leaves this squad.
-    const foreign = resolveSquadCapability({ slug: "brandcraft", brief: "abrir uma loja online", registry: registry() });
+    const foreign = resolveSquadCapability({ slug: "brandcraft", brief: "open an online store", registry: registry() });
     expect(registry().squads!.brandcraft.capabilities).toContain(foreign.capabilityId);
   });
 
@@ -115,7 +115,7 @@ describe("resolveSquadCapability — the ladder", () => {
 
   test("legacy: a v4 squad that declares no capabilities keeps squad.execute", () => {
     const { events, audit } = sink();
-    const r = resolveSquadCapability({ slug: "v4-legacy", brief: "qualquer coisa", registry: registry(), audit });
+    const r = resolveSquadCapability({ slug: "v4-legacy", brief: "anything at all", registry: registry(), audit });
     expect(r).toMatchObject({ capabilityId: LEGACY_CAPABILITY_ID, source: "legacy", declared: [] });
     expect(events[0].payload).toMatchObject({ source: "legacy", capability_id: "squad.execute", declared_count: 0 });
   });

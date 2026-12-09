@@ -93,7 +93,7 @@ function fixture() {
   const conversations = new ConversationService(path.join(root, ".nirvana", "control-plane.sqlite"));
   closers.push(() => { kernel.close(); conversations.close(); });
   const conversation = conversations.create("prj_route", "Route", "cnv_route");
-  const message = conversations.append({ conversationId: conversation.conversation_id, projectId: "prj_route", role: "user", content: "Produza a landing page da clínica", messageId: "msg_route" });
+  const message = conversations.append({ conversationId: conversation.conversation_id, projectId: "prj_route", role: "user", content: "Produce the clinic's landing page", messageId: "msg_route" });
   const { runner, starts } = fakeRunner();
   const queue = (router: MessageRouter | undefined, audit: ReturnType<typeof auditSink>, settings: MessageRoutingSettings = AGENTIC) => {
     const instance = new AgentXCanaryQueue(kernel, conversations, undefined, runner, { router, audit: audit.sink, resolveCapability: CAPABILITY_SEAM, settingsFor: () => settings });
@@ -141,10 +141,10 @@ describe("resolveMessageTarget", () => {
   test("(b) a decision with primary_business resolves a business Run: the receipt is immediate, the queue routes and starts the business child", async () => {
     const audit = auditSink();
     const { router, calls } = fakeRouter(decision({ primary_business: "web-studio", mandatory_squads: ["landing-lab"] }));
-    const resolution = await resolveMessageTarget("Produza a landing page da clínica", deps(router, audit));
+    const resolution = await resolveMessageTarget("Produce the clinic's landing page", deps(router, audit));
     expect(resolution.target).toEqual({ kind: "business", slug: "web-studio" });
     expect(resolution.route).toEqual({ source: "router", rationale: "OBJECT=landing page, THEME=health." });
-    expect(calls).toEqual([{ brief: "Produza a landing page da clínica", projectId: "prj_route", projectRoot: "/tmp/prj_route", traceId: "run_trace" }]);
+    expect(calls).toEqual([{ brief: "Produce the clinic's landing page", projectId: "prj_route", projectRoot: "/tmp/prj_route", traceId: "run_trace" }]);
     expect(audit.named("auto_route_selected")[0].payload).toMatchObject({ source: "router", plan_source: "decision-business", target_kind: "business", target_slug: "web-studio",
       decision_kind: "decision", rationale: "OBJECT=landing page, THEME=health.", trace_id: "run_trace", cost_usd: 0.01, duration_ms: 5 });
 
@@ -167,7 +167,7 @@ describe("resolveMessageTarget", () => {
     await waitUntil(() => fx.starts.length === 1, "the business child to start");
     queue.shutdown();
     expect(calls).toHaveLength(2);
-    expect(calls[1]).toMatchObject({ brief: "Produza a landing page da clínica", projectId: "prj_route", projectRoot: fx.root, traceId: receipt.run.runId });
+    expect(calls[1]).toMatchObject({ brief: "Produce the clinic's landing page", projectId: "prj_route", projectRoot: fx.root, traceId: receipt.run.runId });
     expect(fx.starts[0].target).toEqual({ kind: "business", slug: "web-studio" });
     const run = fx.run(receipt.run.runId);
     expect(run.target).toEqual({ kind: "business", slug: "web-studio" });
@@ -189,14 +189,14 @@ describe("resolveMessageTarget", () => {
   test("(c) a squad-only decision resolves a squad Run with squad.execute; several mandatory squads fall to agent-x", async () => {
     const audit = auditSink();
     const { router } = fakeRouter(decision({ mandatory_squads: ["brandcraft"], rationale: "OBJECT=branding PDF, THEME=none." }));
-    const resolution = await resolveMessageTarget("Produza o PDF da marca", deps(router, audit));
+    const resolution = await resolveMessageTarget("Produce the brand PDF", deps(router, audit));
     expect(resolution.target).toEqual({ kind: "squad", slug: "brandcraft", capabilityId: "squad.execute" });
     expect(resolution.route).toEqual({ source: "router", rationale: "OBJECT=branding PDF, THEME=none." });
     expect(audit.named("auto_route_selected")[0].payload).toMatchObject({ source: "router", plan_source: "decision-squads", target_kind: "squad", target_slug: "brandcraft" });
 
     const fx = fixture();
     const queue = fx.queue(router, auditSink());
-    const receipt = await fx.submit(queue, "Produza o PDF da marca", "squad");
+    const receipt = await fx.submit(queue, "Produce the brand PDF", "squad");
     expect(receipt.run.route).toBeUndefined();
     await waitUntil(() => fx.starts.length === 1, "the squad child to start");
     queue.shutdown();
@@ -205,7 +205,7 @@ describe("resolveMessageTarget", () => {
     expect(run.target).toEqual({ kind: "squad", slug: "brandcraft", capabilityId: "squad.execute" });
     expect(run.route!.source).toBe("router");
 
-    const several = await resolveMessageTarget("Produza o PDF da marca", deps(fakeRouter(decision({ mandatory_squads: ["brandcraft", "doc-factory"] })).router, auditSink()));
+    const several = await resolveMessageTarget("Produce the brand PDF", deps(fakeRouter(decision({ mandatory_squads: ["brandcraft", "doc-factory"] })).router, auditSink()));
     expect(several.target).toEqual(AGENT_X);
     expect(several.route.source).toBe("fallback");
     expect(several.refused).toBeUndefined();
@@ -214,7 +214,7 @@ describe("resolveMessageTarget", () => {
 
   test("(d) no_match refuses the Run instead of running agent-x: the resolution names no dispatchable target and carries the router's answer", async () => {
     const audit = auditSink();
-    const resolution = await resolveMessageTarget("Quais empresas eu tenho?", deps(fakeRouter(decision({ kind: "no_match", rationale: "OBJECT=unknown. Nothing delivers it." })).router, audit));
+    const resolution = await resolveMessageTarget("Which businesses do I have?", deps(fakeRouter(decision({ kind: "no_match", rationale: "OBJECT=unknown. Nothing delivers it." })).router, audit));
     expect(resolution.target).toEqual(AGENT_X);
     expect(resolution.route).toEqual({ source: "fallback", rationale: "router no_match: OBJECT=unknown. Nothing delivers it." });
     expect(resolution.refused).toBe("no_dispatchable_target");
@@ -224,7 +224,7 @@ describe("resolveMessageTarget", () => {
 
   test("(e) a router that throws or hangs falls to agent-x and agentic_route_failed carries the Message's trace", async () => {
     const thrown = auditSink();
-    const failed = await resolveMessageTarget("Produza", deps(fakeRouter(new Error("digest exploded")).router, thrown));
+    const failed = await resolveMessageTarget("Produce", deps(fakeRouter(new Error("digest exploded")).router, thrown));
     expect(failed.target).toEqual(AGENT_X);
     expect(failed.refused).toBeUndefined();
     expect(failed.route.source).toBe("fallback");
@@ -234,7 +234,7 @@ describe("resolveMessageTarget", () => {
 
     const hung = auditSink();
     const started = Date.now();
-    const timedOut = await resolveMessageTarget("Produza", deps(fakeRouter("hang").router, hung, AGENTIC, 20));
+    const timedOut = await resolveMessageTarget("Produce", deps(fakeRouter("hang").router, hung, AGENTIC, 20));
     expect(Date.now() - started).toBeLessThan(MESSAGE_ROUTE_TIMEOUT_MS);
     expect(timedOut.target).toEqual(AGENT_X);
     expect(timedOut.route.rationale).toContain("timed out after 20 ms");
@@ -242,7 +242,7 @@ describe("resolveMessageTarget", () => {
 
     // A transport failure the router already recorded itself is not recorded twice.
     const recorded = auditSink();
-    const transport = await resolveMessageTarget("Produza", deps(fakeRouter(decision({ ok: false, kind: "no_match", error: "router run failed" })).router, recorded));
+    const transport = await resolveMessageTarget("Produce", deps(fakeRouter(decision({ ok: false, kind: "no_match", error: "router run failed" })).router, recorded));
     expect(transport.target).toEqual(AGENT_X);
     expect(transport.refused).toBeUndefined();
     expect(transport.route.rationale).toContain("router run failed");
@@ -251,16 +251,16 @@ describe("resolveMessageTarget", () => {
 
   test("(f) the cards mode asks the router like agentic; routing.on_router_failure=fail refuses the Run instead of falling to agent-x", async () => {
     const { router, calls } = fakeRouter(decision({ primary_business: "web-studio" }));
-    const routed = await resolveMessageTarget("Produza", deps(router, auditSink(), { mode: "cards", onRouterFailure: "agent-x-only" }));
+    const routed = await resolveMessageTarget("Produce", deps(router, auditSink(), { mode: "cards", onRouterFailure: "agent-x-only" }));
     expect(routed.target).toMatchObject({ kind: "business", slug: "web-studio" });
     expect(calls).toHaveLength(1);
 
-    const none = await resolveMessageTarget("Produza", deps(undefined, auditSink()));
+    const none = await resolveMessageTarget("Produce", deps(undefined, auditSink()));
     expect(none.target).toEqual(AGENT_X);
     expect(none.route.rationale).toContain("no router");
 
     const strict = auditSink();
-    const refused = await resolveMessageTarget("Produza", deps(fakeRouter(new Error("digest exploded")).router, strict, { mode: "agentic", onRouterFailure: "fail" }));
+    const refused = await resolveMessageTarget("Produce", deps(fakeRouter(new Error("digest exploded")).router, strict, { mode: "agentic", onRouterFailure: "fail" }));
     expect(refused.target).toEqual(AGENT_X);
     expect(refused.refused).toBe("router_failed");
     expect(refused.route.rationale).toContain("routing.on_router_failure=fail");
@@ -268,7 +268,7 @@ describe("resolveMessageTarget", () => {
     // The refusal happens in the queue, after the immediate receipt: the Run rolls back without a child and without an answer.
     const fx = fixture();
     const queue = fx.queue(fakeRouter(new Error("digest exploded")).router, auditSink(), { mode: "agentic", onRouterFailure: "fail" });
-    const receipt = await fx.submit(queue, "Produza", "refused");
+    const receipt = await fx.submit(queue, "Produce", "refused");
     expect(receipt.queued).toBe(true);
     expect(receipt.run.state).toBe("prepared");
     await fx.settled(receipt.run.runId);
@@ -285,7 +285,7 @@ describe("resolveMessageTarget", () => {
   test("an ambiguous decision auto-picks the top dispatchable candidate, as the maestro does off a TTY, and audits the pick", async () => {
     const audit = auditSink();
     const ambiguous = decision({ kind: "ambiguous", candidates: [{ target: "brandcraft", type: "squad", reason: "brand object" }, { target: "web-studio", type: "business", reason: "web object" }] });
-    const resolution = await resolveMessageTarget("Produza a marca e o site", deps(fakeRouter(ambiguous).router, audit));
+    const resolution = await resolveMessageTarget("Produce the brand and the site", deps(fakeRouter(ambiguous).router, audit));
     expect(resolution.target).toEqual({ kind: "squad", slug: "brandcraft", capabilityId: "squad.execute" });
     expect(resolution.route.source).toBe("router");
     expect(audit.events.map(item => item.event)).toEqual(["x_route_ambiguous_autopicked", "auto_route_selected"]);
@@ -309,9 +309,9 @@ describe("resolveMessageTarget", () => {
 
 describe("the Message names a capability", () => {
   test("`use squad <slug>:<capabilityId>:` parses to slug and capability; a bare slug parses to neither", () => {
-    expect(parseMessageTargetSpec("use squad brandcraft:branding.brand.audit: audite a marca"))
+    expect(parseMessageTargetSpec("use squad brandcraft:branding.brand.audit: audit the brand"))
       .toEqual({ target: { kind: "squad", slug: "brandcraft", capabilityId: "branding.brand.audit" }, capabilityId: "branding.brand.audit" });
-    expect(parseMessageTargetSpec("USE SQUAD Doc-Factory:Docs.Report.Create: relatório"))
+    expect(parseMessageTargetSpec("USE SQUAD Doc-Factory:Docs.Report.Create: report"))
       .toEqual({ target: { kind: "squad", slug: "doc-factory", capabilityId: "docs.report.create" }, capabilityId: "docs.report.create" });
     // Without a capability the parse is exactly what it always was.
     expect(parseMessageTargetSpec("use squad brandcraft: manifesto"))
@@ -319,20 +319,20 @@ describe("the Message names a capability", () => {
     expect(parseMessageTarget("use squad brandcraft:branding.brand.audit: audite")).toEqual({ kind: "squad", slug: "brandcraft", capabilityId: "branding.brand.audit" });
     // A business prefix takes no capability, and a colon inside the brief is not a grammar.
     expect(parseMessageTargetSpec("use business web-studio: landing").capabilityId).toBeNull();
-    expect(parseMessageTarget("faça o seguinte: um relatório")).toEqual(AGENT_X);
+    expect(parseMessageTarget("do the following: a report")).toEqual(AGENT_X);
   });
 
   test("the named capability reaches the Run, and the router path resolves one instead of the literal", async () => {
     const audit = auditSink();
     const { router, calls } = fakeRouter(decision({ mandatory_squads: ["brandcraft"] }));
-    const named = await resolveMessageTarget("use squad brandcraft:branding.brand.audit: audite a marca", deps(router, audit));
+    const named = await resolveMessageTarget("use squad brandcraft:branding.brand.audit: audit the brand", deps(router, audit));
     expect(named.target).toEqual({ kind: "squad", slug: "brandcraft", capabilityId: "branding.brand.audit" });
     expect(named.route.source).toBe("explicit");
     expect(calls).toHaveLength(0);
 
     // The router names a squad, not a capability: the resolver picks one from the brief.
     const seen: Array<{ slug: string; explicit: string | null }> = [];
-    const routed = await resolveMessageTarget("Produza o PDF da marca", deps(router, audit, AGENTIC, undefined,
+    const routed = await resolveMessageTarget("Produce the brand PDF", deps(router, audit, AGENTIC, undefined,
       ({ slug, explicit }) => { seen.push({ slug, explicit }); return "branding.pdf_document.create"; }));
     expect(routed.target).toEqual({ kind: "squad", slug: "brandcraft", capabilityId: "branding.pdf_document.create" });
     expect(routed.route.source).toBe("router");
@@ -342,7 +342,7 @@ describe("the Message names a capability", () => {
   test("the child is started on the capability the Message named", async () => {
     const fx = fixture();
     const queue = fx.queue(fakeRouter(decision()).router, auditSink());
-    const receipt = await fx.submit(queue, "use squad brandcraft:branding.brand.audit: audite a marca", "named-capability");
+    const receipt = await fx.submit(queue, "use squad brandcraft:branding.brand.audit: audit the brand", "named-capability");
     expect(receipt.run.target).toEqual({ kind: "squad", slug: "brandcraft", capabilityId: "branding.brand.audit" });
     await waitUntil(() => fx.starts.length === 1, "the squad child to start");
     queue.shutdown();
@@ -385,7 +385,7 @@ describe("the receipt and the queue", () => {
     const audit = auditSink();
     const rationale = "OBJECT=one-line listing of the user's own businesses for marketing and ads (a registry lookup). Nothing in the catalog delivers it.";
     const queue = fx.queue(fakeRouter(decision({ kind: "no_match", rationale })).router, audit);
-    const receipt = await fx.submit(queue, "Quais empresas eu tenho para marketing e ads? Responda em uma linha.", "question");
+    const receipt = await fx.submit(queue, "Which businesses do I have for marketing and ads? Answer in one line.", "question");
     expect(receipt.queued).toBe(true);
     await fx.settled(receipt.run.runId);
     queue.shutdown();
@@ -407,7 +407,7 @@ describe("the receipt and the queue", () => {
     expect(audit.named("auto_route_selected")[0].payload).toMatchObject({ trace_id: run.runId, message_id: fx.message.message_id, decision_kind: "no_match", refused: "no_dispatchable_target" });
     // A retry with the same key finds the settled Run and never routes again.
     const again = fx.queue(fakeRouter(decision({ primary_business: "web-studio" })).router, auditSink());
-    const retry = await fx.submit(again, "Quais empresas eu tenho para marketing e ads? Responda em uma linha.", "question");
+    const retry = await fx.submit(again, "Which businesses do I have for marketing and ads? Answer in one line.", "question");
     again.shutdown();
     expect(retry.queued).toBe(false);
     expect(retry.run.state).toBe("rolled_back");
@@ -444,7 +444,7 @@ describe("the receipt and the queue", () => {
     const controller = new AbortController();
     controller.abort();
     const router = createAgenticMessageRouter({ runtime: "claude-code" });
-    await expect(router.route({ brief: "Produza", projectId: "prj_route", projectRoot: "/tmp/prj_route", traceId: "run_trace", signal: controller.signal }))
+    await expect(router.route({ brief: "Produce", projectId: "prj_route", projectRoot: "/tmp/prj_route", traceId: "run_trace", signal: controller.signal }))
       .rejects.toThrow("message route cancelled");
   });
 });
@@ -472,7 +472,7 @@ describe("Glance server", () => {
     const headers = (key: string) => ({ "content-type": "application/json", origin: base, "idempotency-key": key });
     const conversation = await fetch(`${base}/api/v1/projects/${project.project_id}/conversations`, { method: "POST", headers: headers("conversation"), body: "{}" }).then(r => r.json()) as any;
     const response = await fetch(`${base}/api/v1/conversations/${conversation.conversation_id}/messages`, { method: "POST", headers: headers("routed"),
-      body: JSON.stringify({ project_id: project.project_id, role: "user", content: "Produza a landing page da clínica", mode: "run" }) });
+      body: JSON.stringify({ project_id: project.project_id, role: "user", content: "Produce the clinic's landing page", mode: "run" }) });
     expect(response.status).toBe(202);
     const receipt = await response.json() as any;
     // The 202 comes back before the router is asked; the projection gains target and route once the queue resolved them.
@@ -488,7 +488,7 @@ describe("Glance server", () => {
       await Bun.sleep(10);
     }
     expect(calls).toHaveLength(1);
-    expect(calls[0]).toMatchObject({ brief: "Produza a landing page da clínica", projectId: project.project_id, projectRoot: root, traceId: receipt.run.runId });
+    expect(calls[0]).toMatchObject({ brief: "Produce the clinic's landing page", projectId: project.project_id, projectRoot: root, traceId: receipt.run.runId });
     expect(run.target).toEqual({ kind: "business", slug: "web-studio" });
     expect(run.route).toEqual({ source: "router", rationale: "OBJECT=landing page, THEME=health." });
     expect(childState(stateRoot, receipt.run.runId).argv().argv.slice(0, 2)).toEqual(["--business", "web-studio"]);

@@ -23,10 +23,10 @@
  *
  * A "decision line" is one of:
  *   - a DO/DON'T marker in either language (the forms live in DO_DONT_RE)
- *   - a number or threshold (percent, comparator, decimal — PT decimal comma
- *     included: rich files write "F1 0,63" — or a count with a unit)
+ *   - a number or threshold (percent, comparator, decimal — Portuguese decimal
+ *     comma included: rich files write "F1 0,63" — or a count with a unit)
  *   - a list item with >= 30 chars of substance (kills noun checklists like
- *     "1. Posicionamento" while keeping "1. Capacidade exposta sem evidência…")
+ *     "1. Positioning" while keeping "1. Capability exposed without evidence…")
  *   - a markdown table data row (threshold tables and decision matrices)
  *   - a fenced-code line, capped at 5 per block (a canonical output contract
  *     is method; a giant code dump must not buy sufficiency alone)
@@ -41,6 +41,7 @@
 
 const HEADING_RE = /^#{2,3}\s+\S/;
 const PSEUDO_HEADING_RE = /^\*\*[^*]{2,60}\*\*:?\s*$/;
+// DO/DON'T and threshold words in Portuguese and English: the library writes in both. i18n-user-facing
 const DO_DONT_RE = /\b(nunca|sempre|jamais|não\s+(?:faço|aprovo|aceito|entrego|invento|vendo)|never|always|do not|don't|reprovado|proibido|recuso|refuse|veto|rejeito|reject)\b/i;
 const THRESHOLD_RE = /(\d+\s*%|[<>≥≤]=?\s*\d|\b\d+[.,]\d+\b|\b\d+\s*(x|vezes|segundos|min(utos)?|dias|horas|semanas|itens|linhas|palavras|rounds?|rodadas?)\b)/i;
 const NUMBERED_ITEM_RE = /^\s*(\*\*)?\d+[.)]\s/;

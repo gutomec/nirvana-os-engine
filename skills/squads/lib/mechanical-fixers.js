@@ -311,6 +311,7 @@ function fix_domain_realign(squadDir, patch) {
  * `### Post` subsections, so renaming it would promote preconditions into the
  * contract the judge scores against — the same lie by a different route.
  */
+// Portuguese aliases included: the library writes in both languages. i18n-user-facing
 const AC_ALIAS_RE = /^(#{2,6})[ \t]+(?:Postconditions|P[óo]s[- ]?condi[çc][õo]es|Quality criteria|Crit[ée]rios? de Qualidade|Acceptance(?:[ \t]*\([^)\n]*\))?)[ \t]*$/im;
 
 /**
@@ -337,6 +338,7 @@ function fix_tasks_acceptance_criteria(squadDir) {
   for (const f of files) {
     const fp = path.join(dir, f);
     const body = fs.readFileSync(fp, 'utf8');
+    // The Portuguese heading is accepted too: the library writes in both. i18n-user-facing
     const hasACHeader = /^##+\s+(Acceptance Criteria|Critérios de Aceita[çc]ão|Success Criteria)/im.test(body);
     const hasOutputs = /^outputs\s*:/m.test(body);
     const hasACField = /^acceptance_criteria\s*:/m.test(body);

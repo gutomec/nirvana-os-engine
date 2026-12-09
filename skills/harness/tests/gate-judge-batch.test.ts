@@ -64,8 +64,8 @@ afterEach(() => { fs.rmSync(CALLS, { force: true }); fs.rmSync(MODE_FILE, { forc
 
 const calls = (): Array<{ batch: boolean }> => (fs.existsSync(CALLS) ? fs.readFileSync(CALLS, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []);
 
-const MD = "# Documento\n\n" + "Conteúdo do documento com corpo suficiente para contar como entrega e passar no gate. ".repeat(6);
-const HTML = "<!doctype html><html><head><title>Página</title></head><body><main><h1>Página</h1>" + "<p>Conteúdo da página.</p>".repeat(12) + "</main></body></html>";
+const MD = "# Document\n\n" + "Document content with enough body to count as a deliverable and clear the gate. ".repeat(6);
+const HTML = "<!doctype html><html><head><title>Page</title></head><body><main><h1>Page</h1>" + "<p>Page content.</p>".repeat(12) + "</main></body></html>";
 
 function delivery(name: string): string {
   const dir = path.join(R, name);
@@ -120,7 +120,7 @@ describe("the delivery pipeline judges a round's text deliverables in one sessio
     const base = loadHarnessConfig(path.join(R, "no-config.yaml"));
     const warned: string[] = [];
     const args: DeliveryArgs = {
-      brief: "Entregue o plano e a página.", outputsRoot: dir, pid: `proj-${name}`, slug: null, targetKind: "squad",
+      brief: "Deliver the plan and the page.", outputsRoot: dir, pid: `proj-${name}`, slug: null, targetKind: "squad",
       runtime: "claude-code", projectDir: dir, projectRoot: R, workingDir: R, maxRevisions: 0,
       config: { ...base, quality_gate: { ...base.quality_gate, judge_enabled: "reports" } },
       audit: () => {}, gateScript: GATE, log: () => {}, warn: (l) => warned.push(l),

@@ -142,8 +142,8 @@ describe("the brief's criteria", () => {
   });
 
   test("no section, or a section with no bullet, gives nothing to check", () => {
-    expect(criteriaFromBrief("Faça um relatório.")).toEqual([]);
-    expect(criteriaFromBrief(brief("Quando estiver bom."))).toEqual([]);
+    expect(criteriaFromBrief("Write a report.")).toEqual([]);
+    expect(criteriaFromBrief(brief("When it looks good."))).toEqual([]);
   });
 });
 
@@ -166,12 +166,12 @@ describe("scoring", () => {
   test("a figure nobody can trace keeps the review from approving", () => {
     const s = scoreSoloReview({
       confirmed: [{ id: "d1", evidence: "prd.md:10, the tables" }, { id: "d2", evidence: "cost.md:3, monthly total" }],
-      untraceable: [{ where: "cost.md:3", what: "R$ 4.990/mês: not in the brief, no source cited" }],
+      untraceable: [{ where: "cost.md:3", what: "$4,990/month: not in the brief, no source cited" }],
     }, CRITERIA);
     expect(s.score).toBe(1);
     expect(s.approved).toBe(false);
     expect(s.untraceable).toHaveLength(1);
-    expect(buildRevisionPrompt(s.gaps, CRITERIA, s.untraceable)).toContain("cost.md:3: R$ 4.990/mês");
+    expect(buildRevisionPrompt(s.gaps, CRITERIA, s.untraceable)).toContain("cost.md:3: $4,990/month");
   });
 
   test("everything confirmed with evidence approves", () => {

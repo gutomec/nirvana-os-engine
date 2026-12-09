@@ -75,14 +75,14 @@ describe("scanEntityEvents finds the five forms a content file names an event in
   });
 
   test("a list of names introduced by the emission phrase, all of them", () => {
-    const s = scanText("6. **Emita os eventos de auditoria**: `refresh_started`, `claim_demoted`, `version_published`.\n");
+    const s = scanText("6. **Emit the audit events**: `refresh_started`, `claim_demoted`, `version_published`.\n");
     expect(names(s)).toEqual(["claim_demoted", "refresh_started", "version_published"]);
   });
 });
 
 describe("the scanner refuses the lines that are not audit events", () => {
   test("a domain calendar is not the audit log", () => {
-    expect(scanText("Marcadores sazonais: `event=veranico`, `event=geada`, `event=black_friday`.\n")).toEqual([]);
+    expect(scanText("Seasonal markers: `event=dry_spell`, `event=frost`, `event=black_friday`.\n")).toEqual([]);
   });
 
   test("a library's own protocol events are not the audit log", () => {
@@ -100,7 +100,7 @@ describe("the scanner refuses the lines that are not audit events", () => {
   });
 
   test("a quality-gate id on a line about an audit trail is not an event", () => {
-    const s = scanText("14. Toda retificação carrega trilha de auditoria. Gate `rectification_grounded` (`after: rectify`).\n");
+    const s = scanText("14. Every rectification carries an audit trail. Gate `rectification_grounded` (`after: rectify`).\n");
     expect(s).toEqual([]);
   });
 });
