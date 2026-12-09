@@ -155,7 +155,7 @@ describe("nrv mcp: the protocol", () => {
     expect((await client.request("ping")).result).toEqual({});
     const list = await client.request("tools/list", {}, "\r\n");
     expect(list.result.resultType).toBeUndefined();
-    expect(list.result.tools.map((t: any) => t.name)).toEqual(["find", "dispatch", "skill_search", "skill_get", "job_status", "job_wait", "job_cancel", "job_list", "revise", "team_cost", "approval_wait"]);
+    expect(list.result.tools.map((t: any) => t.name)).toEqual(["find", "dispatch", "skill_search", "skill_get", "job_status", "job_wait", "job_cancel", "job_list", "revise", "team_cost", "lessons_list", "lessons_accept", "lessons_reject", "approval_wait"]);
     for (const t of list.result.tools) {
       expect(t.inputSchema.type).toBe("object");
       expect(t.description.length).toBeGreaterThan(40);
@@ -170,7 +170,7 @@ describe("nrv mcp: the protocol", () => {
     expect(discover.result._meta["io.modelcontextprotocol/serverInfo"].name).toBe("nirvana");
     const list = await client.request("tools/list", { _meta: MODERN });
     expect(list.result.resultType).toBe("complete");
-    expect(list.result.tools).toHaveLength(11);
+    expect(list.result.tools).toHaveLength(14);
     expect(typeof list.result.ttlMs).toBe("number");
     const bad = await client.request("tools/list", { _meta: { "io.modelcontextprotocol/protocolVersion": "1900-01-01" } });
     expect(bad.error.code).toBe(-32022);

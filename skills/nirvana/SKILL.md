@@ -275,7 +275,8 @@ works the same way: `nrv dispatch … --exec --detach` prints a job id at once,
 The engine is also an MCP server, `nrv mcp`, with the same work as tools:
 `find`, `dispatch` (returns a job id at once), `job_wait` (at most 45 s; while
 it says running, call it again), `job_status`, `job_cancel`, `job_list`,
-`revise` and `team_cost`. When the user asks to use Nirvana through MCP, or to
+`revise`, `team_cost` and `lessons_list` / `lessons_accept` / `lessons_reject`
+(the lessons a revised run proposes; only the user accepts one). When the user asks to use Nirvana through MCP, or to
 make it available in Claude Code, Codex or Hermes, run
 `nrv mcp register` (`--dry-run` first shows what it writes): it registers the
 server with each of those hosts installed on this machine, backs up what it
