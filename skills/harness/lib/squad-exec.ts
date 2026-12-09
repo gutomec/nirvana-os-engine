@@ -39,6 +39,7 @@ import { altitudeMethodSentence, briefAltitude, type BriefAltitude } from "./bri
 import { briefWithRequest } from "./work-brief.ts";
 import { preflightWarnings, squadPreflight } from "../../_shared/lib/squad-preflight.ts";
 import { squadEnvLines, squadRunEnv } from "../../_shared/lib/squad-env.ts";
+import { seatLessonsSection } from "./seat-lessons.ts";
 
 export interface SquadExecArgs {
   squadSlug: string;
@@ -578,13 +579,16 @@ export function runSquadHeadless(args: SquadExecArgs): SquadExecResult {
     }, args.projectRoot);
   }
 
+  // The squad's accepted lessons from earlier corrections (seat-lessons.ts) ride
+  // after the pinned prompt, and only when there are any.
+  const lessons = seatLessonsSection(args.squadSlug);
   const prompt = buildSquadPrompt({
     // The prompt pastes the brief: a Request given by path travels with its words.
     squadSlug: args.squadSlug, squadDir, brief: briefWithRequest(args.brief, { baseDirs: [args.projectRoot] }), outDir,
     cloneInjection: cloneInj, capabilityId: args.capabilityId,
     traceId: args.projectId, envLines: squadEnvLines(args.squadSlug, args.envProblems),
     altitude: briefAltitude({ cwd: args.projectRoot }),
-  });
+  }) + (lessons ? `\n\n${lessons}` : "");
 
   appendAudit({
     event: "dispatch_squad",
