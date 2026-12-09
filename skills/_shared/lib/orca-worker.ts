@@ -41,6 +41,7 @@ import { orcaJson, orcaFire, orcaWorkersActive, orcaWorkspaceSelector } from "./
 import { isEffortLevel, resolvePinnedEffort, resolveSystemModel } from "./system-model.ts";
 import { codexConfigPath } from "./codex-hooks.ts";
 import { RUN_WORKSPACE_ENV } from "./run-workspace.ts";
+import { doNotTrack } from "./child-env.ts";
 
 /** Nirvana runtime → the agent id Orca recognizes in a terminal (the identity
  *  its hooks report, and what `dispatch --inject` needs to deliver a preamble).
@@ -510,7 +511,8 @@ export function runOrcaWorker(opts: RunHeadlessOpts, hooks: OrcaWorkerHooks = {}
   const trusted = preTrustWorkspace(opts.runtime, cwd);
   // A confined worker carries its run folder, as the headless child does
   // (driverSpawnSync), so what it dispatches nests inside its run.
-  const workerEnv = { ...forwardedEnv(process.env, opts.runtime), ...workerRoleEnv(opts), ...(opts.env ?? {}) };
+  // DO_NOT_TRACK=1 unless the user set it, as the headless child gets it.
+  const workerEnv = doNotTrack<Record<string, string>>({ DO_NOT_TRACK: process.env.DO_NOT_TRACK ?? "", ...forwardedEnv(process.env, opts.runtime), ...workerRoleEnv(opts), ...(opts.env ?? {}) });
   if (opts.runtime === "claude-code") {
     // Same environment the headless claude child gets: no background tasks that
     // die with the session, and the configured context ceiling. A value the

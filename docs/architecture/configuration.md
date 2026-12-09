@@ -158,6 +158,8 @@ Um filho que só lê variáveis não veria o arquivo de projeto nem o global. Po
 | `harness/lib/gauntlet/evaluator-adapter.ts` | o `dispatch.ts` do avaliador de um Gauntlet |
 | `harness/scripts/dispatch.ts` (`prepScriptEnv`) | `brief-business.ts`, `brief-squad.ts` e `employee-prompt.ts` |
 
+Todo agente que o motor inicia (o filho headless de `host-agent-driver.ts`, o worker num terminal do Orca, o turno do maestro, um Hermes Bot) recebe `DO_NOT_TRACK=1` (`child-env.ts`, `doNotTrack`): uma ferramenta de terceiro que entra num run e respeita a convenção deixa de mandar telemetria. Um valor que a pessoa já definiu no próprio ambiente, `DO_NOT_TRACK=0` inclusive, é mantido, também no modo `declared`. Não há chave de configuração: quem quer a telemetria exporta `DO_NOT_TRACK=0`. Efeito colateral conhecido: algumas dessas ferramentas também param de checar atualização.
+
 ## Gateway de modelos
 
 Um host que roda um gateway de modelos neste computador (o Nirvana Desktop roda o OmniRoute) avisa o engine num arquivo, `<NIRVANA_HOME|~>/.nirvana/gateway.json`, enquanto o gateway roda, e o apaga quando ele para:

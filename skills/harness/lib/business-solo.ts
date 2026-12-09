@@ -449,7 +449,7 @@ export function buildSoloPrompt(
   lines.push("");
 
   lines.push("## The business", "");
-  lines.push(`- Folder: \`${args.bizDir}\` (business.yaml, org-chart.yaml, employees/). Read what you need; do not change it.`);
+  lines.push(`- Folder: \`${args.bizDir}\` (business.yaml, org-chart.yaml, employees/). Forbidden there: edit, create, delete, rename or move any file. Allowed there: read what you need.`);
   if (memoryDirs.length) lines.push(`- Memory from earlier runs: ${memoryDirs.map((d) => `\`${d}\``).join(", ")}. Honor what it records.`);
   if (extras.memoryNewer) lines.push(`- The business's own \`${extras.memoryNewer.dir}\` is newer than, or different from, that memory (${extras.memoryNewer.files.join(", ")}): read it too, and where the two disagree say which you followed.`);
   lines.push(`- To record a lesson for later runs: \`nrv memory add ${args.slug} "<fact>" --scope global|project\` (global: true of the business in any project; project: only this engagement).`);

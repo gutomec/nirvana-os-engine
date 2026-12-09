@@ -115,11 +115,13 @@ describe("the index ceiling", () => {
 });
 
 describe("the prose promises nothing it cannot keep", () => {
-  test("it says which tree it means, and that the tree is read-only", () => {
+  test("it says which tree it means, and the forbidden verbs on it as data, before what is allowed", () => {
     const dir = tree({ employees: ["ceo.md"], playbooks: ["p.md"] });
     const m = renderResourceMap(dir, BIZ);
     expect(m).toContain("the source of the business");
-    expect(m).toContain("**it is read-only for you**");
+    expect(m).toContain(`Forbidden in \`${dir}\`: edit, create, delete, rename or move any file`);
+    expect(m.indexOf("Forbidden in")).toBeLessThan(m.indexOf("Allowed there: open and read"));
+    expect(m).not.toContain("read-only");
     expect(m).toContain("outputs_root");
     expect(m).toContain(dir);
     // Nothing here was summarized: the index is names, the content is on disk.

@@ -20,6 +20,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { parseDocument } from "yaml";
+import { doNotTrack } from "./child-env.ts";
 import { nirvanaHome } from "./deps-home.ts";
 import { migrateHermesAuditMatcher, publishHermesYaml } from "./hermes-config.ts";
 import { resolveExecutable, whichSync } from "./host-agent-driver.ts";
@@ -174,7 +175,7 @@ function childEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env };
   for (const k of Object.keys(env)) if (k === "HERMES_HOME" || k.startsWith("HERMES_SESSION_")) delete env[k];
   if (process.env.NIRVANA_HERMES_HOME) env.HERMES_HOME = process.env.NIRVANA_HERMES_HOME;
-  return env;
+  return doNotTrack(env);
 }
 
 /** Whether `hermes profile create` gives a fresh profile the person's model and

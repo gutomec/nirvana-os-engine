@@ -9,6 +9,14 @@
 // and the professional default the worker named race for the same name, and
 // whichever lands first is the answer. The worker never waits past the
 // deadline (`orchestrator.question_timeout_min`); then its default stands.
+//
+// An approval (a gate, an action that leaves the machine, a paid service's
+// spend) is the exception: silence never approves. Its default is always the
+// refusal, whatever the asker named, so every path that applies the default
+// (the deadline, a run nobody follows) refuses. A question is an approval when
+// the asker says so (`kind: "approval"`, `nrv ask-person --kind approval`), or
+// when the default it named would approve: that default is exactly what must
+// not pass by silence. Only the default is read, never the question's text.
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { randomBytes } from "node:crypto";
@@ -20,8 +28,17 @@ export const MAX_QUESTIONS_PER_RUN = 3;
 /** The env variable that says someone follows this run and may answer. */
 export const ASK_PERSON_ENV = "NIRVANA_ASK_PERSON";
 
+export const APPROVE = "Approve";
+export const REFUSE = "Refuse";
+/** What a person may answer, in their words, to mean yes. */
+export const APPROVING_ANSWER = /^(approve|approved|yes|y|ok|okay|go|sim|s|aprovar|aprovo|aprovado|pode|claro)[.!]*$/i;
+
+export type QuestionKind = "approval";
+
 export interface RunQuestion {
   id: string;
+  /** "approval": unanswered, it is refused (see the top of this file). Absent: an ordinary decision. */
+  kind?: QuestionKind;
   question: string;
   /** Choices the worker offers; the person may also answer in their own words. */
   options: string[];
@@ -82,16 +99,21 @@ export function pendingQuestions(runFolder: string): QuestionState[] {
 /** Writes the question and says so in the run's events. Null when the run already asked its share. */
 export function askQuestion(
   runFolder: string,
-  input: { question: string; options?: string[]; default: string; why?: string; timeoutMin: number; actor?: RunActor; job?: string | null },
+  input: { question: string; options?: string[]; default: string; why?: string; timeoutMin: number; actor?: RunActor; job?: string | null; kind?: QuestionKind },
   now: Date = new Date(),
 ): RunQuestion | null {
   if (listQuestions(runFolder).length >= MAX_QUESTIONS_PER_RUN) return null;
   fs.mkdirSync(questionsDir(runFolder), { recursive: true });
+  const approval = isApproval(input);
+  let options = (input.options ?? []).map((o) => o.trim()).filter(Boolean).slice(0, 6).map((o) => o.slice(0, 200));
+  if (approval && !options.length) options = [APPROVE, REFUSE];
+  else if (approval && !options.some((o) => o.toLowerCase() === REFUSE.toLowerCase())) options = [...options.slice(0, 5), REFUSE];
   const question: RunQuestion = {
     id: `q-${now.getTime().toString(36)}-${randomBytes(2).toString("hex")}`,
+    ...(approval ? { kind: "approval" as const } : {}),
     question: input.question.trim().slice(0, 600),
-    options: (input.options ?? []).map((o) => o.trim()).filter(Boolean).slice(0, 6).map((o) => o.slice(0, 200)),
-    default: input.default.trim().slice(0, 600),
+    options,
+    default: approval ? REFUSE : input.default.trim().slice(0, 600),
     ...(input.why?.trim() ? { why: input.why.trim().slice(0, 300) } : {}),
     asked_at: now.toISOString(),
     deadline: new Date(now.getTime() + input.timeoutMin * 60_000).toISOString(),
@@ -100,6 +122,11 @@ export function askQuestion(
   publish(questionFile(runFolder, question.id), question, true);
   appendRunEvent(runFolder, { type: "question.asked", job: input.job, actor: input.actor, data: { ...question } }, now);
   return question;
+}
+
+/** Whether a question is an approval: said so, or its default would approve. */
+export function isApproval(input: { kind?: string; default: string }): boolean {
+  return input.kind === "approval" || APPROVING_ANSWER.test(input.default.trim());
 }
 
 /**
