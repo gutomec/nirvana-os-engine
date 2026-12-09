@@ -291,7 +291,8 @@ function fetchSource(source: Source): { root: string; repo: string; commit: stri
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-skill-"));
   const cleanup = () => fs.rmSync(tmp, { recursive: true, force: true });
   const dir = path.join(tmp, "src");
-  const git = (args: string[]) => spawnSync("git", args, { encoding: "utf8", env: { ...process.env, GIT_TERMINAL_PROMPT: "0" }, timeout: 180_000, windowsHide: true });
+  // core.autocrlf=false: a Windows checkout must give the bytes the repository holds, or the digest differs by OS.
+  const git = (args: string[]) => spawnSync("git", ["-c", "core.autocrlf=false", ...args], { encoding: "utf8", env: { ...process.env, GIT_TERMINAL_PROMPT: "0" }, timeout: 180_000, windowsHide: true });
   const steps = source.commit
     ? [["init", "--quiet", dir], ["-C", dir, "fetch", "--depth", "1", "--quiet", source.url, source.commit], ["-C", dir, "-c", "advice.detachedHead=false", "checkout", "--quiet", "FETCH_HEAD"]]
     : [["clone", "--depth", "1", "--quiet", ...(source.ref ? ["--branch", source.ref] : []), source.url, dir]];
