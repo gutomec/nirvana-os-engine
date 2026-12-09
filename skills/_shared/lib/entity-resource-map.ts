@@ -114,7 +114,7 @@ export function renderResourceMap(entityDir: string, opts: ResourceMapOptions): 
   return `## WHAT ELSE ${opts.label} CARRIES
 Everything below exists in \`${entityDir}\` and is **not** in this prompt. Open what you need, when you need it, one level at a time. Nothing here is mandatory, and nothing here was summarized: the file on disk is the content. A name ending in \`/\` is a subdirectory, descend into it.
 
-This directory is the source${noun}, shared by every project on this machine and read by every future run: **it is read-only for you**. Do not edit, create or delete anything here, not even to "fix" a template or note a result. Every file you produce goes to ${out}.
+Forbidden in \`${entityDir}\`: edit, create, delete, rename or move any file, not even to "fix" a template or note a result. Allowed there: open and read. It is the source${noun}, shared by every project on this machine and read by every future run. Every file you produce goes to ${out}.
 
 ${lines.join("\n")}`;
 }

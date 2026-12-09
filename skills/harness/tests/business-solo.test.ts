@@ -132,6 +132,14 @@ describe("voices for the request", () => {
     expect(requestVoices(brief, [], library, names, () => []).voices).toEqual([]);
   });
 
+  test("the business folder's limits are data: its path, the forbidden verbs, then what is allowed", () => {
+    const prompt = prepareBusinessSolo(baseArgs()).prompt;
+    const line = prompt.split("\n").find((l) => l.startsWith("- Folder: "))!;
+    expect(line).toContain(`\`${BIZ}\``);
+    expect(line).toContain("Forbidden there: edit, create, delete, rename or move any file.");
+    expect(line.indexOf("Forbidden there")).toBeLessThan(line.indexOf("Allowed there: read what you need."));
+  });
+
   test("the prompt lists each clone once, with its folder, and grants the folder", () => {
     const prep = prepareBusinessSolo(baseArgs({ voiceSearch: () => [hit("bencivenga", false)], cloneLookup: (slug) => slug === "bencivenga" ? library(slug) : lookup(slug) }));
     expect(prep.prompt).toContain("## Voices");

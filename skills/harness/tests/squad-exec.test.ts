@@ -125,7 +125,7 @@ MANIFEST-MARKER: yes
 ## WHAT ELSE THIS SQUAD CARRIES
 Everything below exists in \`${squadDir}\` and is **not** in this prompt. Open what you need, when you need it, one level at a time. Nothing here is mandatory, and nothing here was summarized: the file on disk is the content. A name ending in \`/\` is a subdirectory, descend into it.
 
-This directory is the source of the squad, shared by every project on this machine and read by every future run: **it is read-only for you**. Do not edit, create or delete anything here, not even to "fix" a template or note a result. Every file you produce goes to the output directory named in your sub-task.
+Forbidden in \`${squadDir}\`: edit, create, delete, rename or move any file, not even to "fix" a template or note a result. Allowed there: open and read. It is the source of the squad, shared by every project on this machine and read by every future run. Every file you produce goes to the output directory named in your sub-task.
 
 - \`agents/\` — \`lead.md\`
 - \`tasks/\` — \`do-it.md\`
