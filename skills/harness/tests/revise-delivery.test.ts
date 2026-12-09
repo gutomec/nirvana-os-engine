@@ -370,6 +370,27 @@ describe("nrv revise continues the ORIGINAL worker", () => {
     expect(c.prompt).toContain("_CLAIMS.json");
   }, 30_000);
 
+  test("a closed revision proposes one lesson per seat that worked, pending until accepted", () => {
+    const lessonsDir = path.join(TMP, `lessons-${caseSeq}`);
+    const c = runRevise({ "nota.md": PASSING_MD }, {
+      args: ["{pid}", "Please keep every report to one page"],
+      setup: (pid, home) => {
+        fs.writeFileSync(path.join(home, "outputs", pid, "businesses", "biz", "participation.json"), JSON.stringify({ seats: [{ seat: "writer", files: [] }, { seat: "editor", files: [] }] }));
+      },
+      env: { NIRVANA_SEAT_LESSONS_DIR: lessonsDir },
+    });
+    const proposed = c.audit.find(l => l.event === "x_seat_lessons_proposed");
+    expect(proposed).toMatchObject({ target_kind: "business", target_slug: "biz" });
+    expect(proposed.lessons.map((l: any) => l.seat).sort()).toEqual(["editor", "writer"]);
+    expect(c.stdout).toContain("nrv lessons list");
+    const files = fs.readdirSync(path.join(lessonsDir, "_proposals"));
+    expect(files.length).toBe(2);
+    const lesson = JSON.parse(fs.readFileSync(path.join(lessonsDir, "_proposals", files[0]), "utf8"));
+    expect(lesson).toMatchObject({ status: "pending", entity: "biz", rule: "Keep every report to one page", level: "all", why: "inferred" });
+    // Pending: no seat file yet.
+    expect(fs.existsSync(path.join(lessonsDir, "biz"))).toBe(false);
+  }, 30_000);
+
   test("the brief is read from the run's scaffold root: its blocking criterion is held to the claims", () => {
     // No _CLAIMS.json and a runtime that writes nothing: the blocking criterion
     // never gets its proof, which is serious, so the delivery is withheld.

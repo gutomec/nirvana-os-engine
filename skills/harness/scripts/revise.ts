@@ -79,6 +79,8 @@ import { createJob, finishJob, JOB_ID_RE, noteJob, openJobStore, stateFromExit }
 import { JOB_ID_ENV } from "../lib/job-launch.ts";
 import { RUN_MODELS_ENV } from "../../_shared/lib/system-model.ts";
 import { removeCopiesOnExit, restoreRunSkills } from "../lib/run-skills.ts";
+import { proposeLessons } from "../lib/seat-lessons.ts";
+import { seatsThatWorked } from "../../businesses/scripts/verify-deliverable.ts";
 
 const ANSI = { reset: "\x1b[0m", bold: "\x1b[1m", dim: "\x1b[2m", green: "\x1b[32m", red: "\x1b[31m", yellow: "\x1b[33m", cyan: "\x1b[36m", lime: "\x1b[38;5;154m" };
 const noColor = process.argv.includes("--no-color") || !process.stdout.isTTY;
@@ -633,7 +635,24 @@ function printOutcome(result: DeliveryResult): void {
   const finalState = result.stopped ? "stopped" : result.quotaWait ? "quota_wait" : result.state;
   for (const line of returnHandoffLines(oroot, finalState, projectId)) console.log(line);
   notifyFinish(projectId!, finalState.replace(/_/g, " "), oroot);
+  proposeSeatLessons();
   console.log("");
+}
+
+/** The run closes with revisions on record: one lesson proposal per revision
+ *  item for each seat that worked (seat-lessons.ts). Pending until the owner
+ *  accepts it; nothing here waits for that, and a failure never fails the run. */
+function proposeSeatLessons(): void {
+  if (kind !== "business" && kind !== "squad") return;
+  try {
+    const made = proposeLessons({ runDir: projDir, traceId: projectId!, entityKind: kind, entity: slug, seats: kind === "business" ? seatsThatWorked(projDir, slug) : null });
+    if (!made.length) return;
+    appendAudit({ event: "x_seat_lessons_proposed", trace_id: projectId, project_id: projectId, business_slug: kind === "business" ? slug : null,
+      target_kind: kind, target_slug: slug, lessons: made.map((l) => ({ id: l.id, seat: l.seat, level: l.level })) }, projectRoot);
+    console.log(c("cyan", `  ${made.length} lesson(s) proposed for ${slug}'s seats; they apply after you accept them: nrv lessons list`));
+  } catch (e) {
+    console.error(c("dim", `  (seat lessons not proposed: ${(e as Error)?.message ?? e})`));
+  }
 }
 
 if (!res.ok) {

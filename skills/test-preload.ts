@@ -49,6 +49,12 @@ if (!process.env.NIRVANA_STATE_DIR) {
   process.env.NIRVANA_STATE_DIR = path.join(process.env.HARNESS_LOGS_DIR!, "squads-state");
 }
 
+// And the seats' lessons (seat-lessons.ts): a fixture revision must not propose
+// or accept lessons in the owner's ~/.nirvana/state/seat-lessons.
+if (!process.env.NIRVANA_SEAT_LESSONS_DIR) {
+  process.env.NIRVANA_SEAT_LESSONS_DIR = path.join(process.env.HARNESS_LOGS_DIR!, "seat-lessons");
+}
+
 // And the library's gap log (clone-gaps.ts): a fixture seat that writes its
 // own card must not land in the owner's ~/.nirvana/state/clone-gaps.jsonl.
 if (!process.env.NIRVANA_CLONE_GAPS) {
