@@ -1,11 +1,14 @@
 // run-skills.ts — which Agent Skills a dispatch brings, and where the worker finds them (0.19.23).
 //
 // Three sources, in this order of authority:
-//   1. the request: `--skill <id | owner/repo[/path] | owner/repo#name | folder>`; it wins over everything, and a
-//      name the catalog does not have is looked up on skills.sh;
-//   2. what the business, its seats or the squad list under `skills:`;
+//   1. the request: `--skill <id | owner/repo[/path][@sha] | owner/repo#name | folder>`; it wins over everything, and a
+//      name the catalog does not have is looked up on skills.sh and imported into the catalog, triaged, before use;
+//   2. what the business, its seats or the squad list under `skills:`; a name there is never looked up on skills.sh;
 //   3. the engine's own pick, by `skills.select` (declared | fill | top:N | off), from where `skills.source` allows
-//      (declared | catalog | registry), at the triage `skills.trust` accepts (ok | review).
+//      (declared | catalog | registry), at the triage `skills.trust` accepts (ok | review). A skill from a source with
+//      findings to review never comes in on the engine's own pick.
+//
+// The run's report keeps every skill considered: the ones loaded and the ones left out, each with its reason.
 //
 // The chosen skills are copied, checked against their digest, into a folder of the engine's own state, outside the
 // project and outside every runtime's configuration. The worker reads them by path; its runtime keeps every tool,
@@ -15,8 +18,8 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import {
-  findSkill, isSourceSpec, listCatalog, materializeCatalogSkill, materializeSourceSkill, searchRegistry, skillsDirective,
-  type CatalogSkill, type MaterializedSkill, type SkillPin,
+  addToCatalog, callingProcess, findSkill, findingsLine, isSourceSpec, listCatalog, materializeCatalogSkill, materializeSourceSkill, ReviewRefused, searchRegistry,
+  skillsDirective, splitSpec, type CatalogSkill, type MaterializedSkill, type SkillPin,
 } from "../../_shared/lib/skill-catalog.ts";
 import { resolveSetting } from "../../_shared/lib/settings.ts";
 import { extractJsonObject } from "../../_shared/lib/model-json.ts";
@@ -90,14 +93,32 @@ export function runSkillsRoot(projectId: string, env: NodeJS.ProcessEnv = proces
 
 const pinsFile = (projectId: string, env: NodeJS.ProcessEnv = process.env) => `${runSkillsRoot(projectId, env)}.json`;
 
+/**
+ * One skill a run weighed. Loaded: `requested`, `declared`, `picked` (the engine's pick) or `restored` (a revision).
+ * Left out: `cap` (past the engine's slots), `low_fit` (offered to the pick, not chosen), `triage` (quarantined, or
+ * findings the policy does not take), `not_found`, `changed` (its source no longer gives what the run had) or `error`.
+ */
+export interface ConsideredSkill {
+  id: string;
+  from: "request" | "declared" | "catalog" | "registry" | "revision";
+  loaded: boolean;
+  reason: "requested" | "declared" | "picked" | "restored" | "cap" | "low_fit" | "triage" | "not_found" | "changed" | "error";
+  detail?: string;
+}
+
 export interface RunSkills {
   skills: MaterializedSkill[];
   /** The text appended to the worker's directive; empty when the run has no skill. */
   directive: string;
   /** What could not come, and why, in plain words for the report. */
   notes: string[];
+  /** Every skill weighed, loaded or left out, with its reason. */
+  considered: ConsideredSkill[];
   costUsd: number | null;
 }
+
+/** What the audit and the pins file keep of a skill: no local path. */
+export const toPin = ({ path: _p, needs_runtime: _n, findings: _f, ...pin }: MaterializedSkill): SkillPin => pin;
 
 export interface PlanArgs {
   projectId: string;
@@ -112,6 +133,7 @@ export interface PlanArgs {
   runHeadlessImpl?: (opts: RunHeadlessOpts) => RunHeadlessResult;
   searchImpl?: typeof searchRegistry;
   catalogImpl?: () => CatalogSkill[];
+  addImpl?: typeof addToCatalog;
   env?: NodeJS.ProcessEnv;
 }
 
@@ -139,7 +161,7 @@ function choose(args: PlanArgs, candidates: CatalogSkill[], chosen: string[], sl
   if (!res.ok) return { ids: [], keywords: null, costUsd: res.costUsd ?? null, error: res.error || res.stderr || "the skill pick failed" };
   const answer = extractJsonObject(res.result || "") as { skills?: unknown; registry_keywords?: unknown } | null;
   const known = new Set(candidates.map(c => c.id));
-  const ids = Array.isArray(answer?.skills) ? (answer!.skills as unknown[]).map(String).filter(id => known.has(id)).slice(0, slots) : [];
+  const ids = Array.isArray(answer?.skills) ? (answer!.skills as unknown[]).map(String).filter((id, i, all) => known.has(id) && all.indexOf(id) === i) : [];
   const keywords = registry && typeof answer?.registry_keywords === "string" && answer.registry_keywords.trim() ? answer.registry_keywords.trim() : null;
   return { ids, keywords, costUsd: res.costUsd ?? null };
 }
@@ -153,32 +175,53 @@ export async function planRunSkills(args: PlanArgs): Promise<RunSkills> {
   const search = args.searchImpl ?? searchRegistry;
   const skills: MaterializedSkill[] = [];
   const notes: string[] = [];
+  const considered: ConsideredSkill[] = [];
   let costUsd: number | null = null;
   const have = (id: string) => skills.some(s => s.id === id);
+  const leftOut = (id: string, from: ConsideredSkill["from"], reason: ConsideredSkill["reason"], detail: string) => {
+    considered.push({ id, from, loaded: false, reason, detail });
+    return detail;
+  };
+  const loaded = (s: MaterializedSkill, from: ConsideredSkill["from"]) => {
+    if (have(s.id)) return;
+    skills.push(s);
+    considered.push({ id: s.id, from, loaded: true, reason: from === "request" ? "requested" : from === "declared" ? "declared" : "picked" });
+  };
+  const failure = (e: unknown): ConsideredSkill["reason"] => (e instanceof ReviewRefused || /refused by its triage/.test((e as Error).message) ? "triage" : "error");
 
-  const bring = async (spec: string, chosenBy: SkillPin["chosen_by"]) => {
+  const bring = async (spec: string, chosenBy: "request" | "declared") => {
+    const from = chosenBy;
     try {
       if (isSourceSpec(spec)) {
-        const s = materializeSourceSkill(spec, root, chosenBy, args.cwd);
-        if (!have(s.id)) skills.push(s);
+        // The person's request takes findings to review, with a note; a declared list takes them when skills.trust does.
+        const review = chosenBy === "request" || args.policy.trust === "review" ? "accept" : "refuse";
+        const s = materializeSourceSkill(spec, root, chosenBy, args.cwd, { review });
+        if (s.triage === "review") notes.push(`${s.id} (from ${spec}) has triage findings to review and was used because the ${chosenBy === "request" ? "request named it" : "target declares it and skills.trust is review"}: ${findingsLine(s.findings ?? [], "review")}`);
+        loaded(s, from);
         return;
       }
       const id = spec.split("@")[0]!;
       if (have(id)) return;
-      const skill = byId.get(id) ?? (args.catalogImpl ? null : findSkill(id, env));
-      if (skill) {
-        if (!skill.selectable) { notes.push(`${id} is quarantined by its triage and was not used; release it in the catalog to use it`); return; }
-        skills.push(materializeCatalogSkill(skill, root, chosenBy));
+      let skill = byId.get(id) ?? (args.catalogImpl ? null : findSkill(id, env));
+      if (!skill && chosenBy === "declared") {
+        notes.push(leftOut(id, from, "not_found", `${id} is declared but not in the catalog; a declared name is never looked up on skills.sh: add it with nrv skill add <source>, or declare its source`));
         return;
       }
-      // A name the catalog does not have: the request (or a pack) named it, so it is looked up on skills.sh by name.
-      const found = await search(id.replace(/[-_]+/g, " "), { limit: 10 });
-      const hit = found.hits.find(h => h.name.toLowerCase() === id.toLowerCase());
-      if (!hit) { notes.push(`${id} is not in the catalog${found.unreachable ? ` and ${found.unreachable}` : " nor on skills.sh"}`); return; }
-      const s = materializeSourceSkill(hit.spec, root, chosenBy, args.cwd);
-      if (!have(s.id)) skills.push(s);
+      if (!skill) {
+        // A name the person asked for, which the catalog lacks: found on skills.sh by that exact name, it comes in
+        // through the catalog, imported and triaged, and from there into the run.
+        const found = await search(id.replace(/[-_]+/g, " "), { limit: 10 });
+        const hit = found.hits.find(h => h.name.toLowerCase() === id.toLowerCase());
+        if (!hit) { notes.push(leftOut(id, from, "not_found", `${id} is not in the catalog${found.unreachable ? ` and ${found.unreachable}` : " nor on skills.sh"}`)); return; }
+        const added = (args.addImpl ?? addToCatalog)(hit.spec, { env, cwd: args.cwd, addedBy: { via: "run import", process: callingProcess() } });
+        notes.push(`${id} was not in the catalog: ${hit.spec} from skills.sh was added to it (triage: ${added.triage})`);
+        skill = findSkill(added.id, env);
+        if (!skill) { notes.push(leftOut(id, from, "error", `${id}: the catalog does not show it after the import`)); return; }
+      }
+      if (!skill.selectable) { notes.push(leftOut(id, from, "triage", `${id} is quarantined by its triage and was not used; release it in the catalog to use it`)); return; }
+      loaded(materializeCatalogSkill(skill, root, chosenBy), from);
     } catch (e) {
-      notes.push(`${spec}: ${(e as Error).message}`);
+      notes.push(leftOut(spec, from, failure(e), `${spec}: ${(e as Error).message}`));
     }
   };
 
@@ -187,26 +230,43 @@ export async function planRunSkills(args: PlanArgs): Promise<RunSkills> {
 
   const slots = autoSlots(args.policy);
   if (slots > 0) {
+    for (const s of catalog) {
+      if (have(s.id) || allowed(s, args.policy.trust)) continue;
+      leftOut(s.id, "catalog", "triage", !s.selectable ? "quarantined by its triage" : `triage ${s.triage}: skills.trust is ${args.policy.trust}`);
+    }
     const candidates = catalog.filter(s => !have(s.id) && allowed(s, args.policy.trust) && s.triage !== "quarantined");
     if (candidates.length || args.policy.source === "registry") {
       const pick = choose(args, candidates, skills.map(s => s.id), slots, args.policy.select.kind === "fill");
       costUsd = pick.costUsd;
       if (pick.error) notes.push(`the engine's own skill pick did not answer: ${pick.error}`);
-      for (const id of pick.ids) {
+      for (const [i, id] of pick.ids.entries()) {
         const skill = byId.get(id);
-        if (!skill) continue;
-        try { skills.push(materializeCatalogSkill(skill, root, "auto")); } catch (e) { notes.push(`${id}: ${(e as Error).message}`); }
+        if (!skill || have(id)) continue;
+        if (i >= slots) { leftOut(id, "catalog", "cap", `past the ${slots} skill(s) the engine may add`); continue; }
+        try { loaded(materializeCatalogSkill(skill, root, "auto"), "catalog"); } catch (e) { notes.push(leftOut(id, "catalog", "error", `${id}: ${(e as Error).message}`)); }
+      }
+      for (const c of candidates) {
+        if (have(c.id) || considered.some(k => k.id === c.id)) continue;
+        leftOut(c.id, "catalog", pick.error ? "error" : "low_fit", pick.error ? "the engine's pick did not answer" : "offered to the engine's pick and not chosen");
       }
       if (!pick.ids.length && pick.keywords) {
         try {
           const found = await search(pick.keywords, { limit: 5 });
           if (found.unreachable) notes.push(found.unreachable);
+          let done = false;
           for (const hit of found.hits) {
+            if (done) { leftOut(hit.spec, "registry", "cap", "the engine brings one skill from skills.sh per run"); continue; }
             try {
-              const s = materializeSourceSkill(hit.spec, root, "auto", args.cwd);
-              if (s.triage === "ok" || args.policy.trust === "review") { skills.push(s); break; }
-              fs.rmSync(s.path, { recursive: true, force: true });
-            } catch { /* the next hit */ }
+              // The engine's own pick never brings a skill from a source with findings to review.
+              const s = materializeSourceSkill(hit.spec, root, "auto", args.cwd, { review: "refuse" });
+              skills.push(s);
+              considered.push({ id: s.id, from: "registry", loaded: true, reason: "picked", detail: hit.spec });
+              done = true;
+            } catch (e) {
+              const reason = failure(e);
+              const detail = leftOut(hit.spec, "registry", reason, (e as Error).message);
+              if (reason === "triage") notes.push(detail);
+            }
           }
         } catch (e) {
           notes.push(`skills.sh: ${(e as Error).message}`);
@@ -215,12 +275,11 @@ export async function planRunSkills(args: PlanArgs): Promise<RunSkills> {
     }
   }
 
-  if (skills.length) {
-    const pins: SkillPin[] = skills.map(({ path: _p, needs_runtime: _n, ...pin }) => pin);
+  if (skills.length || considered.length) {
     fs.mkdirSync(path.dirname(pinsFile(args.projectId, env)), { recursive: true });
-    fs.writeFileSync(pinsFile(args.projectId, env), `${JSON.stringify({ project_id: args.projectId, skills: pins, notes }, null, 2)}\n`, "utf8");
+    fs.writeFileSync(pinsFile(args.projectId, env), `${JSON.stringify({ project_id: args.projectId, skills: skills.map(toPin), notes, considered }, null, 2)}\n`, "utf8");
   }
-  return { skills, directive: skillsDirective(skills), notes, costUsd };
+  return { skills, directive: skillsDirective(skills), notes, considered, costUsd };
 }
 
 /** The pins a run recorded, for a revision. */
@@ -228,24 +287,43 @@ export function readRunPins(projectId: string, env: NodeJS.ProcessEnv = process.
   try { return (JSON.parse(fs.readFileSync(pinsFile(projectId, env), "utf8")).skills ?? []) as SkillPin[]; } catch { return []; }
 }
 
-/** Brings a run's skills back for a revision: the same catalog skill (its current copy when it changed), or the same source. */
+/** `<source>@<commit>[#name]`: the source a run read, at exactly the commit it read. */
+export function pinnedSpec(spec: string, commit: string | null | undefined): string {
+  if (!commit) return spec;
+  const { source, skill } = splitSpec(spec);
+  if (/@[0-9a-f]{40}$/i.test(source)) return spec;
+  return `${source}@${commit}${skill ? `#${skill}` : ""}`;
+}
+
+/**
+ * Brings a run's skills back for a revision. A skill from a source is fetched at the commit the run read and must give
+ * the same digest, else it is left out with a note; a catalog skill that changed comes in its current copy, with a note.
+ */
 export async function restoreRunSkills(projectId: string, opts: { cwd?: string; env?: NodeJS.ProcessEnv } = {}): Promise<RunSkills> {
   const env = opts.env ?? process.env;
   const root = runSkillsRoot(projectId, env);
   const skills: MaterializedSkill[] = [];
   const notes: string[] = [];
+  const considered: ConsideredSkill[] = [];
+  const out = (id: string, reason: ConsideredSkill["reason"], detail: string) => { considered.push({ id, from: "revision", loaded: false, reason, detail }); notes.push(detail); };
   for (const pin of readRunPins(projectId, env)) {
     try {
-      if (pin.catalog === "run" && pin.source) { skills.push(materializeSourceSkill(pin.source, root, pin.chosen_by, opts.cwd)); continue; }
-      const skill = findSkill(pin.id, env);
-      if (!skill) { notes.push(`${pin.id} is no longer in the catalog`); continue; }
-      if (skill.digest !== pin.digest) notes.push(`${pin.id} changed in the catalog since the run; the revision uses ${skill.version}`);
-      skills.push(materializeCatalogSkill(skill, root, pin.chosen_by));
+      if (pin.catalog === "run" && pin.source) {
+        skills.push(materializeSourceSkill(pinnedSpec(pin.source, pin.commit), root, pin.chosen_by, opts.cwd, { expectDigest: pin.digest }));
+      } else {
+        const skill = findSkill(pin.id, env);
+        if (!skill) { out(pin.id, "not_found", `${pin.id} is no longer in the catalog`); continue; }
+        if (!skill.selectable) { out(pin.id, "triage", `${pin.id} is quarantined in the catalog now and was not used`); continue; }
+        if (skill.digest !== pin.digest) notes.push(`${pin.id} changed in the catalog since the run; the revision uses ${skill.version}`);
+        skills.push(materializeCatalogSkill(skill, root, pin.chosen_by));
+      }
+      considered.push({ id: pin.id, from: "revision", loaded: true, reason: "restored" });
     } catch (e) {
-      notes.push(`${pin.id}: ${(e as Error).message}`);
+      const message = (e as Error).message;
+      out(pin.id, /changed since the run/.test(message) ? "changed" : /refused by its triage/.test(message) ? "triage" : "error", `${pin.id}: ${message}`);
     }
   }
-  return { skills, directive: skillsDirective(skills), notes, costUsd: null };
+  return { skills, directive: skillsDirective(skills), notes, considered, costUsd: null };
 }
 
 /** Takes the run's copies away when this process ends; the pins stay. */
