@@ -77,8 +77,10 @@ function deliveryNuance(ev, name) {
   // Plain `delivered`: gate:"fail-accepted" is the SAME reservations path
   // (x_delivered_with_reservations fires first) — do not show it as a clean
   // pass twice; a bare pass shows the ok variant.
-  if (ev.gate === 'fail-accepted') {
-    return { variant: 'warn-detail', label: 'With reservations', detail: { gate: ev.gate, files: ev.files ?? null } };
+  // Any gate but a pass is not shown as one: not_assessed means the judge did
+  // not look at some file, and a value this view does not know is no pass either.
+  if (ev.gate && ev.gate !== 'pass') {
+    return { variant: 'warn-detail', label: ev.gate === 'not_assessed' ? 'Not assessed by the judge' : 'With reservations', detail: { gate: ev.gate, files: ev.files ?? null } };
   }
   return { variant: 'ok', label: 'Delivered', detail: { gate: ev.gate ?? null, files: ev.files ?? null } };
 }

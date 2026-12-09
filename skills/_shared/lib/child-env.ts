@@ -28,6 +28,8 @@ export const BASE_ENV_NAMES = [
   "SystemRoot", "SYSTEMROOT", "ComSpec", "COMSPEC", "PATHEXT", "APPDATA", "LOCALAPPDATA", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "ProgramFiles", "ProgramData", "windir",
   // Terminal hosts that attribute the child (kept: they carry no secret)
   "TERM_PROGRAM", "ORCA_TERMINAL_HANDLE",
+  // The user's own telemetry choice (doNotTrack below)
+  "DO_NOT_TRACK",
 ];
 
 /** What each runtime CLI authenticates with when it is not logged in by file.
@@ -50,6 +52,19 @@ export const RUNTIME_AUTH_ENV: Record<string, string[]> = {
   "muse-code": ["META_API_KEY"],
   "openclaw": ["OPENCLAW_HOME", "OPENCLAW_CONFIG", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"],
 };
+
+/**
+ * `DO_NOT_TRACK` for an agent the engine starts. A third-party tool a run
+ * brings in (a skill's CLI, a package it installs) may report usage home, and
+ * what a run works on stays on this machine; the tools that honour the
+ * convention stop. On by default: a value the user set in their own
+ * environment (`DO_NOT_TRACK=0` included) is kept. Side effect: some of those
+ * tools also stop checking for updates. Sets it on `env` and returns `env`.
+ */
+export function doNotTrack<T extends Record<string, string | undefined>>(env: T): T {
+  if (!(env.DO_NOT_TRACK ?? "").trim()) (env as Record<string, string | undefined>).DO_NOT_TRACK = "1";
+  return env;
+}
 
 function envNamesOf(file: string): string[] {
   let deps: any;

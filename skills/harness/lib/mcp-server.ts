@@ -35,6 +35,7 @@ import { readBot } from "../../_shared/lib/nirvana-bots.ts";
 import { pidAlive } from "./run-ledger.ts";
 import { findSkill, isSourceSpec, listCatalog, materializeCatalogSkill, materializeSourceSkill, searchRegistry } from "../../_shared/lib/skill-catalog.ts";
 import * as os from "node:os";
+import { acceptLesson, isLessonId, LESSON_LEVELS, listLessons, rejectLesson, seatLessonsFile, type LessonLevel, type LessonStatus } from "./seat-lessons.ts";
 
 export const PROTOCOL_MODERN = "2026-07-28";
 export const PROTOCOL_LEGACY = "2025-11-25";
@@ -65,6 +66,7 @@ export const SERVER_INSTRUCTIONS = [
   `Wait with \`job_wait\` (it returns within ${TOOL_MAX_WAIT_S} s); while it says running, call it again with the same job_id. \`job_status\` shows where a job is, \`job_cancel\` ends it, \`job_list\` lists the newest.`,
   "`skill_search` and `skill_get` find and open Agent Skills from the catalog shared with nirvana-atlas, without installing them; `dispatch` takes skills for a run.",
   "A delivered project is changed with `revise` (project id and the change), never by editing its files yourself. `team_cost` totals what a team's project cost.",
+  "A revised run proposes lessons for the seats that worked on it: `lessons_list` shows them, and only the person decides with `lessons_accept` or `lessons_reject`.",
 ].join(" ");
 
 // ── tools ────────────────────────────────────────────────────────────
@@ -189,6 +191,44 @@ export const TOOLS: ToolDef[] = [
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: "lessons_list",
+    title: "Lessons proposed from revisions",
+    description: "The lessons a revised run proposed for the seats that worked on it (rule, level, why, date, when it stops holding), pending by default. A pending lesson does nothing; an accepted one reaches its seat's prompt from the next run. Same as `nrv lessons list --json`.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        status: { type: "string", enum: ["pending", "accepted", "rejected", "all"], description: "Which lessons; pending by default." },
+        entity: { type: "string", description: "Only the lessons of this business or squad slug." },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: "lessons_accept",
+    title: "Accept a lesson",
+    description: "Accept a proposed lesson on the person's word: from the next run it is in its seat's prompt. Optional fields rewrite it as the person says. Kept only on this computer, never in the library. Same as `nrv lessons accept <id>`.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", pattern: "^L-[0-9a-f]{10}$", description: "The lesson id lessons_list gave." },
+        rule: { type: "string", description: "The rule, reworded." },
+        level: { type: "string", enum: ["case", "class", "all"], description: "This case, the class of work, or all work." },
+        why: { type: "string" },
+        invalidated_when: { type: "string", description: "When the lesson stops holding." },
+      },
+      required: ["id"], additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: "lessons_reject",
+    title: "Reject a lesson",
+    description: "Reject a proposed lesson on the person's word: it never reaches a prompt and the same draft is not proposed again. Same as `nrv lessons reject <id>`.",
+    inputSchema: { type: "object", properties: { id: { type: "string", pattern: "^L-[0-9a-f]{10}$", description: "The lesson id lessons_list gave." } }, required: ["id"], additionalProperties: false },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   },
   {
     name: "approval_wait",
@@ -602,6 +642,36 @@ function toolTeamCost(args: Record<string, unknown>, ctx: CallContext): ToolResu
   return ok(lines.join("\n"), { file: costFile, ...rest } as unknown as Record<string, unknown>);
 }
 
+function toolLessonsList(args: Record<string, unknown>): ToolResult {
+  const status = typeof args.status === "string" ? args.status : "pending";
+  if (!["pending", "accepted", "rejected", "all"].includes(status)) return toolError(`status is pending, accepted, rejected or all (got "${status}").`);
+  const entity = typeof args.entity === "string" && args.entity.trim() ? args.entity.trim() : undefined;
+  const lessons = listLessons({ ...(status === "all" ? {} : { status: status as LessonStatus }), ...(entity ? { entity } : {}) });
+  const text = lessons.length
+    ? lessons.map((l) => `${l.id} [${l.status}] ${l.entity} · seat ${l.seat} (${l.level}): ${l.rule} Why: ${l.why}. Invalidated when: ${l.invalidated_when}.`).join("\n")
+    : `No ${status === "all" ? "" : `${status} `}lesson.`;
+  return ok(text, { lessons: lessons as unknown as Record<string, unknown>[] } as Record<string, unknown>);
+}
+
+/** Accept or reject: the person's decision. A bot's call is refused, never taken as one. */
+function toolLessonDecide(action: "accept" | "reject", args: Record<string, unknown>): ToolResult {
+  if (botCaller()) return toolError("Only the person accepts or rejects a lesson: ask them, then they decide in Nirvana Desktop or with `nrv lessons`.");
+  const id = typeof args.id === "string" ? args.id.trim() : "";
+  if (!isLessonId(id)) return toolError(`id must be a lesson id like L-0a1b2c3d4e, as lessons_list shows it (got "${id}").`);
+  const level = typeof args.level === "string" ? args.level : undefined;
+  if (level && !LESSON_LEVELS.includes(level as LessonLevel)) return toolError(`level is case, class or all (got "${level}").`);
+  const text = (k: string) => (typeof args[k] === "string" ? (args[k] as string) : undefined);
+  try {
+    const lesson = action === "accept"
+      ? acceptLesson(id, { rule: text("rule"), why: text("why"), invalidated_when: text("invalidated_when"), ...(level ? { level: level as LessonLevel } : {}) })
+      : rejectLesson(id);
+    const file = seatLessonsFile(lesson.entity, lesson.seat);
+    return ok(action === "accept" ? `Accepted ${id}: the next run of ${lesson.entity} carries it for seat ${lesson.seat}.` : `Rejected ${id}.`, { lesson: lesson as unknown as Record<string, unknown>, file });
+  } catch (e) {
+    return toolError((e as Error).message);
+  }
+}
+
 export async function callTool(name: string, args: Record<string, unknown>, ctx: CallContext): Promise<ToolResult> {
   switch (name) {
     case "find": return toolFind(args);
@@ -614,6 +684,9 @@ export async function callTool(name: string, args: Record<string, unknown>, ctx:
     case "job_list": return toolJobList(args);
     case "revise": return toolRevise(args, ctx);
     case "team_cost": return toolTeamCost(args, ctx);
+    case "lessons_list": return toolLessonsList(args);
+    case "lessons_accept": return toolLessonDecide("accept", args);
+    case "lessons_reject": return toolLessonDecide("reject", args);
     case "approval_wait": return toolApprovalWait(args, ctx);
     case "permission_prompt": return toolPermissionPrompt(args, ctx);
   }

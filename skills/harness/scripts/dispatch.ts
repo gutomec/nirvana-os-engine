@@ -85,7 +85,7 @@ import { loadHarnessConfig } from "../lib/harness-config.ts";
 import { describeSettingSource, resolveSetting, settingsEnvForChild } from "../../_shared/lib/settings.ts";
 import { cleanModelId, RUN_MODELS_ENV, runModelsRecord } from "../../_shared/lib/system-model.ts";
 import { planRouteWithFallback, resolveDispatchPlan, runAgentX, type DispatchPlan } from "../lib/dispatch-cascade.ts";
-import { manifestSkills, planRunSkills, removeCopiesOnExit, seatSkills, skillsPolicy } from "../lib/run-skills.ts";
+import { manifestSkills, planRunSkills, removeCopiesOnExit, seatSkills, skillsPolicy, toPin } from "../lib/run-skills.ts";
 import { runSquadHeadless } from "../lib/squad-exec.ts";
 import { partsToPlan } from "../lib/auto-parts-plan.ts";
 import { engineGate } from "./multi-target.ts";
@@ -1022,6 +1022,8 @@ function askPersonDirective(): string {
     "ASKING THE PERSON (this run only: someone follows it and can answer; this narrows 'NEVER ask the user' above, it does not lift it):",
     "- A decision that is genuinely theirs and that a professional default cannot settle (taste or brand they did not state, money, a legal or irreversible choice) may go to them, at most 3 per run. Everything else you decide yourself, as above.",
     `- Run: nrv ask-person "<one clear question>" --default "<what you would pick>" [--option "<choice>"]... [--why "<why it matters>"]. It prints the answer. Exit 75 means no answer yet: run the \`nrv ask-person --wait-for <id>\` it names, again, until it prints one. After ${minutes} min your default is the answer.`,
+    "- Name the options by what they are (\"Add an FAQ\" / \"No FAQ\"), never yes/no: a default such as yes, ok or go reads as an approval and is refused when nobody answers.",
+    "- An approval (passing a gate, an action that leaves this machine such as publishing, sending or deploying, a paid service's spend): ask it with `--kind approval` and no default. Unanswered it is refused, and refused means you do not take that action.",
     "- Keep working on what does not depend on the answer before you wait. Record the question and the answer you got in `_DECISIONS.md`.",
   ].join("\n");
 }
@@ -1300,11 +1302,12 @@ async function runSkillsDirective(projectId: string, declared: string[], runtime
     projectId, brief: brief ?? "", requested: argAll("--skill"), declared, policy, runtime: runtime as never,
     cwd: projectRoot, maxBudgetUsd: effectiveBudgetUsd(),
   });
-  if (!plan.skills.length && !plan.notes.length) return "";
+  if (!plan.skills.length && !plan.notes.length && !plan.considered.length) return "";
   removeCopiesOnExit(projectId);
   emit("x_run_skills", {
     trace_id: projectId, project_id: projectId, select: policy.select, source: policy.source, trust: policy.trust,
-    skills: plan.skills.map(({ path: _p, needs_runtime: _n, ...pin }) => pin), notes: plan.notes, cost_usd: plan.costUsd,
+    skills: plan.skills.map(toPin), considered: plan.considered, left_out: plan.considered.filter(k => !k.loaded),
+    notes: plan.notes, cost_usd: plan.costUsd,
   });
   if (plan.skills.length) console.error(c("dim", `  skills: ${plan.skills.map(s => `${s.id} (${s.chosen_by})`).join(", ")}`));
   for (const note of plan.notes) console.error(c("yellow", `⚠ skill: ${note}`));
@@ -2012,7 +2015,7 @@ function printDeliverySummary(res: DeliveryResult, pid: string, oroot: string, z
   } else if (status.state === "delivered") {
     console.log(c("green", "✓ Autopilot complete: delivered."));
   } else if (status.state === "delivered_with_reservations") {
-    console.log(c("yellow", `⚠ Delivered with reservations: ${status.reservations ?? "see _SUMMARY.md"}`));
+    console.log(c("yellow", `⚠ Delivered with reservations${res.gateOutcome === "not_assessed" ? " (the judge could not assess every file: not approved)" : ""}: ${status.reservations ?? "see _SUMMARY.md"}`));
   } else if (status.state === "withheld") {
     console.log(c("yellow", `⚠ Withheld (exit ${res.exitCode}): ${status.serious.length ? status.serious.join("; ") : res.ceilingApplied ?? "the quality gate failed after the revisions"}.`));
     console.log(c("dim", "  The artifacts stay on disk; nothing was marked as delivered."));
@@ -2028,7 +2031,7 @@ function printDeliverySummary(res: DeliveryResult, pid: string, oroot: string, z
   if (zipPath) console.log(c("dim", `  Zip:          ${zipPath}`));
   const finalState = res.stopped ? "stopped" : res.quotaWait ? "quota_wait" : status.state;
   for (const line of returnHandoffLines(oroot, finalState, pid)) console.log(line);
-  notifyFinish(pid, finalState.replace(/_/g, " "), oroot);
+  notifyFinish(pid, finalState.replace(/_/g, " "), oroot, res.gateOutcome);
   console.log("");
   console.log(c("cyan", "  Ask for changes (keeps the session):"));
   console.log("    " + c("yellow", `nrv revise ${pid} "<change>"`));

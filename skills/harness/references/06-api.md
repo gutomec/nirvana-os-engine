@@ -156,7 +156,7 @@ NIRVANA_SERVE_SESSIONS_ROOT=/data/nirvana-sessions nrv serve --port 7777
 ```json
 {
   "state": "delivered | withheld | indeterminate | failed | running | queued",
-  "gate": "pass | fail-accepted | fail | indeterminate | null",
+  "gate": "pass | not_assessed | fail-accepted | fail | indeterminate | null",
   "artifacts": [{ "path": "relatorio.md", "bytes": 2413, "content_type": "text/markdown" }],
   "archive_url": "/v1/jobs/run_…/archive",
   "summary": "…contents of _SUMMARY.md…",
@@ -168,7 +168,11 @@ NIRVANA_SERVE_SESSIONS_ROOT=/data/nirvana-sessions nrv serve --port 7777
 `state` mirrors the dispatch exit contract 1:1 (0 delivered · 2 withheld ·
 3 indeterminate). `gate: "fail-accepted"` means the retry ceiling was hit and
 the last attempt was accepted WITH the reservations in the field beside it —
-the API never hides that from the caller.
+the API never hides that from the caller. `gate: "not_assessed"` means the
+judge gave no verdict on some file while the heuristic rubrics passed it: the
+delivery went out with reservations naming each file and why, and it is not a
+pass. The run's `_STATUS.json` carries the same value, with `not_assessed[]`
+and `own_calls[]` (the choices the brief did not make, `{ text, file, line }`).
 
 ## Jobs — the polling floor
 

@@ -59,7 +59,7 @@ import { randomUUID } from "node:crypto";
 import { EFFORT_LEVELS, isEffortLevel, resolvePinnedEffort, resolveSystemModel } from "./system-model.ts";
 import { resolveSetting } from "./settings.ts";
 import { childEnv } from "./orca.ts";
-import { childEnvFor, type ChildEnvMode } from "./child-env.ts";
+import { childEnvFor, doNotTrack, type ChildEnvMode } from "./child-env.ts";
 import { gatewayArgs, gatewayEnv, gatewayRoute } from "./gateway.ts";
 import { childDepth, currentDepth, currentRole, DEFAULT_MAX_DEPTH, DEPTH_ENV, mayDispatch, refusalMessage, roleMayDispatch, roleRefusalMessage, ROLE_ENV, type DispatchRole } from "./dispatch-depth.ts";
 import { runOrcaWorker } from "./orca-worker.ts";
@@ -903,7 +903,7 @@ export function callHostAgent(persona: string, userMessage: string, opts: CallOp
     const exec = resolveExecutable(host.cli);
     // A host's gateway (gateway.ts): the call goes through it with the model chosen for the runtime.
     const route = gatewayRoute(host.cli, call.args);
-    const env = host.cli === "claude" ? headlessClaudeEnv(childEnv()) : childEnv();
+    const env = doNotTrack(host.cli === "claude" ? headlessClaudeEnv(childEnv()) : childEnv());
     r = spawnSync(exec.command, exec.args(route ? gatewayArgs(route, call.args) : call.args), {
       windowsHide: true,
       encoding: "utf8",
@@ -1086,7 +1086,7 @@ export function callHostAgentAsync(persona: string, userMessage: string, opts: C
     const exec = resolveExecutable(host.cli);
     // A host's gateway (gateway.ts): the call goes through it with the model chosen for the runtime.
     const route = gatewayRoute(host.cli, call.args);
-    const env = host.cli === "claude" ? headlessClaudeEnv(childEnv()) : childEnv();
+    const env = doNotTrack(host.cli === "claude" ? headlessClaudeEnv(childEnv()) : childEnv());
     const child = spawn(exec.command, exec.args(route ? gatewayArgs(route, call.args) : call.args), {
       windowsHide: true,
       env: route ? gatewayEnv(route, env) : env,
@@ -1653,6 +1653,8 @@ function driverSpawnSync(cmd: string, args: string[], options: SpawnSyncOptions 
   // and the variables the installed squads declare — never the operator's
   // whole environment.
   const baseEnv = childEnvFor(childEnv(), { mode: childEnvModeSetting(), runtime: spawnAsRuntime ?? null });
+  // DO_NOT_TRACK=1 unless the user set it (child-env.ts doNotTrack).
+  doNotTrack(baseEnv);
   // The child knows how deep it is, so ITS own dispatches count from here. The
   // NIRVANA_ prefix survives the declared-mode allowlist, so the counter cannot
   // be dropped by a filtered spawn.

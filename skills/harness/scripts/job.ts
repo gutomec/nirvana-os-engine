@@ -220,7 +220,7 @@ if (cmd === "questions") {
     say(`${q.id}  ${q.status === "pending" ? `waiting until ${q.deadline}` : `answered by ${q.answer!.by === "person" ? "the person" : "its default"}: ${q.answer!.answer}`}`);
     say(`  ${q.question}`);
     if (q.options.length) say(`  options: ${q.options.join(" | ")}`);
-    say(`  default: ${q.default}${q.why ? ` · why it matters: ${q.why}` : ""}`);
+    say(`  default: ${q.default}${q.kind === "approval" ? " (an approval: unanswered, it is refused)" : ""}${q.why ? ` · why it matters: ${q.why}` : ""}`);
     if (q.status === "pending") say(`  answer: nrv job answer ${job.id} ${q.id} "<answer>"`);
   }
   process.exit(EXIT.OK);

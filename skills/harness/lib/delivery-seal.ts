@@ -25,6 +25,11 @@ export interface DeliverySeal {
   sealed_at: string;
   /** The gate verdict the seal stands for. */
   gate: string;
+  /** True only for gate `pass` with state `delivered`. A seal records what went out; a delivery the
+   *  judge did not assess (`not_assessed`) or a failed gate accepted with
+   *  reservations (a check nobody could measure included) is sealed as delivered,
+   *  never as approved. */
+  approved: boolean;
   state: string;
   /** Deliverables, by path relative to the outputs root (POSIX separators). */
   files: SealEntry[];
@@ -36,6 +41,8 @@ export interface SealCheck {
   sealed: boolean;
   sealedAt: string | null;
   gate: string | null;
+  /** The sealed delivery passed the gate (see DeliverySeal.approved). */
+  approved: boolean;
   intact: boolean;
   changed: string[];
   missing: string[];
@@ -59,7 +66,7 @@ export function writeSeal(outputsRoot: string, o: { trace: string; gate: string;
   const entries = (list: string[], name: (f: string) => string): SealEntry[] =>
     [...new Set(list)].sort().flatMap((f) => { const h = hashFile(f); return h ? [{ path: name(f), ...h }] : []; });
   const seal: DeliverySeal = {
-    version: 1, trace: o.trace, sealed_at: new Date().toISOString(), gate: o.gate, state: o.state,
+    version: 1, trace: o.trace, sealed_at: new Date().toISOString(), gate: o.gate, approved: o.gate === "pass" && o.state === "delivered", state: o.state,
     files: entries(o.files, (f) => rel(outputsRoot, f)),
     inputs: entries((o.inputs ?? []).map((f) => path.resolve(f)), (f) => f),
   };
@@ -79,7 +86,7 @@ export function readSeal(outputsRoot: string): DeliverySeal | null {
 /** Compare the folder with its seal. `current` is the list of deliverables there now. */
 export function checkSeal(outputsRoot: string, current: string[] = []): SealCheck {
   const seal = readSeal(outputsRoot);
-  if (!seal) return { sealed: false, sealedAt: null, gate: null, intact: false, changed: [], missing: [], added: [], staleInputs: [] };
+  if (!seal) return { sealed: false, sealedAt: null, gate: null, approved: false, intact: false, changed: [], missing: [], added: [], staleInputs: [] };
   const changed: string[] = [];
   const missing: string[] = [];
   for (const e of seal.files) {
@@ -91,7 +98,8 @@ export function checkSeal(outputsRoot: string, current: string[] = []): SealChec
   const added = current.map((f) => rel(outputsRoot, f)).filter((p) => !known.has(p)).sort();
   const staleInputs = seal.inputs.filter((e) => hashFile(e.path)?.sha256 !== e.sha256).map((e) => e.path);
   return {
-    sealed: true, sealedAt: seal.sealed_at, gate: seal.gate,
+    // A seal from before `approved` existed: only a pass was approved.
+    sealed: true, sealedAt: seal.sealed_at, gate: seal.gate, approved: seal.approved ?? seal.gate === "pass",
     intact: !changed.length && !missing.length && !added.length,
     changed, missing, added, staleInputs,
   };
@@ -121,10 +129,13 @@ export function sealChangeLines(outputsRoot: string): string[] {
   const c = checkSeal(outputsRoot);
   if (!c.sealed || (!c.changed.length && !c.missing.length && !c.staleInputs.length)) return [];
   const list = (items: string[]) => items.slice(0, 20).join(", ") + (items.length > 20 ? ` and ${items.length - 20} more` : "");
+  const when = c.approved ? "approval" : "delivery";
   return [
-    `Since this work was approved (${c.sealedAt}), the files below are no longer what the gate read. Read them again before you rely on anything you remember of them:`,
-    ...(c.changed.length ? [`- edited after the approval: ${list(c.changed)}`] : []),
-    ...(c.missing.length ? [`- removed after the approval: ${list(c.missing)}`] : []),
+    c.approved
+      ? `Since this work was approved (${c.sealedAt}), the files below are no longer what the gate read. Read them again before you rely on anything you remember of them:`
+      : `Since this work was delivered (${c.sealedAt}; gate ${c.gate}, not approved), the files below are no longer what went out. Read them again before you rely on anything you remember of them:`,
+    ...(c.changed.length ? [`- edited after the ${when}: ${list(c.changed)}`] : []),
+    ...(c.missing.length ? [`- removed after the ${when}: ${list(c.missing)}`] : []),
     ...(c.staleInputs.length ? [`- inputs the work was built from that changed since: ${list(c.staleInputs)}. Bring every part of the work that depends on them up to date, without being asked.`] : []),
   ];
 }

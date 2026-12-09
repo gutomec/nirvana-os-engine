@@ -234,7 +234,9 @@ A run started with `--ask-person` may hand a decision to the person itself
 `nrv job questions <id>` lists what it asks; answer from the request and the
 conversation when you can, otherwise ask the user, then
 `nrv job answer <id> <question-id> "<answer>"`. Unanswered, the worker's
-default stands after `orchestrator.question_timeout_min`. `nrv job events <id>`
+default stands after `orchestrator.question_timeout_min`; a question with
+`"kind": "approval"` (a gate, an outward action, a paid spend) is refused
+instead, since silence never approves. `nrv job events <id>`
 tells what the run is doing: its phases, who is at work, the gate's verdict.
 
 `nrv brief decide` is only for a question the worker asked while it runs. Once
@@ -254,8 +256,18 @@ are; there is no reset.
 ## 6. When it returns
 
 Read `<outputs>/_STATUS.json` first (`state`, `gate`, `serious`,
-`reservations`), then `<outputs>/_SUMMARY.md`, and `_QA-RESERVATIONS.md` when
-it exists. `_GATE-FINDINGS.md` holds each gate round's findings in full: read
+`reservations`, `own_calls`), then `<outputs>/_SUMMARY.md`, and
+`_QA-RESERVATIONS.md` when it exists. `gate` is `pass`, `not_assessed`, `fail`
+or `skipped`. `not_assessed` means the judge was asked and gave no verdict on
+some file (its call failed, or its answer was not the schema) while the
+heuristic rubrics passed it: the delivery goes out with reservations,
+`not_assessed[]` names each file and why, and it is never reported as approved.
+Several verdicts on one delivery resolve to the most severe (fail >
+not_assessed > pass). `own_calls[]` lists the choices the brief did not make,
+each `{ text, file, line }`: the brief's decisions marked "(assumed)", and the
+assumptions and premises sections of the delivered files (any language), plus
+a JSON file's root `premises[]`. Show them to the user; one they want changed
+goes back with `nrv revise` (§7), like any other change. `_GATE-FINDINGS.md` holds each gate round's findings in full: read
 it when the run was withheld or is still correcting, and tell the user what
 the gate asked for. That is all you read: the engine already decided and ran the review,
 the quality gate and the delivery. The summary is a report, not proof; the

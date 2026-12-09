@@ -6,6 +6,21 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.24 — 2026-12-09
+
+A delivery the judge could not assess is no longer reported as approved. When the judge fails, times out or answers with something that is not a verdict, the gate records `not_assessed` with the files and the reason; the run finishes, but it is never sealed or announced as approved, and the cockpit no longer shows a forced delivery as clean. When several verdicts apply, the most severe wins (`fail` over `not_assessed` over `pass`). The delivery status also carries `own_calls`: the choices the brief did not make and the worker made on its own, read from the deliverable's assumption sections, the brief's lines marked "(assumed)" and the assumptions a squad declares.
+
+Revisions teach the seats that worked. When a revised run closes, it proposes one lesson per revision item for each seat in it, with a rule in neutral words, a level (`case`, `class`, `all`), why, and the condition that makes it obsolete. A pending lesson does nothing. Once accepted (`nrv lessons accept <id>`, optionally reworded, or the `lessons_list`, `lessons_accept` and `lessons_reject` MCP tools), it is in that seat's prompt from the next run, at most 8 per seat. Lessons live only in `~/.nirvana/state/seat-lessons/`; the engine refuses to write them under `~/businesses`, `~/squads` or `~/nirvana-packs`, and only the person decides, so a bot's accept or reject is refused.
+
+Skills are trusted only when someone chose them.
+
+- **Commit pins.** Any git source can end in `@<sha>` and gives the same files every time. On `nrv revise`, a source whose digest changed since the run is left out with a note.
+- **Declared names stay local.** A name that a squad, business or seat declares and the catalog lacks is left out and never looked up on skills.sh, where anyone can publish under that name.
+- **Wider triage.** Telemetry (analytics SDKs or a telemetry switch), hooks in the skill, an instruction that takes over the session, a binary downloaded at run time and an unasked product recommendation are now findings to review. Every entry carries `license_class` (`redistributable`, `attribution`, `network-copyleft`, `copyleft`, `proprietary`, `missing`).
+- **A full report.** The run's skills record lists every skill weighed under `considered`, with `left_out` and a reason (`cap`, `low_fit`, `triage`, `not_found`, `changed`, `error`). Catalog entries carry `added_at` and `added_by`.
+
+Every agent the engine starts gets `DO_NOT_TRACK=1`, keeping any value the person already set, `0` included. An approval question (`nrv ask-person --kind approval`, or any question whose default would approve) never passes by silence: its default is the refusal, at the deadline and in automatic-decision mode; workers are told to name a choice by what it is, never yes/no, so an ordinary choice is not taken for an approval. A seal records `approved` only for a passing gate delivered without reservations. A worker's limits on a library folder now come as data, forbidden verbs first, then what is allowed.
+
 ## 0.19.23 — 2026-12-08
 
 Runs bring Agent Skills on demand, without installing anything in a runtime. Claude Code, Codex, Antigravity and the rest keep every tool, MCP server and skill the person installed; the skills of a run are copied, checked against their digest, to `~/.nirvana/state/run-skills/<project>/`, outside the project, and the worker reads each `SKILL.md` by path. The copies go when the dispatch ends, the pins stay in the audit (`x_run_skills`), and `nrv revise` brings the same skills back. Reference: `docs/skills.md`.

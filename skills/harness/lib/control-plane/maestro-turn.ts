@@ -29,6 +29,7 @@ import { fileURLToPath } from "node:url";
 import { paths as nrvPaths } from "../../../_shared/lib/bun-helpers.ts";
 import { claudeRunCost } from "../../../_shared/lib/claude-session-cost.ts";
 import { DEFAULT_ALLOWED_TOOLS, headlessClaudeEnv, resolveExecutable, runHeadless, runtimeAvailable, type Runtime } from "../../../_shared/lib/host-agent-driver.ts";
+import { doNotTrack } from "../../../_shared/lib/child-env.ts";
 import { harnessLogsDir } from "../../../_shared/lib/log-paths.ts";
 import { resolveSetting, settingsEnvForChild } from "../../../_shared/lib/settings.ts";
 import { resolveSystemModel } from "../../../_shared/lib/system-model.ts";
@@ -101,7 +102,7 @@ export function turnEnvironment(projectRoot: string, base: NodeJS.ProcessEnv = p
   Object.assign(env, settingsEnvForChild({ env, projectRoot }));
   if (!env.HARNESS_LOGS_DIR) env.HARNESS_LOGS_DIR = harnessLogsDir({ projectRoot });
   // A turn is a `-p` session: whatever it leaves in the background dies when it ends.
-  return headlessClaudeEnv(env);
+  return doNotTrack(headlessClaudeEnv(env));
 }
 
 /** How a CLI is started on this platform (`resolveExecutable`'s shape). Injected in tests so the
