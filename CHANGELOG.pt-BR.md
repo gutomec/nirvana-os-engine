@@ -6,6 +6,21 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.24 — 2026-12-09
+
+Uma entrega que o juiz não conseguiu avaliar deixa de ser dada como aprovada. Quando o juiz falha, estoura o tempo ou responde algo que não é veredito, o gate registra `not_assessed` com os arquivos e o motivo; a execução termina, mas nunca é selada nem anunciada como aprovada, e o cockpit não mostra mais uma entrega forçada como limpa. Com vários vereditos, vale o mais severo (`fail` acima de `not_assessed`, acima de `pass`). O status da entrega também traz `own_calls`: as escolhas que o brief não fez e o worker fez por conta própria, lidas das seções de premissas da entrega, das linhas do brief marcadas "(assumed)" e das premissas que um squad declara.
+
+As revisões ensinam as cadeiras que trabalharam. Quando uma execução revisada fecha, ela propõe uma lição por item de revisão para cada cadeira, com a regra em palavras neutras, um nível (`case`, `class`, `all`), o porquê e a condição que a torna obsoleta. Uma lição pendente não faz nada. Aceita (`nrv lessons accept <id>`, se quiser com outra redação, ou as ferramentas MCP `lessons_list`, `lessons_accept` e `lessons_reject`), ela entra no prompt daquela cadeira a partir da próxima execução, no máximo 8 por cadeira. As lições ficam só em `~/.nirvana/state/seat-lessons/`; o engine se recusa a gravá-las em `~/businesses`, `~/squads` ou `~/nirvana-packs`, e só a pessoa decide, então o aceite ou a recusa de um bot é negado.
+
+Uma skill só ganha confiança quando alguém a escolheu.
+
+- **Pin por commit.** Qualquer fonte git pode terminar em `@<sha>` e traz sempre os mesmos arquivos. No `nrv revise`, uma fonte cujo digest mudou desde a execução fica de fora, com uma nota.
+- **Nomes declarados ficam no local.** Um nome que um squad, uma empresa ou uma cadeira declara e o catálogo não tem fica de fora e nunca é procurado no skills.sh, onde qualquer pessoa publica com esse nome.
+- **Triagem mais ampla.** Telemetria (SDK de analytics ou chave de telemetria), hooks na skill, instrução que toma a sessão, binário baixado na execução e recomendação de produto não pedida passam a ser achados para revisar. Toda entrada traz `license_class` (`redistributable`, `attribution`, `network-copyleft`, `copyleft`, `proprietary`, `missing`).
+- **Relatório completo.** O registro de skills da execução lista cada skill pesada em `considered`, com `left_out` e o motivo (`cap`, `low_fit`, `triage`, `not_found`, `changed`, `error`). As entradas do catálogo trazem `added_at` e `added_by`.
+
+Todo agente que o engine inicia recebe `DO_NOT_TRACK=1`, mantendo um valor que a pessoa já tenha definido, `0` inclusive. Uma pergunta de aprovação (`nrv ask-person --kind approval`, ou qualquer pergunta cujo padrão aprovaria) nunca passa pelo silêncio: o padrão é a recusa, no prazo e no modo de decisões automáticas. Os limites de um worker sobre uma pasta da biblioteca agora vêm como dado, primeiro os verbos proibidos, depois o que é permitido.
+
 ## 0.19.23 — 2026-12-08
 
 As execuções trazem Agent Skills sob demanda, sem instalar nada em um runtime. Claude Code, Codex, Antigravity e os demais continuam com todas as ferramentas, servidores MCP e skills que a pessoa instalou; as skills de uma execução são copiadas, conferidas pelo digest, para `~/.nirvana/state/run-skills/<projeto>/`, fora do projeto, e o worker lê cada `SKILL.md` pelo caminho. As cópias saem quando o dispatch termina, os pins ficam no audit (`x_run_skills`) e o `nrv revise` traz as mesmas skills de volta. Referência: `docs/skills.md`.
