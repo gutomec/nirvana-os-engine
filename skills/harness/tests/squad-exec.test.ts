@@ -9,6 +9,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { acceptLesson, proposeLessons } from "../lib/seat-lessons.ts";
+import { recordRevision } from "../lib/owner-revisions.ts";
 import { runSquadHeadless, squadCloneInjection, buildSquadPrompt, capabilityContext, promptPath, executorManifest } from "../lib/squad-exec.ts";
 import { sessionKey, putSession } from "../lib/session-store.ts";
 import { SCOPE_GUARD_EN, scopeBoundary } from "../../_shared/lib/scope-guard.ts";
@@ -629,6 +631,31 @@ describe("runSquadHeadless", () => {
     // The size of what we just built, on the event where runs are inspected —
     // and the number that decides whether the run crossed the argv threshold.
     expect(ds.prompt_bytes).toBe(Buffer.byteLength(seen[0].prompt, "utf8"));
+  });
+
+  test("the squad's accepted lessons ride after the prompt, and only when there are any", () => {
+    const squadsRoot = path.join(tmp, "squads");
+    scaffoldSquad(squadsRoot, "brandcraft");
+    const saved = process.env.NIRVANA_SEAT_LESSONS_DIR;
+    process.env.NIRVANA_SEAT_LESSONS_DIR = path.join(tmp, "seat-lessons");
+    try {
+      const seen: any[] = [];
+      const go = () => runSquadHeadless({
+        squadSlug: "brandcraft", brief: "make a brand", projectId: "proj-sq-lessons", projectDir: tmp, projectRoot: tmp,
+        outputsDir: path.join(tmp, "out"), runtime: "claude-code", autonomousDirective: "D ", squadsRoot,
+        runWithCascadeImpl: ((opts: any) => { seen.push(opts); return okCascadeResult(opts); }) as any,
+      });
+      go();
+      expect(seen[0].prompt).not.toContain("Lessons from earlier corrections");
+      const run = path.join(tmp, "revised-squad-run");
+      recordRevision(run, "Always end with a one-line tagline");
+      for (const l of proposeLessons({ runDir: run, traceId: "proj-sq-0", entityKind: "squad", entity: "brandcraft", seats: null })) acceptLesson(l.id);
+      go();
+      expect(seen[1].prompt).toContain("## Lessons from earlier corrections");
+      expect(seen[1].prompt).toContain("- every seat (all): Always end with a one-line tagline");
+    } finally {
+      if (saved === undefined) delete process.env.NIRVANA_SEAT_LESSONS_DIR; else process.env.NIRVANA_SEAT_LESSONS_DIR = saved;
+    }
   });
 
   // A squad kept in the project used to validate and scaffold, then fail here:

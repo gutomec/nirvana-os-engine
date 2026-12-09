@@ -40,6 +40,7 @@ import { jevEnabled } from "../../_shared/lib/typesafe-client.ts";
 import { cloneNamesOf } from "./clone-names.ts";
 import { recordCloneGap } from "../../_shared/lib/clone-gaps.ts";
 import { readAcceptance } from "../../businesses/lib/acceptance.ts";
+import { seatLessonsSection } from "./seat-lessons.ts";
 
 export interface SeatVoice { slug: string; name?: string; dir: string | null; files: string[]; pinned?: boolean }
 
@@ -413,6 +414,8 @@ export interface SoloExtras {
   requestFile?: string | null;
   /** The files the seats promise in `acceptance[]` (Business Protocol 2.0 §11): verify-deliverable checks them. */
   promisedFiles?: PromisedFile[];
+  /** The seats' accepted lessons from earlier corrections (seat-lessons.ts), as a prompt section. */
+  seatLessons?: string;
 }
 
 /** One file a seat's acceptance criterion promises, as the worker is told about it. */
@@ -463,6 +466,7 @@ export function buildSoloPrompt(
     lines.push(`- \`${s.slug}\`${s.role ? ` (${s.role})` : ""}: \`${s.file}\` · voices: ${own}`);
   }
   lines.push("");
+  if (extras.seatLessons) lines.push(extras.seatLessons, "");
   const toCreate = seats.filter((s) => s.fit?.kind === "create");
   if (toCreate.length) {
     lines.push("## Seats with no clone", "", "No clone in the library fits these seats' part of this request. Before you work as one of them, create a simple, effective clone for that work and use it:", "");
@@ -690,6 +694,7 @@ export function prepareBusinessSolo(args: BusinessSoloArgs): PreparedSolo {
   const prompt = buildSoloPrompt({ ...args, briefFile }, seats, memory.dirs, squadCards, voices, {
     memoryNewer: memory.newer, inputs, missingVoices, authorizedSquads: authorized, unsettledVoices, seatVoicesListed,
     altitude: briefAltitude({ cwd: args.projectRoot }), requestFile: userWords, promisedFiles: promisedFilesOf(args.bizDir),
+    seatLessons: seatLessonsSection(args.slug, seats.map((s) => s.slug)),
   }) + "\n\n" + scopeGuard();
   fs.writeFileSync(path.join(args.projectDir, "solo-prompt.md"), prompt);
   // What the worker may touch: the run, the business, its voices, the squads

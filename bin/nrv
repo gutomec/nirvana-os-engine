@@ -219,6 +219,8 @@ case "$cmd" in
     exec "$BUN_BIN" "$SKILLS/squads/scripts/migrate-squad.ts" "$@" ;;
   memory|mem)
     exec "$BUN_BIN" "$SKILLS/harness/scripts/memory.ts" "$@" ;;
+  lessons|lesson)
+    exec "$BUN_BIN" "$SKILLS/harness/scripts/lessons.ts" "$@" ;;
   gate)
     # nrv gate <rubric> <args>… — currently only voice-fidelity is wired
     case "${1:-}" in

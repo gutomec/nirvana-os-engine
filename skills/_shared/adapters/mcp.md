@@ -60,9 +60,12 @@ That answer is not an error: the agent calls `job_wait` again with the same
 | `job_list` | The newest jobs (`limit`, `status`). | `nrv job list` |
 | `revise` | `project` and `change`; a revision as a background job. | `nrv revise <project> "<change>"` |
 | `team_cost` | A team's project cost (`team` slug or `dir`, optional `project`); writes `_COST.json`. | `nrv team cost` |
+| `lessons_list` | The lessons revised runs proposed for the seats that worked (`status`: pending by default, accepted, rejected, all; optional `entity`). Read only. | `nrv lessons list --json` |
+| `lessons_accept` | Accept one (`id`), optionally rewording `rule`, `level`, `why`, `invalidated_when`; from the next run it is in its seat's prompt. Refused for a bot: only the person decides. | `nrv lessons accept <id>` |
+| `lessons_reject` | Reject one (`id`); the same draft is not proposed again. Refused for a bot. | `nrv lessons reject <id>` |
 
 Each tool has a JSON Schema input and annotations (`readOnlyHint` on `find`,
-`job_status`, `job_wait` and `job_list`, `destructiveHint` on `job_cancel`). A
+`job_status`, `job_wait`, `job_list` and `lessons_list`, `destructiveHint` on `job_cancel` and `lessons_reject`). A
 call with a wrong input, an unknown job id or a refusal returns `isError: true`
 with text that says what to do next. An unknown tool name is a protocol error
 (-32602). The structured result of a job tool carries `job_id`, `status`,
