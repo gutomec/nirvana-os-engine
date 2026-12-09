@@ -234,7 +234,9 @@ A run started with `--ask-person` may hand a decision to the person itself
 `nrv job questions <id>` lists what it asks; answer from the request and the
 conversation when you can, otherwise ask the user, then
 `nrv job answer <id> <question-id> "<answer>"`. Unanswered, the worker's
-default stands after `orchestrator.question_timeout_min`. `nrv job events <id>`
+default stands after `orchestrator.question_timeout_min`; a question with
+`"kind": "approval"` (a gate, an outward action, a paid spend) is refused
+instead, since silence never approves. `nrv job events <id>`
 tells what the run is doing: its phases, who is at work, the gate's verdict.
 
 `nrv brief decide` is only for a question the worker asked while it runs. Once

@@ -1022,6 +1022,7 @@ function askPersonDirective(): string {
     "ASKING THE PERSON (this run only: someone follows it and can answer; this narrows 'NEVER ask the user' above, it does not lift it):",
     "- A decision that is genuinely theirs and that a professional default cannot settle (taste or brand they did not state, money, a legal or irreversible choice) may go to them, at most 3 per run. Everything else you decide yourself, as above.",
     `- Run: nrv ask-person "<one clear question>" --default "<what you would pick>" [--option "<choice>"]... [--why "<why it matters>"]. It prints the answer. Exit 75 means no answer yet: run the \`nrv ask-person --wait-for <id>\` it names, again, until it prints one. After ${minutes} min your default is the answer.`,
+    "- An approval (passing a gate, an action that leaves this machine such as publishing, sending or deploying, a paid service's spend): ask it with `--kind approval` and no default. Unanswered it is refused, and refused means you do not take that action.",
     "- Keep working on what does not depend on the answer before you wait. Record the question and the answer you got in `_DECISIONS.md`.",
   ].join("\n");
 }

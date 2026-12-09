@@ -19,22 +19,19 @@
 // call's events with how it was allowed.
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { answerQuestion, askQuestion, readAnswer, readQuestion, touchQuestion } from "../../_shared/lib/run-questions.ts";
+import { answerQuestion, APPROVE, APPROVING_ANSWER as YES, askQuestion, readAnswer, readQuestion, REFUSE, touchQuestion } from "../../_shared/lib/run-questions.ts";
 import { appendRunEvent, type RunActor } from "../../_shared/lib/run-events.ts";
 import { approvalsSkipped, BOT_ENV } from "./bot-turn.ts";
 
 export { approvalsSkipped };
 
 export const APPROVAL_TIMEOUT_MIN = 5;
-export const APPROVE = "Approve";
-export const REFUSE = "Refuse";
+export { APPROVE, REFUSE };
 /** The answer that approves every use of a connector for the rest of the call. */
 export const approveForCall = (label: string) => `Approve ${label} for this call`;
 const APPROVALS_DIR = "_APPROVALS";
 /** The connectors the person approved for the rest of the call. */
 const GRANTS_FILE = "connectors.json";
-/** What the person may answer, in their words, to mean yes. */
-const YES = /^(approve|approved|yes|y|ok|okay|go|sim|s|aprovar|aprovo|aprovado|pode|claro)[.!]*$/i;
 
 export interface BotCaller {
   id: string;
@@ -104,6 +101,7 @@ export function askApproval(caller: BotCaller, start: PendingStart, now: Date = 
     question: `${caller.name} wants to start ${start.label}${request ? `: "${request.length > 400 ? `${request.slice(0, 399)}…` : request}"` : ""}`,
     options: [APPROVE, REFUSE],
     default: REFUSE,
+    kind: "approval",
     why: "Starting work spends your tokens.",
     timeoutMin: APPROVAL_TIMEOUT_MIN,
     actor: actorOf(caller),
@@ -203,6 +201,7 @@ export function askToolUse(caller: BotCaller, use: ToolUse, now: Date = new Date
     question: `${caller.name} wants to use ${use.label} (${tool})${input ? `: ${input}` : ""}`,
     options: [APPROVE, approveForCall(use.label), REFUSE],
     default: REFUSE,
+    kind: "approval",
     why: `It acts on your ${use.label}, outside Nirvana.`,
     timeoutMin: APPROVAL_TIMEOUT_MIN,
     actor: actorOf(caller),

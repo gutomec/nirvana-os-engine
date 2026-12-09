@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { appendRunEvent, readRunEvents, runEventsFromAudit, RUN_EVENTS_FILE } from "../../_shared/lib/run-events.ts";
-import { answerQuestion, askQuestion, listQuestions, MAX_QUESTIONS_PER_RUN, readAnswer } from "../../_shared/lib/run-questions.ts";
+import { answerQuestion, askQuestion, listQuestions, MAX_QUESTIONS_PER_RUN, readAnswer, readQuestion, REFUSE } from "../../_shared/lib/run-questions.ts";
 import { createJob, noteJob, openJobStore } from "../../_shared/lib/job-store.ts";
 import { writeFakeCli } from "./helpers/fake-cli.ts";
 import { makeTempRoot, removeDir } from "./helpers/temp-dirs.ts";
@@ -165,6 +165,42 @@ describe("questions", () => {
     expect(r.status).toBe(0);
     expect(r.stdout.trim()).toBe("Blue");
     expect(readAnswer(run, q.id)).toMatchObject({ by: "default", answer: "Blue" });
+  });
+
+  test("an approval nobody answers by its deadline ends refused, whatever default the worker named", () => {
+    const run = temp("nrv-questions-approval-");
+    const env = cleanEnv({ NIRVANA_RUN_WORKSPACE: run, NIRVANA_ASK_PERSON: "1" });
+    const first = spawnSync(process.execPath, [ASK, "Publish the post to the client's account?", "--kind", "approval", "--default", "Approve", "--wait", "1"], { encoding: "utf8", env });
+    expect(first.status, first.stderr).toBe(75);
+    const id = /--wait-for (q-[0-9a-z]+-[0-9a-f]+)/.exec(first.stderr)![1]!;
+    const asked = readQuestion(run, id)!;
+    expect(asked).toMatchObject({ kind: "approval", default: REFUSE, options: ["Approve", "Refuse"] });
+    // The deadline passes with nobody answering.
+    const file = path.join(run, "_QUESTIONS", `${id}.json`);
+    fs.writeFileSync(file, JSON.stringify({ ...asked, deadline: new Date(Date.now() - 1000).toISOString() }));
+    const r = spawnSync(process.execPath, [ASK, "--wait-for", id, "--wait", "5"], { encoding: "utf8", env });
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout.trim()).toBe(REFUSE);
+    expect(r.stderr).toContain("never given by silence");
+    expect(readAnswer(run, id)).toMatchObject({ by: "default", answer: REFUSE });
+  });
+
+  test("a question whose default would approve is an approval even without --kind", () => {
+    const run = temp("nrv-questions-approval-");
+    const q = askQuestion(run, { question: "Spend 40 USD on the image service?", options: ["Yes", "No"], default: "yes", timeoutMin: 5 })!;
+    expect(q).toMatchObject({ kind: "approval", default: REFUSE, options: ["Yes", "No", REFUSE] });
+    const ordinary = askQuestion(run, { question: "Which color?", default: "Blue", timeoutMin: 5 })!;
+    expect(ordinary.kind).toBeUndefined();
+    expect(ordinary.default).toBe("Blue");
+  });
+
+  test("an approval where nobody can answer is refused at once", () => {
+    const r = spawnSync(process.execPath, [ASK, "Push to the live server?", "--kind", "approval"], { encoding: "utf8", env: cleanEnv({}) });
+    expect(r.status).toBe(0);
+    expect(r.stdout.trim()).toBe(REFUSE);
+    expect(r.stderr).toContain("refused");
+    const bad = spawnSync(process.execPath, [ASK, "Push?", "--kind", "gate"], { encoding: "utf8", env: cleanEnv({}) });
+    expect(bad.status).not.toBe(0);
   });
 
   test("job list --project keeps the jobs started in that folder", () => {
