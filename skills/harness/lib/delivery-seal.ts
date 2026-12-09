@@ -25,9 +25,10 @@ export interface DeliverySeal {
   sealed_at: string;
   /** The gate verdict the seal stands for. */
   gate: string;
-  /** True only for gate `pass`. A seal records what went out; a delivery the
+  /** True only for gate `pass` with state `delivered`. A seal records what went out; a delivery the
    *  judge did not assess (`not_assessed`) or a failed gate accepted with
-   *  reservations is sealed as delivered, never as approved. */
+   *  reservations (a check nobody could measure included) is sealed as delivered,
+   *  never as approved. */
   approved: boolean;
   state: string;
   /** Deliverables, by path relative to the outputs root (POSIX separators). */
@@ -65,7 +66,7 @@ export function writeSeal(outputsRoot: string, o: { trace: string; gate: string;
   const entries = (list: string[], name: (f: string) => string): SealEntry[] =>
     [...new Set(list)].sort().flatMap((f) => { const h = hashFile(f); return h ? [{ path: name(f), ...h }] : []; });
   const seal: DeliverySeal = {
-    version: 1, trace: o.trace, sealed_at: new Date().toISOString(), gate: o.gate, approved: o.gate === "pass", state: o.state,
+    version: 1, trace: o.trace, sealed_at: new Date().toISOString(), gate: o.gate, approved: o.gate === "pass" && o.state === "delivered", state: o.state,
     files: entries(o.files, (f) => rel(outputsRoot, f)),
     inputs: entries((o.inputs ?? []).map((f) => path.resolve(f)), (f) => f),
   };

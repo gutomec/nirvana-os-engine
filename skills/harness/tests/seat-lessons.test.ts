@@ -101,6 +101,10 @@ describe("after a revised run, the proposed lesson appears", () => {
     const { runDir, traceId } = revisedRun(null);
     const made = proposeLessons({ runDir, traceId, entityKind: "squad", entity: "copy-squad", seats: null });
     expect(made.every((l) => l.seat === WHOLE_ENTITY_SEAT)).toBe(true);
+    const other = revisedRun(null);
+    const unnamed = proposeLessons({ runDir: other.runDir, traceId: other.traceId, entityKind: "squad", entity: "copy-squad", seats: ["Head of Copy"] });
+    expect(unnamed.length).toBeGreaterThan(0);
+    expect(unnamed.every((l) => l.seat === WHOLE_ENTITY_SEAT)).toBe(true);
     const bare = path.join(TMP, "bare-run");
     fs.mkdirSync(bare, { recursive: true });
     expect(proposeLessons({ runDir: bare, traceId: "p-x", entityKind: "business", entity: "acme", seats: ["a"] })).toEqual([]);

@@ -291,7 +291,7 @@ export function readRunPins(projectId: string, env: NodeJS.ProcessEnv = process.
 export function pinnedSpec(spec: string, commit: string | null | undefined): string {
   if (!commit) return spec;
   const { source, skill } = splitSpec(spec);
-  if (/@[0-9a-f]{40}$/i.test(source)) return spec;
+  if (/@(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(source)) return spec;
   return `${source}@${commit}${skill ? `#${skill}` : ""}`;
 }
 

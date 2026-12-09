@@ -19,7 +19,7 @@ Skills are trusted only when someone chose them.
 - **Wider triage.** Telemetry (analytics SDKs or a telemetry switch), hooks in the skill, an instruction that takes over the session, a binary downloaded at run time and an unasked product recommendation are now findings to review. Every entry carries `license_class` (`redistributable`, `attribution`, `network-copyleft`, `copyleft`, `proprietary`, `missing`).
 - **A full report.** The run's skills record lists every skill weighed under `considered`, with `left_out` and a reason (`cap`, `low_fit`, `triage`, `not_found`, `changed`, `error`). Catalog entries carry `added_at` and `added_by`.
 
-Every agent the engine starts gets `DO_NOT_TRACK=1`, keeping any value the person already set, `0` included. An approval question (`nrv ask-person --kind approval`, or any question whose default would approve) never passes by silence: its default is the refusal, at the deadline and in automatic-decision mode. A worker's limits on a library folder now come as data, forbidden verbs first, then what is allowed.
+Every agent the engine starts gets `DO_NOT_TRACK=1`, keeping any value the person already set, `0` included. An approval question (`nrv ask-person --kind approval`, or any question whose default would approve) never passes by silence: its default is the refusal, at the deadline and in automatic-decision mode; workers are told to name a choice by what it is, never yes/no, so an ordinary choice is not taken for an approval. A seal records `approved` only for a passing gate delivered without reservations. A worker's limits on a library folder now come as data, forbidden verbs first, then what is allowed.
 
 ## 0.19.23 — 2026-12-08
 

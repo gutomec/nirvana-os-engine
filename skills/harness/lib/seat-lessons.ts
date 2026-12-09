@@ -205,7 +205,8 @@ export function proposeLessons(o: {
   if (!SLUG_RE.test(o.entity)) return [];
   const revisions = readRevisions(o.runDir);
   if (!revisions.length) return [];
-  const seats = (o.seats?.length ? [...new Set(o.seats)] : [WHOLE_ENTITY_SEAT]).filter((s) => SLUG_RE.test(s));
+  const named = [...new Set(o.seats ?? [])].filter((s) => SLUG_RE.test(s));
+  const seats = named.length ? named : [WHOLE_ENTITY_SEAT];
   const date = (o.now ?? new Date()).toISOString().slice(0, 10);
   const made: SeatLesson[] = [];
   revisions.forEach((rev, r) => {
