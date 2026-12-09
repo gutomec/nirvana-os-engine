@@ -9,7 +9,7 @@
 //
 // No skill is ever installed in a runtime. A dispatch copies the ones its work needs and the worker reads them by path.
 import {
-  addToCatalog, atlasCli, findSkill, listCatalog, removeFromCatalog, searchRegistry, splitSpec,
+  addToCatalog, atlasCli, cliAddedBy, findSkill, listCatalog, removeFromCatalog, searchRegistry, splitSpec,
 } from "../../_shared/lib/skill-catalog.ts";
 
 const argv = process.argv.slice(2);
@@ -24,7 +24,8 @@ const USAGE = `Usage: nrv skill list | show <id> | add <source> [--skill <name>]
   A dispatch brings the skills its work needs (nrv dispatch --skill <spec>; skills.select, skills.source, skills.trust)
   and the worker reads them by path; its runtime keeps every tool, MCP server and skill the person installed.
 
-  <source>: a folder, owner/repo[/path] on GitHub, owner/repo#name, a GitHub tree URL or a git URL.`;
+  <source>: a folder, owner/repo[/path] on GitHub, owner/repo#name, a GitHub tree URL or a git URL; a git source
+  may end in @<commit> (the full sha) to be read at exactly that commit.`;
 
 function out(data: unknown, text: string): never {
   console.log(json ? JSON.stringify({ ok: true, ...(data as object) }) : text);
@@ -59,7 +60,8 @@ try {
         skill!.not_for ? `  not for: ${skill!.not_for}` : "",
         `  triage: ${skill!.triage}${skill!.selectable ? "" : " (quarantined: not used until released)"}`,
         skill!.needs_runtime ? "  ships hooks or a plugin: a run uses its instructions and files only" : "",
-        `  source: ${skill!.source ?? "unknown"} · license: ${skill!.license ?? "none declared"}`,
+        `  source: ${skill!.source ?? "unknown"} · license: ${skill!.license ?? "none declared"} (${skill!.license_class})`,
+        skill!.added_at || skill!.added_by ? `  added: ${skill!.added_at ?? "date unknown"}${skill!.added_by ? ` via ${skill!.added_by.via}${skill!.added_by.process ? ` (${skill!.added_by.process})` : ""}` : ""}` : "",
         `  ${skill!.path}`,
       ].filter(Boolean).join("\n"));
     }
@@ -67,7 +69,7 @@ try {
       const spec = positional[1];
       if (!spec) fail("add needs a source: a folder, owner/repo[/path] or a git URL", 2);
       const { source, skill } = splitSpec(spec!);
-      const added = addToCatalog(source, { skill: value("--skill") ?? skill });
+      const added = addToCatalog(source, { skill: value("--skill") ?? skill, addedBy: cliAddedBy() });
       const findings = added.findings.map(f => `  - ${f.level}: ${f.rule} (${f.file}:${f.line})`).join("\n");
       out({ added }, `Added ${added.id} ${added.version} to the ${added.catalog === "atlas" ? "shared (nirvana-atlas)" : "Nirvana"} catalog. Triage: ${added.triage}.${findings ? `\n${findings}` : ""}${added.triage === "quarantined" ? "\nIt is not used until released in the catalog." : ""}`);
     }
