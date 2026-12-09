@@ -6,6 +6,12 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## Não lançado
+
+Uma atualização de pack agora pode manter o que você mudou em um squad, business ou mind-clone. `nrv update <pack> --reapply` compara três versões de cada componente que você editou: o que o pack instalou da última vez, a sua cópia e a nova. Um arquivo que só você mudou continua seu, e um arquivo que só o pack mudou chega. Quando você e o pack fizeram a mesma mudança, a execução diz que a versão nova já a tem. Mudanças diferentes em linhas diferentes do mesmo arquivo são mescladas com `git merge-file`. Se qualquer arquivo de um componente se sobrepõe, o componente inteiro recebe a versão nova, como antes, e a base, a sua cópia e a cópia nova de cada arquivo sobreposto ficam no backup, em `reapply/`, para quem for resolver. Os arquivos de superfície gerados (`.nirvana-surface.json`, `CHANGES.json`, `CHANGELOG.md`) sempre vêm da versão nova. Cada execução grava `reapply-report.json` ao lado do backup, e um componente mesclado passa pelo mesmo gate de admissão que o conteúdo do pack.
+
+Para haver uma base, toda instalação e atualização de pack agora guarda uma cópia de cada componente como o pack o instalou, em `~/.nirvana/packs/base/<pack>/`. `nrv uninstall` a remove. Um componente instalado antes desta release ainda não tem base, então o primeiro `--reapply` dele volta a fazer backup e substituir. Sem `--reapply`, a atualização se comporta exatamente como antes.
+
 ## 0.19.25 — 2026-12-09
 
 O inglês é o idioma padrão do engine. Código, comentários, prompts, instruções de agentes, protocolos, exemplos, nomes de teste e o site público estão em inglês; o engine fala com cada pessoa no idioma dela, lido das mensagens dela (inglês quando não há nenhuma), e nunca o adivinha por um slug, uma pasta ou o locale da máquina.

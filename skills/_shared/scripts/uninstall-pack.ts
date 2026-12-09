@@ -104,6 +104,8 @@ for (const kind of ["squads", "businesses", "mind-clones"] as const) {
 
 if (!DRY) {
   try { unlinkSync(manifestPath); } catch { /* ignore */ }
+  // The bases --reapply merges against belong to the pack, not to the buyer.
+  rmSync(join(PACKS_DIR, "base", slug), { recursive: true, force: true });
   const nrv = join(HOME, ".local", "bin", "nrv");
   if (existsSync(nrv)) { console.log("  re-indexing registries..."); spawnSync(nrv, ["index"], { windowsHide: true, stdio: "inherit" }); }
 }

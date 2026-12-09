@@ -6,6 +6,8 @@
  *   nrv update <slug>                 downloads the current version and re-applies (overlay)
  *   nrv update <slug> --keep-clones   …but leaves every mind-clone already on disk as it is
  *                                     (--keep-squads / --keep-businesses likewise)
+ *   nrv update <slug> --reapply       …and carries the buyer's edits onto the new version where
+ *                                     they merge cleanly (backed up and replaced where they do not)
  *   nrv update <slug> --check         only compares the installed version with the server's
  *   nrv update <slug> --check --json  …and prints it as one line of JSON, for a host app:
  *                                     {slug, installed, latest, newer, license, error}
@@ -217,8 +219,8 @@ async function main(): Promise<number> {
   const ic = spawnSync(process.execPath, [
     join(SKILLS, "_shared", "scripts", "install-content.ts"),
     content, "--slug", slug, ...(version ? ["--version", version] : []),
-    // Pass-through: --keep-clones / --keep-squads / --keep-businesses / --no-index.
-    ...args.filter((a) => a.startsWith("--keep") || a === "--no-index"),
+    // Pass-through: --keep-clones / --keep-squads / --keep-businesses / --reapply / --no-index.
+    ...args.filter((a) => a.startsWith("--keep") || a === "--reapply" || a === "--no-index"),
   ], { windowsHide: true, stdio: "inherit" });
 
   // Refresh the license from the artifact that was just downloaded.

@@ -11,13 +11,13 @@
  * squads/businesses/clones or another pack's components.
  *
  * Usage:
- *   bun install-content.ts <contentDir> --slug <slug> [--dry] [--skip-validate]
+ *   bun install-content.ts <contentDir> --slug <slug> [--dry] [--skip-validate] [--reapply]
  *
  * <contentDir> = the pack's `starter-pack` dir (squads/ businesses/ mind-clones/).
  */
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, relative, sep } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -56,6 +56,12 @@ const KEEP = new Set<string>();
 if (argv.includes("--keep-clones") || argv.includes("--keep-mind-clones")) KEEP.add("mind-clones");
 if (argv.includes("--keep-squads")) KEEP.add("squads");
 if (argv.includes("--keep-businesses")) KEEP.add("businesses");
+// --reapply: a component the buyer changed since the pack installed it gets
+// the new version WITH the change carried over, when the two can be merged
+// without overlap (../lib/reapply.ts). Otherwise it is backed up and replaced
+// as before, and the report says which files collided. Needs the base the pack
+// installed last time, which every overlay now keeps under packs/base/.
+const REAPPLY = argv.includes("--reapply");
 const slugIdx = argv.indexOf("--slug");
 const SLUG = slugIdx >= 0 ? (argv[slugIdx + 1] ?? "") : "";
 const verIdx = argv.indexOf("--version");
@@ -141,6 +147,7 @@ import { InstallManifest } from "../lib/install-manifest.ts";
 import { claimKey, readPackClaims } from "../lib/pack-claims.ts";
 import { RUN_STATE_EXCLUDES } from "../lib/run-state.ts";
 import { isLinked, listFilesRel } from "../lib/walk-files.ts";
+import { planReapply, readTree, type ComponentPlan } from "../lib/reapply.ts";
 import { randomUUID } from "node:crypto";
 
 interface Manifest { slug?: string; version?: string | null; updated_at?: string; squads?: Record<string, string>; businesses?: Record<string, string>; "mind-clones"?: Record<string, string>; }
@@ -199,7 +206,24 @@ const availableIn = (dir: string, marker: string): string[] =>
 // the copy another pack installed is never the buyer's edit.
 const otherClaims = readPackClaims(packsDir(), SLUG);
 
-interface SyncRes { added: string[]; updated: string[]; unchanged: string[]; removed: string[]; overwritten: string[]; kept: string[]; backedUp: string[]; shared: string[]; hashes: Record<string, string>; breaking: BreakingChange[]; }
+interface ReapplyRec { kind: string; slug: string; src: string; dst: string; status: ComponentPlan["status"] | "no_base" | "refused_by_gate"; plan: ComponentPlan | null; }
+interface SyncRes { added: string[]; updated: string[]; unchanged: string[]; removed: string[]; overwritten: string[]; kept: string[]; backedUp: string[]; shared: string[]; hashes: Record<string, string>; breaking: BreakingChange[]; reapply: ReapplyRec[]; }
+
+// The copy of each component exactly as this pack last installed it: the base a
+// later --reapply merges against. The manifest's hash says what was installed;
+// this says what it contained. Refreshed after every overlay.
+function baseDir(kind: string, slug: string): string { return join(packsDir(), "base", SLUG, kind, slug); }
+
+// Before the overlay writes: what reapplying this component would do. A base
+// that is missing (installed before bases were kept) or does not hash to what
+// the manifest recorded cannot be trusted to tell the buyer's edit apart.
+function planFor(kind: string, slug: string, src: string, dst: string, prev: string, ex: string[]): ReapplyRec {
+  const bd = baseDir(kind, slug);
+  if (!existsSync(bd) || hashDir(bd, ex) !== prev) return { kind, slug, src, dst, status: "no_base", plan: null };
+  const excluded = (rel: string) => isExcluded(rel, ex);
+  const plan = planReapply(readTree(bd, excluded), readTree(dst, excluded), readTree(src, excluded));
+  return { kind, slug, src, dst, status: plan.status, plan };
+}
 
 // Where a component goes before the overlay writes over it. One directory per
 // overlay run, created on first use so a run that backs nothing up leaves
@@ -236,7 +260,7 @@ function backupComponent(kind: string, slug: string, dst: string, ex: string[]):
 function syncKind(kind: string, srcRoot: string, dstRoot: string, available: string[], old: Record<string, string>, precomputed?: Record<string, string>): SyncRes {
   const ex = RUNSTATE_EXCLUDES[kind] ?? [];
   const keep = KEEP.has(kind);
-  const res: SyncRes = { added: [], updated: [], unchanged: [], removed: [], overwritten: [], kept: [], backedUp: [], shared: [], hashes: {}, breaking: [] };
+  const res: SyncRes = { added: [], updated: [], unchanged: [], removed: [], overwritten: [], kept: [], backedUp: [], shared: [], hashes: {}, breaking: [], reapply: [] };
   if (available.length) mkdirSync(dstRoot, { recursive: true });
   for (const slug of available) {
     const src = join(srcRoot, slug), dst = join(dstRoot, slug);
@@ -268,7 +292,10 @@ function syncKind(kind: string, srcRoot: string, dstRoot: string, available: str
       // Changed on disk since a pack installed it — the buyer's edits. Backed
       // up before the overlay replaces them; an untouched component is not,
       // because the pack that installed it can always reproduce it.
-      if (onDisk !== prev && !claim?.hashes.has(onDisk)) { res.backedUp.push(slug); backupComponent(kind, slug, dst, ex); }
+      if (onDisk !== prev && !claim?.hashes.has(onDisk)) {
+        if (REAPPLY) res.reapply.push(planFor(kind, slug, src, dst, prev, ex));
+        res.backedUp.push(slug); backupComponent(kind, slug, dst, ex);
+      }
       if (!DRY) mirror(src, dst, ex);
     } else res.unchanged.push(slug);
   }
@@ -366,6 +393,39 @@ const runs: Record<string, SyncRes> = {};
 for (const kind of kindOrder.order) runs[kind] = kindRuns[kind]();
 const sq = runs["squads"], bz = runs["businesses"], cl = runs["mind-clones"];
 
+// ── --reapply: the buyer's change, carried onto the version just mirrored ────
+// Planned in syncKind before the mirror (it needs the copy on disk); applied
+// here, after it. A merged component faces the same admission gate as the pack
+// content did, and goes back to the pack's version if the gate refuses it.
+const reapplied = [sq, bz, cl].flatMap((r) => r.reapply);
+const ENTITY_OF: Record<string, "squad" | "business" | "mind-clone"> = { "squads": "squad", "businesses": "business", "mind-clones": "mind-clone" };
+if (reapplied.length && !DRY) {
+  const verifyHook = await import("../lib/verify/index.ts").then((m) => m.verifyHook).catch(() => null);
+  for (const r of reapplied) {
+    if (r.status === "conflict") {
+      for (const f of r.plan!.files) {
+        if (f.outcome !== "conflict") continue;
+        for (const [side, buf] of Object.entries(f.sides ?? {})) {
+          if (!buf) continue;
+          const out = join(backupRoot(), "reapply", r.kind, r.slug, side, f.rel);
+          mkdirSync(dirname(out), { recursive: true }); writeFileSync(out, buf);
+        }
+      }
+      continue;
+    }
+    if (r.status !== "reapplied") continue;
+    for (const f of r.plan!.files) {
+      const out = join(r.dst, f.rel);
+      if (f.result === null) { rmSync(out, { force: true }); continue; }
+      if (f.result) { mkdirSync(dirname(out), { recursive: true }); writeFileSync(out, f.result); }
+    }
+    if (!verifyHook) continue;
+    const gate = await verifyHook({ kind: ENTITY_OF[r.kind], target: r.dst, gate: "install", skip: SKIP_VALIDATE, stateDir: null });
+    for (const l of gate.lines) console.warn(`  ${l}`);
+    if (gate.blocked) { mirror(r.src, r.dst, RUNSTATE_EXCLUDES[r.kind] ?? []); r.status = "refused_by_gate"; }
+  }
+}
+
 // A dependency the pack neither carries nor finds already installed is a
 // named failure, not a silent degradation. Warning-only in P0: the hard
 // gate lives in the pack build (check-clone-bindings --strict).
@@ -418,6 +478,36 @@ if (backedUp.length > 0) {
   console.log(`    Restore one by copying it back over the installed directory; keep it out of future updates with --keep-<kind>.`);
 }
 
+// What --reapply did with each edited component, and where the overlaps went.
+if (reapplied.length > 0) {
+  const says: Record<ReapplyRec["status"], string> = {
+    reapplied: "your change is on top of the new version",
+    covered: "the new version already has your change",
+    no_adaptation: "only generated files differed; the new version is installed",
+    conflict: "your change and the new version overlap; the new version is installed",
+    refused_by_gate: "merged, but the admission gate refused it; the new version is installed",
+    no_base: "no base from the last install to merge against; the new version is installed",
+  };
+  console.log();
+  console.log(`  ${DRY ? "WOULD REAPPLY" : "REAPPLY"}: ${reapplied.length} component(s) changed on this machine`);
+  for (const r of reapplied) {
+    const mark = r.status === "reapplied" ? "+" : r.status === "covered" || r.status === "no_adaptation" ? "=" : "!";
+    console.log(`    ${mark} ${r.kind}/${r.slug}: ${says[r.status]}`);
+    const overlap = (r.plan?.files ?? []).filter((f) => f.outcome === "conflict").map((f) => f.rel);
+    if (overlap.length) console.log(`      overlapping: ${overlap.join(", ")}`);
+  }
+  if (!DRY) {
+    const report = join(backupRoot(), "reapply-report.json");
+    mkdirSync(backupRoot(), { recursive: true });
+    writeFileSync(report, JSON.stringify(reapplied.map((r) => ({
+      kind: r.kind, slug: r.slug, status: r.status,
+      files: (r.plan?.files ?? []).map((f) => ({ path: f.rel, outcome: f.outcome })),
+    })), null, 2) + "\n");
+    console.log(`    Report: ${report}`);
+    if (reapplied.some((r) => r.status === "conflict")) console.log(`    The base, your copy and the new copy of each overlapping file are under ${join(backupRoot(), "reapply")}.`);
+  }
+}
+
 // Named because the backup is not byte-complete for these paths. Nothing is
 // lost: a link points at the shared store, and the store is not what the overlay
 // replaces.
@@ -430,6 +520,21 @@ if (linksSkippedInBackup.length > 0) {
 
 if (!DRY) {
   mkdirSync(packsDir(), { recursive: true });
+  // The base for the next --reapply: each component as this pack installed it
+  // now. Rewritten only where it differs from what is already kept; a
+  // component kept local (--keep-<kind>) keeps the base of what the pack last
+  // installed, and one the pack dropped loses its base.
+  for (const [kind, r] of [["squads", sq], ["businesses", bz], ["mind-clones", cl]] as const) {
+    const ex = RUNSTATE_EXCLUDES[kind] ?? [];
+    for (const [slug, h] of Object.entries(r.hashes)) {
+      const bd = baseDir(kind, slug), from = join(KIND_SOURCES[kind].src, slug);
+      if (r.kept.includes(slug) || !existsSync(from)) continue;
+      if (existsSync(bd) && KIND_SOURCES[kind].recorded[slug] === h && hashDir(bd, ex) === h) continue;
+      rmSync(bd, { recursive: true, force: true });
+      mirror(from, bd, ex);
+    }
+    for (const slug of r.removed) rmSync(baseDir(kind, slug), { recursive: true, force: true });
+  }
   const out: Manifest = { slug: SLUG, version: VERSION, updated_at: new Date().toISOString(), squads: sq.hashes, businesses: bz.hashes, "mind-clones": cl.hashes };
   writeFileSync(manifestPath, JSON.stringify(out, null, 2) + "\n");
   recordInstall(out);
