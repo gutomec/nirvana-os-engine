@@ -6,6 +6,16 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.27 — 2026-12-10
+
+O trabalho pode usar os serviços de fora que a pessoa conectou no app que o iniciou: uma voz, uma imagem, um vídeo, uma busca. O engine continua sem conhecer serviço nenhum. O app empresta o seu servidor de ferramentas a uma execução, e o worker dela chega a ele pelo `nrv service`.
+
+- **O que mudou.** Um host que inicia trabalho pode definir `NIRVANA_HOST_SERVICES_URL` e `NIRVANA_HOST_SERVICES_KEY`: o endereço do seu servidor de ferramentas (MCP sobre HTTP) e uma chave que o abre só para aquela execução. `nrv service list` mostra o que foi emprestado, na ordem da pessoa; `nrv service find "<o que você precisa>"` dá as ferramentas que servem, com os argumentos; `nrv service call <serviço> <ferramenta> --args '<JSON>' --out <pasta>` usa uma e traz os arquivos que ela fez. Um dispatch iniciado assim conta ao worker, no brief, quais são os serviços e os dois comandos.
+- **O que o engine não guarda.** Nenhuma chave ou login da pessoa, nenhuma lista de serviços, nenhum nome de ferramenta. O host responde a duas ferramentas que nunca mudam (`service_find`, `service_call`) e lê ele mesmo as ferramentas de cada serviço, então um serviço que muda, ou um novo, não pede release do engine.
+- **Perguntar antes de gastar.** O host decide quais chamadas pedem o OK da pessoa. Quando uma pede, o `nrv service call` leva a pergunta do próprio host à pessoa como uma aprovação da execução e espera em etapas (saída 75: rode o mesmo comando de novo). A chamada só passa quando o próprio host tem a aprovação da pessoa. A resposta no registro da execução não libera nada sozinha, já que um worker consegue escrever ali. Fora de uma execução que alguém acompanha, com `orchestrator.decisions: auto`, no prazo vencido ou depois do não da pessoa, a chamada é recusada (saída 3) e o worker segue sem o serviço.
+- **O que ficou de fora.** A porta só é aceita com TLS ou neste computador, sem credenciais no endereço, e a chave nunca segue um redirecionamento. Uma revisão (`nrv revise`), um agendamento e um bot não recebem nada: só um dispatch que o próprio host inicia leva as duas variáveis. Os arquivos são copiados de onde o host os escreveu, nunca movidos.
+- **Como foi verificado.** Por testes contra um host de mentira que responde como JSON e como evento enviado pelo servidor: as regras do endereço, a lista limpa em uma linha por serviço, o bloco no brief, os argumentos pela flag, por arquivo ou pela entrada padrão, a aprovação pedida uma vez e esperada em etapas, uma resposta forjada no registro da execução recusada, o não da pessoa, o silêncio depois do prazo e os arquivos copiados lado a lado. Nenhum serviço real foi chamado.
+
 ## 0.19.26 — 2026-12-09
 
 O trabalho iniciado em um servidor usado como root agora roda no Claude Code. O Claude Code recusa `--dangerously-skip-permissions` para root e encerra antes do primeiro turno ("cannot be used with root/sudo privileges"), então todo filho com acesso total que o engine iniciava como root falhava na hora: um dispatch, um juiz, um gate, um turno do maestro, um worker do Orca.

@@ -6,6 +6,16 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.27 — 2026-12-10
+
+Work can use the outside services the person connected in the app that started it: a voice, an image, a video, a search. The engine still knows no service. The app lends its tool server to one run, and the run's worker reaches it through `nrv service`.
+
+- **What changed.** A host that starts work may set `NIRVANA_HOST_SERVICES_URL` and `NIRVANA_HOST_SERVICES_KEY`: the address of its tool server (MCP over HTTP) and a key that opens it for that run alone. `nrv service list` shows what is lent, in the person's order; `nrv service find "<what you need>"` gives the tools that fit, with their arguments; `nrv service call <service> <tool> --args '<JSON>' --out <dir>` uses one and brings the files it made. A dispatch started this way tells its worker of the services and of the two commands, in its brief.
+- **What the engine does not hold.** No key or sign-in of the person, no list of services, no tool name. The host answers two tools that never change (`service_find`, `service_call`) and reads each service's own tools itself, so a service that changes, or a new one, needs no engine release.
+- **Asking before spending.** The host decides which calls need the person's OK. When one does, `nrv service call` puts the host's own question to the person as an approval of the run and waits in steps (exit 75: run the same command again). The call goes through only when the host itself has the person's approval. The answer in the run's record allows nothing alone, since a worker can write there. Outside a run someone follows, with `orchestrator.decisions: auto`, at the deadline, or after the person's no, the call is refused (exit 3) and the worker goes on without the service.
+- **What was left out.** The door is taken only over TLS or on this computer, with no credentials in the address, and the key never follows a redirect. A revision (`nrv revise`), a schedule and a bot are lent nothing: only a dispatch the host itself starts carries the two variables. Files are copied from where the host wrote them, never moved.
+- **How it was checked.** By tests against a stand-in host that answers as JSON and as a server-sent event: the address rules, the list cleaned to one line per service, the block in the brief, the arguments from the flag, a file or stdin, the approval asked once and waited for in steps, an answer forged in the run's record refused, the person's no, silence past the deadline, and the files copied beside one another. No real service was called.
+
 ## 0.19.26 — 2026-12-09
 
 Work started on a server its owner works on as root now runs on Claude Code. Claude Code refuses `--dangerously-skip-permissions` to root and exits before its first turn ("cannot be used with root/sudo privileges"), so every full-access child the engine started as root failed at once: a dispatch, a judge, a gate, a maestro turn, an Orca worker.
