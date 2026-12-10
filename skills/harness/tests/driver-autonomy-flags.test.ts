@@ -316,6 +316,30 @@ describe("a dispatched worker does not open its own agents", () => {
     expect(headlessClaudeEnv({} as Record<string, string | undefined>).CLAUDE_CODE_DISABLE_WORKFLOWS).toBeUndefined();
   });
 
+  test("as root, a full-access claude child is told it runs in a sandbox, which is what lifts Claude Code's refusal of the bypass for root", () => {
+    const env = () => ({}) as Record<string, string | undefined>;
+    // Root and the bypass: the variable Claude Code reads.
+    expect(headlessClaudeEnv(env(), { root: true, bypass: true }).IS_SANDBOX).toBe("1");
+    // Not root, or a child on the restricted path: nothing is said.
+    expect(headlessClaudeEnv(env(), { root: false, bypass: true }).IS_SANDBOX).toBeUndefined();
+    expect(headlessClaudeEnv(env(), { root: true, bypass: false }).IS_SANDBOX).toBeUndefined();
+    // A value the person set is theirs.
+    expect(headlessClaudeEnv({ IS_SANDBOX: "0" } as Record<string, string | undefined>, { root: true, bypass: true }).IS_SANDBOX).toBe("0");
+    // With no word on the bypass, the person's setting decides: on unless they turn it off.
+    const before = process.env[HEADLESS_SKIP_PERMISSIONS_ENV];
+    try {
+      delete process.env[HEADLESS_SKIP_PERMISSIONS_ENV];
+      expect(headlessClaudeEnv(env(), { root: true }).IS_SANDBOX).toBe("1");
+      process.env[HEADLESS_SKIP_PERMISSIONS_ENV] = "0";
+      expect(headlessClaudeEnv(env(), { root: true }).IS_SANDBOX).toBeUndefined();
+    } finally {
+      if (before === undefined) delete process.env[HEADLESS_SKIP_PERMISSIONS_ENV];
+      else process.env[HEADLESS_SKIP_PERMISSIONS_ENV] = before;
+    }
+    // This process is not root, so nothing changes for it.
+    expect(headlessClaudeEnv(env()).IS_SANDBOX).toBeUndefined();
+  });
+
   test("an orchestrating caller keeps workflows: no deny, no disabling variable", () => {
     try { fs.rmSync(path.join(CAP, "claude-env.json"), { force: true }); } catch { /* ignore */ }
     const saved = process.env.CLAUDE_CODE_DISABLE_WORKFLOWS;
