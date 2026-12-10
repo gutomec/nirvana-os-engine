@@ -6,6 +6,15 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.26 — 2026-12-09
+
+O trabalho iniciado em um servidor usado como root agora roda no Claude Code. O Claude Code recusa `--dangerously-skip-permissions` para root e encerra antes do primeiro turno ("cannot be used with root/sudo privileges"), então todo filho com acesso total que o engine iniciava como root falhava na hora: um dispatch, um juiz, um gate, um turno do maestro, um worker do Orca.
+
+- **O que mudou.** Quando o engine roda como root e um filho do Claude Code usa o bypass, o ambiente do filho leva `IS_SANDBOX=1`, a variável que o Claude Code lê para retirar essa recusa. Acesso total para o trabalho headless é uma configuração da própria pessoa, `execution.headless_skip_permissions`, ligada enquanto ela não desligar, e a máquina é dela.
+- **O que não mudou.** Um filho no caminho restrito (`execution.headless_skip_permissions` desligada, `--safe`, um modo de permissão explícito) não recebe nada, e nenhum filho recebe quando o engine não roda como root. Um valor de `IS_SANDBOX` que a pessoa definiu fica como está; `IS_SANDBOX=0` no ambiente do engine mantém a recusa do Claude Code.
+- **O que isso significa.** Como root, o comando de um agente alcança a máquina inteira, sem nada entre ele e o sistema. Um usuário criado para o trabalho é a configuração mais segura e não precisa de nada disso; o `nrv serve` continua recusando root sem `NIRVANA_SERVE_ALLOW_ROOT=1`.
+- **Como foi conferido.** Por testes sobre o ambiente do filho, e como root em um contêiner Ubuntu 24.04 com o Claude Code 2.1.341 e sem login: o `nrv exec --work` na 0.19.25 termina com a recusa do Claude Code; nesta versão ele passa dela e para em "Not logged in"; com `IS_SANDBOX=0` a recusa continua. A variável não está na documentação da Anthropic, então um Claude Code posterior pode mudar o que ela faz.
+
 ## 0.19.25 — 2026-12-09
 
 O inglês é o idioma padrão do engine. Código, comentários, prompts, instruções de agentes, protocolos, exemplos, nomes de teste e o site público estão em inglês; o engine fala com cada pessoa no idioma dela, lido das mensagens dela (inglês quando não há nenhuma), e nunca o adivinha por um slug, uma pasta ou o locale da máquina.

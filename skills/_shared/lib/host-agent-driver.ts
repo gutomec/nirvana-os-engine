@@ -138,14 +138,32 @@ export function headlessSkipPermissions(): boolean {
   return resolveSetting("execution.headless_skip_permissions").value;
 }
 
+/** Whether the engine runs as root (POSIX uid 0), as it does on a server its
+ *  owner works on as root. */
+export function runsAsRoot(): boolean {
+  return process.platform !== "win32" && typeof process.getuid === "function" && process.getuid() === 0;
+}
+
 /** A headless claude child ends the moment its final turn does, and anything it
  *  started in the background (a `run_in_background` Bash call or subagent, or
  *  work the CLI moved there on its own) dies with it, orphaned. The prompt
  *  already says so; this makes it hold in the runtime: `claude` documents
  *  CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 as turning off all background task
- *  functionality. A value the user set explicitly is left as it is. */
-export function headlessClaudeEnv<T extends Record<string, string | undefined>>(env: T, opts: { denySubagents?: boolean } = {}): T {
+ *  functionality. A value the user set explicitly is left as it is.
+ *
+ *  As root, `claude --dangerously-skip-permissions` exits at once ("cannot be
+ *  used with root/sudo privileges"), so every full-access child of a server
+ *  worked as root died before its first turn. Claude Code lifts that refusal
+ *  when it is told it runs in a sandbox (IS_SANDBOX=1). Full access for
+ *  headless work is the person's own setting
+ *  (execution.headless_skip_permissions) and the machine is theirs, so a child
+ *  that takes the bypass (`bypass`, by default the setting) is given the
+ *  variable when the engine runs as root (`root`, by default this process). A
+ *  child on the restricted path needs nothing and gets nothing; a value the
+ *  person set is left as it is. */
+export function headlessClaudeEnv<T extends Record<string, string | undefined>>(env: T, opts: { denySubagents?: boolean; bypass?: boolean; root?: boolean } = {}): T {
   if (env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS === undefined) (env as Record<string, string | undefined>).CLAUDE_CODE_DISABLE_BACKGROUND_TASKS = "1";
+  if (env.IS_SANDBOX === undefined && (opts.root ?? runsAsRoot()) && (opts.bypass ?? headlessSkipPermissions())) (env as Record<string, string | undefined>).IS_SANDBOX = "1";
   // A worker that may not open subagents may not open a workflow either: the
   // Workflow tool runs in `-p`, bypass mode approves it, and one run may fan out
   // to 1,000 agents (code.claude.com/docs/en/workflows). The `--disallowedTools`
@@ -1664,7 +1682,8 @@ function driverSpawnSync(cmd: string, args: string[], options: SpawnSyncOptions 
   // And WHERE it runs, so what it dispatches belongs to its run.
   if (spawnInWorkspace) baseEnv[RUN_WORKSPACE_ENV] = spawnInWorkspace;
   if (spawnExtraEnv) Object.assign(baseEnv, spawnExtraEnv);
-  if (isClaude) headlessClaudeEnv(baseEnv, { denySubagents: spawnDenySubagents });
+  // The bypass is what root is refused: a child on the restricted path (`--safe`, an explicit mode) is not told it is sandboxed.
+  if (isClaude) headlessClaudeEnv(baseEnv, { denySubagents: spawnDenySubagents, bypass: args.includes("--dangerously-skip-permissions") });
   if (route) gatewayEnv(route, baseEnv);
   options = {
     // Windows: a process without its own console makes Windows allocate a VISIBLE
