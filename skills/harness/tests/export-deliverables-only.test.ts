@@ -16,6 +16,7 @@ import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { zipBody, zipNames } from "./helpers/zip-oracle.ts";
 
 const SCRIPT = path.join(import.meta.dir, "..", "scripts", "export.ts");
 // A project of its own: export looks in <cwd>/outputs/<id> first, so the runs
@@ -47,9 +48,7 @@ function zipOf(id: string, extra: string[] = []): { names: string[]; body: strin
   made.push(path.dirname(out));
   const r = spawnSync(process.execPath, [SCRIPT, id, "--format=zip", "--deliverables-only", `--output=${out}`, ...extra], { encoding: "utf8", cwd: CWD });
   expect(r.status, r.stderr).toBe(0);
-  const names = spawnSync("unzip", ["-Z1", out], { encoding: "utf8" }).stdout.split("\n").filter(Boolean);
-  const body = spawnSync("unzip", ["-p", out], { encoding: "utf8" }).stdout;
-  return { names, body };
+  return { names: zipNames(out), body: zipBody(out) };
 }
 
 describe("the run shape the API produces: artifacts flat, no deliverables folder", () => {

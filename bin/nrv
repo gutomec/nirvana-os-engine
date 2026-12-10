@@ -347,6 +347,8 @@ case "$cmd" in
     exec "$BUN_BIN" "$SKILLS/harness/scripts/team.ts" "$@" ;;
   bot|bots)
     exec "$BUN_BIN" "$SKILLS/harness/scripts/bot.ts" "$@" ;;
+  service|services)
+    exec "$BUN_BIN" "$SKILLS/harness/scripts/service.ts" "$@" ;;
   performance|perf)
     exec "$BUN_BIN" "$SKILLS/harness/scripts/performance.ts" "$@" ;;
 

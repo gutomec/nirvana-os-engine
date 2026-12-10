@@ -60,6 +60,7 @@ import { orcaHostActive, orcaRegisterProject, orcaStatus } from "../../_shared/l
 import { openMausBotAutoSetup } from "../../_shared/lib/openmausbot.ts";
 import { openBotAutoSetup } from "../../_shared/lib/openbot.ts";
 import { openBotSpecialistsDirective } from "../../_shared/lib/openbot-call.ts";
+import { hostServicesDirective } from "../../_shared/lib/host-services.ts";
 import { recurringFindingsDirective } from "../lib/entity-performance.ts";
 import { ProjectService } from "../lib/control-plane/project-service.ts";
 import { nestedOutputsBase, runFolderOf } from "../../_shared/lib/run-workspace.ts";
@@ -1282,8 +1283,10 @@ if (runtimeAutoRequested) {
 // Block appended to the AUTONOMOUS_DIRECTIVE: the maestro honors the rules when
 // DELEGATING sub-tasks ("" when there are no rules = no-op).
 // It also names the OpenBot agents the person opened to local scripts ("" when
-// there is none), so a worker can hand one a part of the work with `nrv bot ask`.
-const rulesDirective = formatRulesForDirective(runtimeRules) + openBotSpecialistsDirective() + askPersonDirective();
+// there is none), so a worker can hand one a part of the work with `nrv bot ask`,
+// and the outside services the app that started this work lends it ("" when it
+// lends none), which a worker uses with `nrv service`.
+const rulesDirective = formatRulesForDirective(runtimeRules) + openBotSpecialistsDirective() + await hostServicesDirective() + askPersonDirective();
 
 /**
  * The Agent Skills of this dispatch (0.19.23): the ones `--skill` names, the ones the target lists, and the engine's

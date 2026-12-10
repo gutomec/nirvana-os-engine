@@ -19,10 +19,10 @@
 //     `zip` binary, because a customer VPS need not have either), so `unzip`
 //     itself is the oracle — not our own reader agreeing with our own writer.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { zipBody, zipExtract, zipIsSound, zipNames } from "./helpers/zip-oracle.ts";
 
 const root = mkdtempSync(join(tmpdir(), "serve-archive-"));
 const serveDir = join(root, "serve");
@@ -85,17 +85,9 @@ async function runBrief(deliver?: "zip"): Promise<{ session_id: string; trace_id
   throw new Error("run never finished");
 }
 
-/** `unzip` is the oracle: a zip our own reader likes proves nothing. */
-function namesIn(zipPath: string): string[] {
-  const r = spawnSync("unzip", ["-Z1", zipPath], { encoding: "utf8" });
-  expect(r.status, r.stderr).toBe(0);
-  return r.stdout.split("\n").filter(Boolean);
-}
-function bodyOf(zipPath: string): string {
-  const r = spawnSync("unzip", ["-p", zipPath], { encoding: "utf8" });
-  expect(r.status, r.stderr).toBe(0);
-  return r.stdout;
-}
+/** `unzip` is the oracle: a zip our own reader likes proves nothing (helpers/zip-oracle.ts). */
+const namesIn = zipNames;
+const bodyOf = (zipPath: string): string => zipBody(zipPath);
 async function saveZip(res: Response, name: string): Promise<string> {
   const p = join(root, name);
   writeFileSync(p, Buffer.from(await res.arrayBuffer()));
@@ -170,9 +162,7 @@ describe("GET /v1/jobs/{id}/archive", () => {
   test("MANIFEST.json says what the bundle is, and lists what is in it", async () => {
     const { trace_id, session_id } = await runBrief();
     const zip = await saveZip(await api(`/v1/jobs/${trace_id}/archive`), "manifest.zip");
-    const r = spawnSync("unzip", ["-p", zip, `${trace_id}/MANIFEST.json`], { encoding: "utf8" });
-    expect(r.status, r.stderr).toBe(0);
-    const m = JSON.parse(r.stdout);
+    const m = JSON.parse(zipBody(zip, `${trace_id}/MANIFEST.json`));
     expect(m.trace_id).toBe(trace_id);
     expect(m.session_id).toBe(session_id);
     expect(m.state).toBe("delivered");
@@ -303,10 +293,10 @@ describe("the zip writer itself", () => {
       { name: "b/bin.dat", data: Buffer.from([0, 1, 2, 253, 254, 255]) },
     ])));
     // `unzip -t` verifies every CRC. A wrong checksum fails here and nowhere else.
-    expect(spawnSync("unzip", ["-t", p], { encoding: "utf8" }).status).toBe(0);
+    expect(zipIsSound(p)).toBe(true);
     expect(namesIn(p)).toEqual(["a/text.md", "a/large.txt", "b/empty.txt", "b/bin.dat"]);
     const out = join(root, "extracted");
-    expect(spawnSync("unzip", ["-o", "-q", p, "-d", out], { encoding: "utf8" }).status).toBe(0);
+    zipExtract(p, out);
     expect(readFileSync(join(out, "a", "text.md"), "utf8")).toBe("acentuação preservada: ação, coração\n");
     expect(readFileSync(join(out, "a", "large.txt"), "utf8")).toBe(big);
     expect(readFileSync(join(out, "b", "empty.txt"), "utf8")).toBe("");
