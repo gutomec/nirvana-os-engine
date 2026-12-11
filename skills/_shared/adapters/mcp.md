@@ -52,7 +52,7 @@ That answer is not an error: the agent calls `job_wait` again with the same
 |---|---|---|
 | `find` | The shortlist of businesses and squads (with capability ids) that fit a request. Read only. | `nrv find "<request>"` |
 | `dispatch` | `target` squad (`slug` = `<squad>:<capability id>` or `<squad>`), business (`slug` = the business) or auto (no slug); `request` verbatim; optional `outputs_root`; optional `skills` (Agent Skills for the run: catalog ids or sources) and `skills_mode` (`declared`, `fill`, `top:N`, `off`). Returns the `job_id` at once. A request that starts with `-` goes in a brief file next to the job's log, unchanged. | `nrv dispatch … --exec --detach` |
-| `skill_search` | Agent Skills in the catalog shared with nirvana-atlas that match `keywords`; `registry: true` adds skills.sh (only the keywords leave the machine). Installs nothing. | `nrv skill search "<keywords>"` |
+| `skill_search` | Agent Skills in the person's catalog that match `keywords`; `registry: true` adds skills.sh (only the keywords leave the machine). Installs nothing. | `nrv skill search "<keywords>"` |
 | `skill_get` | Copies one skill (`id`: catalog id or source), checked against its digest, to `~/.nirvana/state/session-skills/<id>/` and returns its path and its `SKILL.md`, so the calling session follows it without installing it. Refuses a quarantined skill. | `nrv skill show <id>` |
 | `job_status` | Where a job is, without waiting. | `nrv job status <id>` |
 | `job_wait` | Wait up to `timeout_s` (0 to 45); progress while it waits. | `nrv job wait <id>` |

@@ -64,7 +64,7 @@ export const SERVER_INSTRUCTIONS = [
   "Route first: `find` lists the businesses and squads that fit a request; read them and choose.",
   "Then `dispatch` starts the work as a background job and returns its job_id at once. The work goes on if this server stops.",
   `Wait with \`job_wait\` (it returns within ${TOOL_MAX_WAIT_S} s); while it says running, call it again with the same job_id. \`job_status\` shows where a job is, \`job_cancel\` ends it, \`job_list\` lists the newest.`,
-  "`skill_search` and `skill_get` find and open Agent Skills from the catalog shared with nirvana-atlas, without installing them; `dispatch` takes skills for a run.",
+  "`skill_search` and `skill_get` find and open Agent Skills from the person's catalog, without installing them; `dispatch` takes skills for a run.",
   "A delivered project is changed with `revise` (project id and the change), never by editing its files yourself. `team_cost` totals what a team's project cost.",
   "A revised run proposes lessons for the seats that worked on it: `lessons_list` shows them, and only the person decides with `lessons_accept` or `lessons_reject`.",
 ].join(" ");
@@ -110,7 +110,7 @@ export const TOOLS: ToolDef[] = [
   {
     name: "skill_search",
     title: "Find Agent Skills",
-    description: "Agent Skills in the catalog shared with nirvana-atlas that match some keywords, with what each delivers and its triage; with registry true, also skills.sh (the keywords leave the machine, so pass a few generic words, never the request). Nothing is installed. Use a skill in a dispatch with its `skills` argument, or read one now with `skill_get`. Same as `nrv skill search`.",
+    description: "Agent Skills in the person's catalog that match some keywords, with what each delivers and its triage; with registry true, also skills.sh (the keywords leave the machine, so pass a few generic words, never the request). Nothing is installed. Use a skill in a dispatch with its `skills` argument, or read one now with `skill_get`. Same as `nrv skill search`.",
     inputSchema: { type: "object", properties: {
       keywords: { type: "string", minLength: 1, maxLength: 60, description: "A few generic keywords, like \"pdf forms\"." },
       registry: { type: "boolean", description: "Also search skills.sh. Default false." },
@@ -523,7 +523,7 @@ async function toolSkillGet(args: Record<string, unknown>, ctx: CallContext): Pr
     else {
       const found = findSkill(id);
       if (!found) return toolError(`there is no skill "${id}" in the catalog: skill_search finds one, or pass its source (owner/repo#name).`);
-      if (!found.selectable) return toolError(`${id} is quarantined by its triage and is not used until released in the catalog.`);
+      if (!found.selectable) return toolError(`${id} is quarantined by its triage and is not used until the person releases it: nrv skill release ${id}`);
       skill = materializeCatalogSkill(found, root, "request");
     }
     const file = path.join(skill.path, "SKILL.md");

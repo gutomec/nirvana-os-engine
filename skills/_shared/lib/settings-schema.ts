@@ -387,7 +387,7 @@ export const SETTINGS = {
     "Which Agent Skills a dispatch brings besides the ones the request names: declared = only those its business or squad lists; fill = those, plus up to two from the catalog for the parts of the work none of them covers; top:N = the N best for the work, listed or not; off = none (a skill the request names still comes).",
     ["declared", "fill", "top:1", "top:2", "top:3", "top:4", "top:5", "off"], { default: "fill", env: "NIRVANA_SKILLS_SELECT" }),
   "skills.source": enumSetting("skills.source",
-    "Where a skill the engine picks on its own may come from: declared = nowhere, only the listed ones; catalog = the skill catalog shared with nirvana-atlas; registry = the catalog, and skills.sh when nothing there fits (a few keywords are sent to skills.sh). A skill the request names is looked up on skills.sh whenever the catalog does not have it.",
+    "Where a skill the engine picks on its own may come from: declared = nowhere, only the listed ones; catalog = your skill catalog; registry = the catalog, and skills.sh when nothing there fits (a few keywords are sent to skills.sh). A skill the request names is looked up on skills.sh whenever the catalog does not have it.",
     ["declared", "catalog", "registry"], { default: "catalog", env: "NIRVANA_SKILLS_SOURCE" }),
   "skills.trust": enumSetting("skills.trust",
     "The triage a skill the engine picks on its own must have: ok = no finding; review = findings to look at are accepted. A quarantined skill is never used unless released in the catalog; a skill the request names or a squad lists may have findings to look at.",

@@ -6,12 +6,11 @@ you installed there is still loaded for each worker, and the skills a run needs 
 
 ## How it works
 
-1. **A catalog outside the runtimes.** Skills live in the catalog shared with
-   nirvana-atlas. When Atlas is installed (`~/.nirvana-atlas`, or
-   `NVA_HOME`), Nirvana reads its catalog in place and `nrv skill add` imports through `nva skill add`, so both
-   products see one catalog. Without Atlas, imports go to `~/.nirvana/skills-catalog` in the same shape. Each skill is
-   kept byte-identical to its source, pinned by commit or digest, with a sha256 per file and a static triage that runs
-   nothing.
+1. **A catalog outside the runtimes.** Skills live in Nirvana's own catalog, `~/.nirvana/skills-catalog`. Each skill
+   is kept byte-identical to its source, pinned by commit or digest, with a sha256 per file and a static triage that
+   runs nothing. Where nirvana-atlas is installed too (`~/.nirvana-atlas`, or `NVA_HOME`), the skills of its catalog
+   are read in place and listed after Nirvana's own; one of Nirvana's wins over one of Atlas's of the same name. Before
+   0.19.28 `nrv skill add` handed the import to Atlas there.
 2. **A run picks its skills.** See the order below.
 3. **The worker reads them by path.** The chosen skills are copied, checked against their digest, to
    `~/.nirvana/state/run-skills/<project>/`, outside the project and outside every runtime's configuration. The
@@ -80,9 +79,12 @@ The profiles set them: `economy` = declared / declared, `balanced` = fill / cata
 run, `--skills=<mode>` overrides `skills.select` and `--no-auto-skills` equals `--skills=declared`.
 
 A quarantined skill (an instruction to ignore other instructions, to hide something from the user, or to send
-credentials over the network) is never used until it is released in the catalog. A skill that ships hooks or a plugin
-manifest, or declares `hooks:` in its `SKILL.md` front matter, is used for its instructions and files only, and the
-worker is told so.
+credentials over the network) is never used until the person reads what was found (`nrv skill show <id>`) and releases
+it with `nrv skill release <id>` (0.19.28). A release holds for those files: a new version is triaged and held back
+again. A dispatched worker cannot release one, and the engine never picks a released one on its own.
+
+A skill that ships hooks or a plugin manifest, or declares `hooks:` in its `SKILL.md` front matter, is used for its
+instructions and files only, and the worker is told so.
 
 ## Triage
 
@@ -125,9 +127,10 @@ writes when `skills.source` is `registry`. The request itself never does. Import
 
 | Command | What it does |
 |---|---|
-| `nrv skill list [--json]` | The catalog: Atlas's, then Nirvana's own store |
-| `nrv skill show <id> [--json]` | Where a skill is, its triage, source and license |
-| `nrv skill add <source>[@<sha>] [--skill <name>] [--json]` | Keep a skill in the catalog (through Atlas when installed), recording when and by whom |
+| `nrv skill list [--json]` | The catalog |
+| `nrv skill show <id> [--json]` | Where a skill is, its triage with what it found, source and license |
+| `nrv skill add <source>[@<sha>] [--skill <name>] [--json]` | Keep a skill in the catalog, recording when and by whom |
+| `nrv skill release <id> [--json]` | Let a quarantined skill be used, once the person read what the triage found |
 | `nrv skill remove <id> [--json]` | Take it out of the catalog |
 | `nrv skill search "<keywords>" [--json]` | The catalog, then skills.sh |
 | `nrv dispatch … --skill <spec> [--skills <mode>] [--no-auto-skills]` | A run with these skills |
@@ -139,13 +142,14 @@ Everything above is reachable without a terminal.
 - **JSON.** Every `nrv skill` subcommand takes `--json` and prints one object: `{ok: true, skills: [...]}` for `list`,
   `{ok: true, skill}` for `show`, `{ok: true, added: {id, version, catalog, triage, findings, path, license_class,
   added_at, added_by}}` for `add`,
-  `{ok: true, removed: {id, catalog}}` for `remove`, `{ok: true, catalog: [...], registry: {query, hits, unreachable}}`
+  `{ok: true, released: {id, version, catalog, findings}}` for `release` (0.19.28), `{ok: true, removed: {id, catalog}}`
+  for `remove`, `{ok: true, catalog: [...], registry: {query, hits, unreachable}}`
   for `search`, and `{ok: false, error}` on a refusal (exit 1, or 2 for a usage error). A catalog entry has `id`,
-  `version`, `digest`, `path`, `what`, `not_for`, `triage` (`ok`, `review`, `quarantined`), `selectable`, `catalog`
-  (`atlas`, `nirvana`), `source`, `license`, `license_class`, `needs_runtime`, `added_at` (ISO time) and `added_by`
+  `version`, `digest`, `path`, `what`, `not_for`, `triage` (`ok`, `review`, `quarantined`), `findings` (0.19.28),
+  `selectable`, `catalog` (`nirvana`, `atlas`), `source`, `license`, `license_class`, `needs_runtime`, `added_at` (ISO time) and `added_by`
   (`{via, process}`: `via` is `nrv skill add`, `desktop` (when Nirvana Desktop is the calling program), `run import` or
   `atlas`; `process` is the name of the program that called, past shells and interpreters). Records from before these
-  fields load with `added_at` and `added_by` null. A skill Nirvana hands to Atlas keeps its `added_by` in
+  fields load with `added_at` and `added_by` null. A skill handed to Atlas before 0.19.28 keeps its `added_by` in
   `~/.nirvana/skills-catalog/added.json`; one Atlas added on its own shows `{via: "atlas", process: null}` and Atlas's date.
 - **Settings.** `nrv config get|set|unset skills.select|skills.source|skills.trust --global|--project`, and
   `nrv config explain <key>`.
