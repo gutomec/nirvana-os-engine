@@ -6,6 +6,18 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.28 — 2026-12-11
+
+O catálogo de Agent Skills é do próprio Nirvana, e uma skill que a triagem reteve pode ser liberada sem outro programa.
+
+- **O que mudou.** `nrv skill add` sempre guarda a skill em `~/.nirvana/skills-catalog`. Em um computador que também tem o nirvana-atlas, ele entregava a importação ao comando `nva`, e por isso não dava para adicionar uma skill enquanto esse comando não rodasse. O catálogo do Atlas continua sendo lido ali, as skills dele são listadas depois das do Nirvana, e uma do Nirvana vale mais que uma do Atlas com o mesmo nome.
+- **Liberar.** `nrv skill release <id>` deixa usar uma skill que a triagem pôs em quarentena, depois que a pessoa leu o que foi encontrado. Até agora o único caminho era o `nva skill release` do nirvana-atlas, que a maioria das pessoas não tem. A liberação vale para aqueles arquivos: a mesma skill adicionada de novo passa pela triagem e é retida outra vez. Um worker de um dispatch é recusado, porque uma skill em quarentena pode ser justamente uma que manda o worker liberá-la, e o engine nunca escolhe por conta própria uma skill liberada.
+- **O que foi encontrado.** `nrv skill show` diz o que a triagem encontrou, com o arquivo e a linha, e `show` e `list` com `--json` trazem isso em `findings`.
+- **Um motivo onde não havia.** Quando o `nva` precisa remover ou liberar uma skill que só o Atlas tem e o sistema o encerra antes da resposta, o erro diz isso, em vez de "it gave no reason".
+- **O Nirvana num agente pessoal.** `nrv hosts add hermes` e `nrv hosts add openclaw` dão ao agente com quem a pessoa já conversa a skill e as ferramentas do Nirvana, e `nrv hosts remove` tira de novo. Até aqui só a pergunta do instalador fazia isso, só para o Hermes e sem volta. `nrv hosts` diz quais estão neste computador e mostra o bloco que qualquer outro agente que fala MCP aceita.
+- **O arquivo do Hermes mantém a forma.** `nrv mcp register --host hermes` quebrava as linhas longas e mudava o recuo das listas do `config.yaml` inteiro; agora escreve como o próprio Hermes escreve, e só as linhas novas mudam.
+- **Como foi verificado.** Por testes: a importação com e sem o Atlas, os dois catálogos com o mesmo nome, uma remoção pelo `nva` e os motivos que ele dá, uma liberação seguida da cópia para uma execução, outros arquivos retidos de novo, e um worker recusado.
+
 ## 0.19.27 — 2026-12-10
 
 O trabalho pode usar os serviços de fora que a pessoa conectou no app que o iniciou: uma voz, uma imagem, um vídeo, uma busca. O engine continua sem conhecer serviço nenhum. O app empresta o seu servidor de ferramentas a uma execução, e o worker dela chega a ele pelo `nrv service`.

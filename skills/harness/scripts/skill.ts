@@ -1,15 +1,16 @@
 #!/usr/bin/env bun
-// skill.ts — `nrv skill`: the Agent Skills catalog shared with nirvana-atlas (0.19.23).
+// skill.ts — `nrv skill`: Nirvana's catalog of Agent Skills (0.19.23).
 //
-//   nrv skill list                         the catalog: Atlas's, then Nirvana's own store
-//   nrv skill show <id>                    one skill: where it is, its triage, its source
-//   nrv skill add <source> [--skill <n>]   keep a skill: through Atlas when installed, else in ~/.nirvana/skills-catalog
+//   nrv skill list                         the catalog
+//   nrv skill show <id>                    one skill: where it is, its triage with what it found, its source
+//   nrv skill add <source> [--skill <n>]   keep a skill in ~/.nirvana/skills-catalog
+//   nrv skill release <id>                 let one its triage quarantined be used, once the person read why
 //   nrv skill remove <id>                  take it out of the catalog
 //   nrv skill search "<keywords>"          the catalog, then skills.sh (a few generic keywords leave the machine)
 //
 // No skill is ever installed in a runtime. A dispatch copies the ones its work needs and the worker reads them by path.
 import {
-  addToCatalog, atlasCli, cliAddedBy, findSkill, listCatalog, removeFromCatalog, searchRegistry, splitSpec,
+  addToCatalog, cliAddedBy, findSkill, listCatalog, releaseInCatalog, removeFromCatalog, searchRegistry, splitSpec, type Finding,
 } from "../../_shared/lib/skill-catalog.ts";
 
 const argv = process.argv.slice(2);
@@ -18,14 +19,19 @@ const positional = argv.filter((a, i) => !a.startsWith("--") && argv[i - 1] !== 
 const value = (name: string) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : argv.find(a => a.startsWith(`${name}=`))?.split("=").slice(1).join("="); };
 const cmd = positional[0] ?? "list";
 
-const USAGE = `Usage: nrv skill list | show <id> | add <source> [--skill <name>] | remove <id> | search "<keywords>" [--limit <n>]   (every subcommand takes --json)
+const USAGE = `Usage: nrv skill list | show <id> | add <source> [--skill <name>] | release <id> | remove <id> | search "<keywords>" [--limit <n>]   (every subcommand takes --json)
 
-  A skill lives in a catalog shared with nirvana-atlas, never in Claude Code, Codex or any other runtime.
+  A skill lives in Nirvana's catalog, never in Claude Code, Codex or any other runtime.
   A dispatch brings the skills its work needs (nrv dispatch --skill <spec>; skills.select, skills.source, skills.trust)
   and the worker reads them by path; its runtime keeps every tool, MCP server and skill the person installed.
 
   <source>: a folder, owner/repo[/path] on GitHub, owner/repo#name, a GitHub tree URL or a git URL; a git source
-  may end in @<commit> (the full sha) to be read at exactly that commit.`;
+  may end in @<commit> (the full sha) to be read at exactly that commit.
+
+  release: a skill its triage quarantined is used by nothing until the person reads what was found (show) and
+  releases it. A new version of it is triaged again.`;
+
+const findingLines = (findings: Finding[]) => findings.map(f => `  - ${f.level}: ${f.rule} (${f.file}:${f.line})`).join("\n");
 
 function out(data: unknown, text: string): never {
   console.log(json ? JSON.stringify({ ok: true, ...(data as object) }) : text);
@@ -44,10 +50,9 @@ try {
   switch (cmd) {
     case "list": {
       const skills = listCatalog();
-      const atlas = atlasCli() ? "nirvana-atlas is installed: the catalog is shared with it" : "nirvana-atlas is not installed: imports go to ~/.nirvana/skills-catalog";
-      out({ skills, atlas: Boolean(atlasCli()) }, skills.length
-        ? `${skills.map(s => `${s.id.padEnd(30)} ${s.triage.padEnd(11)} ${s.catalog.padEnd(7)} ${s.what.replace(/\s+/g, " ").slice(0, 90)}`).join("\n")}\n\n${skills.length} skill(s). ${atlas}.`
-        : `The catalog is empty. Add one: nrv skill add <owner/repo[/path] | folder>. ${atlas}.`);
+      out({ skills, atlas: skills.some(s => s.catalog === "atlas") }, skills.length
+        ? `${skills.map(s => `${s.id.padEnd(30)} ${s.triage.padEnd(11)} ${s.catalog.padEnd(7)} ${s.what.replace(/\s+/g, " ").slice(0, 90)}`).join("\n")}\n\n${skills.length} skill(s).`
+        : `The catalog is empty. Add one: nrv skill add <owner/repo[/path] | folder>.`);
     }
     case "show": {
       const id = positional[1];
@@ -58,7 +63,8 @@ try {
         `${skill!.id} ${skill!.version} (${skill!.catalog} catalog)`,
         `  ${skill!.what}`,
         skill!.not_for ? `  not for: ${skill!.not_for}` : "",
-        `  triage: ${skill!.triage}${skill!.selectable ? "" : " (quarantined: not used until released)"}`,
+        `  triage: ${skill!.triage}${skill!.selectable ? "" : ` (not used until released: nrv skill release ${skill!.id})`}`,
+        findingLines(skill!.findings),
         skill!.needs_runtime ? "  ships hooks or a plugin: a run uses its instructions and files only" : "",
         `  source: ${skill!.source ?? "unknown"} · license: ${skill!.license ?? "none declared"} (${skill!.license_class})`,
         skill!.added_at || skill!.added_by ? `  added: ${skill!.added_at ?? "date unknown"}${skill!.added_by ? ` via ${skill!.added_by.via}${skill!.added_by.process ? ` (${skill!.added_by.process})` : ""}` : ""}` : "",
@@ -70,8 +76,14 @@ try {
       if (!spec) fail("add needs a source: a folder, owner/repo[/path] or a git URL", 2);
       const { source, skill } = splitSpec(spec!);
       const added = addToCatalog(source, { skill: value("--skill") ?? skill, addedBy: cliAddedBy() });
-      const findings = added.findings.map(f => `  - ${f.level}: ${f.rule} (${f.file}:${f.line})`).join("\n");
-      out({ added }, `Added ${added.id} ${added.version} to the ${added.catalog === "atlas" ? "shared (nirvana-atlas)" : "Nirvana"} catalog. Triage: ${added.triage}.${findings ? `\n${findings}` : ""}${added.triage === "quarantined" ? "\nIt is not used until released in the catalog." : ""}`);
+      const findings = findingLines(added.findings);
+      out({ added }, `Added ${added.id} ${added.version} to the catalog. Triage: ${added.triage}.${findings ? `\n${findings}` : ""}${added.triage === "quarantined" ? `\nIt is not used until you read that and release it: nrv skill release ${added.id}` : ""}`);
+    }
+    case "release": {
+      const id = positional[1];
+      if (!id) fail("release needs a skill id", 2);
+      const released = releaseInCatalog(id!);
+      out({ released }, `Released ${released.id} ${released.version}: work may use it, in spite of\n${findingLines(released.findings)}`);
     }
     case "remove": {
       const id = positional[1];

@@ -218,7 +218,7 @@ export async function planRunSkills(args: PlanArgs): Promise<RunSkills> {
         skill = findSkill(added.id, env);
         if (!skill) { notes.push(leftOut(id, from, "error", `${id}: the catalog does not show it after the import`)); return; }
       }
-      if (!skill.selectable) { notes.push(leftOut(id, from, "triage", `${id} is quarantined by its triage and was not used; release it in the catalog to use it`)); return; }
+      if (!skill.selectable) { notes.push(leftOut(id, from, "triage", `${id} is quarantined by its triage and was not used; to use it, read what was found (nrv skill show ${id}) and release it (nrv skill release ${id})`)); return; }
       loaded(materializeCatalogSkill(skill, root, chosenBy), from);
     } catch (e) {
       notes.push(leftOut(spec, from, failure(e), `${spec}: ${(e as Error).message}`));

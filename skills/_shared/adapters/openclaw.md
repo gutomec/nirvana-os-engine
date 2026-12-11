@@ -43,6 +43,17 @@ installer): OpenClaw reads no project contract, so invoke explicitly with
 
 ---
 
+## 1.2 Nirvana's tools in OpenClaw
+
+`nrv hosts add openclaw` registers the engine's MCP server with OpenClaw's own
+`openclaw mcp add` (it lands in `mcp.servers.nirvana` of `openclaw.json`) and
+makes sure the skill is there; `nrv hosts remove openclaw` takes the server out
+and turns the skill off in OpenClaw (`skills.entries.nirvana.enabled`), leaving
+the shared `~/.agents/skills` folder to the other agents that read it. Run
+on OpenClaw 2026.8.1.
+
+---
+
 ## 2. The difference that decides everything
 
 Claude Code, Codex and Antigravity have a subagent primitive that runs inside

@@ -145,6 +145,52 @@ export function migrateHermesAuditMatcher(raw: string, file: string, token = HER
   return changed ? rendered(doc, file) : null;
 }
 
+/** The folder of the bridge skill, wherever the engine was installed, and the entry of a project's skills. */
+export function isNirvanaExternalDir(entry: string): boolean {
+  return entry === "${NIRVANA_PROJECT_SKILLS}" || /[\\/]_shared[\\/]adapters[\\/]hermes[\\/]skills[\\/]?$/.test(entry);
+}
+
+/** Take out of a Hermes config what the engine put in it, and nothing else:
+ *  the bridge skill's folders, the audit hooks and the MCP server. */
+export function withoutNirvana(raw: string, file: string, server: string): string | null {
+  if (!raw.trim()) return null;
+  const doc = parseYaml(raw, file);
+  const root = rootMapping(doc, file);
+  mapping(root.skills ?? undefined, file, "skills");
+  const hooks = mapping(root.hooks ?? undefined, file, "hooks");
+  const servers = mapping(root.mcp_servers ?? undefined, file, "mcp_servers");
+  let changed = false;
+  if (doc.hasIn(["skills", "external_dirs"])) {
+    const dirs = stringList(doc.getIn(["skills", "external_dirs"]) ?? undefined, file, "skills.external_dirs");
+    const kept = dirs.filter((entry) => !isNirvanaExternalDir(entry));
+    if (kept.length !== dirs.length) { doc.setIn(["skills", "external_dirs"], kept); changed = true; }
+  }
+  for (const event of Object.keys(hooks)) {
+    const list = hookList(doc.getIn(["hooks", event]) ?? undefined, file, `hooks.${event}`);
+    const kept = list.filter((hook) => !(hook && typeof hook.command === "string" && hook.command.includes(HERMES_HOOK_TOKEN)));
+    if (kept.length === list.length) continue;
+    if (kept.length) doc.setIn(["hooks", event], kept);
+    else doc.deleteIn(["hooks", event]);
+    changed = true;
+  }
+  if (server in servers) {
+    if (Object.keys(servers).length === 1) doc.deleteIn(["mcp_servers"]);
+    else doc.deleteIn(["mcp_servers", server]);
+    changed = true;
+  }
+  return changed ? rendered(doc, file) : null;
+}
+
+/** Take back the approvals of the engine's audit hooks, and no other. */
+export function withoutNirvanaApprovals(raw: string, file: string): string | null {
+  let data: any;
+  try { data = JSON.parse(raw); }
+  catch (error) { throw new Error(`refusing to modify invalid Hermes allowlist JSON at ${file}: ${(error as Error).message}`); }
+  if (!Array.isArray(data?.approvals)) return null;
+  const kept = data.approvals.filter((entry: any) => !(typeof entry?.command === "string" && entry.command.includes(HERMES_HOOK_TOKEN)));
+  return kept.length === data.approvals.length ? null : JSON.stringify({ ...data, approvals: kept }, null, 2) + "\n";
+}
+
 /** Atomically publish a validated candidate after a conflict check and retained backup. */
 export function publishHermesYaml(file: string, raw: string, candidate: string, options: PublishOptions = {}): void {
   parseYaml(candidate, file);

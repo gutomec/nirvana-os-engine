@@ -6,6 +6,18 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.28 — 2026-12-11
+
+The catalog of Agent Skills is Nirvana's own, and a skill its triage held back can be released without another program.
+
+- **What changed.** `nrv skill add` always keeps a skill in `~/.nirvana/skills-catalog`. On a computer that also has nirvana-atlas it used to hand the import to the `nva` command, so a skill could not be added while that command did not run. Atlas's catalog is still read in place there, its skills are listed after Nirvana's own, and one of Nirvana's wins over one of Atlas's of the same name.
+- **Releasing.** `nrv skill release <id>` lets a skill the triage quarantined be used, once the person read what was found. Until now the only way was nirvana-atlas's `nva skill release`, which most people do not have. A release holds for those files: the same skill added again is triaged and held back again. A dispatched worker is refused, because a quarantined skill may be one that tells the worker to release it, and the engine never picks a released one on its own.
+- **What was found.** `nrv skill show` says what the triage found, with the file and the line, and `show` and `list` with `--json` carry it in `findings`.
+- **A reason where there was none.** When `nva` is asked to remove or release a skill only Atlas holds and the system ends it before it answers, the error says so, instead of "it gave no reason".
+- **Nirvana in a personal agent.** `nrv hosts add hermes` and `nrv hosts add openclaw` give the agent the person already talks to the Nirvana skill and its tools, and `nrv hosts remove` takes them out again. Until now only the installer's question did it, for Hermes alone, with no way back. `nrv hosts` says which are on this computer, and prints the block any other agent that speaks MCP takes.
+- **Hermes's settings keep their shape.** `nrv mcp register --host hermes` refolded the long lines and reindented the lists of the whole `config.yaml`; it now writes the file the way Hermes does, so only the new lines change.
+- **How it was checked.** By tests: the import with Atlas there and not, the two catalogs holding one name, a removal through `nva` and the reasons it gives, a release followed by a run's copy, other files held back again, and a worker refused.
+
 ## 0.19.27 — 2026-12-10
 
 Work can use the outside services the person connected in the app that started it: a voice, an image, a video, a search. The engine still knows no service. The app lends its tool server to one run, and the run's worker reaches it through `nrv service`.

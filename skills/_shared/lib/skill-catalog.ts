@@ -4,10 +4,10 @@
 // dispatch copies the ones its work needs into the run folder, where the worker reads them by path. The runtime keeps
 // everything the person installed in it; these skills come on top.
 //
-// The catalog is shared with nirvana-atlas. When Atlas is installed (its home is NVA_HOME, else ~/.nirvana-atlas),
-// its catalog is read in place, read-only, and `nrv skill add` hands the import to `nva skill add`, so both products
-// see one catalog. Without Atlas, imports go to Nirvana's own store (~/.nirvana/skills-catalog), in the same shape:
-// the skill byte-identical to its source, pinned by commit or digest, with a sha256 per file and a static triage.
+// The catalog is Nirvana's own (~/.nirvana/skills-catalog): the skill byte-identical to its source, pinned by commit or
+// digest, with a sha256 per file and a static triage. Adding, removing and releasing a skill need no other program.
+// Where nirvana-atlas is installed too (its home is NVA_HOME, else ~/.nirvana-atlas), its catalog is read in place,
+// read-only, and its skills are listed after Nirvana's own; only those are removed or released through `nva`.
 //
 // Every copy into a run is checked against its digest first. Nothing here runs a skill's scripts.
 import { Database } from "bun:sqlite";
@@ -16,6 +16,7 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { currentDepth } from "./dispatch-depth.ts";
 
 export type TriageLevel = "ok" | "review" | "quarantined";
 
@@ -45,6 +46,8 @@ export interface CatalogSkill {
   what: string;
   not_for?: string;
   triage: TriageLevel;
+  /** What its triage found. */
+  findings: Finding[];
   /** Not quarantined, or released by the person. */
   selectable: boolean;
   /** Which catalog holds it. */
@@ -413,7 +416,7 @@ interface StoreEntry {
 }
 
 const storeIndex = (env: NodeJS.ProcessEnv = process.env) => path.join(nirvanaStore(env), "catalog.json");
-/** Who added each skill Nirvana handed to Atlas, keyed `<id>@<version>`: Atlas's own tables do not say. */
+/** Who added each skill that releases before 0.19.28 handed to Atlas, keyed `<id>@<version>`. Read, never written. */
 const addedIndex = (env: NodeJS.ProcessEnv = process.env) => path.join(nirvanaStore(env), "added.json");
 
 type AddedRecord = { added_at: string; added_by: AddedBy };
@@ -471,6 +474,7 @@ function readAtlas(env: NodeJS.ProcessEnv = process.env): CatalogSkill[] {
         what: card.selection?.what || String(r.description),
         ...(card.selection?.not_for ? { not_for: card.selection.not_for } : {}),
         triage: level,
+        findings,
         selectable: level !== "quarantined" || Boolean(r.released),
         catalog: "atlas" as const,
         source,
@@ -488,17 +492,16 @@ function readAtlas(env: NodeJS.ProcessEnv = process.env): CatalogSkill[] {
   }
 }
 
-/** Both catalogs; a skill Atlas holds wins over a copy of the same name in Nirvana's store. */
+/** Nirvana's catalog, then what Atlas holds besides; a skill of Nirvana's wins over Atlas's of the same name. */
 export function listCatalog(env: NodeJS.ProcessEnv = process.env): CatalogSkill[] {
-  const atlas = readAtlas(env);
-  const seen = new Set(atlas.map(s => s.id));
-  const own: CatalogSkill[] = readStore(env).filter(s => !seen.has(s.id)).map(s => ({
+  const own: CatalogSkill[] = readStore(env).map(s => ({
     id: s.id,
     version: s.version,
     digest: s.digest,
     path: path.join(nirvanaStore(env), s.id, s.version),
     what: s.description,
     triage: s.triage.level,
+    findings: s.triage.findings,
     selectable: s.triage.level !== "quarantined" || Boolean(s.released),
     catalog: "nirvana",
     source: s.source,
@@ -508,7 +511,8 @@ export function listCatalog(env: NodeJS.ProcessEnv = process.env): CatalogSkill[
     added_at: s.added_at || null,
     added_by: s.added_by ?? null,
   }));
-  return [...atlas, ...own].sort((a, b) => a.id.localeCompare(b.id));
+  const seen = new Set(own.map(s => s.id));
+  return [...own, ...readAtlas(env).filter(s => !seen.has(s.id))].sort((a, b) => a.id.localeCompare(b.id));
 }
 
 export function findSkill(id: string, env: NodeJS.ProcessEnv = process.env): CatalogSkill | null {
@@ -517,15 +521,25 @@ export function findSkill(id: string, env: NodeJS.ProcessEnv = process.env): Cat
 
 // ── changing the catalog ────────────────────────────────────────────────
 
-type Run = (command: string, args: string[]) => { status: number | null; stdout: string; stderr: string };
+type Run = (command: string, args: string[]) => { status: number | null; signal?: string | null; stdout: string; stderr: string };
 const run: Run = (command, args) => {
   const r = spawnSync(command, args, { encoding: "utf8", windowsHide: true, timeout: 300_000 });
-  return { status: r.error ? null : r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? (r.error?.message ?? "") };
+  return { status: r.error ? null : r.status, signal: r.signal, stdout: r.stdout ?? "", stderr: r.stderr || (r.error?.message ?? "") };
 };
 
+/** Asks Atlas to change a skill only its catalog holds. */
+function askAtlas(action: "remove" | "release", id: string, env: NodeJS.ProcessEnv, exec: Run): void {
+  const nva = atlasCli(env);
+  if (!nva) throw new Error(`${id} is in nirvana-atlas's catalog, and the nva command is not here to ${action} it`);
+  const r = exec(nva, ["skill", action, "--skill", id, "--json"]);
+  if (r.status === 0) return;
+  const said = (r.stderr || r.stdout).trim();
+  throw new Error(`nva skill ${action}: ${said || (r.signal ? `the system ended nva (${r.signal}) before it answered` : `it ended with ${r.status ?? "no exit code"} and said nothing`)}`);
+}
+
 export interface AddResult {
-  id: string; version: string; catalog: "atlas" | "nirvana"; triage: TriageLevel; findings: Finding[]; path: string;
-  license_class: LicenceClass | null; added_at: string; added_by: AddedBy;
+  id: string; version: string; catalog: "nirvana"; triage: TriageLevel; findings: Finding[]; path: string;
+  license_class: LicenceClass; added_at: string; added_by: AddedBy;
 }
 
 /** Shells, interpreters and launchers between a command and the program that asked for it. */
@@ -563,25 +577,11 @@ export function cliAddedBy(caller: string | null = callingProcess()): AddedBy {
   return { via: caller && /nirvana[\s_-]?desktop/i.test(caller) ? "desktop" : "nrv skill add", process: caller };
 }
 
-/** Keeps a skill in the shared catalog: through Atlas when it is installed, else in Nirvana's store. */
-export function addToCatalog(spec: string, opts: { skill?: string; cwd?: string; env?: NodeJS.ProcessEnv; exec?: Run; addedBy?: AddedBy } = {}): AddResult {
+/** Keeps a skill in Nirvana's catalog. */
+export function addToCatalog(spec: string, opts: { skill?: string; cwd?: string; env?: NodeJS.ProcessEnv; addedBy?: AddedBy } = {}): AddResult {
   const env = opts.env ?? process.env;
   const added_at = new Date().toISOString();
   const added_by: AddedBy = opts.addedBy ?? { via: "nrv skill add", process: null };
-  const nva = atlasCli(env);
-  if (nva) {
-    const local = (() => { try { const s = parseSource(spec, opts.cwd); return s.kind === "local" ? s.path : spec; } catch { return spec; } })();
-    const r = (opts.exec ?? run)(nva, ["skill", "add", local, ...(opts.skill ? ["--skill", opts.skill] : []), "--json"]);
-    let out: Record<string, unknown> = {};
-    try { out = JSON.parse(r.stdout); } catch { /* the words below */ }
-    if (r.status !== 0) throw new Error(`nva skill add: ${String((out as { message?: string }).message ?? (r.stderr || r.stdout)).trim() || "it gave no reason"}`);
-    const data = out as unknown as { skill_id: string; version: string; path: string; triage: Triage };
-    try { writeJson(addedIndex(env), { ...readAdded(env), [`${data.skill_id}@${data.version}`]: { added_at, added_by } }); } catch { /* the record without its author */ }
-    return {
-      id: data.skill_id, version: data.version, catalog: "atlas", triage: data.triage?.level ?? "ok", findings: data.triage?.findings ?? [], path: data.path,
-      license_class: null, added_at, added_by,
-    };
-  }
   const imported = importSkill(spec, nirvanaStore(env), { skill: opts.skill, cwd: opts.cwd });
   const kept = readStore(env).filter(s => s.id !== imported.id);
   kept.push({
@@ -595,20 +595,38 @@ export function addToCatalog(spec: string, opts: { skill?: string; cwd?: string;
   };
 }
 
-export function removeFromCatalog(id: string, opts: { env?: NodeJS.ProcessEnv; exec?: Run } = {}): { id: string; catalog: "atlas" | "nirvana" } {
-  const env = opts.env ?? process.env;
+/** The skill of that name, or a refusal that says where the names are. */
+function mustFind(id: string, env: NodeJS.ProcessEnv): CatalogSkill {
   const skill = findSkill(id, env);
   if (!skill) throw new Error(`there is no skill "${id}" in the catalog: nrv skill list shows them`);
+  return skill;
+}
+
+export function removeFromCatalog(id: string, opts: { env?: NodeJS.ProcessEnv; exec?: Run } = {}): { id: string; catalog: "atlas" | "nirvana" } {
+  const env = opts.env ?? process.env;
+  const skill = mustFind(id, env);
   if (skill.catalog === "atlas") {
-    const nva = atlasCli(env);
-    if (!nva) throw new Error(`${id} is in Atlas's catalog, and the nva command is not here to remove it`);
-    const r = (opts.exec ?? run)(nva, ["skill", "remove", "--skill", id, "--json"]);
-    if (r.status !== 0) throw new Error(`nva skill remove: ${(r.stderr || r.stdout).trim() || "it gave no reason"}`);
+    askAtlas("remove", id, env, opts.exec ?? run);
     return { id, catalog: "atlas" };
   }
   writeStore(readStore(env).filter(s => s.id !== id), env);
   fs.rmSync(path.join(nirvanaStore(env), id), { recursive: true, force: true });
   return { id, catalog: "nirvana" };
+}
+
+/**
+ * Lets a skill the triage quarantined be used, because the person read what it found and said so. It holds for these
+ * files alone: the same skill added again is triaged and held back again. A worker never calls it: a quarantined
+ * skill may be one that tells it to.
+ */
+export function releaseInCatalog(id: string, opts: { env?: NodeJS.ProcessEnv; exec?: Run } = {}): { id: string; version: string; catalog: "atlas" | "nirvana"; findings: Finding[] } {
+  const env = opts.env ?? process.env;
+  if (currentDepth(env) > 0) throw new Error("only the person releases a quarantined skill: a dispatched worker cannot");
+  const skill = mustFind(id, env);
+  if (skill.triage !== "quarantined") throw new Error(`${id} is not quarantined: there is nothing to release`);
+  if (skill.catalog === "atlas") askAtlas("release", id, env, opts.exec ?? run);
+  else writeStore(readStore(env).map(s => (s.id === id ? { ...s, released: true } : s)), env);
+  return { id, version: skill.version, catalog: skill.catalog, findings: skill.findings.filter(f => f.level === "quarantined") };
 }
 
 // ── skills.sh ───────────────────────────────────────────────────────────

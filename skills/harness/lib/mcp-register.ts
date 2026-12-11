@@ -274,7 +274,8 @@ function registerHermes(launch: ServerLaunch, dryRun: boolean): HostResult {
     if (servers === null) doc.setIn(["mcp_servers"], doc.createNode({}));
     doc.setIn(["mcp_servers", MCP_SERVER_NAME], doc.createNode(want));
     if (dryRun) { changed++; notes.push(`${t.profile}: would write mcp_servers.${MCP_SERVER_NAME} in ${t.file}`); continue; }
-    replaceFile(t.file, doc.toString(), res.backups);
+    // As Hermes itself writes it: long lines whole, lists not indented, so the rest of the file stays as it was.
+    replaceFile(t.file, doc.toString({ lineWidth: 0, indentSeq: false }), res.backups);
     changed++; res.files.push(t.file); notes.push(`${t.profile}: mcp_servers.${MCP_SERVER_NAME} in ${t.file}`);
   }
   res.outcome = failed && !changed ? "failed" : changed ? (dryRun ? "would-register" : "registered") : "unchanged";
