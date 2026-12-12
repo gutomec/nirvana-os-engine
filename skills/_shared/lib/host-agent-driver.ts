@@ -64,6 +64,7 @@ import { gatewayArgs, gatewayEnv, gatewayRoute } from "./gateway.ts";
 import { childDepth, currentDepth, currentRole, DEFAULT_MAX_DEPTH, DEPTH_ENV, mayDispatch, refusalMessage, roleMayDispatch, roleRefusalMessage, ROLE_ENV, type DispatchRole } from "./dispatch-depth.ts";
 import { runOrcaWorker } from "./orca-worker.ts";
 import { confineToWorkspace, FENCE_FILE_PREFIX, RUN_WORKSPACE_ENV } from "./run-workspace.ts";
+import { endSeat } from "./run-seat.ts";
 import { claudeRunCost } from "./claude-session-cost.ts";
 import { estimateCostUsd } from "../../harness/lib/cost-estimator.ts";
 import { codexSessionFor, findClaudeTranscript, looksLikeMissingSession } from "./session-capture.ts";
@@ -3333,6 +3334,9 @@ function runInWorkspace(requested: RunHeadlessOpts): RunHeadlessResult {
   } finally {
     spawnInWorkspace = previousWorkspace;
     cleanup();
+    // The member the worker worked as ends with it, whichever run this was:
+    // the first, a correction that resumed it, or a Gauntlet candidate.
+    endSeat(requested.workspace);
   }
 }
 

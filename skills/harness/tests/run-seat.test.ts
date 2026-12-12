@@ -15,6 +15,7 @@ import { currentSeat, endSeat, planTeam, readRoster, SEAT_FILE, startSeat, TEAM_
 import { isRunStateFile } from "../../_shared/lib/run-plumbing.ts";
 import { creditSoloRun, participationFile, runBusinessSolo, SEAT_FILES_CREDITED, type BusinessSoloArgs } from "../lib/business-solo.ts";
 import { runSquadHeadless } from "../lib/squad-exec.ts";
+import { runHeadless } from "../../_shared/lib/host-agent-driver.ts";
 import { makeTempRoot, removeDir } from "./helpers/temp-dirs.ts";
 
 const SKILLS = path.resolve(import.meta.dir, "..", "..");
@@ -277,5 +278,19 @@ describe("the workers", () => {
     expect(section).toContain("open its file and run `nrv seat <slug>`");
     expect(currentSeat(runFolder)).toBeNull();
     expect(shape(runFolder)).toEqual([["agent.started", "writer"], ["agent.finished", "writer"]]);
+  });
+});
+
+describe("any worker run", () => {
+  test("the member a worker works as ends when its run in the run folder returns, a correction round's included", () => {
+    const runFolder = path.join(temp("nrv-seat-any-"), "outputs", "run-9");
+    fs.mkdirSync(runFolder, { recursive: true });
+    writeTeam(runFolder, TEAM);
+    startSeat(runFolder, "al-copy");
+    // A runtime the engine does not know returns at once: what matters is that the run returned.
+    const res = runHeadless({ runtime: "no-such-runtime" as any, prompt: "revise", cwd: runFolder, workspace: runFolder });
+    expect(res.ok).toBe(false);
+    expect(currentSeat(runFolder)).toBeNull();
+    expect(shape(runFolder)).toEqual([["agent.started", "al-copy"], ["agent.finished", "al-copy"]]);
   });
 });
