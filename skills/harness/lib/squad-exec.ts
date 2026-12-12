@@ -13,6 +13,7 @@ import * as path from "node:path";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { type Runtime } from "./host-agent-driver.ts";
 import { runFolderOf } from "../../_shared/lib/run-workspace.ts";
+import { endSeat, writeTeam, type TeamMember } from "../../_shared/lib/run-seat.ts";
 import { LEGACY_CAPABILITY_ID } from "./capability-resolver.ts";
 import {
   normalizeWorkflow, readWorkflow, referencedComponents, resolveWorkflowRef, type CanonicalStep,
@@ -353,6 +354,31 @@ export function capabilityContext(squadDir: string, capabilityId: string): Squad
 
 const EM_DASH_CELL = "—";
 
+/** The squad's agents for whoever follows the run (run-seat.ts): the stems of
+ *  agents/, each named by its frontmatter `title` or `name` when it has one. */
+export function squadRoster(squadDir: string): TeamMember[] {
+  let names: string[] = [];
+  try { names = fs.readdirSync(path.join(squadDir, "agents")).filter((f) => f.endsWith(".md")).sort(); } catch { return []; }
+  return names.map((file) => {
+    const id = file.slice(0, -3);
+    let fm: Record<string, any> = {};
+    try {
+      const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(fs.readFileSync(path.join(squadDir, "agents", file), "utf8"));
+      const parsed = m ? parseYaml(m[1]) : null;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) fm = parsed;
+    } catch { fm = {}; }
+    const label = [fm.title, fm.name].find((v) => typeof v === "string" && v.trim());
+    return { id, name: label ? String(label).trim() : id };
+  });
+}
+
+/** How the worker says which agent it works as (`nrv seat`); "" for a squad with no agents. */
+function renderSeatBlock(roster: TeamMember[]): string {
+  if (!roster.length) return "";
+  return `## WORKING AS YOUR AGENTS
+Your agents, by slug (the stem of their file in \`agents/\`): ${roster.map((m) => `\`${m.id}\``).join(", ")}. Once the brief is read and you know the agents this request needs, run \`nrv seat plan <slug> ...\` with them in the order you expect, before you work as the first. Each time you start working as an agent, open its file and run \`nrv seat <slug>\`; to return to an agent later, run \`nrv seat <slug>\` again.`;
+}
+
 /**
  * The event vocabulary a dispatched squad needs at the moment it writes an
  * event: the CLI, the attribution flag, and the `x_` escape hatch. Inlined
@@ -414,7 +440,9 @@ function renderCapabilityBlock(ctx: SquadCapabilityPromptContext): string {
  * brief. WITHOUT a resolved capability the string is byte-identical to the
  * historical squad prompt: the capability section is empty and
  * the component blocks fall back to the historical top-3 collection, headings
- * included. `squad-exec.test.ts` pins the whole string on that path. */
+ * included. `squad-exec.test.ts` pins the whole string on that path. The
+ * resource map and the seat section (which agent the worker works as, for
+ * whoever follows the run) ride every path. */
 export function buildSquadPrompt(args: {
   squadSlug: string;
   squadDir: string;
@@ -475,6 +503,10 @@ export function buildSquadPrompt(args: {
     outputsHint: "the output directory named in your sub-task",
   });
   const resourceSection = resourceMap ? `\n${resourceMap}\n` : "";
+  // Saying which agent it works as (`nrv seat`) is not the capability's either:
+  // whoever follows a legacy squad's run wants to see who works as much.
+  const seatBlock = renderSeatBlock(squadRoster(squadDir));
+  const seatSection = seatBlock ? `\n${seatBlock}\n` : "";
 
   const roleLine = `You ARE the squad "${squadSlug}", running the client's brief end to end. Your output is the FINAL DELIVERABLE for the user.`;
   const doneLine = "Finish when the work is ready to hand to the user.";
@@ -491,7 +523,7 @@ ${agentsSection}
 
 ## YOUR TASKS${componentsHeading}
 ${tasksSection}
-${resourceSection}
+${seatSection}${resourceSection}
 ## MIND-CLONES YOU EMBODY (decision: ${cloneInj.decision})
 > ${cloneInj.block && cloneInj.mode === "reference"
     ? "Each clone comes as a card: open its persona files when you need the method, and deliver AS IF the clone had produced it, under the squad's specialty."
@@ -617,6 +649,10 @@ export function runSquadHeadless(args: SquadExecArgs): SquadExecResult {
     brief_chars: args.brief.length,
   }, args.projectRoot);
 
+  // Who is on the team, for whoever follows the run; the worker names the agent it works as.
+  const workspace = runFolderOf(args.projectDir, args.projectRoot) ?? undefined;
+  if (workspace) writeTeam(workspace, squadRoster(squadDir));
+
   const cascadeImpl = args.runWithCascadeImpl ?? runWithCascade;
   const cascadeArgs: Parameters<typeof runWithCascade>[0] = {
     // A squad EXECUTES. The owner rule has no exception: it may open nothing,
@@ -627,7 +663,7 @@ export function runSquadHeadless(args: SquadExecArgs): SquadExecResult {
     // the other runs' folders fenced off (run-workspace.ts). The scaffold and
     // the outputs dir are handed to it as additional directories so both stay
     // writable when a caller pins them elsewhere.
-    workspace: runFolderOf(args.projectDir, args.projectRoot) ?? undefined,
+    workspace,
     // squadDir is granted so the resource map in the prompt is a door and not a
     // sign: `references/`, `checklists/`, `templates/`, `schemas/`, `config/` and
     // the rest live under it, and on claude-code and agy an ungranted path is
@@ -673,6 +709,8 @@ export function runSquadHeadless(args: SquadExecArgs): SquadExecResult {
     }, args.projectRoot);
   }
   putSession(args.projectDir, key, res.finalRuntime ?? args.runtime, res.sessionId);
+  // The last agent it worked as is done: it does not look busy while the engine verifies and delivers.
+  endSeat(workspace);
 
   appendAudit({
     event: "agent_executed",

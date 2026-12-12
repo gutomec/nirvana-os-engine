@@ -263,9 +263,17 @@ describe("the prompt", () => {
     expect(prompt).toContain(`nrv memory add acme-launch "<fact>" --scope global|project`);
   });
 
+  test("the worker plans its seats and says which one it works as (nrv seat)", () => {
+    const prompt = buildSoloPrompt({ ...baseArgs(), briefFile: "/b/brief.md" }, seats(), [], {});
+    const section = prompt.slice(prompt.indexOf("## Seats"), prompt.indexOf("- `al-ceo`"));
+    expect(section).toContain("run `nrv seat plan <slug> ...` with them in the order you expect, before you work as the first");
+    expect(section).toContain("Each time you start working as a seat, open its file and run `nrv seat <slug>`");
+    expect(section).toContain("to return to a seat later, run `nrv seat <slug>` again");
+  });
+
   test("small: the prompt stays well under the ~10k-token seat prompts it replaces", () => {
     const prompt = buildSoloPrompt({ ...baseArgs(), briefFile: "/b/brief.md" }, seats(), [], {});
-    expect(prompt.length).toBeLessThan(4600);
+    expect(prompt.length).toBeLessThan(4900);
   });
 
   test("no squad picked: the prompt says how to find one without dispatching", () => {

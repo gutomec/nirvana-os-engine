@@ -6,6 +6,17 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.29 — 2026-12-12
+
+Uma execução diz quem está na equipe, qual membro trabalha agora e o que cada um entregou. Uma empresa roda como um agente que faz o papel dos seus cargos, e um squad como um agente que trabalha como os seus agentes, então um app que acompanhava a execução via só "o worker". Agora ele vê os membros.
+
+- **A equipe.** Quando o worker de uma empresa ou de um squad começa, a pasta da execução ganha o `_TEAM.json`: cada cargo da empresa, com o nome do seu papel, ou cada agente do squad, com o seu `title` ou `name` (senão o slug). É estado da execução, como o `_EVENTS.jsonl`: nunca é entrega e nunca vai para uma exportação.
+- **Quem trabalha agora.** O worker diz isso com o `nrv seat`. `nrv seat plan <slug> ...` nomeia os membros que ele espera exercer neste pedido, em ordem (`team.planned`; um plano novo substitui o anterior). `nrv seat <slug>` passa a trabalhar como um deles e encerra o anterior (`agent.finished`, depois `agent.started`, com um ator `employee` que leva o nome do membro); `nrv seat done` encerra o atual. O membro em trabalho fica no `_SEAT.json`, e cada chamada de ferramenta depois disso leva o membro como `seat` no seu evento `activity`. Sempre que um worker volta, seja a primeira execução, uma rodada de correção que o retoma ou um candidato do Gauntlet, o engine encerra o membro com que ele trabalhou, para que esse membro não pareça ocupado enquanto a execução é verificada e entregue.
+- **O que cada um entregou.** O crédito de um cargo (`x_seat_credited`, e a nota `seat_played` no `_EVENTS.jsonl`) leva os arquivos que o worker declara para aquele cargo no `participation.json`, no máximo 20.
+- **O que os workers ouvem.** O prompt do worker da empresa e o do worker do squad mandam planejar os membros depois de ler o brief e rodar `nrv seat <slug>` cada vez que começam a trabalhar como um deles. Um slug fora da equipe sai com código 2 e nomeia os conhecidos. Fora de uma execução o comando não grava nada e sai com 0, então um worker iniciado de outro jeito nunca quebra por causa dele.
+- **O que ficou de fora.** Um worker que nunca roda o `nrv seat` trabalha como antes: a atividade é do próprio worker, e os cargos só são nomeados quando a execução termina.
+- **Como foi verificado.** Por testes: um plano com os nomes vindos da equipe, um início, uma troca, o mesmo membro duas vezes, o `done`, um slug desconhecido na biblioteca e pelo comando, o comando fora de uma execução, o hook assinando uma atividade, os arquivos no crédito de um cargo, um worker de empresa e um de squad, cada um começando com a sua equipe e voltando sem membro em trabalho, e qualquer execução de worker encerrando o seu membro quando volta. Nenhum runtime foi iniciado.
+
 ## 0.19.28 — 2026-12-11
 
 O catálogo de Agent Skills é do próprio Nirvana, e uma skill que a triagem reteve pode ser liberada sem outro programa.

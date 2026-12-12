@@ -29,6 +29,7 @@ import { readEntityMemory } from "../../_shared/lib/entity-memory.ts";
 import { loadCloneRegistry, resolveClonePersona } from "../../_shared/lib/clone-resolver.ts";
 import { scopeGuard } from "../../_shared/lib/scope-guard.ts";
 import { runFolderOf } from "../../_shared/lib/run-workspace.ts";
+import { endSeat, writeTeam, type TeamMember } from "../../_shared/lib/run-seat.ts";
 import { writeSquadCards } from "../../_shared/lib/work-cards.ts";
 import { squadRunEnv } from "../../_shared/lib/squad-env.ts";
 import { findCloneForTask, type CloneHit } from "../../_shared/lib/clone-search.ts";
@@ -458,7 +459,11 @@ export function buildSoloPrompt(
   lines.push(`- To record a lesson for later runs: \`nrv memory add ${args.slug} "<fact>" --scope global|project\` (global: true of the business in any project; project: only this engagement).`);
   lines.push("");
 
-  lines.push("## Seats", "", "To work as a seat, open its file first.", "");
+  lines.push(
+    "## Seats", "",
+    "Once the brief is read and you know the seats this request needs, run `nrv seat plan <slug> ...` with them in the order you expect, before you work as the first. Each time you start working as a seat, open its file and run `nrv seat <slug>`; to return to a seat later, run `nrv seat <slug>` again.",
+    "",
+  );
   for (const s of seats) {
     const own = s.voices.length ? s.voices.map((v) => `\`${v.slug}\``).join(", ")
       : s.fit?.kind === "library" ? `none of its own; best fit for this request: \`${s.fit.slug}\``
@@ -568,6 +573,30 @@ export function seatsPlayed(projectDir: string, seats: Seat[]): string[] {
   } catch { return []; }
 }
 
+/** At most this many files of a seat reach its credit. */
+export const SEAT_FILES_CREDITED = 20;
+
+/** The files each seat declares it delivered, from participation.json, paths as written. */
+export function seatFiles(projectDir: string): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  try {
+    const d = JSON.parse(fs.readFileSync(participationFile(projectDir), "utf8"));
+    for (const s of Array.isArray(d?.seats) ? d.seats : []) {
+      const seat = String(s?.seat ?? s?.slug ?? "").trim();
+      if (!seat || !Array.isArray(s?.files)) continue;
+      const files = out.get(seat) ?? [];
+      for (const f of s.files) if (typeof f === "string" && f.trim() && !files.includes(f.trim())) files.push(f.trim());
+      out.set(seat, files.slice(0, SEAT_FILES_CREDITED));
+    }
+  } catch { /* no declaration: no files */ }
+  return out;
+}
+
+/** The business's members for whoever follows the run (run-seat.ts): each seat, named by its role. */
+export function seatRoster(seats: Seat[]): TeamMember[] {
+  return seats.map((s) => ({ id: s.slug, name: s.role || s.slug }));
+}
+
 /** Cards the worker declares it created for a seat with no clone, from participation.json. */
 export function clonesCreated(projectDir: string): Array<{ seat: string; slug: string; file: string }> {
   try {
@@ -603,7 +632,8 @@ export function creditSoloRun(o: {
 }): string[] {
   const base = { trace_id: o.projectId, project_id: o.projectId, business_slug: o.slug };
   const played = seatsPlayed(o.projectDir, o.seats);
-  for (const seat of played) o.emit("x_seat_credited", { ...base, employee: seat, evidence: "declared", runtime: o.runtime });
+  const files = seatFiles(o.projectDir);
+  for (const seat of played) o.emit("x_seat_credited", { ...base, employee: seat, evidence: "declared", runtime: o.runtime, files: files.get(seat) ?? [] });
   const seatVoices = new Set(o.seats.flatMap((s) => s.voices.map((v) => v.slug)));
   const offered = new Set(o.voices.map((v) => v.slug));
   const fitted = new Set(o.seats.flatMap((s) => (s.fit?.kind === "library" ? [s.fit.slug] : [])));
@@ -711,6 +741,8 @@ export function prepareBusinessSolo(args: BusinessSoloArgs): PreparedSolo {
   dirs.push(...inputs.map(inputFolder));
   if (userWordsDir) dirs.push(userWordsDir);
   const workspace = runFolderOf(args.projectDir, args.projectRoot) ?? undefined;
+  // Who is on the team, for whoever follows the run; the worker names the seat it works as.
+  if (workspace) writeTeam(workspace, seatRoster(seats));
   // The packages and Python of the carded squads, reached through variables on
   // the worker's run (squad-env.ts squadRunEnv).
   const env = squadRunEnv(Object.keys(squadCards));
@@ -749,6 +781,8 @@ export function runBusinessSolo(args: BusinessSoloArgs): BusinessSoloResult {
     projectId: args.projectId,
     ...(args.ledgerRunId ? { ledger: { runId: args.ledgerRunId, watchDir: args.outputsRoot } } : {}),
   });
+  // The last seat it worked as is done: it does not look busy while the engine verifies and delivers.
+  endSeat(prep.launch.workspace);
 
   const finalRuntime = res.finalRuntime ?? args.runtime;
   const played = creditSoloRun({ emit, projectId: args.projectId, projectDir: args.projectDir, slug: args.slug, runtime: finalRuntime, seats: prep.seats, voices: prep.voices });

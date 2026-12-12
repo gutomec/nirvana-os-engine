@@ -52,13 +52,14 @@ export function isRunPlumbingDir(name: string): boolean {
 
 /** What a run writes about itself beside the work: the worker's summary and
  *  claims, the gate's reservations, status and round-by-round findings, the
- *  prompt it was handed, its session and its trail. Matched by basename,
+ *  prompt it was handed, its session and its trail, its team and the member at
+ *  work (run-seat.ts). Matched by basename,
  *  wherever it lands. */
 export const RUN_STATE_FILES: ReadonlySet<string> = new Set([
   "_SUMMARY.md", "_CLAIMS.json", "_QA-RESERVATIONS.md", "_STATUS.json", "_GATE-FINDINGS.md",
   "_SEAL.json", "_DECISIONS.md", "_CAPABILITIES.md", "checks.json",
   "solo-prompt.md", "agent-prompt.md", "participation.json", "session.json",
-  "HANDOFF.json", "audit.jsonl", "_EVENTS.jsonl",
+  "HANDOFF.json", "audit.jsonl", "_EVENTS.jsonl", "_TEAM.json", "_SEAT.json",
 ]);
 
 /** The worker's scratch folder, the reviewer's folder and the questions the

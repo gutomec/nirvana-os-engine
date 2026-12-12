@@ -2,10 +2,11 @@
 //
 // One file per run, `_EVENTS.jsonl` in the run's folder (the folder a worker
 // gets as NIRVANA_RUN_WORKSPACE): one JSON object per line, appended by every
-// process of the run (the dispatch, the worker's tool hooks, `nrv ask`, the
-// person answering through `nrv job answer`). A line is written with one
-// append, so lines from several processes never interleave; readers take the
-// file in line order and skip a line they cannot parse (a write cut short).
+// process of the run (the dispatch, the worker's tool hooks, `nrv ask`,
+// `nrv seat`, the person answering through `nrv job answer`). A line is
+// written with one append, so lines from several processes never interleave;
+// readers take the file in line order and skip a line they cannot parse (a
+// write cut short).
 //
 // The audit log stays the record of the engine; this file is the run's own
 // account of itself, small and stable, for an app, a bot or `nrv job events`.
@@ -19,6 +20,7 @@ export const RUN_EVENTS_VERSION = 1;
 
 export type RunEventType =
   | "run.started"
+  | "team.planned"
   | "phase.started"
   | "phase.finished"
   | "agent.started"
@@ -33,7 +35,12 @@ export type RunEventType =
 /** The phases a run goes through. Not every run has every one. */
 export type RunPhase = "brief" | "work" | "review" | "verify" | "gate" | "revision" | "delivery";
 
-/** Who an event is about: the engine, the business or squad at work, an employee or agent, the person. */
+/**
+ * Who an event is about: the engine, the business or squad at work, an
+ * employee or agent, the person. An `employee` is a member of the business or
+ * squad at work: a business seat or a squad agent, by its slug, as the worker
+ * names it with `nrv seat` (run-seat.ts).
+ */
 export interface RunActor {
   kind: "engine" | "business" | "squad" | "employee" | "agent" | "worker" | "reviewer" | "judge" | "person" | "bot";
   id: string;
@@ -143,7 +150,7 @@ export function runEventsFromAudit(event: string, payload: Record<string, any>):
     case "agent_exec_failed":
       return [{ type: "agent.finished", actor: actorOf(payload), data: { ok: false, error: payload.error ?? payload.reason } }];
     case "x_seat_credited":
-      return [{ type: "note", actor: { kind: "employee", id: String(payload.employee) }, data: { kind: "seat_played" } }];
+      return [{ type: "note", actor: { kind: "employee", id: String(payload.employee) }, data: { kind: "seat_played", files: Array.isArray(payload.files) ? payload.files.map(String) : [] } }];
     case "x_solo_review_decided":
       return payload.review
         ? [{ type: "phase.started", actor: { kind: "reviewer", id: "reviewer" }, data: { phase: "review", reason: payload.reason } }]
