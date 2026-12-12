@@ -96,8 +96,8 @@ describe("buildSquadPrompt — framing", () => {
   });
 
   // The whole string, not a set of substrings: without a resolved capability the
-  // prompt is the one the engine has always sent — plus the resource map, which
-  // is the ONE deliberate departure from that invariant.
+  // prompt is the one the engine has always sent — plus the resource map and the
+  // seat section (0.19.29), the two deliberate departures from that invariant.
   //
   // This path is the fallback, and the fallback is the worst one: it carries an
   // alphabetical first-three of the squad's agents and tasks under a "(top 3)"
@@ -105,7 +105,7 @@ describe("buildSquadPrompt — framing", () => {
   // three and named none of the rest, and it is the path every hand-written
   // squad without `capabilities[]` lands on. Withholding the map here to keep
   // the pin green would have kept the invariant by keeping the defect.
-  test("no capability: the prompt is the historical one plus the resource map", () => {
+  test("no capability: the prompt is the historical one plus the resource map and the seat section", () => {
     const squadDir = scaffoldSquad(path.join(tmp, "squads"), "brandcraft");
     const expected = `You ARE the squad "brandcraft", running the client's brief end to end. Your output is the FINAL DELIVERABLE for the user.
 
@@ -123,6 +123,9 @@ MANIFEST-MARKER: yes
 ## YOUR TASKS (top 3)
 --- do-it.md ---
 # Do it TASK-MARKER
+
+## WORKING AS YOUR AGENTS
+Your agents, by slug (the stem of their file in \`agents/\`): \`lead\`. Once the brief is read and you know the agents this request needs, run \`nrv seat plan <slug> ...\` with them in the order you expect, before you work as the first. Each time you start working as an agent, open its file and run \`nrv seat <slug>\`; to return to an agent later, run \`nrv seat <slug>\` again.
 
 ## WHAT ELSE THIS SQUAD CARRIES
 Everything below exists in \`${squadDir}\` and is **not** in this prompt. Open what you need, when you need it, one level at a time. Nothing here is mandatory, and nothing here was summarized: the file on disk is the content. A name ending in \`/\` is a subdirectory, descend into it.

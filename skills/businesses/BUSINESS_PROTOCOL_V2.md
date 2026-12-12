@@ -436,7 +436,7 @@ A seat with `type: mind_clone` takes its identity from a clone in the library. I
 
 The business agent receives a map of the seats, one line each: slug, role, file path and the voices (clones) the seat pins or hints at.
 
-- To work as a seat, the agent **opens its file first**.
+- To work as a seat, the agent **opens its file first** and runs `nrv seat <slug>`, after naming the seats it expects to play with `nrv seat plan <slug> ...`, so whoever follows the run sees which seat works now (the roster is the run's `_TEAM.json`).
 - To write in a clone's voice, it **opens that clone's persona files first** and never claims a voice it did not load. A clone listed as "not installed" is a defect the gate also catches for pins (`pinned_clone_unresolved`).
 - Only `name`, `role`, `pinned_mind_clones`, `assigned_mind_clones` and `squads_authorized` are read from the frontmatter by the engine when it builds that map. A seat whose frontmatter does not parse still appears, by its file name.
 
