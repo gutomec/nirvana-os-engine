@@ -2,7 +2,7 @@
  * pack-claims.ts — which installed packs deliver a component, read from their
  * manifests in ~/.nirvana/packs/<slug>.json.
  *
- * The same squad, business or mind-clone ships in several packs on purpose: a
+ * The same squad, business, mind-clone or blueprint ships in several packs on purpose: a
  * component that serves a task in one pack serves the same task in another,
  * and every pack has to stand alone. All of them land in ONE library
  * directory. A pack that consults only its own manifest reads another pack's
@@ -14,7 +14,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-export const PACK_KINDS = ["squads", "businesses", "mind-clones"] as const;
+export const PACK_KINDS = ["squads", "businesses", "mind-clones", "blueprints"] as const;
 export type PackKind = typeof PACK_KINDS[number];
 
 export interface PackClaim {

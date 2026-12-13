@@ -8,6 +8,20 @@ export const PROJECT_MANIFEST = path.join(".nirvana", "project.yaml");
 export type ProjectScope = "global" | "project" | "merge";
 export type OrchestrationMode = "always" | "on-demand";
 
+/** The blueprint a project was born from (`nrv init --blueprint`), kept
+ *  current by `nrv blueprint update`. `owned` holds the hash of each of the
+ *  blueprint's own files as it landed in the project, so a later update can
+ *  tell which ones the person changed. */
+export interface ProjectBlueprint {
+  slug: string;
+  name: string;
+  version: string;
+  check: string | null;
+  owned: Record<string, string>;
+  created_at: string;
+  updated_at?: string;
+}
+
 export interface Project {
   schema_version: typeof PROJECT_SCHEMA_VERSION;
   project_id: string;
@@ -17,6 +31,7 @@ export interface Project {
   workspace: { workspace_id: string; relative_root: "."; kind: "local" };
   scope: ProjectScope;
   orchestration_mode: OrchestrationMode;
+  blueprint?: ProjectBlueprint;
 }
 
 export interface ProjectPlan {
@@ -108,6 +123,17 @@ export class ProjectService {
     const root = canonicalRoot(projectRoot);
     const file = manifestPath(root);
     const next: Project = { ...this.read(root), orchestration_mode: mode };
+    const temporary = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(temporary, `${JSON.stringify(next, null, 2)}\n`, "utf8");
+    fs.renameSync(temporary, file);
+    return next;
+  }
+
+  /** Record the blueprint the project was born from, or its new version. */
+  setBlueprint(projectRoot: string, blueprint: ProjectBlueprint): Project {
+    const root = canonicalRoot(projectRoot);
+    const file = manifestPath(root);
+    const next: Project = { ...this.read(root), blueprint };
     const temporary = `${file}.${process.pid}.tmp`;
     fs.writeFileSync(temporary, `${JSON.stringify(next, null, 2)}\n`, "utf8");
     fs.renameSync(temporary, file);

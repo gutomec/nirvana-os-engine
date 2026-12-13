@@ -112,7 +112,7 @@ export const COMMANDS: Command[] = [
   { name: "export", target: "harness/scripts/export.ts", category: "qol", args: "<project>", summary: "Bundle a project's outputs (.zip/.tgz)", visibility: "user" },
 
   // project
-  { name: "init", aliases: ["init-project"], target: "_shared/scripts/init-project.ts", category: "project", args: "<dir> [--copy|--scope=project]", summary: "Create a new Nirvana project", visibility: "user" },
+  { name: "init", aliases: ["init-project"], target: "_shared/scripts/init-project.ts", category: "project", args: "<dir> [--copy|--scope=project] [--blueprint <slug>[@<version>]]", summary: "Create a new Nirvana project; --blueprint makes it from a blueprint of the library", visibility: "user" },
   { name: "resume", aliases: ["resume-project"], target: "_shared/scripts/resume-project.ts", category: "project", args: "<project>", summary: "Resume an incomplete project", visibility: "user" },
 
   // libraries
@@ -123,6 +123,7 @@ export const COMMANDS: Command[] = [
   { name: "find-clone", aliases: ["clone-find", "find-mind-clone"], target: "_shared/scripts/find-clone.ts", category: "libraries", args: '"<query>"', summary: "Find a mind-clone by query", visibility: "user" },
   { name: "team", aliases: ["teams"], target: "harness/scripts/team.ts", category: "libraries", args: 'candidates "<request>" | init <slug> | sync [--host <h>] | status | cost [<project>] | finish [<project>] | remove | flow <squad>  [--team <slug> | --dir <folder>]', summary: "A team of agents built from the library, for a host that shows each one working (OpenBot, Hermes Bot Mode, Orca bots) or loads agents per project (Claude Code)", visibility: "user" },
   { name: "bot", aliases: ["bots"], target: "harness/scripts/bot.ts", category: "libraries", args: 'list | ask "<agent>" "<task>" [--out <dir>] [--host <h>] | status <deliveryId>', summary: "Hand a part of the work to an agent the person keeps in OpenBot, or to a Bot of Hermes Agent", visibility: "user" },
+  { name: "blueprint", aliases: ["blueprints"], target: "harness/scripts/blueprint.ts", category: "libraries", args: "new|validate|install|list|show|release|export|remove <slug> ... | status|update|check <project>", summary: "Blueprints, the plants projects are born from (nrv init --blueprint): rules for agents, method, scripts and folders of one kind of work, with versions that reach the projects already born", visibility: "user" },
   { name: "service", aliases: ["services"], target: "harness/scripts/service.ts", category: "libraries", args: 'list | find ["<what you need>"] [--service <id>] | call <service> <tool> [--args \'<JSON>\'] [--out <dir>]', summary: "Use an outside service the app that started the work lends this run: a voice, an image, a video, a search", visibility: "user" },
 
   // license

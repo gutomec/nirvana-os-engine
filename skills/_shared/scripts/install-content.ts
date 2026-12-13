@@ -2,10 +2,12 @@
 /**
  * install-content.ts — overlay a paid pack's content onto the installed engine.
  *
- * Syncs <contentDir>/{squads,businesses,mind-clones} into ~/squads, ~/businesses
- * and ~/businesses/_library/dna. Pack-owned components fully replace their copy
- * (changed files in, removed files out); user run-state inside a component
- * (projects/, outputs/, memory/projects/, .squad-state, …) is preserved. Per-pack
+ * Syncs <contentDir>/{squads,businesses,mind-clones,blueprints} into ~/squads,
+ * ~/businesses, ~/businesses/_library/dna and ~/blueprints. Pack-owned components
+ * fully replace their copy (changed files in, removed files out); user run-state
+ * inside a component (projects/, outputs/, memory/projects/, .squad-state, a
+ * blueprint's projects.json, …) is preserved. A blueprint passes its own static
+ * gate first and nothing of it runs, its check included. Per-pack
  * ownership is tracked in ~/.nirvana/packs/<slug>.json, so a later update of the
  * SAME pack can drop files it removed without ever touching the user's own
  * squads/businesses/clones or another pack's components.
@@ -13,7 +15,7 @@
  * Usage:
  *   bun install-content.ts <contentDir> --slug <slug> [--dry] [--skip-validate]
  *
- * <contentDir> = the pack's `starter-pack` dir (squads/ businesses/ mind-clones/).
+ * <contentDir> = the pack's `starter-pack` dir (squads/ businesses/ mind-clones/ blueprints/).
  */
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -43,12 +45,14 @@ function squadsDir(): string { return process.env.SQUADS_DIR ?? join(nirvanaHome
 function businessesDir(): string { return process.env.BUSINESSES_DIR ?? join(nirvanaHome(), "businesses"); }
 function dnaDir(): string { return process.env.DNA_LIBRARY ?? join(businessesDir(), "_library", "dna"); }
 function packsDir(): string { return join(nirvanaHome(), ".nirvana", "packs"); }
+// The blueprint library, where _shared/lib/blueprint.ts keeps it.
+function blueprintsDir(): string { return join(nirvanaHome(), "blueprints"); }
 
 const argv = process.argv.slice(2);
 const DRY = argv.includes("--dry");
 const SKIP_VALIDATE = argv.includes("--skip-validate");
 const NO_INDEX = argv.includes("--no-index");
-// --keep-clones (also --keep-squads / --keep-businesses): components of that
+// --keep-clones (also --keep-squads / --keep-businesses / --keep-blueprints): components of that
 // kind already on disk are neither replaced nor removed by this overlay; new
 // ones still arrive. For a buyer who edited a clone, this is how an update
 // stops being a choice between "new pack" and "my work".
@@ -56,6 +60,7 @@ const KEEP = new Set<string>();
 if (argv.includes("--keep-clones") || argv.includes("--keep-mind-clones")) KEEP.add("mind-clones");
 if (argv.includes("--keep-squads")) KEEP.add("squads");
 if (argv.includes("--keep-businesses")) KEEP.add("businesses");
+if (argv.includes("--keep-blueprints")) KEEP.add("blueprints");
 const slugIdx = argv.indexOf("--slug");
 const SLUG = slugIdx >= 0 ? (argv[slugIdx + 1] ?? "") : "";
 const verIdx = argv.indexOf("--version");
@@ -112,7 +117,13 @@ function engineVersion(): string | null {
 }
 
 const RSYNC = spawnSync("rsync", ["--version"], { windowsHide: true, stdio: "ignore" }).status === 0;
-const RUNSTATE_EXCLUDES = RUN_STATE_EXCLUDES;
+// A blueprint's projects.json is this computer's list of the projects born from
+// it: the pack never brings one and an update keeps it. It stays out of the
+// shared run-state list, whose bare names other consumers match at any depth.
+const RUNSTATE_EXCLUDES: Record<string, string[]> = { ...RUN_STATE_EXCLUDES, blueprints: ["projects.json"] };
+// Excludes that match only at the component's root (rsync's leading "/"): an
+// owned file named projects.json deeper in a blueprint is content.
+const ROOT_ONLY_EXCLUDES = new Set(["blueprints"]);
 
 // Content discovery lives in ../lib/walk-files.ts so the no-follow rule has a
 // test: a link is a pointer at the shared store, never content this pack owns.
@@ -125,10 +136,10 @@ function hashDir(dir: string, ex: string[]): string {
   }
   return h.digest("hex");
 }
-function mirror(src: string, dst: string, ex: string[]): void {
+function mirror(src: string, dst: string, ex: string[], rootOnly = false): void {
   mkdirSync(dst, { recursive: true });
   if (RSYNC) {
-    const a = ["-a", "--checksum", "--delete"]; for (const e of ex) a.push(`--exclude=${e}`); a.push(`${src}/`, `${dst}/`);
+    const a = ["-a", "--checksum", "--delete"]; for (const e of ex) a.push(`--exclude=${rootOnly ? "/" : ""}${e}`); a.push(`${src}/`, `${dst}/`);
     if (spawnSync("rsync", a, { windowsHide: true, stdio: ["ignore", "ignore", "inherit"] }).status === 0) return;
   }
   const srcFiles = new Set(listFilesRel(src));
@@ -143,7 +154,7 @@ import { RUN_STATE_EXCLUDES } from "../lib/run-state.ts";
 import { isLinked, listFilesRel } from "../lib/walk-files.ts";
 import { randomUUID } from "node:crypto";
 
-interface Manifest { slug?: string; version?: string | null; updated_at?: string; squads?: Record<string, string>; businesses?: Record<string, string>; "mind-clones"?: Record<string, string>; }
+interface Manifest { slug?: string; version?: string | null; updated_at?: string; squads?: Record<string, string>; businesses?: Record<string, string>; "mind-clones"?: Record<string, string>; blueprints?: Record<string, string>; }
 
 /**
  * Record the install in ~/.nirvana-installed.jsonl, which is what `nrv installed`
@@ -235,6 +246,7 @@ function backupComponent(kind: string, slug: string, dst: string, ex: string[]):
 
 function syncKind(kind: string, srcRoot: string, dstRoot: string, available: string[], old: Record<string, string>, precomputed?: Record<string, string>): SyncRes {
   const ex = RUNSTATE_EXCLUDES[kind] ?? [];
+  const rootOnly = ROOT_ONLY_EXCLUDES.has(kind);
   const keep = KEEP.has(kind);
   const res: SyncRes = { added: [], updated: [], unchanged: [], removed: [], overwritten: [], kept: [], backedUp: [], shared: [], hashes: {}, breaking: [] };
   if (available.length) mkdirSync(dstRoot, { recursive: true });
@@ -243,7 +255,7 @@ function syncKind(kind: string, srcRoot: string, dstRoot: string, available: str
     const h = precomputed?.[slug] ?? hashDir(src, ex); res.hashes[slug] = h;
     const claim = otherClaims.get(claimKey(kind, slug));
     if (claim) res.shared.push(slug);
-    if (!existsSync(dst)) { res.added.push(slug); if (!DRY) mirror(src, dst, ex); continue; }
+    if (!existsSync(dst)) { res.added.push(slug); if (!DRY) mirror(src, dst, ex, rootOnly); continue; }
     // --keep-<kind>: what is on disk stays, whatever the pack carries. The
     // manifest keeps saying what the pack last INSTALLED here (the previous
     // hash), so the next overlay without the flag treats it as an update again
@@ -255,7 +267,7 @@ function syncKind(kind: string, srcRoot: string, dstRoot: string, available: str
     // source of truth), and the user's version is backed up first. When another
     // installed pack delivered it, it is not a collision: this pack installs its
     // own copy, and a backup is owed only if the buyer changed the one on disk.
-    if (!(slug in old) && !claim) { res.overwritten.push(slug); res.backedUp.push(slug); backupComponent(kind, slug, dst, ex); if (!DRY) mirror(src, dst, ex); continue; }
+    if (!(slug in old) && !claim) { res.overwritten.push(slug); res.backedUp.push(slug); backupComponent(kind, slug, dst, ex); if (!DRY) mirror(src, dst, ex, rootOnly); continue; }
     const prev = old[slug];
     if (prev !== h) {
       // What is on disk now: this pack's last copy, another pack's copy, or
@@ -269,7 +281,7 @@ function syncKind(kind: string, srcRoot: string, dstRoot: string, available: str
       // up before the overlay replaces them; an untouched component is not,
       // because the pack that installed it can always reproduce it.
       if (onDisk !== prev && !claim?.hashes.has(onDisk)) { res.backedUp.push(slug); backupComponent(kind, slug, dst, ex); }
-      if (!DRY) mirror(src, dst, ex);
+      if (!DRY) mirror(src, dst, ex, rootOnly);
     } else res.unchanged.push(slug);
   }
   for (const slug of Object.keys(old)) {
@@ -284,7 +296,7 @@ function syncKind(kind: string, srcRoot: string, dstRoot: string, available: str
   return res;
 }
 
-const squadsSrc = join(CONTENT, "squads"), bizSrc = join(CONTENT, "businesses"), cloneSrc = join(CONTENT, "mind-clones");
+const squadsSrc = join(CONTENT, "squads"), bizSrc = join(CONTENT, "businesses"), cloneSrc = join(CONTENT, "mind-clones"), blueprintSrc = join(CONTENT, "blueprints");
 
 // Dependency-ordered install (typed entity graph): a business's employees
 // embody mind-clones, so clones must be on disk BEFORE the business that
@@ -357,6 +369,41 @@ if (entering.length) {
   }
 }
 
+// ── Blueprints: their own static gate, BEFORE anything is mirrored ──────────
+//
+// A blueprint carries files a project will run, so each one entering passes
+// the gate `nrv blueprint install` applies: a valid manifest whose slug is its
+// folder, paths that stay inside it, no secret or personal data, and every kept
+// release matching versions.json and passing the same gate. A refusal stops
+// the whole overlay, as above, and --skip-validate is the same escape. The
+// gate only reads: nothing of a blueprint runs here, its check included.
+srcHashes["blueprints"] = {};
+const blueprintsEntering: string[] = [];
+for (const slug of availableIn(blueprintSrc, "blueprint.yaml")) {
+  const h = hashDir(join(blueprintSrc, slug), RUNSTATE_EXCLUDES.blueprints);
+  srcHashes["blueprints"][slug] = h;
+  const there = existsSync(join(blueprintsDir(), slug));
+  if (there && KEEP.has("blueprints")) continue;
+  if (!there || man.blueprints?.[slug] !== h) blueprintsEntering.push(slug);
+}
+if (blueprintsEntering.length && !SKIP_VALIDATE) {
+  const validateFolder = await import("../lib/blueprint.ts")
+    .then((m) => m.validateFolder)
+    .catch((e) => { console.warn(`  blueprints: the gate is unavailable (${(e as Error).message}) — installing without it`); return null; });
+  const refused: string[] = [];
+  for (const slug of validateFolder ? blueprintsEntering : []) {
+    const report = validateFolder!(join(blueprintSrc, slug), { library: true });
+    if (!report.ok) { refused.push(slug); for (const f of report.errors) console.error(`    ✗ blueprints/${slug}: ${f.message}`); }
+    else if (report.runtime_config.length) console.log(`  blueprint ${slug} brings runtime configuration (${report.runtime_config.join(", ")}): a runtime that opens a project born from it may run code from these on its own.`);
+  }
+  if (refused.length) {
+    console.error(`\ninstall-content: ${refused.length} blueprint(s) were refused by the blueprint gate: ${refused.join(", ")}.`);
+    console.error("  Nothing was installed. Check each with `nrv blueprint validate <folder>`, or re-run with --skip-validate.\n");
+    auditEmit("x_blueprint_install_refused", { pack: SLUG, refused });
+    process.exit(1);
+  }
+}
+
 const kindRuns: Record<string, () => SyncRes> = {
   "squads": () => syncKind("squads", squadsSrc, squadsDir(), availableIn(squadsSrc, "squad.yaml"), man.squads ?? {}, srcHashes["squads"]),
   "businesses": () => syncKind("businesses", bizSrc, businessesDir(), availableIn(bizSrc, "business.yaml"), man.businesses ?? {}, srcHashes["businesses"]),
@@ -364,7 +411,11 @@ const kindRuns: Record<string, () => SyncRes> = {
 };
 const runs: Record<string, SyncRes> = {};
 for (const kind of kindOrder.order) runs[kind] = kindRuns[kind]();
-const sq = runs["squads"], bz = runs["businesses"], cl = runs["mind-clones"];
+// Blueprints last: the businesses, squads and clones they require are already down.
+runs["blueprints"] = syncKind("blueprints", blueprintSrc, blueprintsDir(), availableIn(blueprintSrc, "blueprint.yaml"), man.blueprints ?? {}, srcHashes["blueprints"]);
+const sq = runs["squads"], bz = runs["businesses"], cl = runs["mind-clones"], bp = runs["blueprints"];
+// A pack that never carried a blueprint says nothing about them.
+const hasBlueprints = existsSync(blueprintSrc) || Object.keys(man.blueprints ?? {}).length > 0;
 
 // A dependency the pack neither carries nor finds already installed is a
 // named failure, not a silent degradation. Warning-only in P0: the hard
@@ -387,6 +438,7 @@ const sq = runs["squads"], bz = runs["businesses"], cl = runs["mind-clones"];
 const line = (l: string, r: SyncRes) => console.log(`  ${l}: ${r.added.length} new · ${r.updated.length} updated · ${r.unchanged.length} unchanged · ${r.removed.length} removed${r.kept.length ? ` · ${r.kept.length} kept (local)` : ""}${r.overwritten.length ? ` · ${r.overwritten.length} OVERWRITTEN` : ""}${r.shared.length ? ` · ${r.shared.length} shared with other packs` : ""}`);
 console.log(`${DRY ? "[DRY] " : ""}install-content '${SLUG}' ← ${CONTENT}`);
 line("squads", sq); line("businesses", bz); line("mind-clones", cl);
+if (hasBlueprints) line("blueprints", bp);
 
 // Contract breaks come BEFORE collisions: a "~ updated" does not tell a prose
 // improvement from a capability that vanished, and it is the latter that makes
@@ -395,21 +447,21 @@ reportBreaks([sq, bz, cl].flatMap((r) => r.breaking), DRY, (m) => console.log(m)
 
 // Slug collisions in their own block: it is the only line that means loss of
 // the user's work, and it drowns in the counts unless highlighted.
-const collisions = ([["squads", sq], ["businesses", bz], ["mind-clones", cl]] as const)
+const collisions = ([["squads", sq], ["businesses", bz], ["mind-clones", cl], ["blueprints", bp]] as const)
   .flatMap(([l, r]) => r.overwritten.map((s) => `${l}/${s}`));
 if (collisions.length > 0) {
   console.log();
   console.log(`  ${DRY ? "WOULD OVERWRITE" : "OVERWRITTEN"}: ${collisions.length} component(s) you created share a slug with a pack component.`);
   for (const c of collisions) console.log(`    ! ${c}`);
   console.log("    The pack is the source of truth for its own components, so it wins; your version was backed up first (below).");
-  console.log("    To keep your version in place, give it a different slug, or pass --keep-clones / --keep-squads / --keep-businesses.");
-  console.log("    Your run-state (projects/, outputs/, memory/projects) was preserved.");
+  console.log("    To keep your version in place, give it a different slug, or pass --keep-clones / --keep-squads / --keep-businesses / --keep-blueprints.");
+  console.log("    Your run-state (projects/, outputs/, memory/projects, a blueprint's projects.json) was preserved.");
 }
 // What the overlay wrote over that the buyer had changed: named, and where it
 // went. The one loss this script can cause is edits made after install; a line
 // that says "backed up" and a directory that holds them is the difference
 // between an update and an accident.
-const backedUp = ([["squads", sq], ["businesses", bz], ["mind-clones", cl]] as const)
+const backedUp = ([["squads", sq], ["businesses", bz], ["mind-clones", cl], ["blueprints", bp]] as const)
   .flatMap(([l, r]) => r.backedUp.map((s) => `${l}/${s}`));
 if (backedUp.length > 0) {
   console.log();
@@ -430,7 +482,7 @@ if (linksSkippedInBackup.length > 0) {
 
 if (!DRY) {
   mkdirSync(packsDir(), { recursive: true });
-  const out: Manifest = { slug: SLUG, version: VERSION, updated_at: new Date().toISOString(), squads: sq.hashes, businesses: bz.hashes, "mind-clones": cl.hashes };
+  const out: Manifest = { slug: SLUG, version: VERSION, updated_at: new Date().toISOString(), squads: sq.hashes, businesses: bz.hashes, "mind-clones": cl.hashes, ...(hasBlueprints ? { blueprints: bp.hashes } : {}) };
   writeFileSync(manifestPath, JSON.stringify(out, null, 2) + "\n");
   recordInstall(out);
   // Reindex: without this the content stays on disk and the orchestrator cannot
