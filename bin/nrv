@@ -16,7 +16,9 @@
 #   nrv index                             → re-index squads + businesses
 #   nrv deps [scan|adopt|link|install|env] → the one home every dependency installs into (~/.nirvana)
 #   nrv config list|get|set|unset|explain → operational settings (value + origin per key)
-#   nrv init <target_dir> [--copy]        → bootstrap a new Nirvana project
+#   nrv init <target_dir> [--copy]        → bootstrap a new Nirvana project (--blueprint <slug>: born from a blueprint)
+#   nrv blueprint new|validate|install|list|show|release|export|remove|status|update|check
+#                                         → blueprints: the plants projects are born from
 #   nrv validate-mind-clones              → audit the mind-clone library (alias of validate mind-clone --all)
 #   nrv help                              → list all sub-commands
 
@@ -351,6 +353,8 @@ case "$cmd" in
     exec "$BUN_BIN" "$SKILLS/harness/scripts/bot.ts" "$@" ;;
   service|services)
     exec "$BUN_BIN" "$SKILLS/harness/scripts/service.ts" "$@" ;;
+  blueprint|blueprints)
+    exec "$BUN_BIN" "$SKILLS/harness/scripts/blueprint.ts" "$@" ;;
   hosts|host)
     exec "$BUN_BIN" "$SKILLS/harness/scripts/hosts.ts" "$@" ;;
   performance|perf)

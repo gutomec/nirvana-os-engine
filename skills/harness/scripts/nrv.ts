@@ -164,6 +164,7 @@ switch (cmd) {
   case "team": case "teams": runScript(join(SKILLS, "harness", "scripts", "team.ts"), rest);
   case "bot": case "bots": runScript(join(SKILLS, "harness", "scripts", "bot.ts"), rest);
   case "service": case "services": runScript(join(SKILLS, "harness", "scripts", "service.ts"), rest);
+  case "blueprint": case "blueprints": runScript(join(H, "blueprint.ts"), rest);
   case "performance": case "perf": runScript(join(H, "performance.ts"), rest);
   case "changes": case "surface": runScript(join(S, "nirvana-changes.ts"), rest);
   case "validate-starter": case "starter-validate": runScript(join(process.env.NIRVANA_PACKS_DIR ?? join(HOME, "nirvana-packs"), "scripts", "validate-starter.ts"), rest);

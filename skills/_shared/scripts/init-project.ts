@@ -42,6 +42,8 @@ import { ensureOrcaSetupScript, ensureOrcaWorkspace, orcaAutoSetup, orcaBotAt, B
 import { openMausBotAt, openMausBotAutoSetup, OMB_TOPIC_FILE } from "../lib/openmausbot.ts";
 import { openBotAgentAt, openBotAutoSetup, openBotInstructionFile } from "../lib/openbot.ts";
 import { resolveSetting } from "../lib/settings.ts";
+import { ensureClaudeDenyRules } from "../lib/claude-deny-rules.ts";
+import { applyBlueprint, prepareBlueprintInit, type BlueprintSource } from "../lib/blueprint.ts";
 
 const SKILLS_ROOT = process.env.NIRVANA_SKILLS_DIR
   || (fs.existsSync(path.join(os.homedir(), ".nirvana", "skills")) ? path.join(os.homedir(), ".nirvana", "skills") : path.join(os.homedir(), ".claude", "skills"));
@@ -127,30 +129,6 @@ function copyFile(src: string, dst: string, overwrite = false) {
  * If `dst` doesn't exist, it's created from scratch with just the snippet.
  * Preserves the user's pre-existing content untouched (we never overwrite).
  */
-/** The rules `nrv init` writes into `<target>/.claude/settings.json`
- *  (`permissions.deny`), merged into whatever the project already has. */
-export const CLAUDE_DENY_RULES = ["Read(./.env)", "Read(./.env.*)", "Read(./**/.env)", "Read(./**/.env.*)"];
-
-function ensureClaudeDenyRules(target: string): boolean {
-  const dir = path.join(target, ".claude");
-  const file = path.join(dir, "settings.json");
-  let settings: any = {};
-  if (fs.existsSync(file)) {
-    try { settings = JSON.parse(fs.readFileSync(file, "utf8")); }
-    catch { log.warn(`not valid JSON, left alone: ${file}`); return false; }
-    if (!settings || typeof settings !== "object" || Array.isArray(settings)) { log.warn(`unexpected shape, left alone: ${file}`); return false; }
-  }
-  const perms = (settings.permissions && typeof settings.permissions === "object") ? settings.permissions : (settings.permissions = {});
-  const deny: string[] = Array.isArray(perms.deny) ? perms.deny : (perms.deny = []);
-  const missing = CLAUDE_DENY_RULES.filter((r) => !deny.includes(r));
-  if (!missing.length) { log.info(`dotenv deny rules already present: ${file}`); return false; }
-  deny.push(...missing);
-  ensureDir(dir);
-  fs.writeFileSync(file, JSON.stringify(settings, null, 2) + "\n", "utf8");
-  log.ok(`wrote dotenv deny rules (${missing.length}) to ${file}`);
-  return true;
-}
-
 const LEGACY_SCOPE_LINE = /^NIRVANA_SCOPE=\s*["']?(global|project|merge)["']?\s*$/m;
 
 /** The NIRVANA_SCOPE a project's .env declares (the pre-manifest home of the scope), or null. */
@@ -265,6 +243,10 @@ USAGE
   bun init-project.ts [target_dir] --adopt            make an existing folder a project: writes ONLY
                                    .nirvana/project.yaml (default: the current directory; idempotent)
   bun init-project.ts <target_dir> --force            overwrite existing files
+  bun init-project.ts <target_dir> --blueprint <slug>[@<version>]
+                                   a new project born from a blueprint of the library
+                                   (nrv blueprint list): its requirements are checked
+                                   first, then its files are copied; nothing of it runs
   bun init-project.ts -h | --help                     this message
 
 CREATES (default — minimal)
@@ -322,6 +304,18 @@ async function main() {
   if (flags.h || flags.help) {
     printHelp();
     process.exit(EXIT.OK);
+  }
+
+  // --blueprint <slug>[@<version>]: the project is born from a blueprint of
+  // the library. It makes a NEW project, so it never goes with --adopt or --link.
+  const blueprintSpec = flags.blueprint;
+  if (blueprintSpec !== undefined && (typeof blueprintSpec !== "string" || !blueprintSpec.trim())) {
+    log.fail("--blueprint needs <slug>[@<version>] (nrv blueprint list shows them)");
+    process.exit(EXIT.INVALID_ARGS);
+  }
+  if (blueprintSpec !== undefined && (flags.adopt || flags.link)) {
+    log.fail("--blueprint creates a new project: it does not go with --adopt or --link");
+    process.exit(EXIT.INVALID_ARGS);
   }
 
   // --adopt: a folder that already holds Nirvana work (outputs, logs, a ledger)
@@ -403,6 +397,20 @@ async function main() {
     process.exit(EXIT.FAILURES);
   }
 
+  // A blueprint is checked before anything is created: its release, what it
+  // requires (programs on PATH, the engine's version, the library's teams) and
+  // a new or empty folder. A miss stops here and names what is missing.
+  let blueprint: BlueprintSource | null = null;
+  if (typeof blueprintSpec === "string") {
+    const prepared = prepareBlueprintInit(blueprintSpec.trim(), target);
+    if (!prepared.ok) {
+      log.fail(`nothing was created: the blueprint ${blueprintSpec.trim()} cannot start a project at ${target}`);
+      for (const p of prepared.problems) log.fail(`  ${p}`);
+      process.exit(EXIT.FAILURES);
+    }
+    blueprint = prepared.source;
+  }
+
   log.info(`Initializing Nirvana project at: ${target}`);
   ensureDir(target);
 
@@ -434,6 +442,7 @@ async function main() {
     // current template; the user's own lines above it and the other contracts
     // below it stay where they are. v4: the dependency section names the
     // per-squad environments (~/.nirvana/envs/<squad>), not the shared store.
+    const MANAGED_BOUNDARY = /<!-- (?:nirvana-os:[a-z-]+:v\d+|\/nirvana-os:[a-z-]+) -->/;
     const refreshManagedBlock = (dst: string, label: string, olderMarkers: string[], currentMarker: string, templatePath: string, endSentinel?: string): boolean => {
       if (!fs.existsSync(dst) || !fs.existsSync(templatePath)) return false;
       const existing = fs.readFileSync(dst, "utf8");
@@ -444,7 +453,11 @@ async function main() {
       // The block ends at the next nirvana-os marker, or at the old block's own
       // last line when the caller names it (the writing contract has no marker
       // after it, and lines the user added below it must survive), or at EOF.
-      const nextMarker = after.search(/<!-- nirvana-os:[a-z-]+:v\d+ -->/);
+      // A blueprint's rules come after the engine's block, opening with
+      // `<!-- nirvana-os:blueprint:v1 -->`, so the engine's block stops there;
+      // a closing marker (`<!-- /nirvana-os:blueprint -->`) is a boundary too,
+      // so an engine block never runs past the end of another block.
+      const nextMarker = after.search(MANAGED_BOUNDARY);
       const sentinelAt = endSentinel ? after.indexOf(endSentinel) : -1;
       const candidates = [nextMarker >= 0 ? nextMarker : Infinity, sentinelAt >= 0 ? sentinelAt + endSentinel!.length : Infinity];
       const cut = Math.min(...candidates);
@@ -459,7 +472,7 @@ async function main() {
         const dupAt = tail.indexOf(old);
         if (dupAt < 0) break;
         const rest = tail.slice(dupAt + old.length);
-        const m2 = rest.search(/<!-- nirvana-os:[a-z-]+:v\d+ -->/);
+        const m2 = rest.search(MANAGED_BOUNDARY);
         const s2 = endSentinel ? rest.indexOf(endSentinel) : -1;
         const c2 = Math.min(m2 >= 0 ? m2 : Infinity, s2 >= 0 ? s2 + endSentinel!.length : Infinity);
         const dupEnd = Number.isFinite(c2) ? dupAt + old.length + c2 : tail.length;
@@ -696,6 +709,24 @@ async function main() {
       } else {
         makeSymlink(link, relSymlinkTarget(link, canonical));
       }
+    }
+  }
+
+  // The blueprint's files, rules, origin and registration, once the usual init is done.
+  if (blueprint) {
+    let failure: string | null = null;
+    try {
+      const n = applyBlueprint(target, blueprint, { register: true });
+      log.ok(`blueprint ${blueprint.manifest.slug} ${blueprint.version}: ${n.owned} file(s) of its own and ${n.seed} seed file(s) copied, ${n.data} data folder(s) made empty, its rules added to AGENTS.md, CLAUDE.md and GEMINI.md`);
+      log.info(`Nothing of the blueprint ran. Its check runs only when asked: nrv blueprint check ${target}`);
+    } catch (e) {
+      failure = (e as Error).message;
+    } finally {
+      blueprint.cleanup();
+    }
+    if (failure) {
+      log.fail(`the blueprint could not be applied: ${failure}`);
+      process.exit(EXIT.FAILURES);
     }
   }
 
