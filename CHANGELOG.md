@@ -6,6 +6,15 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.34 — 2026-12-16
+
+Work that is already running can be told something. When the person remembers what the work needs while it runs, `nrv job tell` hands it to the worker, which reads it at its next step, in the session it is working in, instead of finishing the old brief and paying again for a revision. A brief rewritten with the change is what the delivery is judged by.
+
+- **`nrv job tell <id> "<change>"`.** `_shared/lib/run-messages.ts`: the message is kept in the run folder's `_MESSAGES/` (or read from `NIRVANA_MESSAGE`, for an app that keeps free text off a command line), with `--brief-file` the brief rewritten whole, and the run's events say `message.sent`. It answers whether the message reaches the work before it ends, by the job's runtime (`run-message-delivery.ts`). At most 20 messages a run, 8000 characters each; a job that ended is refused and pointed to `nrv revise`.
+- **Read at the next step, in the same session.** Claude Code: each worker the engine starts in a run folder gets a PostToolUse hook in its own settings file (`run-messages-hook.ts`), never in the person's settings, whose `additionalContext` the model reads after the tool call it is making. Codex: the engine's trusted `post codex` audit hook answers the same way, after its next command or file change. Antigravity: its PreInvocation hook, which stepped aside in a worker, now gives it the run's messages before every model call. Claude Code and Codex get each message once per session; the run's events say `message.read`. A dispatch nested in the run gets the run's messages too. Other runtimes take no message while they work, and the command says so.
+- **The gate judges the brief as it stands.** The delivery and the solo review read the newest brief sent with a message, followed by the messages sent since, which win over it where they differ. Before, a judge reading the brief as it started failed the change the person asked for, and its revision rounds undid it: in a real run, pages rewritten about the mountains, as told, were sent back to be about the sea.
+- **`job_tell` in `nrv mcp`.** The same for any agent host, with `message` and an optional `brief`.
+
 ## 0.19.33 — 2026-12-16
 
 A host app's settings decide which runtime the work runs on. Nirvana Desktop writes them to `~/.nirvana/runtime-policy.json`: the work runs where it comes from, on the runtime of the best or the cheapest model, or by the person's own rules. While that file is there it prevails over the `.env` USE_* rules and over `execution.default_runtime`, which could send the work of a Claude Code conversation to a runtime nobody chose there.

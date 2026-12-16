@@ -28,6 +28,7 @@ import { extractJsonObject, jsonObjectsIn } from "../../_shared/lib/model-json.t
 import { isRunStateFile } from "../../_shared/lib/run-plumbing.ts";
 import { briefWorkDirs } from "../../_shared/lib/brief-work-dirs.ts";
 import { doneWhenCriteria, requestFile, type Criterion } from "./work-brief.ts";
+import { currentBrief } from "../../_shared/lib/run-messages.ts";
 import { soloDirective } from "./business-solo.ts";
 import { loadRuntimeRules, matchedVetoes, type RuntimeRule } from "./runtime-rules.ts";
 import * as runLedger from "./run-ledger.ts";
@@ -498,7 +499,8 @@ export function runSoloReviewStage(a: SoloReviewArgs): SoloReviewOutcome {
   const emit = a.emit ?? (() => {});
   const log = a.log ?? (() => {});
   const run = a.runImpl ?? runHeadless;
-  const briefText = (() => { try { return fs.readFileSync(a.briefFile, "utf8"); } catch { return ""; } })();
+  // The brief the person rewrote while the work ran, when they did (run-messages.ts): it is what "done" means now.
+  const briefText = currentBrief(a.worker.launch.workspace, (() => { try { return fs.readFileSync(a.briefFile, "utf8"); } catch { return ""; } })());
   const criteria = criteriaFromBrief(briefText);
   const userWords = requestFile(briefText, { baseDirs: [a.projectRoot], briefFile: a.briefFile });
   const workDirs = briefWorkDirs(briefText, a.outputsRoot);

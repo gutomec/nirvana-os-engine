@@ -247,6 +247,16 @@ tells what the run is doing: its phases, who is at work, the gate's verdict.
 `nrv brief decide` is only for a question the worker asked while it runs. Once
 the run is past that point, or has ended, a change goes through `nrv revise` (§7).
 
+When the user remembers something the work under way needs, do not wait for the
+end to revise it: `nrv job tell <id> "<the change>"` (or the text in
+`NIRVANA_MESSAGE`). The worker reads it at its next step, in the session it is
+working in: Claude Code after its current tool call, Codex after its next command
+or file change, Antigravity before its next model call; on another runtime it
+does not reach the work before the end, and the command says so. When the change
+alters what is delivered or what it must prove, also pass the brief rewritten
+whole with `--brief-file <file>`: the gate judges by it, followed by the messages
+sent since. Without a new brief the messages still follow the brief the gate reads.
+
 When the user asks to stop a run, stop it with `nrv run-track stop <run-id|project>`:
 it ends the dispatcher and the worker and closes the run. Never `kill` its
 processes: the run stays open, and the supervisor resumes it once its lease
