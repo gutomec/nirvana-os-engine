@@ -12,6 +12,7 @@ import * as path from "node:path";
 import type { Database } from "bun:sqlite";
 import { cancelJob, createJob, finishJob, getJob, jobStoreFile, newJobId, noteJob, type Job } from "../../_shared/lib/job-store.ts";
 import { killProcessTree, pidAlive } from "./run-ledger.ts";
+import { releaseHostForJob } from "./host-session.ts";
 
 /** The variable a detached child reads to adopt the row its parent created. */
 export const JOB_ID_ENV = "NIRVANA_JOB_ID";
@@ -79,6 +80,8 @@ export function endJob(db: Database, job: Job): { job: Job | null; cancelled: bo
     deadline = Date.now() + 2_000;
     while (ended.some(pidAlive) && Date.now() < deadline) Bun.sleepSync(100);
   });
+  // Its processes are gone: what the runs opened on this computer closes now when no other run is left.
+  if (r.cancelled && job.pid != null) releaseHostForJob(job.pid);
   if (r.cancelled && job.project) {
     spawnSync(process.execPath, [path.join(import.meta.dir, "..", "scripts", "run-track.ts"), "stop", job.project], {
       cwd: fs.existsSync(job.cwd) ? job.cwd : process.cwd(), stdio: "ignore", windowsHide: true, timeout: 30_000,

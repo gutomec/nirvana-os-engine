@@ -118,6 +118,7 @@ import { inertStandardPublication, openStandardPublication } from "../lib/run-ke
 import { freezeExecutionSnapshot } from "../lib/runtime-snapshot.ts";
 import * as runBudget from "../lib/run-budget.ts";
 import { returnHandoffLines } from "../lib/return-handoff.ts";
+import { holdHostForRun } from "../lib/host-session.ts";
 import { notifyFinish } from "../lib/finish-notice.ts";
 import { createJob, finishJob, getJob, JOB_ID_RE, JOB_WAIT_DEFAULT_S, jobStoreFile, noteJob, openJobStore, stateFromExit } from "../../_shared/lib/job-store.ts";
 import { JOB_ID_ENV, startDetachedJob } from "../lib/job-launch.ts";
@@ -1047,6 +1048,9 @@ process.on("exit", (code) => {
   try { job = jobRecord ? getJob(jobRecord.db, jobRecord.id) : null; } catch { /* the events still say how it ended */ }
   runEvent("run.finished", { state: job?.state ?? stateFromExit(code ?? 0), exit_code: code ?? 0, cost_usd: job?.cost_usd ?? null });
 });
+// What the run opens on this computer (Docker Desktop, containers) is closed when
+// the last run that overlaps it ends; after the job is recorded as finished.
+if (wantExec && !scaffoldOnly) holdHostForRun();
 
 // Say where the work will land before any of it does. Outside a project that
 // is the engine's store, and the line names the command that makes one.

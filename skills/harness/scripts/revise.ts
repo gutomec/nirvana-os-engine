@@ -91,6 +91,7 @@ import { briefWorkDirs, workElsewhereRule } from "../../_shared/lib/brief-work-d
 import { briefWithRequest, doneWhenCriteria } from "../lib/work-brief.ts";
 import { briefWithRevisions, readRevisions, recordRevision } from "../lib/owner-revisions.ts";
 import { returnHandoffLines } from "../lib/return-handoff.ts";
+import { holdHostForRun } from "../lib/host-session.ts";
 import { notifyFinish } from "../lib/finish-notice.ts";
 import { createJob, finishJob, JOB_ID_RE, noteJob, openJobStore, stateFromExit } from "../../_shared/lib/job-store.ts";
 import { JOB_ID_ENV } from "../lib/job-launch.ts";
@@ -122,6 +123,9 @@ const reviseJob = (() => {
     return rec;
   } catch { return null; }
 })();
+// What the revision opens on this computer (Docker Desktop, containers) is closed
+// when the last run that overlaps it ends.
+holdHostForRun();
 
 function arg(name: string): string | undefined {
   const eq = process.argv.find(a => a.startsWith(`${name}=`));

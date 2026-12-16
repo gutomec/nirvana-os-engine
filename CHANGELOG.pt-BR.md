@@ -6,6 +6,13 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.32 — 2026-12-15
+
+O que uma execução abre no computador é fechado quando a última execução termina. Os contêineres Docker que as execuções iniciaram e que ainda rodam são parados, e o Docker Desktop é fechado quando uma execução o abriu, então a máquina virtual dele não segura mais gigabytes de memória por dias depois do trabalho que precisava dela.
+
+- **Execuções fecham o que abrem.** `harness/lib/host-session.ts`: a primeira execução a começar anota o que está aberto no computador em `~/.nirvana/state/host-session.json` (se o Docker Desktop roda e os contêineres que existem), e cada dispatch e cada revisão segura essa sessão enquanto executa. Quando a última delas termina, um contêiner criado depois do início da sessão e que ainda roda é parado (`docker stop -t 10`), nunca removido, e o Docker Desktop é fechado quando estava fechado no início, nenhum contêiner continua rodando nele e uma pessoa não o abriu: no macOS, o `lsappinfo` diz qual app o abriu, e um aberto pelo Dock, pelo Finder, pelo Spotlight, pela janela de login ou por um lançador continua aberto. O Docker Desktop é encontrado pelo próprio processo (`com.docker.backend` no macOS, `Docker Desktop.exe` no Windows, o serviço `docker-desktop` do usuário no Linux) e fechado com `quit app "Docker"` no macOS e `docker desktop stop` nos outros; o Docker de um servidor nunca é tocado. Uma sessão cujas execuções foram todas mortas é fechada pela próxima execução antes de ela anotar o que está aberto, e o `nrv job cancel` solta a sessão do job que encerra. O log da execução diz o que foi parado, fechado ou deixado aberto, e por quê.
+- **Manter um.** Um contêiner com o rótulo `nirvana.keep=true` continua rodando, e o Docker Desktop também, enquanto um deles roda: um brief que precisa de um contêiner ligado no fim pede esse rótulo.
+
 ## 0.19.31 — 2026-12-15
 
 Uma imagem, um PDF, um vídeo ou um som chega ao juiz do quality gate pelo caminho, tipo e tamanho, nunca dentro da mensagem. O juiz roda onde a execução roda, só responde e julga arquivos de mídia cinco por sessão. Uma revisão cuja conversa não pode continuar recomeça numa sessão nova, e uma revisão que não mudou nada deixa de ser entregue. Um valor público num arquivo dotenv não retém mais uma entrega, e uma afirmação pode dizer em que ponto do arquivo está a sua prova.

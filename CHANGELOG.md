@@ -6,6 +6,13 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.32 — 2026-12-15
+
+What a run opens on the computer is closed when the last run ends. The Docker containers the runs started that still run are stopped, and Docker Desktop quits when a run opened it, so its virtual machine no longer holds gigabytes of memory for days after the work that needed it.
+
+- **Runs close what they open.** `harness/lib/host-session.ts`: the first run to start notes what is open on the computer in `~/.nirvana/state/host-session.json` (whether Docker Desktop runs, and the containers that exist), and every dispatch and revision holds that session while it executes. When the last of them ends, a container created since the session began that still runs is stopped (`docker stop -t 10`), never removed, and Docker Desktop quits when it was closed then, no container is left running in it and a person did not open it: on macOS, `lsappinfo` names the app that opened it, and one opened from the Dock, the Finder, Spotlight, the login window or a launcher stays open. Docker Desktop is found by its own process (`com.docker.backend` on macOS, `Docker Desktop.exe` on Windows, the user's `docker-desktop` service on Linux) and quit with `quit app "Docker"` on macOS and `docker desktop stop` elsewhere; a server's own Docker engine is never touched. A session whose runs were all killed is closed by the next run before it notes what is open, and `nrv job cancel` lets go of the job it ends. The run's log says what was stopped, quit or left open and why.
+- **Keeping one.** A container labelled `nirvana.keep=true` keeps running, and so does Docker Desktop while one runs: a brief that needs a container left running asks for that label.
+
 ## 0.19.31 — 2026-12-15
 
 A picture, a PDF, a video or a sound goes to the quality gate's judge by its path, type and size, never inside the message. The judge runs where the run runs, only answers, and judges media files five to a session. A revision whose conversation cannot go on starts again in a fresh one, and a revision that changed nothing is no longer delivered. A public value in a dotenv file no longer withholds a delivery, and a claim may say where in a file its proof is.
