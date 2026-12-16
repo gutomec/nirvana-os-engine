@@ -27,7 +27,7 @@ const argv = Bun.argv.slice(2);
 const files = argv.filter((a) => !a.startsWith("--"));
 const batch = argv.includes("--batch");
 fs.appendFileSync(${JSON.stringify(LOG)}, JSON.stringify({ files, batch, runtime: process.env.NIRVANA_RUNTIME ?? null }) + "\\n");
-const verdict = (f) => f.split("/").pop().startsWith("bad-")
+const verdict = (f) => f.split(/[\\\\/]/).pop().startsWith("bad-")
   ? { status: "FAIL", mode: "judge", results: [{ name: "image", passed: false, score: 0.2, reasoning: "off brief", fix_list: ["redraw it"] }] }
   : { status: "PASS", mode: "judge", results: [] };
 if (batch) {
