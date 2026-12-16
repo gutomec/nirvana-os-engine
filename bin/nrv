@@ -7,6 +7,7 @@
 # Usage:
 #   nrv glance [--allow-actions]          → web cockpit (alias of `glance`)
 #   nrv route "<brief>"                   → route a brief through the harness
+#   nrv runtime-pick "<brief>" [--host <rt>] → the runtime a dispatch of it would run on, and why
 #   nrv use-businesses "<brief>"          → route forcing business-first preference
 #   nrv use-squads "<brief>"              → route forcing squad-first preference
 #   nrv find "<query>"                    → dry-run capability discovery
@@ -139,6 +140,8 @@ case "$cmd" in
     exec "$BUN_BIN" "$SKILLS/harness/scripts/glance.ts" "$@" ;;
   route)
     exec "$BUN_BIN" "$SKILLS/harness/scripts/route.ts" "$@" ;;
+  runtime-pick)
+    exec "$BUN_BIN" "$SKILLS/harness/scripts/runtime-pick.ts" "$@" ;;
   use-businesses|business|businesses)
     exec "$BUN_BIN" "$SKILLS/harness/scripts/route.ts" "$@" --prefer business ;;
   use-squads|squad|squads)

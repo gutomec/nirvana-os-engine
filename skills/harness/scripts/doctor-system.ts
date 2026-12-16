@@ -165,6 +165,7 @@ add(
 {
   const choice = resolveRunRuntime({ projectRoot: process.cwd() });
   const how = {
+    app: `${choice.policy?.app ?? "the host app"}'s settings`,
     host: "the session you are in",
     env: "execution.default_runtime",
     "path-scan": "first installed (no session marker, no setting)",
@@ -175,7 +176,9 @@ add(
     "runtime: session",
     choice.defaultFrom === "fallback" ? "WARN" : "PASS",
     `dispatch defaults to ${choice.runtime} — ${how}. Green here: ${green}.`
-    + " Name another with --runtime, a USE_* rule or the brief; one that is not green is refused, never substituted.",
+    + (choice.policy
+      ? ` ${choice.policy.app}'s settings decide the runtime (${choice.policy.mode}${choice.policy.rules.length ? `, ${choice.policy.rules.length} rule(s)` : ""}; ${choice.policy.file}): the .env USE_* rules and execution.default_runtime are not read. --runtime or the brief still name another.`
+      : " Name another with --runtime, a USE_* rule or the brief; one that is not green is refused, never substituted."),
   );
 }
 

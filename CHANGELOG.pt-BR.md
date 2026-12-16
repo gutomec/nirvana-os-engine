@@ -6,6 +6,14 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.33 — 2026-12-16
+
+As configurações de um app hospedeiro decidem em que runtime o trabalho roda. O Nirvana Desktop as grava em `~/.nirvana/runtime-policy.json`: o trabalho roda de onde vem, no runtime do melhor modelo ou do mais barato, ou pelas regras da própria pessoa. Enquanto esse arquivo existe, ele prevalece sobre as regras USE_* do `.env` e sobre `execution.default_runtime`, que podiam mandar o trabalho de uma conversa no Claude Code para um runtime que ninguém escolheu ali.
+
+- **As configurações do app primeiro.** `harness/lib/runtime-rules.ts`: `readAppRuntimePolicy` lê o arquivo, em um de quatro modos. Em `conversation`, o runtime da sessão roda o trabalho e, sem sessão (um agendamento, um bot, um terminal puro), roda o runtime do próprio app. `best` e `cheapest` mandam o trabalho para o runtime que o app escolheu para aquele modelo, quando ele está instalado. `manual` casa as regras da pessoa como as regras USE_* são casadas, e o que nenhuma pega fica de onde vem. Com o arquivo, as regras do `.env` e `execution.default_runtime` não são lidas: nem pelo despacho, nem pelos runs que ele inicia (a diretiva e os vetos deles), nem pelo juiz, nem pelo `nrv doctor`, que mostra o arquivo. Um runtime citado com `--runtime` ou no brief ainda passa na frente.
+- **Agendamentos.** Um agendamento criado sem runtime, enquanto o app manda o trabalho para o melhor modelo ou o mais barato, fica sem runtime: ele é escolhido a cada vez que roda.
+- **`nrv runtime-pick`.** O runtime em que um despacho de um brief rodaria, e por quê, sem rodar nada; `--host` diz o runtime de onde o trabalho vem. Um app hospedeiro o usa para mostrar o runtime antes de o trabalho começar.
+
 ## 0.19.32 — 2026-12-15
 
 O que uma execução abre no computador é fechado quando a última execução termina. Os contêineres Docker que as execuções iniciaram e que ainda rodam são parados, e o Docker Desktop é fechado quando uma execução o abriu, então a máquina virtual dele não segura mais gigabytes de memória por dias depois do trabalho que precisava dela.

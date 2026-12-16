@@ -73,7 +73,7 @@ import { runWithCascade } from "../lib/cascade-runner.ts";
 import { resolveCascadeRoot, loadCascade, nextAfter } from "../lib/cascade.ts";
 import { classify } from "../lib/quota-detector.ts";
 import { isInCooldown, getCooldown, markCooldown } from "../lib/cooldown-registry.ts";
-import { canonicalRuntimeName, loadRuntimeRules, decideRuntime, detectSessionHost, formatRulesForDirective, matchedVetoes, resolveDefaultRuntime, unavailableRuntimeMessage, type RuntimeDecision, type RuntimeRule } from "../lib/runtime-rules.ts";
+import { canonicalRuntimeName, loadRuntimeRules, decideRuntime, detectSessionHost, formatRulesForDirective, matchedVetoes, readAppRuntimePolicy, resolveDefaultRuntime, unavailableRuntimeMessage, type RuntimeDecision, type RuntimeRule } from "../lib/runtime-rules.ts";
 import { dispatchCallerRefusal } from "../../_shared/lib/dispatch-caller.ts";
 import { enumerate, outputsDir, resolveScope } from "../../_shared/lib/scope.ts";
 import { paths as nirvanaPaths } from "../../_shared/lib/bun-helpers.ts";
@@ -810,6 +810,9 @@ if (!wantExec && !scaffoldOnly) {
 // Precedence: explicit flag (--exec=<rt> | --claude-code | --runtime given)
 // > brief mention > USE_* rule > default = the runtime the USER IS ALREADY
 // USING (session host). The LLM_CASCADE still owns resilience (quota).
+// A host app's settings (runtime-policy.json) prevail over the .env rules and
+// over execution.default_runtime: its rules, its pick and its own runtime.
+const appPolicy = readAppRuntimePolicy();
 const runtimeRules = loadRuntimeRules(resolveCascadeRoot(process.cwd()));
 const explicitRuntime: Runtime | null = (() => {
   if (execEq) return normRuntime(execEq);
@@ -846,7 +849,7 @@ const envDefault = String(defaultRuntimeSetting.value ?? "").trim();
 // hardcoded to one vendor. The choice is announced and audited below.
 const firstAvailable = (): Runtime | null =>
   (listRuntimes().map(r => r.name).find(n => runtimeAvailable(n)) ?? null);
-const hostDefault: Runtime = resolveDefaultRuntime({ detectedHost, envDefault, normalize: normRuntime, firstAvailable }).runtime;
+const { runtime: hostDefault, from: hostDefaultFrom } = resolveDefaultRuntime({ detectedHost, envDefault, normalize: normRuntime, firstAvailable, policy: appPolicy, available: runtimeAvailable });
 let runtimeDecision: RuntimeDecision = decideRuntime({
   brief, explicitRuntime, defaultRuntime: hostDefault,
   rules: runtimeRules, mode: routingMode as "agentic" | "fast",
@@ -879,7 +882,7 @@ if (runtimeDecision.unavailable) {
 // router) has to be here. Checked once, before anything exists.
 if ((wantExec || autoMode) && !runtimeAvailable(runtimeDecision.runtime)) {
   const installed = installedRuntimes();
-  refuse(`runtime '${runtimeDecision.runtime}' (${runtimeDecision.source === "default" ? (detectedHost ? "this session" : envDefault ? "execution.default_runtime" : "the default") : runtimeDecision.source}) is not installed on this machine. `
+  refuse(`runtime '${runtimeDecision.runtime}' (${runtimeDecision.source === "default" ? (hostDefaultFrom === "app" ? `${appPolicy!.app}'s settings` : detectedHost ? "this session" : envDefault ? "execution.default_runtime" : "the default") : runtimeDecision.source}) is not installed on this machine. `
     + `Installed: ${installed.length ? `${installed.join(", ")}. Install it, or pass --runtime with one of those` : "none. Install a supported runtime"} (\`nrv doctor\` shows which runtimes work).`);
 }
 
@@ -1240,11 +1243,15 @@ function runBudgetExhausted(): boolean {
 
 // ── the runtime decided above, announced and audited ───────────────────────
 // The choice was made before any side effect; from here on it is said out loud.
-if (!detectedHost) {
-  const how = envDefault ? `execution.default_runtime=${hostDefault} (${describeSettingSource(defaultRuntimeSetting)})` : `first available on PATH: ${hostDefault}`;
+if (hostDefaultFrom === "app" && runtimeDecision.source === "default") {
+  const why = appPolicy!.mode === "best" ? "the best model" : appPolicy!.mode === "cheapest" ? "the cheapest model" : "work that comes from no session";
+  console.log(c("lime", "▶") + c("bold", ` Runtime from ${appPolicy!.app}'s settings`) + c("dim", ` → ${hostDefault} (${why})`));
+  emit("x_runtime_app_policy", { project_id: projectId || null, app: appPolicy!.app, mode: appPolicy!.mode, runtime: hostDefault, session_host: detectedHost });
+} else if (!detectedHost) {
+  const how = envDefault && !appPolicy ? `execution.default_runtime=${hostDefault} (${describeSettingSource(defaultRuntimeSetting)})` : `first available on PATH: ${hostDefault}`;
   console.error(c("yellow", "⚠") + ` host runtime not identified — using ${how}.`
     + " Pin it with NIRVANA_DEFAULT_RUNTIME in .env, nrv config set execution.default_runtime <runtime>, --runtime, or by naming it in the brief.");
-  emit("x_host_runtime_undetected", { used: hostDefault, from: envDefault ? defaultRuntimeSetting.source : "path-scan", cwd: process.cwd() });
+  emit("x_host_runtime_undetected", { used: hostDefault, from: envDefault && !appPolicy ? defaultRuntimeSetting.source : "path-scan", cwd: process.cwd() });
 }
 if (runtimeDecision.source === "brief") {
   console.log(c("lime", "▶") + c("bold", ` Runtime named in the brief: "${runtimeDecision.mention}"`) + c("dim", ` → ${runtimeDecision.runtime}`));
@@ -1270,7 +1277,7 @@ if (runtimeDecision.source === "brief") {
     vetoes: runtimeDecision.vetoes, runtime: runtimeDecision.runtime, source: runtimeDecision.source,
   });
 } else if (runtimeRules.length && runtimeDecision.source === "default" && !explicitRuntime) {
-  console.log(c("dim", `  USE_* rules present, none matched this brief — staying on the default (${runtimeDecision.runtime})`));
+  console.log(c("dim", `  ${appPolicy ? `${appPolicy.app}'s rules` : "USE_* rules"} present, none matched this brief — staying on the default (${runtimeDecision.runtime})`));
 }
 if (runtimeAutoPick) {
   console.log(c("lime", "▶") + c("bold", ` Runtime picked by the decision model: ${runtimeAutoPick.runtime}`) + c("dim", ` (${runtimeAutoPick.provider}, confidence ${runtimeAutoPick.confidence.toFixed(2)}; session host is ${runtimeAutoHost})`));

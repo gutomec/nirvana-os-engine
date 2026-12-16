@@ -24,7 +24,7 @@ import { harnessLogsDir } from "../../../_shared/lib/log-paths.ts";
 import { resolveSetting, settingsEnvForChild } from "../../../_shared/lib/settings.ts";
 import { formatSquadTarget } from "../capability-resolver.ts";
 import type { Runtime } from "../host-agent-driver.ts";
-import { canonicalRuntimeName, detectCurrentHost, resolveDefaultRuntime } from "../runtime-rules.ts";
+import { canonicalRuntimeName, detectCurrentHost, readAppRuntimePolicy, resolveDefaultRuntime } from "../runtime-rules.ts";
 import type { TargetRef } from "../run-kernel/index.ts";
 
 export interface ExecutionStartInput {
@@ -84,12 +84,13 @@ export function signalProcessGroup(pid: number, signal: NodeJS.Signals = "SIGTER
 
 /** The runtime a child dispatch settles on with no flag, brief mention or rule (the same
  * rule dispatch.ts applies), and whether its CLI is on PATH right now. */
-export function detectExecutionRuntime(env: NodeJS.ProcessEnv = process.env): { runtime: Runtime; from: "host" | "env" | "path-scan" | "fallback"; available: boolean } {
+export function detectExecutionRuntime(env: NodeJS.ProcessEnv = process.env): { runtime: Runtime; from: "app" | "host" | "env" | "path-scan" | "fallback"; available: boolean } {
   const decision = resolveDefaultRuntime({
     detectedHost: detectCurrentHost(env),
     envDefault: resolveSetting("execution.default_runtime", { env }).value.trim(),
     normalize: canonicalRuntimeName,
     firstAvailable: () => listRuntimes().map(item => item.name).find(name => runtimeAvailable(name)) ?? null,
+    policy: readAppRuntimePolicy(env),
   });
   return { ...decision, available: runtimeAvailable(decision.runtime) };
 }
