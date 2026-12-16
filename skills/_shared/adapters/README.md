@@ -69,6 +69,16 @@ USE_PI="When the work needs local models (Ollama/llama.cpp) or a provider no off
 
 `nrv dispatch --exec` picks the runtime preferred by the rule that matches the brief (a zero-token BM25 match of the brief against the rules; the rules also go verbatim into the agentic router's and the maestro's prompt, and the maestro respects them when delegating sub-tasks). An explicit flag (`--exec=<rt>`/`--runtime`) always wins; with no match, it stays on the runtime the user is already using. Quota resilience stays in `LLM_CASCADE`. Details: `project-skeleton/.env.example`.
 
+### A host app's settings come first
+
+A host app that decides the runtime of the work in its own settings writes them to `~/.nirvana/runtime-policy.json` (Nirvana Desktop does: Settings, Models). While that file is there, the `USE_*` rules of every `.env` and `execution.default_runtime` are not read:
+
+- `conversation`: the work runs on the runtime of the session it comes from; with no session (a schedule, a bot, a bare terminal), on the app's own runtime;
+- `best` / `cheapest`: on the runtime the app chose for the best or the cheapest model, wherever the work comes from, when it is installed;
+- `manual`: the person's rules, written in the app and matched as `USE_*` rules are; what none of them takes runs as in `conversation`.
+
+A runtime named for one piece of work (`--runtime`, or the brief in the person's own words) still goes past the app. `nrv doctor` says when the file decides, and `nrv runtime-pick "<brief>" --host <runtime>` says where a dispatch of a brief would run, and why, without running it.
+
 ## For adapter implementers
 
 Each doc follows 15 canonical sections (Squad v4 §18.5):

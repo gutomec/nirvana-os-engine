@@ -20,14 +20,19 @@
 // env markers), not a fixed value — if nothing exists/is configured, the
 // system stays on whatever is running.
 //
+// A host app's settings (runtime-policy.json, written by Nirvana Desktop)
+// prevail over the .env rules and over execution.default_runtime: the person
+// set them where they work. See readAppRuntimePolicy.
+//
 // Hermes is a valid target only on the agentic path (delegation via `hermes -z`):
 // there is no quota classifier nor session id for it in runHeadless. In fast,
 // if it wins, it degrades to the next in the ranking with a warn.
+import * as fs from "node:fs";
 import * as path from "node:path";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { listRuntimes, retiredRuntimeMessage, runtimeAvailable, type Runtime } from "../../_shared/lib/host-agent-driver.ts";
-import { resolveSetting } from "../../_shared/lib/settings.ts";
+import { hostFilesDir, resolveSetting } from "../../_shared/lib/settings.ts";
 import { globalEnvFiles, readEnvFile, resolveCascadeRoot } from "./cascade.ts";
 import { parseWorkBrief, requestWords } from "./work-brief.ts";
 
@@ -316,17 +321,100 @@ export function canonicalRuntimeName(name: string): Runtime {
   return alias && alias !== "hermes" ? (alias as Runtime) : (name.trim() as Runtime);
 }
 
+/**
+ * What a host app decided for the runtime of the work, in its own settings:
+ * `<host files dir>/runtime-policy.json`, which Nirvana Desktop writes and keeps
+ * current. When it is there it prevails over the .env USE_* rules and over
+ * execution.default_runtime, here and in every run the work starts; only a
+ * runtime named for one piece of work (the flag, or the brief in the person's
+ * own words) goes past it.
+ *
+ * - `conversation`: the work runs where it comes from (the session host); with
+ *   no session (a schedule, a bot, a bare terminal), on `runtime`, the app's own.
+ * - `best` / `cheapest`: on `pick`, the runtime the app chose for the best or the
+ *   cheapest model, wherever the work comes from.
+ * - `manual`: the person's rules, matched as USE_* rules are, and what none of
+ *   them takes runs as in `conversation`.
+ */
+export interface AppRuntimePolicy {
+  /** The app that wrote it, as it names itself. */
+  app: string;
+  mode: "conversation" | "best" | "cheapest" | "manual";
+  runtime: Runtime | null;
+  pick: Runtime | null;
+  rules: RuntimeRule[];
+  file: string;
+}
+
+const POLICY_MODES = new Set(["conversation", "best", "cheapest", "manual"]);
+
+export function appRuntimePolicyFile(env: NodeJS.ProcessEnv = process.env): string {
+  return path.join(hostFilesDir(env), "runtime-policy.json");
+}
+
+/** The host app's runtime policy, or null when no app wrote one (or what it wrote cannot be read). */
+export function readAppRuntimePolicy(env: NodeJS.ProcessEnv = process.env): AppRuntimePolicy | null {
+  const file = appRuntimePolicyFile(env);
+  let raw: Record<string, unknown>;
+  try {
+    raw = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    return null;
+  }
+  if (!raw || typeof raw !== "object" || !POLICY_MODES.has(String(raw.mode))) return null;
+  const mode = raw.mode as AppRuntimePolicy["mode"];
+  const known = (name: unknown): Runtime | null => {
+    if (typeof name !== "string" || !name.trim()) return null;
+    const runtime = canonicalRuntimeName(name);
+    return EXEC_RUNTIMES.includes(runtime) ? runtime : null;
+  };
+  const rules: RuntimeRule[] = [];
+  if (mode === "manual" && Array.isArray(raw.rules)) {
+    for (const item of raw.rules.slice(0, 50) as Array<Record<string, unknown>>) {
+      const runtime = known(item?.runtime);
+      const when = typeof item?.when === "string" ? item.when.trim().slice(0, 500) : "";
+      if (!runtime || !when) continue;
+      const negate = item.not === true;
+      rules.push({ runtime, rule: when, envKey: `${negate ? "NOT_USE" : "USE"}_${envSuffix(runtime)}`, sourceFile: file, negate });
+    }
+  }
+  return {
+    app: typeof raw.app === "string" && raw.app.trim() ? raw.app.trim().slice(0, 60) : "the host app",
+    mode,
+    runtime: known(raw.runtime),
+    pick: mode === "best" || mode === "cheapest" ? known(raw.pick) : null,
+    rules,
+    file,
+  };
+}
+
 /** Default exec runtime once flag, brief mention and rules are silent, in the order
  *  dispatch.ts applies: the session host, then NIRVANA_DEFAULT_RUNTIME, then the first
- *  runtime installed on PATH, then claude-code (only when nothing is installed or known). Pure, so the dispatch and the Glance
- *  execution runner cannot disagree about which runtime a child would pick. */
+ *  runtime installed on PATH, then claude-code (only when nothing is installed or known).
+ *  With a host app's policy: its pick first (best or cheapest), then the session host, then
+ *  the app's own runtime, and execution.default_runtime is not read. Pure but for `available`,
+ *  so the dispatch and the Glance execution runner cannot disagree about which runtime a child would pick. */
 export function resolveDefaultRuntime(input: {
   detectedHost: Runtime | null;
   envDefault: string;
   normalize: (name: string) => Runtime;
   firstAvailable: () => Runtime | null;
-}): { runtime: Runtime; from: "host" | "env" | "path-scan" | "fallback" } {
+  /** readAppRuntimePolicy(): the host app's settings, or null. */
+  policy?: AppRuntimePolicy | null;
+  /** Whether a runtime the policy names is installed (default: on PATH now). */
+  available?: (r: Runtime) => boolean;
+}): { runtime: Runtime; from: "app" | "host" | "env" | "path-scan" | "fallback" } {
+  const policy = input.policy ?? null;
+  const available = input.available ?? runtimeAvailable;
+  // Set to the best or the cheapest model, the app chose a runtime for it: the work goes there, wherever it comes from.
+  if (policy?.pick && available(policy.pick)) return { runtime: policy.pick, from: "app" };
   if (input.detectedHost) return { runtime: input.detectedHost, from: "host" };
+  if (policy) {
+    // No session to follow: the app's own runtime. The app's settings prevail over execution.default_runtime.
+    if (policy.runtime && available(policy.runtime)) return { runtime: policy.runtime, from: "app" };
+    const scanned = input.firstAvailable();
+    return scanned ? { runtime: scanned, from: "path-scan" } : { runtime: "claude-code", from: "fallback" };
+  }
   // A default naming a retired runtime (gemini-cli) is skipped, never run: the
   // next source (first runtime on PATH) takes over, and the user is told why.
   const retired = input.envDefault ? retiredRuntimeMessage(input.envDefault) : null;
@@ -341,7 +429,9 @@ export interface RunRuntimeChoice extends RuntimeDecision {
   /** What session detection found; null when the CLI exports no marker. */
   hostDetected: Runtime | null;
   /** Where the DEFAULT came from, when neither flag, brief nor rule decided. */
-  defaultFrom: "host" | "env" | "path-scan" | "fallback";
+  defaultFrom: "app" | "host" | "env" | "path-scan" | "fallback";
+  /** The host app's settings, when they decided (readAppRuntimePolicy). */
+  policy: AppRuntimePolicy | null;
   /** Runtimes actually installed here, in roster order. */
   installed: Runtime[];
 }
@@ -376,11 +466,14 @@ export function resolveRunRuntime(opts: {
   const hostDetected = detectSessionHost(env);
   let envDefault = "";
   try { envDefault = String(resolveSetting("execution.default_runtime").value ?? "").trim(); } catch { envDefault = ""; }
+  const policy = readAppRuntimePolicy(env);
   const { runtime: hostDefault, from: defaultFrom } = resolveDefaultRuntime({
     detectedHost: hostDetected,
     envDefault,
     normalize: canonicalRuntimeName,
     firstAvailable: () => installed[0] ?? null,
+    policy,
+    available,
   });
   const decision = decideRuntime({
     brief: opts.brief ?? "",
@@ -390,7 +483,7 @@ export function resolveRunRuntime(opts: {
     mode: opts.mode ?? "agentic",
     available,
   });
-  return { ...decision, hostDetected, defaultFrom, installed };
+  return { ...decision, hostDetected, defaultFrom, installed, policy };
 }
 
 /** The sentence a caller prints when the runtime the user named is not here. */
@@ -405,8 +498,11 @@ export function unavailableRuntimeMessage(choice: { runtime: Runtime; installed:
 
 /** Collects the USE_* vars along the SAME .env chain as LLM_CASCADE (literal
  *  file beats process.env — same reason as the cascade: Bun expands $ on auto-load).
- *  The first file defining a key wins (project overrides global). */
+ *  The first file defining a key wins (project overrides global). A host app's
+ *  settings prevail: with its policy, its rules (or none) take the place of the .env ones. */
 export function loadRuntimeRules(projectRoot: string | null, env: NodeJS.ProcessEnv = process.env): RuntimeRule[] {
+  const policy = readAppRuntimePolicy(env);
+  if (policy) return policy.rules;
   const files: string[] = [];
   if (projectRoot) {
     files.push(path.join(projectRoot, ".env"));

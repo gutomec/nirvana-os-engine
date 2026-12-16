@@ -216,12 +216,13 @@ async function checkRunnable(action: ScheduleAction, cwd: string): Promise<Sched
     return action;
   }
   const { listRuntimes } = await import("../../_shared/lib/host-agent-driver.ts");
-  const { canonicalRuntimeName, detectSessionHost } = await import("../lib/runtime-rules.ts");
+  const { canonicalRuntimeName, detectSessionHost, readAppRuntimePolicy } = await import("../lib/runtime-rules.ts");
   const runtimes = listRuntimes().map(r => r.name as string);
   let runtime = action.runtime ? canonicalRuntimeName(action.runtime) : null;
   if (runtime && !runtimes.includes(runtime)) fail(`unknown runtime "${action.runtime}". Valid: ${runtimes.join(", ")}`, EXIT.INVALID_ARGS);
-  // Under the computer's timer no session is around to name one: the one that scheduled it runs it.
-  runtime ??= detectSessionHost();
+  // Under the computer's timer no session is around to name one: the one that scheduled it runs it. Unless a
+  // host app's settings send work to the best or the cheapest model: that is chosen each time it runs.
+  if (!readAppRuntimePolicy()?.pick) runtime ??= detectSessionHost();
   const target = action.target;
   if (target.kind === "squad" || target.kind === "business") {
     const { enumerate, resolveScope } = await import("../../_shared/lib/scope.ts");

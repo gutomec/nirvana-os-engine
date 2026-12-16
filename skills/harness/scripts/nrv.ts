@@ -48,6 +48,7 @@ switch (cmd) {
   }
   case "glance": runScript(join(H, "glance.ts"), rest);
   case "route": runScript(join(H, "route.ts"), rest);
+  case "runtime-pick": runScript(join(H, "runtime-pick.ts"), rest);
   case "use-businesses": case "business": case "businesses":
     runScript(join(H, "route.ts"), [...rest, "--prefer", "business"]);
   case "use-squads": case "squad": case "squads":

@@ -6,6 +6,14 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.33 — 2026-12-16
+
+A host app's settings decide which runtime the work runs on. Nirvana Desktop writes them to `~/.nirvana/runtime-policy.json`: the work runs where it comes from, on the runtime of the best or the cheapest model, or by the person's own rules. While that file is there it prevails over the `.env` USE_* rules and over `execution.default_runtime`, which could send the work of a Claude Code conversation to a runtime nobody chose there.
+
+- **The app's settings first.** `harness/lib/runtime-rules.ts`: `readAppRuntimePolicy` reads the file, in one of four modes. In `conversation` the session host runs the work and, with no session (a schedule, a bot, a bare terminal), the app's own runtime does. `best` and `cheapest` send it to the runtime the app chose for that model, when it is installed. `manual` matches the person's rules as USE_* rules are matched, and what none of them takes stays where it comes from. With the file, the `.env` rules and `execution.default_runtime` are not read: not by the dispatch, the runs it starts (their directive and vetoes), the judge, nor `nrv doctor`, which names the file. A runtime named with `--runtime` or in the brief still goes past it.
+- **Schedules.** A schedule added with no runtime, while the app sends work to the best or the cheapest model, keeps none: the runtime is chosen each time it runs.
+- **`nrv runtime-pick`.** The runtime a dispatch of a brief would run on, and why, without running anything; `--host` names the runtime the work comes from. A host app uses it to show the runtime before the work starts.
+
 ## 0.19.32 — 2026-12-15
 
 What a run opens on the computer is closed when the last run ends. The Docker containers the runs started that still run are stopped, and Docker Desktop quits when a run opened it, so its virtual machine no longer holds gigabytes of memory for days after the work that needed it.
