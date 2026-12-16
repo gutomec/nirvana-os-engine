@@ -31,9 +31,12 @@
 // carded squad travel with the run, each marked `whenUsed`, and the worker
 // writes the capabilities it did use in `_CAPABILITIES.md`, one
 // `<squad>:<capability id>` per line. A check runs when its capability is
-// there and is "not applicable" otherwise: two capabilities of one squad often
-// write the same file under different rules, and a rule of the capability that
-// was not used would fail correct work.
+// there and is left out of the run otherwise (applicableChecks): two
+// capabilities of one squad often write the same file under different rules,
+// and a rule of the capability that was not used would fail correct work. Left
+// out, not reported: a business that held a squad's card and never used it
+// used to list every check of that squad as "not applicable" in its
+// `_GATE-FINDINGS.md` (2026-12-15), and the judge was told they were settled.
 //
 // A program answers 2, never 1, when the deliverable it reads is absent. In a
 // run where the capability is known to be in use, that answer goes back to the
@@ -207,6 +210,15 @@ function interpreterOf(file: string, env: Record<string, string | undefined>): {
 const linesOf = (text: string): string[] =>
   text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, MAX_LINES).map((l) => (l.length > MAX_LINE_CHARS ? `${l.slice(0, MAX_LINE_CHARS)}…` : l));
 
+/** The checks that belong to this run: a carded squad's check counts only when
+ *  the worker declared its capability; the business's own and a squad run's
+ *  checks always do. */
+export function applicableChecks(checks: ProgramCheck[], outputsRoot: string): ProgramCheck[] {
+  if (!checks.some((c) => c.whenUsed)) return checks;
+  const declared = declaredCapabilities(outputsRoot);
+  return checks.filter((c) => !c.whenUsed || declared.has(c.whenUsed));
+}
+
 export interface RunChecksOpts {
   outputsRoot: string;
   projectDir: string;
@@ -217,17 +229,16 @@ export interface RunChecksOpts {
   beforeCheck?: (check: ProgramCheck) => void;
 }
 
-/** Run every check once, in the order declared. Never throws. */
+/** Run every check of this run (applicableChecks) once, in the order declared. Never throws. */
 export function runProgramChecks(checks: ProgramCheck[], opts: RunChecksOpts): CheckResult[] {
   const results: CheckResult[] = [];
   const env = { ...process.env, ...(opts.env ?? {}), NIRVANA_OUTPUTS_DIR: path.resolve(opts.outputsRoot), NIRVANA_PROJECT_DIR: path.resolve(opts.projectDir) };
   const declared = declaredCapabilities(opts.outputsRoot);
   const listed = fs.existsSync(path.join(opts.outputsRoot, CAPABILITIES_FILE));
-  for (const check of checks) {
+  for (const check of applicableChecks(checks, opts.outputsRoot)) {
     const base = { id: check.id, description: check.description, blocking: check.blocking };
     const unmeasured = (why: string, seconds = 0): CheckResult => ({ ...base, state: "not_measured", lines: [why], seconds });
     if (check.seat && listed && !declared.has(check.seat)) { results.push({ ...base, state: "not_applicable", lines: [`${check.seat} is not listed in ${CAPABILITIES_FILE}`], seconds: 0 }); continue; }
-    if (check.whenUsed && !declared.has(check.whenUsed)) { results.push({ ...base, state: "not_applicable", lines: [`${check.whenUsed} is not listed in ${CAPABILITIES_FILE}`], seconds: 0 }); continue; }
     if (opts.shouldStop?.()) { results.push(unmeasured("the run was stopped before this check")); continue; }
     if (!fs.existsSync(check.run)) { results.push(unmeasured(`the program is not there: ${check.run}`)); continue; }
     const how = interpreterOf(check.run, env);
@@ -262,7 +273,7 @@ export function runProgramChecks(checks: ProgramCheck[], opts: RunChecksOpts): C
 /** The lines of `_GATE-FINDINGS.md` for one round of checks. */
 export function checksBlock(results: CheckResult[]): string[] {
   if (!results.length) return [];
-  const mark = (s: CheckState) => (s === "pass" ? "pass" : s === "fail" ? "FAIL" : s === "not_applicable" ? "not applicable (capability not used)" : "NOT MEASURED");
+  const mark = (s: CheckState) => (s === "pass" ? "pass" : s === "fail" ? "FAIL" : s === "not_applicable" ? "not applicable (seat not worked)" : "NOT MEASURED");
   return [
     "### Program checks",
     ...results.flatMap((r) => [

@@ -620,39 +620,113 @@ interface RuntimeAdapter {
   envHints: string[];  // env vars that signal this runtime is the host
 }
 
-function adapterCall(host: RuntimeAdapter, persona: string, userMsg: string, opts: Pick<CallOpts, "answerOnly" | "effort"> = {}): AdapterCall {
+type CallShape = Pick<CallOpts, "answerOnly" | "effort" | "readFiles">;
+
+function adapterCall(host: RuntimeAdapter, persona: string, userMsg: string, opts: CallShape = {}): AdapterCall {
   const call: AdapterCall = typeof host.buildCall === "function"
     ? host.buildCall(persona, userMsg)
     : { args: (host.buildArgs as NonNullable<RuntimeAdapter["buildArgs"]>)(persona, userMsg) };
   return withCallOpts(host, call, opts);
 }
 
-/** What `answerOnly` and `effort` add to an adapter's call. Only where the CLI
- *  can say it: claude takes both, codex takes the effort as a config key, and
- *  every other runtime runs as before. Measured on 2026-11-23 with the quality
- *  judge (claude, Opus 5.5, one LinkedIn post): no flags took 44-47 s and
- *  US$ 0.42 in two model turns; the same call answer-only at effort medium
- *  took 17-20 s and US$ 0.03 in one, with the same verdict on a passing and on
- *  a failing post. */
-function withCallOpts(host: RuntimeAdapter, call: AdapterCall, opts: Pick<CallOpts, "answerOnly" | "effort">): AdapterCall {
+/** The environment of a one-shot call. An answer-only call is marked with
+ *  ANSWER_ONLY_ENV, as runHeadless marks a noTools one: Nirvana's own agy
+ *  hook, which runs before every model call, steps aside for it
+ *  (gemini-session-start.ts), so a judge on agy is not handed the session
+ *  context meant for the person's own agent. */
+function lightCallEnv(host: RuntimeAdapter, opts: CallShape): NodeJS.ProcessEnv {
+  const env = doNotTrack(host.cli === "claude" ? headlessClaudeEnv(childEnv()) : childEnv());
+  if (opts.answerOnly) env[ANSWER_ONLY_ENV] = "1";
+  return env;
+}
+
+/** Whether the installed agy takes `--effort`: 1.5.31 lists it, and an agy
+ *  that does not know a flag exits 2 before the model, which would fail every
+ *  call that passed it. Read once per process from `agy --help`. */
+let agyEffortFlag: boolean | null = null;
+function agyTakesEffort(): boolean {
+  if (agyEffortFlag === null) {
+    try {
+      const exec = resolveExecutable("agy");
+      const r = spawnSync(exec.command, exec.args(["--help"]), {
+        windowsHide: true, encoding: "utf8", timeout: 15_000, ...(exec.shell ? { shell: true } : {}),
+      });
+      agyEffortFlag = /(^|\s)--effort\b/.test(`${r.stdout ?? ""}\n${r.stderr ?? ""}`);
+    } catch { agyEffortFlag = false; }
+  }
+  return agyEffortFlag;
+}
+
+/** What `answerOnly`, `effort` and `readFiles` add to an adapter's call, where
+ *  the CLI can say it; the switches are the ones runHeadless uses for a
+ *  `noTools` call of the same runtime:
+ *
+ *  - claude: no tool (`--tools ""`), no MCP server, skill or hook, and `--effort`.
+ *  - codex: the read-only sandbox in place of the bypass, and the effort as a config key.
+ *  - antigravity-cli: plan mode in place of the bypass (a command or a write is
+ *    denied; see runAntigravity), and `--effort` when this agy has it.
+ *  - muse-code: shell, writes and web tools off in place of `--yolo`, and `--reasoning-effort`.
+ *  - kimi-cli, grok-cli, pi, qwen-code, opencode: no switch measured; they run as before.
+ *
+ *  `readFiles` (answer-only only) are the media files the call is given by
+ *  path: claude keeps the Read tool alone, and claude and agy are granted each
+ *  file's folder. The prompt names the one file to open.
+ *
+ *  Measured on 2026-11-23 with the quality judge (claude, Opus 5.5, one
+ *  LinkedIn post): no flags took 44-47 s and US$ 0.42 in two model turns; the
+ *  same call answer-only at effort medium took 17-20 s and US$ 0.03 in one,
+ *  with the same verdict on a passing and on a failing post. On agy the judge
+ *  ran with the bypass and every tool: given an image with no path, it listed
+ *  the delivery folder and ran shell and Python over every image in it, 3 to 5
+ *  minutes per file (2026-12-15). */
+function withCallOpts(host: RuntimeAdapter, call: AdapterCall, opts: CallShape): AdapterCall {
   const effort = (opts.effort ?? "").trim().toLowerCase();
   const level = isEffortLevel(effort) ? effort : null;
+  const readFiles = opts.answerOnly ? [...new Set((opts.readFiles ?? []).map((f) => path.resolve(f)))] : [];
+  const readDirs = [...new Set(readFiles.map((f) => path.dirname(f)))];
   if (host.name === "claude-code") {
     const args = [...call.args];
     const tmpFiles = [...(call.tmpFiles ?? [])];
     if (opts.answerOnly) {
       // The same lean start runHeadless gives a noTools call: no tool, no MCP
       // server, no skill, no hook; the user's model and other settings stay.
+      // A media file to look at leaves the Read tool, and its folder.
       const lean = claudeLeanSettingsArg(resolveExecutable("claude").shell);
-      args.push("--tools", "", "--strict-mcp-config", "--disable-slash-commands", "--settings", lean.value);
+      args.push("--tools", readFiles.length ? "Read" : "", "--strict-mcp-config", "--disable-slash-commands", "--settings", lean.value);
+      for (const dir of readDirs) args.push("--add-dir", dir);
       tmpFiles.push(...lean.tmpFiles);
     }
     if (level) args.push("--effort", level);
     return { ...call, args, ...(tmpFiles.length ? { tmpFiles } : {}) };
   }
-  if (host.name === "codex" && level) {
-    // `exec` stays first: the config override is an option of the subcommand.
-    return { ...call, args: [...call.args, "-c", `model_reasoning_effort=${JSON.stringify(level)}`] };
+  if (host.name === "codex" && (opts.answerOnly || level)) {
+    // `exec` stays first: the sandbox and the config override are options of the subcommand.
+    // The read-only sandbox lets the call read a file and run nothing that writes.
+    const args = opts.answerOnly
+      ? [...call.args.filter((a) => a !== "--dangerously-bypass-approvals-and-sandbox"), "-s", "read-only"]
+      : [...call.args];
+    if (level) args.push("-c", `model_reasoning_effort=${JSON.stringify(level)}`);
+    return { ...call, args };
+  }
+  if (host.name === "antigravity-cli" && (opts.answerOnly || level)) {
+    // `-p=` stays last (AGY_PROMPT_FROM_STDIN): every flag goes before it.
+    // Plan mode, never with --disable-slash-commands (runAntigravity says why).
+    const at = call.args.lastIndexOf(AGY_PROMPT_FROM_STDIN);
+    let head = at >= 0 ? call.args.slice(0, at) : [...call.args];
+    const tail = at >= 0 ? call.args.slice(at) : [];
+    if (opts.answerOnly) {
+      head = [...head.filter((a) => a !== "--dangerously-skip-permissions"), "--mode", "plan"];
+      for (const dir of readDirs) head.push("--add-dir", dir);
+    }
+    if (level && agyTakesEffort()) head.push("--effort", level);
+    return { ...call, args: [...head, ...tail] };
+  }
+  if (host.name === "muse-code" && (opts.answerOnly || level)) {
+    const args = opts.answerOnly
+      ? [...call.args.filter((a) => a !== "--yolo"), "--disable-shell", "--disable-write", "--disable-web-tools"]
+      : [...call.args];
+    if (level) args.push("--reasoning-effort", level);
+    return { ...call, args };
   }
   return call;
 }
@@ -922,7 +996,7 @@ export function callHostAgent(persona: string, userMessage: string, opts: CallOp
     const exec = resolveExecutable(host.cli);
     // A host's gateway (gateway.ts): the call goes through it with the model chosen for the runtime.
     const route = gatewayRoute(host.cli, call.args);
-    const env = doNotTrack(host.cli === "claude" ? headlessClaudeEnv(childEnv()) : childEnv());
+    const env = lightCallEnv(host, opts);
     r = spawnSync(exec.command, exec.args(route ? gatewayArgs(route, call.args) : call.args), {
       windowsHide: true,
       encoding: "utf8",
@@ -1022,14 +1096,23 @@ export interface CallOpts {
   project_id?: string;
   /** Set to false to suppress cost_emission emission for this call. Default true. */
   emitCost?: boolean;
-  /** A call that only returns an answer (a verdict, a JSON): the child gets no
-   *  tools and starts without the user's MCP servers, skills and hooks, where
-   *  the CLI can say so (claude). Other runtimes run as before. */
+  /** A call that only returns an answer (a verdict, a JSON): the child runs no
+   *  command and writes nothing, where the CLI can say so (claude: no tools,
+   *  MCP servers, skills or hooks; codex: the read-only sandbox; agy: plan
+   *  mode; muse: shell, writes and web off; see withCallOpts), and it is marked
+   *  with NIRVANA_ANSWER_ONLY so Nirvana's own agy hook steps aside. Other
+   *  runtimes run as before. */
   answerOnly?: boolean;
   /** Reasoning effort for this call (`low` ... `max`), where the CLI has one
-   *  (claude `--effort`, codex `model_reasoning_effort`). Omitted or not a
-   *  level: the CLI's own default, as before. */
+   *  (claude and agy `--effort`, codex `model_reasoning_effort`, muse
+   *  `--reasoning-effort`). Omitted or not a level: the CLI's own default, as
+   *  before. */
   effort?: string;
+  /** With `answerOnly`: media files the call is given by path and may read
+   *  (the judge looking at an image or a PDF). Their bytes never travel in the
+   *  prompt; claude keeps its Read tool for them, and claude and agy are
+   *  granted their folders. */
+  readFiles?: string[];
   /**
    * TEST-ONLY: bypass detectHost and use this adapter directly. Must conform to
    * the RuntimeAdapter shape ({ name, cli, buildCall|buildArgs, parseStdout }).
@@ -1105,7 +1188,7 @@ export function callHostAgentAsync(persona: string, userMessage: string, opts: C
     const exec = resolveExecutable(host.cli);
     // A host's gateway (gateway.ts): the call goes through it with the model chosen for the runtime.
     const route = gatewayRoute(host.cli, call.args);
-    const env = doNotTrack(host.cli === "claude" ? headlessClaudeEnv(childEnv()) : childEnv());
+    const env = lightCallEnv(host, opts);
     const child = spawn(exec.command, exec.args(route ? gatewayArgs(route, call.args) : call.args), {
       windowsHide: true,
       env: route ? gatewayEnv(route, env) : env,
@@ -3462,6 +3545,8 @@ export const __testables = {
   envelopeErrorMessage,
   TMP_FILE_PREFIXES,
   withCallOpts,
+  /** Stands in for the `agy --help` probe (null: probe again). */
+  setAgyTakesEffort: (value: boolean | null) => { agyEffortFlag = value; },
 };
 
 if (import.meta.main) {

@@ -24,8 +24,8 @@ aliases:
   - infografico
   - infográfico
 description: |
-  Evaluates images descriptively (assuming the judge can see the image
-  via base64 or receives a structured description from the generator). Focuses on
+  Evaluates images descriptively. The judge is given the image's absolute
+  path, type and size, never its bytes, and opens that one file itself. Focuses on
   brief-fidelity, compositional quality, absence of artifacts.
 ---
 

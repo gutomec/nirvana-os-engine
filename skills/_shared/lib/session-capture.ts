@@ -194,3 +194,14 @@ export function looksLikeMissingSession(text: string | null | undefined): boolea
   const t = String(text ?? "");
   return /no (conversation|session|thread|rollout)s? found|(conversation|session|thread|rollout)\b[^\n]{0,80}\bnot found|unknown (session|conversation|thread)|(session|conversation)[^\n]{0,40}does not exist/i.test(t);
 }
+
+/** True when a run's error says the conversation it continued has grown past
+ *  what its runtime will send: agy's limit on the media one request carries
+ *  inline (`mediaresolve: request inline media budget exceeded: request media
+ *  exceeds limit 25165824`, read 2026-12-15 on a conversation that had read
+ *  dozens of generated images). Every resume of that conversation fails the
+ *  same way; a fresh session does not. Only this text: a spent quota or a
+ *  model error is not it, and must not start a fresh session. */
+export function looksLikeSaturatedSession(text: string | null | undefined): boolean {
+  return /inline media budget exceeded|request media exceeds limit/i.test(String(text ?? ""));
+}

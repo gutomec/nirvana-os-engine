@@ -3,10 +3,12 @@
 // Fails (the delivery is withheld) when the artifact contains the exact value
 // of a secret this process can see: a credential-like environment variable, or
 // a line of the dotenv files the engine's configuration chain and the project
-// use. Passes with a reservation when the artifact only LOOKS like it carries a
-// credential (a private-key block, a vendor token prefix, a dump of KEY=value
-// lines): documentation and `.env.example` files are shaped like that on
-// purpose, so the shape alone is redacted downstream, never withheld here.
+// use whose name or value is a credential's (knownSecrets); the company name or
+// the website a project keeps there is not. Passes with a reservation when the
+// artifact only LOOKS like it carries a credential (a private-key block, a
+// vendor token prefix, a dump of KEY=value lines): documentation and
+// `.env.example` files are shaped like that on purpose, so the shape alone is
+// redacted downstream, never withheld here.
 // Findings name variables, never values.
 import { defaultDotenvFiles, knownSecrets, scanText } from "../../_shared/lib/secret-scan.ts";
 

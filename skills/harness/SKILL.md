@@ -327,7 +327,16 @@ The worker continues its own session and keeps everything it knew; a new
 dispatch rebuilds that context from nothing. The project id is the `--project`
 you named (the folder under `outputs/`). Revise exits like a dispatch (table
 above). When no session can be continued it still runs, in a fresh session
-seeded with the brief, the delivery and the gate findings, and says so.
+seeded with the brief, the delivery and the gate findings, and says so. The
+same goes, once, for a session that cannot go on (past what its runtime will
+carry, or a resume that ended at once without writing a file); the fresh
+session gets every file by path, type and size, never its content.
+
+A revision that changed no deliverable did not apply the change: it exits 1,
+nothing is judged or delivered, `_STATUS.json` says state "no_changes_applied"
+with `changed_files` empty, and `_SUMMARY.md` says so at its top, above the
+earlier delivery's summary. Tell the user the change was not applied, never
+that it was done. Any other revision lists what it changed in `changed_files`.
 
 A new brief on the same subject for the same business or squad (the next piece,
 a sequel) is a dispatch with `--continue-from <project>`: its worker continues

@@ -271,6 +271,20 @@ describe("the prompt", () => {
     expect(section).toContain("to return to a seat later, run `nrv seat <slug>` again");
   });
 
+  test("with \"Done when\" items, the worker is told the exact _CLAIMS.json and their ids", () => {
+    const criteria = [{ id: "d1", description: "a", blocking: true }, { id: "d2", description: "b", blocking: false }];
+    const told = buildSoloPrompt({ ...baseArgs(), briefFile: "/b/brief.md" }, seats(), [], {}, [], { criteria });
+    expect(told).toContain(`- \`${path.join(OUTPUTS, "_CLAIMS.json")}\`: a JSON array with one entry per "Done when" item of the brief, in order (d1, d2; blocking: d1):`);
+    expect(told).toContain('`[{"id": "d1", "files": ["<path>"], "locator": "<where in them>", "evidence": "<what they show>"}]`');
+    expect(told).toContain(`each a path relative to \`${OUTPUTS}\`, or absolute, with nothing after the file name`);
+    const without = buildSoloPrompt({ ...baseArgs(), briefFile: "/b/brief.md" }, seats(), [], {});
+    expect(without).toContain('`{"id": "d1", "evidence": "<file>:<lines>, <what it shows>"}`');
+    expect(without).not.toContain('"locator"');
+    // The run reads the items from the brief it hands the worker.
+    const prep = prepareBusinessSolo(baseArgs({ brief: "## Request (verbatim)\nLaunch a course.\n\n## Done when\n- must publish the page\n- a clear title\n" }));
+    expect(prep.prompt).toContain('in order (d1, d2; blocking: d1):');
+  });
+
   test("small: the prompt stays well under the ~10k-token seat prompts it replaces", () => {
     const prompt = buildSoloPrompt({ ...baseArgs(), briefFile: "/b/brief.md" }, seats(), [], {});
     expect(prompt.length).toBeLessThan(4900);

@@ -7,8 +7,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BASE_ENV_NAMES, childEnvFor, declaredEnvNames } from "../lib/child-env.ts";
 import { dotenvEntries, knownSecrets, redactText, scanText, secretLikeEntries } from "../lib/secret-scan.ts";
+import { redactForClient } from "../../harness/lib/serve/runs.ts";
 
 const ROOT = join(import.meta.dir, "..", "..", "..");
+
+// Shaped like vendor keys and put together here, so no file of the repository holds one whole: a secret scanner
+// would take them for real ones.
+const STRIPE_LIVE = ["sk", "live", "51HxQ2bL7mZpR4tY9wK3cV8nJ6fD1gS0aE5uI2oP"].join("_");
+const SLACK_HOOK = ["https://hooks.slack.com/services", "T04ABCD12", "B05EFGH34", "q7Xr2LmN9vBc4KdP8sTw1YzA"].join("/");
+const OPENAI_PROJECT = ["sk", "proj", "abcdefghijklmnopqrstuvwxyz0123456789"].join("-");
+const ANTHROPIC_KEY = ["sk", "ant", "abcdefghijklmnopqrstuvwxyz012345"].join("-");
+const MAPS_KEY = ["AIza", "SyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q"].join("");
 
 describe("child-env allowlist", () => {
   const env = {
@@ -85,6 +94,44 @@ describe("secret-scan", () => {
     expect(scanText("API_KEY=your-key-here\nTOKEN=xxxxxxxxxxxx\n# example only\n", [])).toEqual([]);
   });
 
+  test("a project's dotenv lines are secrets by their name or their value; what the business publishes is not", () => {
+    const dir = mkdtempSync(join(tmpdir(), "nrv-dotenv-public-"));
+    try {
+      writeFileSync(join(dir, ".env.local"), [
+        // What the business publishes, and the engine's own runtime rules.
+        "COMPANY_TRADE_NAME=Northwind", 'COMPANY_CITY="Vila Serena"', "ROOT_DOMAIN=northwind.example",
+        "WEBSITE_URL=https://www.northwind.example/calculadora", "NEXTAUTH_URL=https://www.northwind.example",
+        "NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYW5vbiJ9.Zm9vYmFyYmF6cXV4MTIzNDU2",
+        `VITE_MAPS_KEY=${MAPS_KEY}`, "USE_ANTIGRAVITY=antigravity-cli", "NOT_USE_CLAUDE=claude-code",
+        'BOOK_AUTHOR="Ana Lima"', 'SEO_KEYWORDS="livros, editora, jardim"', "BRAND_SLUG=NorthwindEditoraLivrosIndependentes2024",
+        "DEFAULT_MODEL=claude-sonnet-4-5-20250929",
+        // Credentials: by their name, or by their value under a name that does not say so.
+        `OPENAI_API_KEY=${OPENAI_PROJECT}`, "DB_PASSWORD=northwind2024",
+        `PAYMENTS_LIVE=${STRIPE_LIVE}`, "VOICE=9f86d081884c7d659a2feaa0c55ad015a3bf4f1b",
+        "SESSION_SALT=3f2504e0-4f89-41d3-9a0c-0305e82c3301", "DATABASE_URL=postgres://app:hunter2hunter2@db.internal:5432/app",
+        `SLACK_WEBHOOK_URL=${SLACK_HOOK}`,
+        `ANTHROPIC=${ANTHROPIC_KEY}`,
+      ].join("\n"));
+      const known = knownSecrets({ env: {}, dotenvFiles: [join(dir, ".env.local")] });
+      expect(known.map(([k]) => k).sort()).toEqual([
+        "ANTHROPIC", "DATABASE_URL", "DB_PASSWORD", "OPENAI_API_KEY", "PAYMENTS_LIVE", "SESSION_SALT", "SLACK_WEBHOOK_URL", "VOICE",
+      ]);
+      // The environment follows the same rule by name: a published name or a plain address is no secret there either.
+      expect(secretLikeEntries({ NEXT_PUBLIC_API_KEY: "pk_live_abcdefgh12345678", NEXTAUTH_URL: "https://www.northwind.example", AUTHOR_NAME: "Ana Lima", NEXTAUTH_SECRET: "k9Xr2LmN9vBc4KdP" }))
+        .toEqual([["NEXTAUTH_SECRET", "k9Xr2LmN9vBc4KdP"]]);
+
+      // The redaction a response goes through follows the same rule.
+      const report = `Northwind, de Vila Serena, vende em https://www.northwind.example/calculadora (northwind.example). Chave: ${STRIPE_LIVE}`;
+      expect(scanText(report, known)).toEqual([{ kind: "known", name: "PAYMENTS_LIVE", severity: "block" }]);
+      const { text, redactions } = redactText(report, known);
+      expect(text).toBe("Northwind, de Vila Serena, vende em https://www.northwind.example/calculadora (northwind.example). Chave: [redacted:PAYMENTS_LIVE]");
+      expect(redactions).toBe(1);
+      const served = redactForClient(report, dir);
+      expect(served.text).toContain("Northwind, de Vila Serena, vende em https://www.northwind.example/calculadora");
+      expect(served.text).not.toContain("sk_live_51Hx");
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
   test("redaction masks values by name and shapes by kind, and counts what it did", () => {
     const known: Array<[string, string]> = [["DB_PASS", "hunter2hunter2"]];
     const { text, redactions } = redactText("pass hunter2hunter2 twice hunter2hunter2\ntoken sk-ant-abcdefghijklmnopqrstuvwxyz\n", known);
@@ -115,6 +162,29 @@ describe("secret-leak rubric through the gate", () => {
       const r2 = v2.results.find((x: any) => x.name === "secret-leak");
       expect(r2.passed).toBe(true);
       expect(r2.score).toBeLessThan(1);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 60_000);
+
+  test("a report naming the company, its city and its site passes; the same report with a token of .env.local fails", () => {
+    const dir = mkdtempSync(join(tmpdir(), "nrv-gate-public-"));
+    try {
+      const gate = join(ROOT, "skills", "harness", "scripts", "quality-gate.ts");
+      writeFileSync(join(dir, ".env.local"), [
+        "COMPANY_TRADE_NAME=Northwind", 'COMPANY_CITY="Vila Serena"', "ROOT_DOMAIN=northwind.example",
+        "WEBSITE_URL=https://www.northwind.example/calculadora", `PAYMENTS_LIVE=${STRIPE_LIVE}`,
+      ].join("\n"));
+      const report = { publisher: "Northwind", city: "Vila Serena", site: "https://www.northwind.example/calculadora", domain: "northwind.example" };
+      writeFileSync(join(dir, "report.json"), JSON.stringify(report));
+      writeFileSync(join(dir, "leak.json"), JSON.stringify({ ...report, key: STRIPE_LIVE }));
+      // The home is the sandbox: the dotenv files read are this project's alone.
+      const env = { ...process.env, HOME: dir, NIRVANA_PROJECT_ROOT: dir, HARNESS_LOGS_DIR: join(dir, "logs"), NIRVANA_SKILLS_DIR: join(ROOT, "skills") };
+      const secretLeak = (file: string) => JSON.parse(spawnSync("bun", [gate, join(dir, file), "--auto", "--offline"], { encoding: "utf8", env, cwd: dir }).stdout)
+        .results.find((x: any) => x.name === "secret-leak");
+      expect(secretLeak("report.json")).toMatchObject({ passed: true, score: 1 });
+      const leak = secretLeak("leak.json");
+      expect(leak.passed).toBe(false);
+      expect(leak.reasoning).toContain("PAYMENTS_LIVE");
+      expect(leak.reasoning).not.toContain("COMPANY_");
     } finally { rmSync(dir, { recursive: true, force: true }); }
   }, 60_000);
 });

@@ -28,6 +28,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
 import { quotaStop } from "../lib/quota-detector.ts";
+import { isMediaOrBinary, mediaRef, type MediaRef } from "../../_shared/lib/media-ref.ts";
 
 export type RubricResult = {
   name: string;
@@ -396,10 +397,16 @@ export async function decisionVerdict(
   return { pass, score: Math.round((q.score / 4) * 100) / 100, meets, level: q.score, confidence: q.confidence, provider: r.provider };
 }
 
-const BINARY_EXTS = [".png", ".jpg", ".jpeg", ".webp", ".pdf"];
-
+/** The text a rubric and the judge read. A media or binary file (an image, a
+ *  video, an audio file, a PDF, an archive, or a file of an unknown extension
+ *  whose bytes are not UTF-8 text) has none: its bytes are never read into a
+ *  prompt. The judge gets its path,
+ *  type and size instead (media-ref.ts mediaRef), and the heuristic rubrics of
+ *  such a file read it from disk themselves. Only images and PDFs used to be
+ *  told apart, and they reached the judge as an empty block with no path; a
+ *  video or an audio file was read as UTF-8 and its bytes went into the prompt. */
 function readArtifact(artifact: string): string {
-  return BINARY_EXTS.includes(path.extname(artifact).toLowerCase()) ? "" : fs.readFileSync(artifact, "utf8");
+  return isMediaOrBinary(artifact) ? "" : fs.readFileSync(artifact, "utf8");
 }
 
 /** The exit code of a judged file, or the heuristic fallback with the reasons
@@ -421,9 +428,11 @@ async function runWithRevisions(artifact: string, content: string, args: string[
   // this can pass a real ReviseFn that re-dispatches.
   const verdicts: Array<{ rubric: Rubric; result: JudgeVerdict }> = [];
   const unassessed: Unassessed[] = [];
+  // A media file goes to the judge as its path, type and size, never its bytes.
+  const media = mediaRef(artifact);
   for (const rubric of rubrics) {
     const result = await ctx.judgeMod.judge(
-      { rubric, artifact: content, brief: ctx.brief, trace_id: process.env.NIRVANA_TRACE_ID || undefined,
+      { rubric, artifact: content, ...(media ? { media } : {}), brief: ctx.brief, trace_id: process.env.NIRVANA_TRACE_ID || undefined,
         business_slug: process.env.NIRVANA_BUSINESS_SLUG || undefined },
     );
     if (result.schema_valid) { verdicts.push({ rubric, result }); continue; }
@@ -503,11 +512,14 @@ async function runBatch(artifacts: string[], args: string[]): Promise<GateBatchO
     if (up === common) break;
     common = up;
   }
-  const items: Array<{ id: string; label: string; artifact: string; rubrics: Rubric[]; file: string }> = [];
+  // A media file is given to the judge by its absolute path (it opens the file);
+  // the label stays the short name the judge answers about.
+  const items: Array<{ id: string; label: string; artifact: string; media?: MediaRef; rubrics: Rubric[]; file: string }> = [];
   for (const a of artifacts) {
     const rubrics = judgeRubricsFor(ctx, a);
     if (!rubrics.length) { await heuristic(a, [{ reason: "no judge rubric resolves for this file" }]); continue; }
-    items.push({ id: `F${items.length + 1}`, label: path.relative(common, path.resolve(a)).replace(/\\/g, "/"), artifact: readArtifact(a), rubrics, file: a });
+    const media = mediaRef(a);
+    items.push({ id: `F${items.length + 1}`, label: path.relative(common, path.resolve(a)).replace(/\\/g, "/"), artifact: media ? "" : readArtifact(a), ...(media ? { media } : {}), rubrics, file: a });
   }
   if (!items.length) return out;
 
@@ -528,6 +540,10 @@ async function runBatch(artifacts: string[], args: string[]): Promise<GateBatchO
       else await heuristic(it.file, [{ reason: `the judge gave no verdict (${res.reason}: ${res.error})` }]);
       continue;
     }
+    // The judge could not open this media file: asking it again alone would
+    // get the same answer, so the heuristics decide and say why.
+    const cannot = res.cannot_inspect?.get(it.id);
+    if (cannot) { await heuristic(it.file, [{ reason: `the judge could not open the file (${cannot})` }]); continue; }
     const got = res.verdicts.get(it.id);
     const verdicts = it.rubrics.flatMap(rubric => { const result = got?.get(rubric.name); return result ? [{ rubric, result }] : []; });
     if (verdicts.length !== it.rubrics.length) { out.unjudged.push(it.file); continue; }
@@ -536,8 +552,12 @@ async function runBatch(artifacts: string[], args: string[]): Promise<GateBatchO
   return out;
 }
 
-/** The heuristic rubrics of a file when none are named on the command line. */
+/** The heuristic rubrics of a file when none are named on the command line. A
+ *  media or binary file of an extension the gate does not know (a video, an
+ *  audio file, an archive) gets none: the default rubrics read text, and such a
+ *  file has none to read (readArtifact), so they would call it a stub. */
 function defaultRubrics(artifact: string): string[] {
+  if (!GATEABLE_EXTS.has(path.extname(artifact).toLowerCase()) && isMediaOrBinary(artifact)) return [];
   const rubrics = rubricsForExt(path.extname(artifact));
   // The _SUMMARY handoff gets the WARNING-only context-budget check.
   if (path.basename(artifact) === "_SUMMARY.md" && !rubrics.includes("summary-bounds")) rubrics.push("summary-bounds");

@@ -11,7 +11,7 @@ import {
   businessProgramChecks, cardedSquadProgramChecks, readRunChecks, runProgramChecks, squadProgramChecks, writeRunChecks, type ProgramCheck,
 } from "../lib/program-checks.ts";
 import { briefInputFiles, checkSeal, readSeal, sealChangeLines, SEAL_FILE } from "../lib/delivery-seal.ts";
-import { checkCommand, programChecksDirective, settledCriteriaNote } from "../lib/program-checks.ts";
+import { applicableChecks, checkCommand, programChecksDirective, settledCriteriaNote } from "../lib/program-checks.ts";
 import { AUTONOMOUS_DIRECTIVE } from "../lib/host-agent-driver.ts";
 import { soloDirective } from "../lib/business-solo.ts";
 import { spawnSync } from "node:child_process";
@@ -417,30 +417,48 @@ describe("the checks of a squad a business may use", () => {
     expect(cardedSquadProgramChecks(path.join(tmp, "nowhere"), "ghost")).toEqual([]);
   });
 
-  test("only the capability the worker declared is checked", () => {
+  test("only the capability the worker declared is checked; the others are not part of the run", () => {
     const checks = cardedSquadProgramChecks(cardedSquad(), "ledger");
     const oroot = path.join(tmp, "out");
     fs.mkdirSync(oroot, { recursive: true });
     fs.writeFileSync(path.join(oroot, "total.txt"), "90", "utf8");
-    const states = () => runProgramChecks(checks, { outputsRoot: oroot, projectDir: tmp }).map((r) => r.state);
-    // Wrong work on disk, nothing declared: no rule of a capability nobody used fails it.
-    expect(states()).toEqual(["not_applicable", "not_applicable"]);
+    const run = () => runProgramChecks(checks, { outputsRoot: oroot, projectDir: tmp }).map((r) => [r.id, r.state]);
+    // Wrong work on disk, nothing declared: no rule of a capability nobody used fails it, or is listed.
+    expect(run()).toEqual([]);
     declare(oroot, "- `ledger:finance.close.execute` for the month close\n");
-    expect(states()).toEqual(["fail", "not_applicable"]);
+    expect(run()).toEqual([["ledger:totals_match", "fail"]]);
     fs.writeFileSync(path.join(oroot, "total.txt"), "100", "utf8");
-    expect(states()).toEqual(["pass", "not_applicable"]);
+    expect(run()).toEqual([["ledger:totals_match", "pass"]]);
     expect(isRunStateFile("_CAPABILITIES.md")).toBe(true);
   }, spawnBudgetMs(4));
 
-  test("a business delivers without reservations when the squad it holds was not used", () => {
+  test("a business delivers without reservations when the squad it holds was not used, and its findings never name that squad", () => {
     const oroot = path.join(tmp, "biz-out");
     fs.mkdirSync(oroot, { recursive: true });
     fs.writeFileSync(path.join(oroot, "report.md"), REPORT, "utf8");
-    const { args } = deliveryArgs(oroot, { programChecks: cardedSquadProgramChecks(cardedSquad(), "ledger") });
+    const own = check({ id: "report_exists", description: "the report is there", run: program("check-report.ts", "") });
+    const { args } = deliveryArgs(oroot, { programChecks: [own, ...cardedSquadProgramChecks(cardedSquad(), "ledger")] });
     const r = runDelivery(args);
     expect(r.state).toBe("delivered");
-    expect(r.checks?.map((c) => c.state)).toEqual(["not_applicable", "not_applicable"]);
+    expect(r.checks?.map((c) => [c.id, c.state])).toEqual([["report_exists", "pass"]]);
+    // Seen on 2026-12-15: the checks of a squad the run never used, each "not applicable", in another business's findings.
+    const findings = fs.readFileSync(path.join(oroot, GATE_FINDINGS_FILE), "utf8");
+    expect(findings).toContain("### Program checks\n- report_exists (blocking): pass");
+    expect(findings).not.toContain("ledger");
+    expect(JSON.parse(fs.readFileSync(path.join(oroot, "_STATUS.json"), "utf8")).checks).toEqual([{ id: "report_exists", state: "pass", blocking: true }]);
   }, spawnBudgetMs(3));
+
+  test("the criteria a judge and a correction are told are settled are this run's only", () => {
+    const own = check({ id: "report_exists", description: "the report is there", run: path.join(tmp, "own.ts") });
+    const checks = [own, ...cardedSquadProgramChecks(cardedSquad(), "ledger")];
+    const oroot = path.join(tmp, "biz-settled");
+    fs.mkdirSync(oroot, { recursive: true });
+    expect(applicableChecks(checks, oroot).map((c) => c.id)).toEqual(["report_exists"]);
+    declare(oroot, "ledger:finance.close.execute\n");
+    const note = settledCriteriaNote(applicableChecks(checks, oroot));
+    expect(note).toContain("- ledger:totals_match: the total is 100");
+    expect(note).not.toContain("totals_match_again");
+  });
 
   test("the worker is told its own checks first, then each capability's with how to declare it", () => {
     const own: ProgramCheck = { id: "own", description: "d", blocking: true, run: path.join(tmp, "a.ts"), args: ["{outputs}"], timeoutSec: 5 };

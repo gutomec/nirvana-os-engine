@@ -1111,6 +1111,11 @@ describe("runDelivery — the claims check of a business delivery", () => {
     expect(res.serious).toEqual([]);
   }, spawnBudgetMs(2));
 
+  test("a locator after the file name, or the files apart from it, still names the file", () => {
+    expect(claimsCase("cl-locator", [{ id: "d1", evidence: "site/page.html:pages 1-2, the page itself" }]).res.state).toBe("delivered");
+    expect(claimsCase("cl-files", [{ id: "d1", files: ["site/page.html"], locator: "#main", evidence: "the page itself" }]).res.state).toBe("delivered");
+  }, spawnBudgetMs(4));
+
   test("only BLOCKING criteria are checked, and only nested-free top-level bullets are criteria", () => {
     // d2 ("It has a clear title") is not blocking; the nested bullet is no criterion at all.
     const { res } = claimsCase("cl-blocking-only", [{ id: "d1", evidence: "`site/page.html`, whole" }]);
@@ -1138,6 +1143,8 @@ describe("runDelivery — the claims check of a business delivery", () => {
     expect(seen[0].appendSystemPrompt).toBe(soloDirective("\nRULES"));
     expect(seen[0].prompt).toContain("d1 (The page exists and opens in the browser)");
     expect(seen[0].prompt).toContain("_SUMMARY.md and _CLAIMS.json");
+    // The exact shape the check reads, not a loose "<file>:<lines>".
+    expect(seen[0].prompt).toContain('`[{"id": "d1", "files": ["<path>"], "locator": "<where in them>", "evidence": "<what they show>"}]`');
     expect(res.state).toBe("delivered");
   }, spawnBudgetMs(3));
 });

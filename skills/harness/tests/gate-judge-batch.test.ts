@@ -71,7 +71,8 @@ function delivery(name: string): string {
   const dir = path.join(R, name);
   fs.mkdirSync(path.join(dir, "docs"), { recursive: true });
   fs.writeFileSync(path.join(dir, "docs", "plan.md"), MD, "utf8");
-  fs.writeFileSync(path.join(dir, "docs", "bad.md"), MD, "utf8");
+  // Not the same bytes as plan.md: a byte-identical copy would take its verdict.
+  fs.writeFileSync(path.join(dir, "docs", "bad.md"), MD + "\nThe costs of the plan.\n", "utf8");
   fs.writeFileSync(path.join(dir, "index.html"), HTML, "utf8");
   return dir;
 }

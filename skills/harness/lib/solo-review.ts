@@ -110,25 +110,47 @@ export function criteriaFromBrief(text: string): Criterion[] {
 
 export interface Claim { id: string; evidence: string }
 
+/**
+ * A claim's evidence as one string. Two shapes are read: `evidence` alone
+ * ("report.md:10-40, the tables"), and `files` (a path or a list of them) with
+ * an optional `locator` and `evidence` saying what they show, which the
+ * worker's prompt asks for (claimsContract): the paths then reach the check
+ * as written, a space in a name included.
+ */
+function claimEvidence(c: any): string {
+  const said = String(c?.evidence ?? "").trim();
+  const files = (Array.isArray(c?.files) ? c.files : typeof c?.files === "string" ? [c.files] : [])
+    .filter((f: unknown) => typeof f === "string" && f.trim()).map((f: string) => f.trim());
+  if (!files.length) return said;
+  const locator = String(c?.locator ?? "").trim();
+  return `${files.map((f: string) => `\`${f}\``).join(", ")}${locator ? ` (${locator})` : ""}${said ? `: ${said}` : ""}`;
+}
+
 export function readClaims(file: string): Claim[] | null {
   try {
     const raw = JSON.parse(fs.readFileSync(file, "utf8"));
     const list = Array.isArray(raw) ? raw : Array.isArray(raw?.claims) ? raw.claims : null;
     if (!list) return null;
     return list
-      .map((c: any) => ({ id: String(c?.id ?? "").trim(), evidence: String(c?.evidence ?? "").trim() }))
+      .map((c: any) => ({ id: String(c?.id ?? "").trim(), evidence: claimEvidence(c) }))
       .filter((c: Claim) => c.id);
   } catch { return null; }
 }
 
+/** What follows a file name to say where in it: `:12`, `:10-40`, `:L1-L82`,
+ *  `:pages 1-80`, `:pp.22`, `#L12`, `#section`. A Windows drive (`C:\`) is
+ *  not one: the colon must follow the file's extension. */
+const LOCATOR_SUFFIX = /(\.[A-Za-z0-9]{1,8})[:#][^\\/]*$/;
+
 /** The file references an evidence string carries: backticked spans and
- *  path-shaped tokens, with a `:12`, `:10-40` or `#L12` line suffix removed.
- *  Either separator; relative or absolute. */
+ *  path-shaped tokens, with what says where in the file removed
+ *  (LOCATOR_SUFFIX). Either separator; relative or absolute. Several in one
+ *  string are each a reference: "book.pdf:pages 1-80, cover.png". */
 export function evidencePaths(evidence: string): string[] {
   const out = new Set<string>();
   const add = (raw: string) => {
     let t = raw.trim().replace(/^["'(<[]+/, "").replace(/[>"')\],;.]+$/, "");
-    t = t.replace(/#L\d+(?:-L?\d+)?$/i, "").replace(/:\d+(?:-\d+)?(?::\d+)?$/, "");
+    t = t.replace(LOCATOR_SUFFIX, "$1");
     if (/[^\\/]\.[A-Za-z0-9]{1,8}$/.test(t)) out.add(t);
   };
   for (const m of evidence.matchAll(/`([^`]+)`/g)) add(m[1]);

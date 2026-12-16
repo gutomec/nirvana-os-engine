@@ -228,7 +228,7 @@ export const SETTINGS = {
     { default: 0.7, env: "NIRVANA_DECISION_MIN_CONFIDENCE", type: z.number().min(0).max(1), expects: "number between 0 and 1" }),
 
   "execution.default_runtime": stringSetting("execution.default_runtime",
-    "Runtime used when the session is not identified; empty = first one available on PATH.",
+    "Runtime used when the session is not identified, by a run and by the quality gate's judge; empty = first one available on PATH.",
     { env: "NIRVANA_DEFAULT_RUNTIME", type: z.string().regex(/^[A-Za-z0-9._-]*$/), expects: "runtime name (claude-code, codex, antigravity-cli, ...) or empty" }),
   // Empty is the default, and empty means PASS NOTHING: the child CLI uses what
   // its own configuration says, which is the user's default. Dispatching codex
@@ -458,7 +458,7 @@ export const SETTINGS = {
     type: z.union([z.boolean(), z.enum(["reports", "true", "false", "off"])])
       .transform((v) => (v === true ? "true" : v === false || v === "off" ? "false" : v)) as unknown as z.ZodType<"reports" | "true" | "false">,
     default: "reports", options: ["reports", "true", "false"], scopes: ["global", "project"],
-    description: "Quality gate LLM judge, on the session's runtime: reports (default) = judges text deliverables (.md, .txt, .html) against the brief and leaves the rest to the heuristics; true = judges everything the gate covers; false = offline heuristics only. Secret-leak and file-validity checks run either way.",
+    description: "Quality gate LLM judge, on the session's runtime (execution.default_runtime when there is no session; the run's with review.runtime same): reports (default) = judges text deliverables (.md, .txt, .html) against the brief and leaves the rest to the heuristics; true = judges everything the gate covers; false = offline heuristics only. Secret-leak and file-validity checks run either way.",
     expects: "reports | true | false", env: "NIRVANA_JUDGE_ENABLED", secret: false,
     fromEnv: (raw) => {
       if (raw.trim().toLowerCase() === "reports") return "reports";
@@ -494,7 +494,7 @@ export const SETTINGS = {
     "When a solo-mode delivery goes through review: always = always; rule = when the user asks, when the business manifest marks the delivery as sensitive or when the deterministic gate fails; on-request = only when the user asks or the gate fails; never = never.",
     ["always", "rule", "on-request", "never"], { default: "rule", env: "NIRVANA_REVIEW_POLICY" }),
   "review.runtime": enumSetting("review.runtime",
-    "Reviewer runtime: other (default) = another installed runtime that is not paused and that no NOT_USE_* rule vetoes for this brief, falling back to the session's own when there is none or when it fails; same = the runtime of the session. A different model misses different errors.",
+    "Reviewer runtime: other (default) = another installed runtime that is not paused and that no NOT_USE_* rule vetoes for this brief, falling back to the session's own when there is none or when it fails; same = the runtime of the session. A different model misses different errors. With same, the quality gate's judge also runs on the run's runtime.",
     ["other", "same"], { default: "other", env: "NIRVANA_REVIEW_RUNTIME" }),
   "review.max_rounds": numberSetting("review.max_rounds",
     "Fix rounds after a failed review; once exhausted, the delivery ships with _QA-RESERVATIONS.md.",

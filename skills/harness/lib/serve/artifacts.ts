@@ -14,7 +14,14 @@ const TYPES: Record<string, string> = {
   ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml",
   ".mp4": "video/mp4", ".mp3": "audio/mpeg", ".zip": "application/zip",
   ".csv": "text/csv", ".ts": "text/plain", ".js": "text/javascript",
+  ".gif": "image/gif", ".mov": "video/quicktime", ".webm": "video/webm",
+  ".wav": "audio/wav", ".m4a": "audio/mp4", ".ogg": "audio/ogg",
 };
+
+/** A file's content type by its extension; `application/octet-stream` when the table has none. */
+export function contentTypeOf(file: string): string {
+  return TYPES[path.extname(file).toLowerCase()] || "application/octet-stream";
+}
 
 // One list, shared with the verifier and the report builder. A private copy
 // here is what let the employee prompt, the mind-clone library and the firm's
@@ -41,7 +48,7 @@ export function listArtifacts(outputsRoot: string): { path: string; bytes: numbe
       if (isRunPlumbing(e.name) || isRunStateFile(r)) continue;
       let bytes = 0;
       try { bytes = fs.statSync(abs).size; } catch { continue; }
-      out.push({ path: r, bytes, content_type: TYPES[path.extname(e.name).toLowerCase()] || "application/octet-stream" });
+      out.push({ path: r, bytes, content_type: contentTypeOf(e.name) });
     }
   };
   walk(outputsRoot, "");

@@ -303,6 +303,7 @@ function describeJob(job: Job): string {
     if (state === "delivered") lines.push("The delivery passed the gate; tell the person where the files are.");
     else if (state === "withheld") lines.push("The gate withheld the delivery after its corrections; the findings are in the outputs folder. Tell the person, or ask for a change with revise.");
     else if (state === "quota_wait") lines.push("A runtime's quota ran out; the run resumes after the reset named in _STATUS.json.");
+    else if (state === "no_changes_applied") lines.push("The revision changed no file, so the change it asked for was NOT applied and nothing was judged or delivered: the files are the earlier delivery's. Tell the person so, never that it was done; a revise again is the way to try it once more.");
   }
   if (job.project) lines.push(`Project id: ${job.project}`);
   if (job.outputs_dir) lines.push(`Outputs: ${job.outputs_dir}`);
@@ -449,6 +450,11 @@ async function launchJob(kind: "dispatch" | "revise", script: string, args: stri
   const started = startDetachedJob(db, { id, script, args, command: [kind, ...args], cwd, ...(env ? { env } : {}) });
   if (!started.ok) return toolError(`The ${kind} could not be started in the background: ${started.error}`, jobSummary(started.job));
   const ended = await earlyEnd(started.job.id, ctx.signal);
+  // A revision that ended at once without changing a file did its work and applied nothing: that is what it says,
+  // not that it never started.
+  if (ended && ended.state === "no_changes_applied") {
+    return toolError([`The ${kind} ended without changing any file (${jobOutcome(ended).line}).`, describeJob(ended)].join("\n"), jobSummary(ended));
+  }
   if (ended && !(ended.status === "finished" && ended.state === "delivered")) {
     return toolError([`The ${kind} stopped before it got to work (${jobOutcome(ended).line}).`, describeJob(ended), "Fix what the output says and call it again."].join("\n"), jobSummary(ended));
   }

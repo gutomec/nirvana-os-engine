@@ -12,8 +12,9 @@
 //
 // End-to-end by construction: revise.ts is a CLI, so these cases spawn it with
 // a FAKE `claude` on PATH (exits 0, prints the runtime's JSON envelope, writes
-// nothing) over a pre-seeded outputs dir. What the artifacts are decides the
-// outcome — nothing is stubbed inside the pipeline.
+// the seeded files again with the same bytes, as a worker that applied the
+// change does) over a pre-seeded outputs dir. What the artifacts are decides
+// the outcome — nothing is stubbed inside the pipeline.
 import { parseAuditLine } from "../../_shared/lib/cloudevents.js";
 import { describe, expect, test, afterAll } from "bun:test";
 import * as fs from "node:fs";
@@ -102,6 +103,11 @@ function runRevise(files: Record<string, string | Buffer>, opts: {
   noSessionFile?: boolean;
   /** Gate findings already on disk from the run's last gate. */
   findings?: string;
+  /** What each runtime call writes under the outputs root: by default every
+   *  seeded file outside run state again, with the same bytes (a revision that
+   *  applied its change, without changing what the gate reads); false writes
+   *  nothing (a revision that changed no file). */
+  writes?: false | Record<string, string | Buffer>;
 } = {}): ReviseCase {
   const n = caseSeq++;
   const home = path.join(TMP, `case-${n}`);
@@ -115,7 +121,13 @@ function runRevise(files: Record<string, string | Buffer>, opts: {
   const oroot = kind === "business" ? path.join(projDir, "deliverables") : path.join(projectRoot, "deliverables");
   fs.mkdirSync(projDir, { recursive: true });
   fs.mkdirSync(oroot, { recursive: true });
-  for (const [name, body] of Object.entries(files)) fs.writeFileSync(path.join(oroot, name), body as any);
+  for (const [name, body] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(oroot, name)), { recursive: true });
+    fs.writeFileSync(path.join(oroot, name), body as any);
+  }
+  // null = the seeded file, written again as it is.
+  const writes = opts.writes === false ? [] : Object.entries(opts.writes ?? Object.fromEntries(Object.keys(files).filter(n => !n.startsWith("_")).map(n => [n, null])))
+    .map(([name, body]) => ({ file: path.join(oroot, name), body: body === null ? null : Buffer.from(body as any).toString("base64") }));
   // The run's brief lives at its scaffold root, two levels above businesses/<slug>
   // or squads/<slug>; agent-x's is brief-enriched.md, one level above agent-x/.
   if (opts.brief) fs.writeFileSync(path.join(projectRoot, kind === "agent-x" ? "brief-enriched.md" : "brief.md"), opts.brief);
@@ -132,8 +144,9 @@ function runRevise(files: Record<string, string | Buffer>, opts: {
   }, null, 2));
 
   // Fake `claude`: swallows the prompt, prints the runtime's JSON envelope,
-  // records the call. It writes NO artifact, so a revision run can never turn a
-  // failing gate green — the budget just gets spent, exactly as in production.
+  // records the call. It writes the seeded files again with the same bytes, so
+  // a revision run can never turn a failing gate green — the budget just gets
+  // spent, exactly as in production.
   const binDir = path.join(home, "bin");
   fs.mkdirSync(binDir, { recursive: true });
   const callsFile = path.join(home, "runtime-calls.log");
@@ -152,6 +165,7 @@ function runRevise(files: Record<string, string | Buffer>, opts: {
     : { type: "result", is_error: false, result: "ok", session_id: "sess-fake", total_cost_usd: 0 };
   writeFakeCli(binDir, "claude", `
     import * as fs from "node:fs";
+    import * as path from "node:path";
     let stdin = "";
     try { stdin = await Bun.stdin.text(); } catch {}
     try { fs.appendFileSync(${JSON.stringify(callsFile)}, "call\\n"); } catch {}
@@ -161,6 +175,12 @@ function runRevise(files: Record<string, string | Buffer>, opts: {
     if (${JSON.stringify(!!opts.missingSession)} && argv.includes("--resume")) {
       process.stderr.write("No conversation found with session ID: " + argv[argv.indexOf("--resume") + 1] + "\\n");
       process.exit(1);
+    }
+    for (const w of ${JSON.stringify(writes)}) {
+      try {
+        fs.mkdirSync(path.dirname(w.file), { recursive: true });
+        fs.writeFileSync(w.file, w.body === null ? fs.readFileSync(w.file) : Buffer.from(w.body, "base64"));
+      } catch {}
     }
     const env = ${JSON.stringify(envelope)};
     const assigned = argv.includes("--session-id") ? argv[argv.indexOf("--session-id") + 1] : null;
@@ -273,8 +293,10 @@ describe("nrv revise — the outcome goes through the delivery pipeline", () => 
         const sessionFile = path.join(home, "outputs", pid, "businesses", "biz", "session.json");
         const session = JSON.parse(fs.readFileSync(sessionFile, "utf8"));
         fs.writeFileSync(sessionFile, JSON.stringify({ ...session, runtime: "antigravity-cli", session_id: "conv-gone" }, null, 2));
+        const note = path.join(home, "outputs", pid, "businesses", "biz", "deliverables", "note.md");
         writeFakeCli(path.join(home, "bin"), "agy", AGY_FAKE_PRELUDE + `
           await agyPrompt();
+          require("node:fs").writeFileSync(${JSON.stringify(note)}, require("node:fs").readFileSync(${JSON.stringify(note)}));
           console.error('warning: conversation "conv-gone" not found');
           agyReply({ conversation_id: "conv-new", status: "SUCCESS", response: "OK" });
         `);
@@ -300,7 +322,8 @@ describe("nrv revise — the outcome goes through the delivery pipeline", () => 
   }, 30_000);
 
   test("no verifiable deliverable → exit 1", () => {
-    const c = runRevise({});
+    // The revision wrote only a stub, under the floor a deliverable must clear.
+    const c = runRevise({}, { writes: { "draft.md": "tiny" } });
     expect(c.status).toBe(1);
     expect(events(c)).toContain("verify_failed");
     expect(events(c)).not.toContain("delivered");
@@ -368,6 +391,8 @@ describe("nrv revise continues the ORIGINAL worker", () => {
     expect(c.roles[0]).toBe("solo");
     expect(c.prompt).toContain("_SUMMARY.md");
     expect(c.prompt).toContain("_CLAIMS.json");
+    // The brief has a "Done when": the exact shape of a claim comes with it.
+    expect(c.prompt).toContain('in order (d1; blocking: d1): `[{"id": "d1", "files": ["<path>"]');
   }, 30_000);
 
   test("a closed revision proposes one lesson per seat that worked, pending until accepted", () => {
@@ -619,4 +644,158 @@ describe("nrv revise continues a squad or agent-x worker like a business one", (
     expect(c.stdout).toContain("ran 2 workers (squad copy, squad design)");
     expect(c.runtimeCalls).toBe(0);
   }, 30_000);
+});
+
+describe("nrv revise — a conversation that cannot go on, and a revision that changed nothing", () => {
+  /** agy's error on a conversation that had read dozens of images (2026-12-15). */
+  const MEDIA_BUDGET = "agent executor error: generating and executing: resolving message[127] media: mediaresolve: request inline media budget exceeded: request media exceeds limit 25165824";
+
+  /** The run's session on agy (conversation `conv-full`), and a fake `agy` that
+   *  records each call as the fake claude does, then runs `body`. In it,
+   *  `resumed` says whether the call continues a conversation and
+   *  `applyChange()` writes note.md again, as a worker that did the work. */
+  const onAgy = (body: string, extra?: (pid: string, home: string) => void) => (pid: string, home: string) => {
+    const scaffold = path.join(home, "outputs", pid, "businesses", "biz");
+    const sessionFile = path.join(scaffold, "session.json");
+    const session = JSON.parse(fs.readFileSync(sessionFile, "utf8"));
+    fs.writeFileSync(sessionFile, JSON.stringify({ ...session, runtime: "antigravity-cli", session_id: "conv-full" }, null, 2));
+    writeFakeCli(path.join(home, "bin"), "agy", AGY_FAKE_PRELUDE + `
+      import * as fs from "node:fs";
+      const prompt = await agyPrompt();
+      fs.appendFileSync(${JSON.stringify(path.join(home, "runtime-calls.log"))}, "call\\n");
+      fs.appendFileSync(${JSON.stringify(path.join(home, "runtime-prompt.log"))}, agyArgv.join("\\n") + "\\n" + prompt + "\\n=== end of call ===\\n");
+      const resumed = agyArgv.includes("--conversation");
+      const note = ${JSON.stringify(path.join(scaffold, "deliverables", "note.md"))};
+      const applyChange = () => fs.writeFileSync(note, fs.readFileSync(note));
+      ${body}
+    `);
+    extra?.(pid, home);
+  };
+  const statusOf = (c: ReviseCase) => JSON.parse(fs.readFileSync(path.join(c.oroot, "_STATUS.json"), "utf8"));
+  /** A file the fresh session must know by path only: the marker is in its bytes, never in a prompt. */
+  const binary = (head: number[], marker: string) => Buffer.concat([Buffer.from(head), Buffer.from(`${marker} `.repeat(60))]);
+
+  test("a resume that fails on agy's inline media budget runs once more in a FRESH session, told the files by path and never their content", () => {
+    const clip = binary([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70], "FRAME-BYTES-7f3a");
+    const plate = binary([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], "PIXEL-BYTES-9c1e");
+    const c = runRevise({ "note.md": PASSING_MD, "clip.mp4": clip, "_work/plate-01.png": plate }, { setup: onAgy(`
+      if (resumed) {
+        console.error("AGY_ERROR: " + ${JSON.stringify(MEDIA_BUDGET)});
+        agyReply({ conversation_id: "conv-full", is_error: true, error: ${JSON.stringify(MEDIA_BUDGET)} }, 3);
+      }
+      applyChange();
+      agyReply({ conversation_id: "conv-fresh", status: "SUCCESS", response: "done" });
+    `) });
+    expect(c.status, c.stdout).toBe(0);
+    expect(c.runtimeCalls).toBe(2);
+    const [resume, fresh] = c.prompt.split("=== end of call ===");
+    expect(resume).toContain("--conversation\nconv-full");
+    expect(fresh).not.toContain("--conversation");
+    expect(fresh).toContain("NEW session");
+    expect(fresh).toContain(`${path.join(c.oroot, "clip.mp4")} (video/mp4, ${clip.length} bytes)`);
+    expect(fresh).toContain(`${path.join(c.oroot, "_work", "plate-01.png")} (image/png, ${plate.length} bytes)`);
+    expect(fresh).toContain(`${path.join(c.oroot, "note.md")} (text/markdown, `);
+    for (const content of ["FRAME-BYTES-7f3a", "PIXEL-BYTES-9c1e", clip.toString("base64").slice(0, 40), plate.toString("base64").slice(0, 40), "The number that matters"]) {
+      expect(fresh).not.toContain(content);
+    }
+    expect(c.audit.find(l => l.event === "x_revise_fresh_session")).toMatchObject({ reason: "session_saturated", previous_session_id: "conv-full" });
+    expect(statusOf(c).changed_files).toEqual(["note.md"]);
+    // The next revision continues the fresh conversation, not the saturated one.
+    expect(JSON.parse(fs.readFileSync(path.join(c.oroot, "..", "session.json"), "utf8")).session_id).toBe("conv-fresh");
+  }, spawnBudgetMs(3));
+
+  test("a resume that ends at once without writing a file runs once more in a FRESH session, told the files by path", () => {
+    const c = runRevise({ "note.md": PASSING_MD }, { setup: onAgy(`
+      if (resumed) agyReply({ conversation_id: "conv-full", status: "SUCCESS", response: "" });
+      applyChange();
+      agyReply({ conversation_id: "conv-fresh", status: "SUCCESS", response: "done" });
+    `) });
+    expect(c.status, c.stdout).toBe(0);
+    expect(c.runtimeCalls).toBe(2);
+    const [resume, fresh] = c.prompt.split("=== end of call ===");
+    expect(resume).toContain("--conversation\nconv-full");
+    expect(fresh).not.toContain("--conversation");
+    expect(fresh).toContain(`${path.join(c.oroot, "note.md")} (text/markdown, `);
+    expect(fresh).not.toContain("The number that matters");
+    expect(c.audit.find(l => l.event === "x_revise_fresh_session")).toMatchObject({ reason: "resume_no_work", previous_session_id: "conv-full" });
+    expect(statusOf(c).changed_files).toEqual(["note.md"]);
+  }, spawnBudgetMs(3));
+
+  test("a session the run's last attempt left past agy's media budget is not resumed at all: the revision starts FRESH", () => {
+    const c = runRevise({ "note.md": PASSING_MD }, { setup: onAgy(`
+      if (resumed) { console.error("resumed a saturated conversation"); process.exit(9); }
+      applyChange();
+      agyReply({ conversation_id: "conv-fresh", status: "SUCCESS", response: "done" });
+    `, (pid, home) => {
+      const h = runLedger.openLedger(path.join(home, "ledger.sqlite"));
+      const row = runLedger.openRun(h, { traceId: pid, projectId: pid, projectRoot: null, targetSlug: "biz", targetKind: "business", runtime: "antigravity-cli",
+        sessionId: "conv-full", meta: { mode: "solo", dispatch_role: "solo", runtime_source: "flag" } });
+      runLedger.markState(h, row.run_id, "running");
+      runLedger.markState(h, row.run_id, "verifying", { error: `worker: ${MEDIA_BUDGET}` });
+      runLedger.markState(h, row.run_id, "delivered");
+    }) });
+    expect(c.status, c.stdout).toBe(0);
+    expect(c.runtimeCalls).toBe(1);
+    expect(c.prompt).not.toContain("--conversation");
+    expect(c.prompt).toContain("NEW session");
+    expect(c.audit.find(l => l.event === "revision_requested")).toMatchObject({ fresh_session: "session_saturated", session_id: null });
+  }, spawnBudgetMs(2));
+
+  test("an ordinary failure of the resume is not run again: one call, the error reported, no change applied", () => {
+    const ERROR = "agent executor error: tool call failed: invalid argument for write_file";
+    const c = runRevise({ "note.md": PASSING_MD }, { setup: onAgy(`
+      console.error("AGY_ERROR: " + ${JSON.stringify(ERROR)});
+      agyReply({ conversation_id: "conv-full", is_error: true, error: ${JSON.stringify(ERROR)} }, 3);
+    `) });
+    expect(c.status).toBe(1);
+    expect(c.runtimeCalls).toBe(1);
+    expect(c.prompt).toContain("--conversation\nconv-full");
+    expect(events(c)).toContain("revision_failed");
+    expect(events(c)).not.toContain("x_revise_fresh_session");
+    expect(c.audit.find(l => l.event === "x_revise_no_changes")?.error).toContain("invalid argument for write_file");
+    expect(statusOf(c)).toMatchObject({ state: "no_changes_applied", changed_files: [] });
+  }, spawnBudgetMs(2));
+
+  test("a revision that changed no deliverable is NOT delivered: no_changes_applied, changed_files empty, the summary says so, exit 1", () => {
+    let db = "";
+    let runId = "";
+    const c = runRevise({ "note.md": PASSING_MD, "_SUMMARY.md": "# Summary\n\nThe earlier delivery: the report." }, {
+      // A fresh session from the start (no id to resume): one run, nothing to retry.
+      sessionId: null, writes: false,
+      setup: (pid, home) => {
+        db = path.join(home, "ledger.sqlite");
+        const h = runLedger.openLedger(db);
+        const row = runLedger.openRun(h, { traceId: pid, projectId: pid, projectRoot: null, targetSlug: "biz", targetKind: "business", runtime: "claude-code",
+          meta: { mode: "solo", dispatch_role: "solo", runtime_source: "flag" } });
+        runLedger.markState(h, row.run_id, "running");
+        runId = row.run_id;
+      },
+    });
+    expect(c.status, c.stdout).toBe(1);
+    expect(c.runtimeCalls).toBe(1);
+    expect(c.stdout).toContain("No change applied");
+    expect(statusOf(c)).toMatchObject({ state: "no_changes_applied", gate: "skipped", exit_code: 1, changed_files: [] });
+    for (const e of ["verify_passed", "gate_passed", "gate_failed", "judge_invoked", "delivered"]) expect(events(c)).not.toContain(e);
+    expect(c.audit.find(l => l.event === "x_revise_no_changes")).toMatchObject({ target_kind: "business", target_slug: "biz", error: null });
+    // The summary says it first, above the earlier delivery's own words.
+    const summary = fs.readFileSync(path.join(c.oroot, "_SUMMARY.md"), "utf8");
+    expect(summary.startsWith("<!-- nrv:revision-note -->")).toBe(true);
+    expect(summary).toContain("No change applied");
+    expect(summary).toContain('asked: "shorten the text"');
+    expect(summary).toContain("The earlier delivery: the report.");
+    const row = runLedger.getRun(runLedger.openLedger(db), runId)!;
+    expect(row.state).toBe("failed");
+    expect(row.meta.no_changes_applied).toBe(true);
+    expect(row.last_error).toContain("changed no deliverable");
+  }, spawnBudgetMs(2));
+
+  test("a revision that changed files lists the deliverables it changed in changed_files, and nothing of its run state", () => {
+    const c = runRevise({ "note.md": PASSING_MD, "other.md": PASSING_MD, "_SUMMARY.md": "# Summary\n\nThe report." }, {
+      writes: { "note.md": `${PASSING_MD}\n\nThe revision added this closing line.\n`, "_work/scratch.txt": "notes", "_SUMMARY.md": "# Summary\n\nThe revised report." },
+    });
+    expect(c.status, c.stdout).toBe(0);
+    expect(statusOf(c)).toMatchObject({ state: "delivered", changed_files: ["note.md"] });
+    expect(c.stdout).toContain("Changed:      note.md (changed_files in _STATUS.json)");
+    expect(events(c)).not.toContain("x_revise_no_changes");
+  }, spawnBudgetMs(2));
 });
