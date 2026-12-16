@@ -8,10 +8,10 @@ import * as os from "node:os";
 import * as path from "node:path";
 import {
   buildRevisionPrompt, buildSoloReviewPrompt, businessWantsReview, claimProblems, criteriaFromBrief, decideReview, deliverableFiles,
-  evidenceFileUnder, pickReviewRuntime, precheckSolo, readReviewAnswer, runSoloReviewStage, scoreSoloReview, SERIOUS_EXTRA_ROUNDS,
+  evidenceFileUnder, pickReviewRuntime, precheckSolo, readClaims, readReviewAnswer, runSoloReviewStage, scoreSoloReview, SERIOUS_EXTRA_ROUNDS,
   type ReviewSignals, type SoloReviewArgs,
 } from "../lib/solo-review.ts";
-import { soloDirective } from "../lib/business-solo.ts";
+import { claimsContract, soloDirective } from "../lib/business-solo.ts";
 import type { Criterion } from "../lib/work-brief.ts";
 import * as runLedger from "../lib/run-ledger.ts";
 
@@ -114,6 +114,48 @@ describe("the signals", () => {
     expect(evidenceFileUnder(outputs, "../outside.md:1")).toBeNull();
     expect(evidenceFileUnder(outputs, "C:\\elsewhere\\prd.md:1")).toBeNull();
     expect(claimProblems(outputs, CRITERIA).map((p) => p.id)).toEqual(["d1"]);
+  });
+
+  test("evidence with a locator after the file name, or several files in one string, names those files", () => {
+    for (const f of ["book.pdf", "cover.png", "notes.md", "guide.md", "Meu Livro.pdf"]) write(path.join(outputs, f), "x");
+    const book = path.join(outputs, "book.pdf");
+    // Seen on 2026-12-15: the file was there, ":pages 1-80" was read as part of its name.
+    expect(evidenceFileUnder(outputs, "book.pdf:pages 1-80, cover.png")).toBe(book);
+    expect(evidenceFileUnder(outputs, "book.pdf:pp.22")).toBe(book);
+    expect(evidenceFileUnder(outputs, "`book.pdf:pages 1-80`, the whole text")).toBe(book);
+    expect(evidenceFileUnder(outputs, "notes.md:L1-L82")).toBe(path.join(outputs, "notes.md"));
+    expect(evidenceFileUnder(outputs, "guide.md#pricing, the table")).toBe(path.join(outputs, "guide.md"));
+    expect(evidenceFileUnder(outputs, "absent.pdf:pages 1-80, cover.png")).toBe(path.join(outputs, "cover.png"));
+    // The structured claim: the files apart from where in them, a space in a name kept.
+    deliver([
+      { id: "d1", files: ["Meu Livro.pdf"], locator: "pages 1-80", evidence: "the full text" },
+      { id: "d2", files: "cover.png", evidence: "the front cover" },
+    ]);
+    expect(claimProblems(outputs, [{ ...CRITERIA[0] }, { ...CRITERIA[1], blocking: true }])).toEqual([]);
+    expect(buildSoloReviewPrompt({ business: "biz", briefFile, outputsRoot: outputs, criteria: CRITERIA, claims: readClaims(path.join(outputs, "_CLAIMS.json")) }))
+      .toContain("- `d1`: `Meu Livro.pdf` (pages 1-80): the full text");
+  });
+
+  test("a locator does not make a missing file count, in either shape", () => {
+    deliver([{ id: "d1", evidence: "absent.pdf:pages 1-80, the full text" }]);
+    expect(claimProblems(outputs, CRITERIA)).toEqual([{ id: "d1", description: CRITERIA[0].description, why: 'its evidence ("absent.pdf:pages 1-80, the full text") names no file that exists under the outputs root' }]);
+    deliver([{ id: "d1", files: ["absent.pdf"], locator: "pages 1-80" }]);
+    expect(claimProblems(outputs, CRITERIA).map((p) => p.why)).toEqual(['its evidence ("`absent.pdf` (pages 1-80)") names no file that exists under the outputs root']);
+    deliver([{ id: "d1", files: ["_SUMMARY.md"], locator: "L1" }]);
+    expect(claimProblems(outputs, CRITERIA)[0].why).toContain("is run state");
+    deliver([{ id: "d1", files: [], locator: "pages 1-80" }]);
+    expect(claimProblems(outputs, CRITERIA)[0].why).toBe("no claim for it in _CLAIMS.json");
+  });
+
+  test("the _CLAIMS.json the worker is told to write is the one the check reads", () => {
+    write(path.join(outputs, "docs", "prd.md"), "tables");
+    const told = claimsContract(CRITERIA, [outputs]);
+    expect(told).toContain("(d1, d2; blocking: d1)");
+    // The example the worker reads, filled in as told, passes.
+    const example = JSON.parse(/`(\[\{.*?\}\])`/.exec(told)![1]);
+    expect(Object.keys(example[0])).toEqual(["id", "files", "locator", "evidence"]);
+    deliver([{ ...example[0], id: "d1", files: ["docs/prd.md"], locator: "L10-L40", evidence: "the tables section" }]);
+    expect(claimProblems(outputs, CRITERIA)).toEqual([]);
   });
 
   test("the worker's own reports and working folder are not deliverables", () => {

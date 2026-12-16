@@ -47,6 +47,12 @@ describe("parseWorkBrief", () => {
     expect(briefProblems(parseWorkBrief(text))).toEqual(["missing section: ## Output", "empty section: ## Your part"]);
   });
 
+  test("the names are spelled in the format asked for, the brief's own by default", () => {
+    const loose = parseWorkBrief("Close the month.\n");
+    expect(briefProblems(loose, ["Request", "Done when"])).toEqual(["missing section: ## Request", "missing section: ## Done when"]);
+    expect(briefProblems(loose, ["Request", "Done when"], "labels")).toEqual(["missing label: Request:", "missing label: Done when:"]);
+  });
+
   test("Decisions and Inputs may be empty but must be present", () => {
     const text = FULL.replace("- Baileys for now", "").replace("None.", "");
     expect(briefProblems(parseWorkBrief(text))).toEqual([]);

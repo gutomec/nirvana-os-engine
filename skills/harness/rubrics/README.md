@@ -40,7 +40,9 @@ After the frontmatter, the Markdown body contains:
 - `true`: the judge evaluates every file the gate covers.
 - `false` (the `economy` profile): offline heuristics only.
 
-The judge runs on the session's runtime, unless a `USE_*` / `NOT_USE_*` rule says otherwise for the brief.
+The judge's runtime (`judge.ts` `resolveJudgePreferredRuntime`), skipping one that is not installed: `NIRVANA_AGENT_RUNTIME`; the run's runtime when `review.runtime` is `same` (the delivery pipeline hands it to the gate as `NIRVANA_RUNTIME`); a runtime the brief names, or a `USE_*` rule; then the session's runtime, `execution.default_runtime` and the run's runtime, in that order, moved by a `NOT_USE_*` rule that matches the brief; and with none of them, the first CLI on PATH. A judge call only answers: no tool on claude, the read-only sandbox on codex, plan mode on agy.
+
+An image, a PDF, a video, an audio file or any other binary file reaches the judge as its absolute path, type and size, never its bytes. The judge opens that one file itself (claude keeps only its Read tool) and is told not to list its folder or open any other file; when it cannot open it, it says so and the file is not assessed. With `judge_enabled: true` the media files of a round share judge sessions in groups of five, a file byte-identical to another one of the round takes its verdict, and the run's log says which files are being judged ("gate: judging files 6-10 of 40 in one session").
 
 The file's extension picks the rubric family first (code, image, text, or text and design for `.html`). With `delivery.produces_to_rubric` (on by default), the target's `produces[]` then picks the domain rubric within that family, such as `data_research` for a research piece; a produces with no rubric in the family falls back to the rubric the extension indicates.
 

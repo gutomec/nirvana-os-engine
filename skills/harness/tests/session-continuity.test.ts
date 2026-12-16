@@ -19,7 +19,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { continueSessionOnNextWorker, runHeadless, sessionHome } from "../../_shared/lib/host-agent-driver.ts";
-import { codexSessionFor, looksLikeMissingSession } from "../../_shared/lib/session-capture.ts";
+import { codexSessionFor, looksLikeMissingSession, looksLikeSaturatedSession } from "../../_shared/lib/session-capture.ts";
 import { CAPTURE_PRELUDE, AGY_FAKE_PRELUDE, readCapturedArgs, writeFakeCli } from "./helpers/fake-cli.ts";
 import { spawnBudgetMs } from "./helpers/test-budgets.ts";
 
@@ -240,6 +240,16 @@ describe("what counts as a session that is gone", () => {
     expect(looksLikeMissingSession("You've hit your usage limit")).toBe(false);
     expect(looksLikeMissingSession("Reached max turns (40)")).toBe(false);
     expect(looksLikeMissingSession(null)).toBe(false);
+  });
+
+  test("a conversation past what its runtime will carry: agy's inline media budget, and nothing else", () => {
+    const agy = "AGY_ERROR: agent executor error: generating and executing: resolving message[127] media: mediaresolve: request inline media budget exceeded: request media exceeds limit 25165824";
+    expect(looksLikeSaturatedSession(agy)).toBe(true);
+    expect(looksLikeMissingSession(agy)).toBe(false);
+    expect(looksLikeSaturatedSession("No conversation found with session ID: abc")).toBe(false);
+    expect(looksLikeSaturatedSession("You've hit your usage limit")).toBe(false);
+    expect(looksLikeSaturatedSession("agent executor error: tool call failed: invalid argument")).toBe(false);
+    expect(looksLikeSaturatedSession(undefined)).toBe(false);
   });
 });
 

@@ -52,7 +52,7 @@
 //   {state, gate: "pass"|"not_assessed"|"fail"|"skipped", serious: [], reservations, exit_code}
 // with state delivered | delivered_with_reservations | withheld |
 // indeterminate | failed | quota_wait, the field the dispatch reads its final
-// message from.
+// message from. A revision adds `changed_files[]`, the deliverables it changed.
 //
 // Ledger: the pipeline keeps marking verifying → gated → delivered|withheld
 // (never-stall guarantee, bd750d6e), renews the run's lease while it judges and
@@ -70,6 +70,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { runHeadless, runtimeAvailable, AUTONOMOUS_DIRECTIVE, type Runtime } from "./host-agent-driver.ts";
 import type { DispatchRole } from "../../_shared/lib/dispatch-depth.ts";
@@ -78,9 +79,9 @@ import { isRunStatePath } from "../../_shared/lib/run-state.ts";
 import { isRunStateFile } from "../../_shared/lib/run-plumbing.ts";
 import { inBuildOutput, isDependencyDirName, isDependencyNoise } from "../../_shared/lib/deliverable-noise.ts";
 import { briefWorkDirs, workElsewhereRule } from "../../_shared/lib/brief-work-dirs.ts";
-import { checksBlock, readRunChecks, runProgramChecks, settledCriteriaNote, settledCriteriaRule, type CheckResult, type ProgramCheck } from "./program-checks.ts";
+import { applicableChecks, checksBlock, readRunChecks, runProgramChecks, settledCriteriaNote, settledCriteriaRule, type CheckResult, type ProgramCheck } from "./program-checks.ts";
 import { briefInputFiles, writeSeal } from "./delivery-seal.ts";
-import { soloDirective } from "./business-solo.ts";
+import { claimsContract, soloDirective } from "./business-solo.ts";
 import { claimProblems, criteriaFromBrief, SERIOUS_EXTRA_ROUNDS, type ClaimProblem } from "./solo-review.ts";
 import { runFolderOf } from "../../_shared/lib/run-workspace.ts";
 import { detectKind } from "../../_shared/lib/surface.ts";
@@ -89,7 +90,8 @@ import { harnessLogsDir } from "../../_shared/lib/log-paths.ts";
 import { resolveSetting } from "../../_shared/lib/settings.ts";
 import { judgeScope, type HarnessConfig } from "./harness-config.ts";
 import * as runLedger from "./run-ledger.ts";
-import { JUDGE_BATCH_FILE_MAX_CHARS, JUDGE_BATCH_MAX_CHARS, mostSevereVerdict } from "./judge.ts";
+import { JUDGE_BATCH_FILE_MAX_CHARS, JUDGE_BATCH_MAX_CHARS, JUDGE_BATCH_MEDIA_FILES, mostSevereVerdict } from "./judge.ts";
+import { isMediaOrBinary } from "../../_shared/lib/media-ref.ts";
 import { collectOwnCalls, type OwnCall } from "./own-calls.ts";
 import { classify, isTransportFailure, quotaStop } from "./quota-detector.ts";
 import { markCooldown } from "./cooldown-registry.ts";
@@ -287,6 +289,13 @@ export interface GateRunOpts {
   beforeFile?: (file: string) => void;
   /** Called before each batched judge session (planJudgeBatches), with its files. */
   beforeBatch?: (files: string[]) => void;
+  /** Told one line before each judge call (which files, and where they stand
+   *  among the round's judged files: "file 8 of 40") and for each file whose
+   *  verdict is taken from a byte-identical one, so a long gate says how far
+   *  it is. */
+  progress?: (line: string) => void;
+  /** How a file is named in those lines; default its base name. */
+  label?: (file: string) => string;
   /** Asked before every gate call, batched or not: true ends the gate run at
    *  once, with nothing more spawned (the run was stopped under it). */
   shouldStop?: () => boolean;
@@ -315,8 +324,9 @@ export function producesForRubric(produces: readonly string[] | null | undefined
 
 /** The deliverables `judge_enabled: "reports"` sends to the LLM judge: the
  *  text deliverables, reports and research the offline heuristics cannot hold
- *  to the brief, HTML reports and screenplays (.fountain) included. The gate hands the judge no text for a
- *  PDF, so it keeps its heuristics. */
+ *  to the brief, HTML reports and screenplays (.fountain) included. Images and
+ *  PDFs keep their heuristics here; with `judge_enabled: true` the judge gets
+ *  them by path (media-ref.ts) and opens them itself. */
 export const REPORT_EXTS: ReadonlySet<string> = new Set([".md", ".txt", ".html", ".fountain"]);
 
 /** Rubrics whose failure is SERIOUS (owner rule A): a leaked secret, or a file
@@ -368,25 +378,60 @@ export interface GateRun {
 
 /**
  * The judged files that share one judge session (quality-gate.ts --batch):
- * files small enough to travel whole beside others (JUDGE_BATCH_FILE_MAX_CHARS),
- * grouped up to JUDGE_BATCH_MAX_CHARS. A file left alone (too large, or the only
- * one of its group) keeps its own call, so nothing is ever cut to fit. Sizes are
- * bytes on disk, never fewer than the characters the judge reads.
+ * text files small enough to travel whole beside others
+ * (JUDGE_BATCH_FILE_MAX_CHARS), grouped up to JUDGE_BATCH_MAX_CHARS, and media
+ * files, which travel by path, in groups of JUDGE_BATCH_MEDIA_FILES. A file left
+ * alone (a text too large, or the only one of its group) keeps its own call, so
+ * nothing is ever cut to fit. Text sizes are bytes on disk, never fewer than
+ * the characters the judge reads.
  */
 export function planJudgeBatches(files: string[]): string[][] {
   const batches: string[][] = [];
+  const media: string[] = [];
   let current: string[] = [];
   let size = 0;
   for (const f of files) {
     let bytes: number;
     try { bytes = fs.statSync(f).size; } catch { continue; }
+    if (isMediaOrBinary(f)) { media.push(f); continue; }
     if (bytes > JUDGE_BATCH_FILE_MAX_CHARS) continue;
     if (current.length && size + bytes > JUDGE_BATCH_MAX_CHARS) { batches.push(current); current = []; size = 0; }
     current.push(f);
     size += bytes;
   }
   if (current.length) batches.push(current);
+  for (let i = 0; i < media.length; i += JUDGE_BATCH_MEDIA_FILES) batches.push(media.slice(i, i + JUDGE_BATCH_MEDIA_FILES));
   return batches.filter(b => b.length > 1);
+}
+
+/** The judged files that repeat another one byte for byte, each mapped to the
+ *  first of its kind in `files` order: its verdict is that file's, so the judge
+ *  is not paid twice for the same bytes in one round. Only files of the same
+ *  extension (graded by the same rubrics) and the same size are hashed. An HTML
+ *  page is never a copy: its layout check reads the files around it, which may
+ *  differ. */
+export function byteIdenticalCopies(files: string[]): Map<string, string> {
+  const bySize = new Map<string, string[]>();
+  for (const f of new Set(files)) {
+    const ext = path.extname(f).toLowerCase();
+    if (ext === ".html") continue;
+    let size: number;
+    try { size = fs.statSync(f).size; } catch { continue; }
+    const key = `${ext} ${size}`;
+    bySize.set(key, [...(bySize.get(key) ?? []), f]);
+  }
+  const copies = new Map<string, string>();
+  for (const group of bySize.values()) {
+    if (group.length < 2) continue;
+    const first = new Map<string, string>();
+    for (const f of group) {
+      let hash: string;
+      try { hash = createHash("sha256").update(fs.readFileSync(f)).digest("hex"); } catch { continue; }
+      const seen = first.get(hash);
+      if (seen) copies.set(f, seen); else first.set(hash, f);
+    }
+  }
+  return copies;
 }
 
 /** A failed file's record, from the verdict the gate printed (null when it printed none). */
@@ -416,7 +461,9 @@ function gateFailOf(file: string, v: any): GateFail {
  * The files the judge takes go first, batched (planJudgeBatches): ONE judge
  * session per batch instead of one per file, each file still with its own
  * verdict. A file the batch did not decide (its answer did not parse, or the
- * batch child crashed) is judged by a call of its own, as every file was before. */
+ * batch child crashed) is judged by a call of its own, as every file was before.
+ * A judged file that repeats another byte for byte (byteIdenticalCopies) takes
+ * that file's verdict and is not judged again. */
 export function runGateOnce(files: string[], gate: string | GateRunOpts): GateRun {
   const opts: GateRunOpts = typeof gate === "string" ? { gateScript: gate, offline: true } : gate;
   const fails: GateFail[] = [];
@@ -433,10 +480,19 @@ export function runGateOnce(files: string[], gate: string | GateRunOpts): GateRu
   });
   const stopped = (): GateRun => ({ pass: false, fails, modes, stopped: true });
 
+  // Progress over the judged files of this round, in the order they are sent.
+  const judgedFiles = files.filter(judged);
+  const copyOf = byteIdenticalCopies(judgedFiles);
+  const label = opts.label ?? ((f: string) => path.basename(f));
+  const placed = new Set<string>();
+  const place = (batch: string[]): number => { const from = placed.size + 1; for (const f of batch) placed.add(f); return from; };
+
   const decided = new Map<string, { v: any; failed: boolean }>();
-  for (const batch of planJudgeBatches(files.filter(judged))) {
+  for (const batch of planJudgeBatches(judgedFiles.filter(f => !copyOf.has(f)))) {
     if (opts.shouldStop?.()) return stopped();
     opts.beforeBatch?.(batch);
+    const from = place(batch);
+    opts.progress?.(`gate: judging files ${from}-${from + batch.length - 1} of ${judgedFiles.length} in one session (${batch.map(label).join(", ")})`);
     const g = spawnGate(["--batch", "--auto", "--with-revisions", ...judgeFlags, ...batch]);
     let out: any = null;
     try { out = JSON.parse(g.stdout); } catch { out = null; }
@@ -451,17 +507,32 @@ export function runGateOnce(files: string[], gate: string | GateRunOpts): GateRu
   }
 
   const notAssessed: Record<string, string> = {};
+  const outcome = new Map<string, { v: any; failed: boolean }>();
   for (const f of files) {
     let d = decided.get(f);
+    // A byte-identical copy of a file already decided this round: its verdict,
+    // naming this file. The first of its kind comes earlier in `files`.
+    const first = copyOf.get(f);
+    const firstOutcome = first ? outcome.get(first) : undefined;
+    if (!d && first && firstOutcome) {
+      opts.progress?.(`gate: file ${place([f])} of ${judgedFiles.length} (${label(f)}) has the same bytes as ${label(first)}; its verdict is reused`);
+      d = { v: firstOutcome.v && typeof firstOutcome.v === "object" ? { ...firstOutcome.v, artifact: f, same_bytes_as: first } : firstOutcome.v, failed: firstOutcome.failed };
+    }
     if (!d) {
       if (opts.shouldStop?.()) return stopped();
       opts.beforeFile?.(f);
+      if (judged(f)) {
+        opts.progress?.(placed.has(f)
+          ? `gate: judging ${label(f)} on its own (its batch gave no verdict for it)`
+          : `gate: judging file ${place([f])} of ${judgedFiles.length} (${label(f)})`);
+      }
       const g = spawnGate([f, "--auto", ...(judged(f) ? ["--with-revisions", ...judgeFlags] : ["--offline"])]);
       let v: any = null;
       try { v = JSON.parse(g.stdout); } catch { v = null; }
       if (v?.judge_unavailable?.reason === "quota") return { pass: false, fails, modes, judgeQuota: judgeQuotaOf(v.judge_unavailable) };
       d = { v, failed: g.status !== 0 };
     }
+    outcome.set(f, d);
     modes[f] = d.v?.mode === "judge" ? "judge" : "heuristic";
     if (d.failed) fails.push(gateFailOf(f, d.v));
     else if (d.v?.status === "NOT_ASSESSED") {
@@ -581,6 +652,11 @@ export type DeliveryExitCode = 0 | 1 | 2 | 3 | typeof QUOTA_WAIT_EXIT;
 /** The outcome in one word: what the dispatch prints its final message from,
  *  and what `_STATUS.json` records beside the deliverables. */
 export type DeliveryState = "delivered" | "delivered_with_reservations" | "withheld" | "indeterminate" | "failed" | "quota_wait";
+
+/** The state `nrv revise` records when its worker changed no deliverable: the
+ *  change it was asked for was not applied, and nothing was judged or
+ *  delivered. Never a state of this pipeline, which only runs on a change. */
+export const NO_CHANGES_APPLIED = "no_changes_applied";
 
 /** Why a delivery is waiting: which step met the spent quota, and when the
  *  quota resets (the time the runtime named, else now + its window's default). */
@@ -710,6 +786,10 @@ export interface DeliveryArgs {
   afterGate?: (ctx: { gateOutcome: GateOutcome | "fail-forced" | "fail-accepted"; produced: string[] }) => { zipPath?: string | null } | void;
   /** Called whenever a revision run rotates the session id. */
   onSession?: (sessionId: string) => void;
+  /** A revision's own account of the deliverables it changed (revise.ts),
+   *  asked each time `_STATUS.json` is written and recorded as `changed_files`,
+   *  so the corrections after the gate count too. Absent outside a revision. */
+  changedFiles?: () => string[];
   // ── test seams ──
   runHeadlessImpl?: typeof runHeadless;
   verifyScript?: string;
@@ -749,7 +829,7 @@ export interface DeliveryResult {
 
 /** What `<outputsRoot>/_STATUS.json` holds. */
 export interface DeliveryStatus {
-  state: DeliveryState;
+  state: DeliveryState | typeof NO_CHANGES_APPLIED;
   /** `not_assessed`: the judge gave no verdict on some file while the
    *  heuristics passed it (`not_assessed[]` names the files and why). */
   gate: "pass" | "not_assessed" | "fail" | "skipped";
@@ -777,6 +857,16 @@ export interface DeliveryStatus {
   /** Only on a run that failed verification: the promised files still missing
    *  or under their floor after the correction rounds. */
   missing_deliverables?: string[];
+  /** Only on a revision: the deliverables it added, removed or wrote, relative
+   *  to the outputs root with `/` separators, or by absolute path in a work
+   *  folder the brief names outside it. Empty with state `no_changes_applied`. */
+  changed_files?: string[];
+}
+
+/** A revision's `changed_files`, for every `_STATUS.json` written on its behalf. */
+function revisionFields(args: Pick<DeliveryArgs, "changedFiles">): Pick<DeliveryStatus, "changed_files"> {
+  if (!args.changedFiles) return {};
+  try { return { changed_files: args.changedFiles() }; } catch { return {}; }
 }
 
 export const STATUS_FILE = "_STATUS.json";
@@ -901,6 +991,7 @@ function recordQuotaWait(args: DeliveryArgs, q: QuotaWait, error: string, extra:
     state: "quota_wait", gate: extra.gateRan ? "fail" : "skipped", serious: [],
     reservations: fs.existsSync(path.join(args.outputsRoot, "_QA-RESERVATIONS.md")) ? path.join(args.outputsRoot, "_QA-RESERVATIONS.md") : null,
     exit_code: QUOTA_WAIT_EXIT, quota_reset_at: q.resetAt, quota_step: q.step, quota_hint: q.hint,
+    ...revisionFields(args),
   });
   const local = new Date(q.resetAt);
   warn(`  ⏸ ${q.step === "judge" ? "the judge" : q.step === "correction" ? "a correction" : "the worker"} stopped on a spent quota (${q.hint}); nothing more runs until ${Number.isFinite(local.getTime()) ? local.toLocaleString() : q.resetAt}${q.named ? "" : " (no reset time named; the window's default)"}. The files stay in ${args.outputsRoot}.`);
@@ -969,6 +1060,11 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
     // from it — so the two answers cannot disagree even when the root carries no marker.
     HARNESS_LOGS_DIR: harnessLogsDir({ cwd: args.projectRoot }),
     ...(args.slug ? { NIRVANA_BUSINESS_SLUG: args.slug } : {}),
+    // The run's runtime, for the judge (judge.ts resolveJudgePreferredRuntime):
+    // with review.runtime `same` it judges there, and it is the last default
+    // before the PATH scan. A gate started by the desktop app finds no session
+    // to read it from, and the scan took the first CLI installed.
+    NIRVANA_RUNTIME: args.runtime,
   };
   let sessionId: string | null = args.sessionId ?? null;
   // Local alias named `emit` so check-audit-parity's literal scan sees the
@@ -1011,6 +1107,7 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
       gate: !gateRan ? "skipped" : r.gateOutcome === "pass" || r.gateOutcome === "not_assessed" ? r.gateOutcome : "fail",
       ...(gateRan && r.gateOutcome === "not_assessed" ? { not_assessed: notAssessedFiles } : {}),
       serious: res.serious, reservations: res.reservations, exit_code: res.exitCode,
+      ...revisionFields(args),
       ...(lastChecks.length ? { checks: lastChecks.map(c => ({ id: c.id, state: c.state, blocking: c.blocking })) } : {}),
       ...(sealed ? { sealed: true } : {}),
       ...(fs.existsSync(path.join(args.outputsRoot, "_DECISIONS.md")) ? { decisions: path.join(args.outputsRoot, "_DECISIONS.md") } : {}),
@@ -1050,6 +1147,7 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
     if (state === "abandoned") {
       writeDeliveryStatus(args.outputsRoot, {
         state: "failed", gate: gateRan ? "fail" : "skipped", serious: [], reservations: res.reservations, exit_code: exitCode, stopped: stop!,
+        ...revisionFields(args),
       });
     }
     return res;
@@ -1193,9 +1291,10 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
   // ── Step: quality gate (ALL gateable artifacts) ────────────────────────
   // quality_gate.judge_enabled: "reports" (default) judges the text
   // deliverables, the reports and research the offline heuristics cannot hold
-  // to the brief; true judges every gateable file; false none. The judge runs
-  // on the session's runtime (judge.ts); without a runtime the gate stays on
-  // the heuristics, and secret-leak and the validity rubrics run either way.
+  // to the brief; true judges every gateable file; false none. judge.ts picks
+  // the judge's runtime (the run's, handed over in gateEnv, counts there);
+  // without a runtime the gate stays on the heuristics, and secret-leak and
+  // the validity rubrics run either way.
   const scope = judgeScope(args.config.quality_gate.judge_enabled);
   const judgeMode = scope !== "off" && runtimeAvailable(args.runtime);
   args.phaseStarted?.("gate", { judge: judgeMode });
@@ -1205,20 +1304,24 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
   if (judgeMode && args.brief?.trim()) {
     briefFile = path.join(args.projectDir, "gate-brief.md");
     // The judge reads text: a Request given by path travels with its words.
-    // The judge is told which criteria a program decides, so it does not ask for their opposite.
-    try { fs.writeFileSync(briefFile, briefWithRequest(args.brief, { baseDirs: [args.projectRoot] }) + settledCriteriaNote(programChecks), "utf8"); } catch { briefFile = undefined; }
+    // The judge is told which criteria a program decides, so it does not ask for their opposite:
+    // those of this run, never those of a squad capability the worker did not use.
+    try { fs.writeFileSync(briefFile, briefWithRequest(args.brief, { baseDirs: [args.projectRoot] }) + settledCriteriaNote(applicableChecks(programChecks, args.outputsRoot)), "utf8"); } catch { briefFile = undefined; }
   }
   const gateOpts: GateRunOpts = {
     gateScript, offline: !judgeMode, produces: args.produces, briefFile, env: gateEnv,
     beforeFile: () => renew(GATE_LEASE_SEC),
     // One session judges the whole batch, so the lease covers the batch.
     beforeBatch: () => renew(BATCH_LEASE_SEC),
+    // "file 8 of 40" in the run's log, instead of hours of silence on a delivery with many images.
+    progress: (line) => log(`  ${line}`),
+    label: (f) => path.relative(args.outputsRoot, f).replace(/\\/g, "/") || path.basename(f),
     shouldStop: stopped,
     ...(judgeMode && scope === "reports" ? { judgeExts: REPORT_EXTS } : {}),
   };
   if (!judgeMode) log(`  gate mode: offline heuristics${scope === "off" ? " (quality_gate.judge_enabled=false)" : ` (no ${args.runtime} runtime for the judge)`}`);
-  else if (scope === "reports") log(`  gate mode: LLM judge on text deliverables (${[...REPORT_EXTS].join(", ")}) on the session's runtime; heuristics for the rest`);
-  else log("  gate mode: LLM judge on every gateable file, on the session's runtime");
+  else if (scope === "reports") log(`  gate mode: LLM judge on text deliverables (${[...REPORT_EXTS].join(", ")}); heuristics for the rest`);
+  else log("  gate mode: LLM judge on every gateable file");
 
   gatedFiles = gateableFiles(args.outputsRoot, namedInBrief);
 
@@ -1345,11 +1448,11 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
       "",
       ...fixLines,
       "",
-      ...settledCriteriaRule(programChecks),
+      ...settledCriteriaRule(applicableChecks(programChecks, args.outputsRoot)),
       `The deliverables are in ${path.resolve(args.outputsRoot)}.`,
       workElsewhereRule(path.resolve(args.outputsRoot), workDirs),
       ...(ev.claims.length
-        ? [`Each blocking criterion needs an entry in _CLAIMS.json, {"id": "<id>", "evidence": "<file>:<lines>, <what it shows>"}, whose file exists under ${path.resolve(args.outputsRoot)}${workDirs.length ? ` or under ${workDirs.join(", ")}` : ""}. Files under _work/ and _review/ are run state and do not count as proof: cite the deliverable they check.`]
+        ? [`Each blocking criterion needs an entry in _CLAIMS.json whose files exist under ${path.resolve(args.outputsRoot)}${workDirs.length ? ` or under ${workDirs.join(", ")}` : ""}. _CLAIMS.json is ${claimsContract(criteria, [path.resolve(args.outputsRoot), ...workDirs])}`]
         : []),
       ...(solo ? ["Then update _SUMMARY.md and _CLAIMS.json wherever what they say changed."] : []),
       "Hyphen rule (the most common failure): use '-' only for compound words; never to join clauses or as a dash. Replace it with a comma, a colon or a period.",
@@ -1678,7 +1781,7 @@ export function deliverAfterRuntimeError(args: RuntimeErrorArgs): RuntimeErrorOu
   }
 
   if (candidates.length === 0) {
-    writeDeliveryStatus(args.outputsRoot, { state: "failed", gate: "skipped", serious: [], reservations: null, exit_code: 1 });
+    writeDeliveryStatus(args.outputsRoot, { state: "failed", gate: "skipped", serious: [], reservations: null, exit_code: 1, ...revisionFields(args) });
     return { judged: false, candidates: 0, exitCode: 1, result: null };
   }
 

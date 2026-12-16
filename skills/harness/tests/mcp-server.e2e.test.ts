@@ -32,7 +32,11 @@ const PASSING_HTML = [
 const FAKE_CLAUDE = String.raw`
 import * as fs from "node:fs";
 import * as path from "node:path";
-await Bun.stdin.text();
+const prompt = await Bun.stdin.text();
+if (process.env.FAKE_CLAUDE_NO_REVISION && prompt.includes("REVISION INSTRUCTION")) {
+  console.log(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "done", session_id: "sess-fake", total_cost_usd: 0.01 }));
+  process.exit(0);
+}
 const ms = Number(process.env.FAKE_SLEEP_MS || "0");
 if (ms) await new Promise((r) => setTimeout(r, ms));
 const out = process.env.FAKE_CLAUDE_OUTPUTS_ROOT;
@@ -248,6 +252,23 @@ describe("nrv mcp: dispatch as a job", () => {
     const again = await client.call("job_cancel", { job_id: id });
     expect(text(again)).toContain("Nothing to cancel");
   }, 120_000);
+
+  test("a revision that changed no file says so, never that it did not start", async () => {
+    const fx = fixture();
+    const outputs = path.join(fx.project, "finance");
+    const client = start(fx, { FAKE_CLAUDE_OUTPUTS_ROOT: outputs, FAKE_CLAUDE_NO_REVISION: "1" });
+    const d = await client.call("dispatch", { target: "squad", slug: "ledger:finance.close.execute", request: "Close the month.", outputs_root: "finance" });
+    expect(d.isError, text(d)).toBeUndefined();
+    const done = await waitDone(client, d.structuredContent.job_id);
+    expect(done.structuredContent.state).toBe("delivered");
+    const r = await client.call("revise", { project: done.structuredContent.project, change: "Add the quarter's total." });
+    // Ended within the first seconds, the call answers with how it ended; later, job_wait does.
+    const ended = r.isError ? r : await waitDone(client, r.structuredContent.job_id);
+    expect(ended.structuredContent.state).toBe("no_changes_applied");
+    expect(text(ended)).toContain("The revision changed no file");
+    expect(text(ended)).not.toContain("stopped before it got to work");
+    if (r.isError) expect(text(r)).toContain("ended without changing any file");
+  }, 180_000);
 
   test("a dispatch that cannot run is an error with its reason, not a job id that fails later", async () => {
     const client = start(fixture());

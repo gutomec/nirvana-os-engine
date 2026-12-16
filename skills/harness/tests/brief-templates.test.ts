@@ -263,6 +263,22 @@ describe("nrv brief check: the labels the template needs", () => {
     expect(cli(["check", file], project, home).status).toBe(0);
   }, 30_000);
 
+  test("a brief in neither format is told what it lacks the way the template it is shown writes it", () => {
+    const { home, project } = sandbox();
+    const file = path.join(project, "loose.md");
+    fs.writeFileSync(file, "Close the month of November for the studio.\n\nDeliver the closing with the total.\n");
+    for (const [template, wanted] of [["slim", ["Request:", "Done when:"]], ["standard", ["## Request (verbatim)", "## Done when"]]] as const) {
+      const checked = JSON.parse(cli(["check", file, "--json", "--template", template], project, home).stdout);
+      const skeleton = cli(["template", "--template", template], project, home).stdout;
+      // Seen on 2026-12-15: "missing section: ## Request" above a template that writes "Request:".
+      for (const name of wanted) {
+        expect(checked.problems.some((p: string) => p.endsWith(`: ${name}`))).toBe(true);
+        expect(skeleton.split("\n").some((l) => l.startsWith(name))).toBe(true);
+      }
+    }
+    expect(JSON.parse(cli(["check", file, "--json"], project, home).stdout).problems).toEqual(["missing label: Request:", "missing label: Done when:"]);
+  }, 60_000);
+
   test("template --for puts the request path on the Request line", () => {
     const { home, project } = sandbox();
     const r = cli(["template", "--for", "acme"], project, home);

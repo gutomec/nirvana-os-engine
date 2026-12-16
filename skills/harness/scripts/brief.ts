@@ -157,7 +157,8 @@ switch (sub) {
     const against: BriefTemplate = parsed.format === "none" || parsed.format === active.template.format
       ? active.template
       : engineTemplate(parsed.format === "labels" ? "slim" : "standard");
-    const problems = [...briefProblems(parsed, against.required)];
+    // Spelled in the template's format: the skeleton shown beside them is that template's.
+    const problems = [...briefProblems(parsed, against.required, against.format)];
     if (parsed.format === "labels" && parsed.sections.Request !== undefined && !requestFile(text, { briefFile: file })) {
       const v = parsed.sections.Request.trim();
       problems.push(requestLooksLikePath(v)
