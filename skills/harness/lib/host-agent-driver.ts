@@ -58,6 +58,7 @@ export const AUTONOMOUS_DIRECTIVE = [
   "- Write EVERY final deliverable as a file under the outputs_root given in the prompt. The harness verifies, gates and exports AFTER you finish: do not duplicate it, and do not print a summary to the terminal in place of files.",
   `- ${scopeGuard()} Scope is the deliverable and the acceptance criteria of the instruction you received. ${scopeBoundary()}`,
   "- HEADLESS SESSION LIFETIME: this session dies the instant your final turn ends. Never launch background work (`bash ... &`) and end your turn waiting for it. Your turn is over only when every phase's files are on disk.",
+  "- CLEAN UP WHAT YOU START: at the run's end its running Docker containers stop, and Docker Desktop quits if the run opened it. A container the delivery needs running gets `--label nirvana.keep=true`.",
   "- CONTINUOUS FLOW: phases (your progress file, a staged plan) advance in sequence until `complete` without pausing, confirming or reporting in between. Interrupt only on an unrecoverable error or an explicit `notify: human` trigger.",
   "- MESSAGE INTERRUPTION: a message that arrives mid-execution gets ONE line with the current state, then you resume. Never wait for a new order.",
   "- Follow the writing contract in AGENTS.md / CLAUDE.md / GEMINI.md when the project has one.",
