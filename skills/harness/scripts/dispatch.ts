@@ -124,6 +124,7 @@ import { createJob, finishJob, getJob, JOB_ID_RE, JOB_WAIT_DEFAULT_S, jobStoreFi
 import { JOB_ID_ENV, startDetachedJob } from "../lib/job-launch.ts";
 import { engineCost } from "../../_shared/lib/team-cost.ts";
 import { appendRunEvent, runEventsFromAudit, type RunActor, type RunEventType } from "../../_shared/lib/run-events.ts";
+import { currentBrief } from "../../_shared/lib/run-messages.ts";
 import { ASK_PERSON_ENV } from "../../_shared/lib/run-questions.ts";
 import { applyIntake, businessIntake, intakeFlags, squadIntake } from "../lib/intake.ts";
 import { declaresMediaNeeds, detectMediaCapabilities, mediaSection } from "../../_shared/lib/media-capabilities.ts";
@@ -1936,7 +1937,9 @@ interface DeliverOpts {
 
 function deliveryArgs(opts: DeliverOpts): DeliveryArgs {
   return {
-    brief: brief!,
+    // The brief the person rewrote while the work ran (`nrv job tell --brief-file`),
+    // when they did: the delivery is judged by what "done" means now.
+    brief: currentBrief(runEventsFolder, brief!),
     outputsRoot: opts.oroot,
     manifest: opts.withManifest ? (manifest ?? null) : null,
     pid: opts.pid,

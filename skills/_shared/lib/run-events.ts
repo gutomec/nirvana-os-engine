@@ -29,6 +29,8 @@ export type RunEventType =
   | "gate.verdict"
   | "question.asked"
   | "question.answered"
+  | "message.sent"
+  | "message.read"
   | "note"
   | "run.finished";
 

@@ -8,6 +8,8 @@
 //   nrv job events <id> [--follow] [--timeout <s>] [--json]   what the run did, in order (its _EVENTS.jsonl)
 //   nrv job questions <id> [--json]                   what the run asks the person, answered or not
 //   nrv job answer <id> <question-id> <answer...>     answer one; the worker goes on with it (or the answer in NIRVANA_ANSWER)
+//   nrv job tell <id> <message...> [--brief-file <f>] tell the work under way something; it reads it at its next step
+//                                                     (or the message in NIRVANA_MESSAGE); --brief-file: the brief rewritten
 //
 // `nrv dispatch … --exec --detach` starts a job and prints its id, and so does
 // `nrv exec --detach` (its answer) and `nrv muse-app --detach` (the files that
@@ -22,6 +24,9 @@ import * as path from "node:path";
 import { EXIT, parseArgs } from "../../_shared/lib/bun-helpers.ts";
 import { readRunEvents, type RunEvent } from "../../_shared/lib/run-events.ts";
 import { answerQuestion, listQuestions, pendingQuestions } from "../../_shared/lib/run-questions.ts";
+import { RunMessageRefusal, sendRunMessage } from "../../_shared/lib/run-messages.ts";
+import { messageDelivery, runtimeOfJob } from "../../_shared/lib/run-message-delivery.ts";
+import { briefProblems, parseWorkBrief } from "../lib/work-brief.ts";
 import {
   getJob, JOB_STILL_RUNNING_EXIT, JOB_WAIT_DEFAULT_S, JOB_WAIT_MAX_S, jobOutcome, listJobs, openJobStore, refreshJob, waitJob, type Job, type JobStatus,
 } from "../../_shared/lib/job-store.ts";
@@ -37,6 +42,8 @@ const USAGE = [
   "  events <id> [--follow] [--timeout <s>] [--json]   what the run did, in order; --follow waits for more until it ends",
   "  questions <id> [--json]                      what the run asks the person, answered or not",
   "  answer <id> <question-id> <answer...>        answer one of them; the worker goes on with it",
+  "  tell <id> <message...> [--brief-file <f>] [--json]   tell the work under way something it reads at its next step;",
+  "                                               --brief-file: the brief rewritten, which the delivery is then judged by",
   "",
   "A running job with a question nobody answered yet is in state waiting_on_person.",
   "Exit codes of wait: the dispatch's own when it ended (0 delivered, 1 failed, 2 withheld, 3 indeterminate,",
@@ -242,6 +249,38 @@ if (cmd === "answer") {
   if (json) console.log(JSON.stringify({ ok: won, job_id: job.id, answer: standing }));
   else say(won ? `Answered. The run goes on with: ${standing.answer}` : `Already answered (${standing.by === "person" ? "by the person" : "by its default"}): ${standing.answer}`);
   process.exit(won ? EXIT.OK : EXIT.CONFIRMATION_REQUIRED);
+}
+
+if (cmd === "tell") {
+  const db = store();
+  const job = needJob(db);
+  // NIRVANA_MESSAGE: for an app that must not put the person's free text on a
+  // command line a shell reads (a .cmd shim on Windows).
+  const text = (positional.length > 2 ? positional.slice(2).join(" ") : process.env.NIRVANA_MESSAGE ?? "").trim();
+  if (!text) fail(`usage: nrv job tell <id> <message...> [--brief-file <file>]  (or the message in NIRVANA_MESSAGE)`, EXIT.INVALID_ARGS);
+  if (job.status !== "running" || !job.run_dir) fail(`job tell: job ${job.id} is not running; a change to what it delivered is a revision: nrv revise ${job.project ?? "<project>"} "<change>"`, EXIT.INVALID_ARGS);
+  let brief: string | null = null;
+  if (flags["brief-file"] !== undefined) {
+    if (typeof flags["brief-file"] !== "string") fail("job tell: --brief-file takes the file of the rewritten brief", EXIT.INVALID_ARGS);
+    try { brief = fs.readFileSync(flags["brief-file"] as string, "utf8"); } catch (e) { fail(`job tell: cannot read ${flags["brief-file"]}: ${(e as Error).message}`, EXIT.INVALID_ARGS); }
+    if (!brief!.trim()) fail(`job tell: ${flags["brief-file"]} is empty`, EXIT.INVALID_ARGS);
+    const problems = briefProblems(parseWorkBrief(brief!));
+    if (problems.length) console.error(`⚠ ${flags["brief-file"]}: ${problems.join("; ")} (\`nrv brief check\` says what the template needs)`);
+  }
+  const via = typeof flags.via === "string" && /^[a-z][a-z0-9-]{0,30}$/.test(flags.via) ? flags.via : "cli";
+  let sent;
+  try {
+    sent = sendRunMessage(job.run_dir!, { text, via, brief, job: job.id });
+  } catch (e) {
+    fail(`job tell: ${e instanceof RunMessageRefusal ? e.message : (e as Error).message}`, EXIT.INVALID_ARGS);
+  }
+  const delivery = messageDelivery(runtimeOfJob(job));
+  if (json) console.log(JSON.stringify({ ok: true, job_id: job.id, message: sent, delivery }));
+  else {
+    say(`Sent to job ${job.id}${sent!.brief ? ", with its brief rewritten: the delivery is judged by it now" : ""}.`);
+    say(delivery.how);
+  }
+  process.exit(EXIT.OK);
 }
 
 console.error(USAGE);

@@ -159,7 +159,7 @@ describe("nrv mcp: the protocol", () => {
     expect((await client.request("ping")).result).toEqual({});
     const list = await client.request("tools/list", {}, "\r\n");
     expect(list.result.resultType).toBeUndefined();
-    expect(list.result.tools.map((t: any) => t.name)).toEqual(["find", "dispatch", "skill_search", "skill_get", "job_status", "job_wait", "job_cancel", "job_list", "revise", "team_cost", "lessons_list", "lessons_accept", "lessons_reject", "approval_wait"]);
+    expect(list.result.tools.map((t: any) => t.name)).toEqual(["find", "dispatch", "skill_search", "skill_get", "job_status", "job_wait", "job_cancel", "job_tell", "job_list", "revise", "team_cost", "lessons_list", "lessons_accept", "lessons_reject", "approval_wait"]);
     for (const t of list.result.tools) {
       expect(t.inputSchema.type).toBe("object");
       expect(t.description.length).toBeGreaterThan(40);
@@ -174,7 +174,7 @@ describe("nrv mcp: the protocol", () => {
     expect(discover.result._meta["io.modelcontextprotocol/serverInfo"].name).toBe("nirvana");
     const list = await client.request("tools/list", { _meta: MODERN });
     expect(list.result.resultType).toBe("complete");
-    expect(list.result.tools).toHaveLength(14);
+    expect(list.result.tools).toHaveLength(15);
     expect(typeof list.result.ttlMs).toBe("number");
     const bad = await client.request("tools/list", { _meta: { "io.modelcontextprotocol/protocolVersion": "1900-01-01" } });
     expect(bad.error.code).toBe(-32022);
@@ -243,6 +243,18 @@ describe("nrv mcp: dispatch as a job", () => {
     await Bun.sleep(1500);
     expect(client.answers.has(String(pending.id))).toBe(false);
 
+    // While it runs, the person can tell it something: it is kept in the run folder for the worker's next step.
+    let told = await client.call("job_tell", { job_id: id, message: "Close it in euros, not dollars." });
+    for (let i = 0; i < 40 && told.isError; i++) {
+      await Bun.sleep(250);
+      told = await client.call("job_tell", { job_id: id, message: "Close it in euros, not dollars." });
+    }
+    expect(told.isError, text(told)).toBeUndefined();
+    expect(told.structuredContent.message.text).toBe("Close it in euros, not dollars.");
+    expect(told.structuredContent.message.via).toBe("mcp");
+    expect(told.structuredContent.delivery.live).toBe(true);
+    expect(text(told)).toContain("Claude Code reads it");
+
     const c = await client.call("job_cancel", { job_id: id });
     expect(c.isError).toBeUndefined();
     expect(c.structuredContent.status).toBe("cancelled");
@@ -251,6 +263,9 @@ describe("nrv mcp: dispatch as a job", () => {
     expect(text(w)).toContain("cancelled");
     const again = await client.call("job_cancel", { job_id: id });
     expect(text(again)).toContain("Nothing to cancel");
+    const late = await client.call("job_tell", { job_id: id, message: "One more thing." });
+    expect(late.isError).toBe(true);
+    expect(text(late)).toContain("is not running");
   }, 120_000);
 
   test("a revision that changed no file says so, never that it did not start", async () => {

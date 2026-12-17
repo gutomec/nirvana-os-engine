@@ -30,6 +30,8 @@ import { teamProjectFolder, writeTeamCost } from "../../_shared/lib/team-cost.ts
 import { endJob, jobLogFile, jobLogTail, startDetachedJob } from "./job-launch.ts";
 import { APPROVAL_TIMEOUT_MIN, approvalsSkipped, approvalState, askApproval, askToolUse, botCaller, claimStart, grantedForCall, grantForCall, toolUseState, withoutBotEnv, type BotCaller } from "./bot-approval.ts";
 import { appendRunEvent } from "../../_shared/lib/run-events.ts";
+import { RunMessageRefusal, sendRunMessage } from "../../_shared/lib/run-messages.ts";
+import { messageDelivery, runtimeOfJob } from "../../_shared/lib/run-message-delivery.ts";
 import { connectorLabel, connectorOfTool, connectorToolPrefix } from "../../_shared/lib/bot-connectors.ts";
 import { readBot } from "../../_shared/lib/nirvana-bots.ts";
 import { pidAlive } from "./run-ledger.ts";
@@ -65,6 +67,7 @@ export const SERVER_INSTRUCTIONS = [
   "Then `dispatch` starts the work as a background job and returns its job_id at once. The work goes on if this server stops.",
   `Wait with \`job_wait\` (it returns within ${TOOL_MAX_WAIT_S} s); while it says running, call it again with the same job_id. \`job_status\` shows where a job is, \`job_cancel\` ends it, \`job_list\` lists the newest.`,
   "`skill_search` and `skill_get` find and open Agent Skills from the person's catalog, without installing them; `dispatch` takes skills for a run.",
+  "Work still running is changed with `job_tell`: the worker reads the message at its next step, in the session it works in, and a brief rewritten with it is what the delivery is judged by. Do not wait for the end to ask for the change.",
   "A delivered project is changed with `revise` (project id and the change), never by editing its files yourself. `team_cost` totals what a team's project cost.",
   "A revised run proposes lessons for the seats that worked on it: `lessons_list` shows them, and only the person decides with `lessons_accept` or `lessons_reject`.",
 ].join(" ");
@@ -148,6 +151,21 @@ export const TOOLS: ToolDef[] = [
     description: "End a running job and every process it started, and close its run. Files it already wrote stay. Use it only when the person asks to stop the work.",
     inputSchema: { type: "object", properties: { job_id: jobIdProp }, required: ["job_id"], additionalProperties: false },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: "job_tell",
+    title: "Tell a running job something",
+    description: "Tell work that is still running something the person wants changed or added, so it changes course now instead of after it ends. The worker reads it at its next step, in the session it is working in (Claude Code, Codex and Antigravity; other runtimes not before the end, and the answer says so). When the change alters what is delivered or what it must prove, also pass the whole brief rewritten in `brief`: the delivery is judged by it. Same as `nrv job tell`.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        job_id: jobIdProp,
+        message: { type: "string", minLength: 1, description: "What should change, in the person's words, with what they settled about it." },
+        brief: { type: "string", description: "The whole brief rewritten, when what is delivered or its Done when changes. Left out, the brief stays as it was." },
+      },
+      required: ["job_id", "message"], additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   },
   {
     name: "job_list",
@@ -595,6 +613,22 @@ function toolJobCancel(args: Record<string, unknown>): ToolResult {
   return ok(`Job ${job.id} cancelled: its processes were ended${job.project ? ` and its run ${job.project} closed` : ""}. Files it already wrote stay where they are.`, jobSummary(after));
 }
 
+function toolJobTell(args: Record<string, unknown>): ToolResult {
+  const job = needJob(args);
+  if (isResult(job)) return job;
+  const text = typeof args.message === "string" ? args.message.trim() : "";
+  if (!text) return toolError("message is empty: say what should change.");
+  if (job.status !== "running" || !job.run_dir) return toolError(`Job ${job.id} is not running (${jobOutcome(job).line}). A change to what it delivered is a revision: revise, with its project id.`);
+  const brief = typeof args.brief === "string" && args.brief.trim() ? args.brief : null;
+  try {
+    const sent = sendRunMessage(job.run_dir, { text, via: "mcp", brief, job: job.id });
+    const delivery = messageDelivery(runtimeOfJob(job));
+    return ok(`Sent to job ${job.id}${sent.brief ? ", with its brief rewritten: the delivery is judged by it now" : ""}. ${delivery.how}`, { job: jobSummary(job), message: sent, delivery });
+  } catch (e) {
+    return toolError(e instanceof RunMessageRefusal ? e.message : (e as Error).message);
+  }
+}
+
 function toolJobList(args: Record<string, unknown>): ToolResult {
   const status = typeof args.status === "string" ? args.status as JobStatus : undefined;
   if (status && !["running", "finished", "cancelled", "lost"].includes(status)) return toolError("status is running, finished, cancelled or lost.");
@@ -687,6 +721,7 @@ export async function callTool(name: string, args: Record<string, unknown>, ctx:
     case "job_status": { const j = needJob(args); return isResult(j) ? j : ok(describeJob(j), jobSummary(j)); }
     case "job_wait": return toolJobWait(args, ctx);
     case "job_cancel": return toolJobCancel(args);
+    case "job_tell": return toolJobTell(args);
     case "job_list": return toolJobList(args);
     case "revise": return toolRevise(args, ctx);
     case "team_cost": return toolTeamCost(args, ctx);

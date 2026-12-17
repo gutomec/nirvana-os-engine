@@ -20,6 +20,11 @@
  * answer-only call such as a router (`NIRVANA_ANSWER_ONLY`) only returns a
  * decision. The hook runs before EVERY model call, so there it would cost a
  * process start per call and send a context that only contradicts the brief.
+ *
+ * One thing does reach a dispatched worker: what the person told its run while
+ * it works (run-messages.ts). A worker in a run folder (NIRVANA_RUN_WORKSPACE)
+ * gets the run's messages as the same transient message, re-sent before every
+ * model call because a transient message is not kept; with none, nothing.
  */
 
 import * as fs from "node:fs";
@@ -97,7 +102,29 @@ export function engineChild(env: NodeJS.ProcessEnv = process.env): boolean {
   return !!(env.NIRVANA_DISPATCH_DEPTH ?? "").trim() || !!(env.NIRVANA_ANSWER_ONLY ?? "").trim();
 }
 
+/** An Antigravity worker of a run: the messages the person sent the run, every call. */
+async function agyWorkerMain(workspace: string) {
+  const raw = await readStdin();
+  let payload: any = {};
+  try { payload = raw ? JSON.parse(raw) : {}; } catch { /* tolerate */ }
+  const { allMessages, claimUndelivered, deliveryText, markRead, messageFolders } = await import("../lib/run-messages.ts");
+  const folders = messageFolders(workspace);
+  const items = allMessages(folders);
+  if (items.length) {
+    console.log(JSON.stringify({ injectSteps: [{ ephemeralMessage: deliveryText(items) }] }));
+    // Re-sent each call, but read once: the run's events say so the first time.
+    const id = [payload.conversationId, payload.conversation_id, payload.sessionId, payload.session_id].find((v) => typeof v === "string" && v);
+    const session = id ?? `pid-${process.ppid}`;
+    const fresh = claimUndelivered(folders, session);
+    if (fresh.length) markRead(fresh, "antigravity-cli", session);
+  }
+  process.exit(0);
+}
+
 if (import.meta.main) {
-  if (process.argv.includes("--agy") && !engineChild()) agyMain().catch(() => process.exit(0));
+  const workspace = process.env.NIRVANA_RUN_WORKSPACE;
+  if (!process.argv.includes("--agy")) process.exit(0);
+  else if (!engineChild()) agyMain().catch(() => process.exit(0));
+  else if (workspace && !(process.env.NIRVANA_ANSWER_ONLY ?? "").trim()) agyWorkerMain(workspace).catch(() => process.exit(0));
   else process.exit(0);
 }

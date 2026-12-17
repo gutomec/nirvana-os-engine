@@ -6,6 +6,15 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.34 — 2026-12-16
+
+O trabalho que já está rodando pode receber um recado. Quando a pessoa se lembra, no meio do trabalho, de algo que ele precisa, o `nrv job tell` entrega isso ao trabalhador. Ele lê no passo seguinte, na mesma sessão em que está trabalhando, em vez de terminar o brief antigo e pagar de novo por uma revisão. Um brief reescrito junto com a mudança passa a ser o que a entrega deve cumprir.
+
+- **`nrv job tell <id> "<mudança>"`.** `_shared/lib/run-messages.ts`: o recado fica em `_MESSAGES/` na pasta do run. Também pode vir de `NIRVANA_MESSAGE`, para um app que mantém texto livre fora da linha de comando. Com `--brief-file` vai o brief reescrito inteiro, e os eventos do run registram `message.sent`. O comando diz se o recado chega ao trabalho antes do fim, conforme o runtime do job (`run-message-delivery.ts`). São no máximo 20 recados por run, de até 8000 caracteres cada. Um job que já terminou é recusado, e o comando indica o `nrv revise`.
+- **Lido no passo seguinte, na mesma sessão.** Claude Code: cada trabalhador que o engine inicia numa pasta de run ganha um hook PostToolUse no próprio arquivo de configurações (`run-messages-hook.ts`), nunca nas configurações da pessoa. O modelo lê o `additionalContext` desse hook depois da ferramenta que está usando. Codex: o hook de auditoria `post codex`, já confiável, responde do mesmo jeito, depois do próximo comando ou da próxima mudança de arquivo. Antigravity: o hook PreInvocation, que antes se calava num trabalhador, agora entrega os recados do run antes de cada chamada do modelo. No Claude Code e no Codex cada recado chega uma vez por sessão, e os eventos do run registram `message.read`. Um despacho aninhado no run também recebe os recados do run. Os outros runtimes não recebem recados enquanto trabalham, e o comando avisa.
+- **O gate julga o brief como ele está agora.** A entrega e a revisão solo leem o brief mais novo enviado com um recado, seguido dos recados mandados depois dele, que valem por cima dele onde divergem. Antes, o juiz lia o brief do começo e reprovava a própria mudança que a pessoa pediu, e as rodadas de revisão a desfaziam. Num run real, páginas reescritas sobre montanhas, como pedido, voltaram a ser sobre o mar.
+- **`job_tell` no `nrv mcp`.** A mesma coisa para qualquer host de agentes, com `message` e um `brief` opcional.
+
 ## 0.19.33 — 2026-12-16
 
 As configurações de um app hospedeiro decidem em que runtime o trabalho roda. O Nirvana Desktop as grava em `~/.nirvana/runtime-policy.json`: o trabalho roda de onde vem, no runtime do melhor modelo ou do mais barato, ou pelas regras da própria pessoa. Enquanto esse arquivo existe, ele prevalece sobre as regras USE_* do `.env` e sobre `execution.default_runtime`, que podiam mandar o trabalho de uma conversa no Claude Code para um runtime que ninguém escolheu ali.

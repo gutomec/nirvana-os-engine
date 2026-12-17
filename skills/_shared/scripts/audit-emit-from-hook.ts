@@ -55,6 +55,7 @@ import { findProjectRoot } from "../lib/project-root.js";
 import { appendRunEvent } from "../lib/run-events.ts";
 import { RUN_WORKSPACE_ENV } from "../lib/run-workspace.ts";
 import { currentSeat } from "../lib/run-seat.ts";
+import { claimUndelivered, deliveryText, markRead, messageFolders } from "../lib/run-messages.ts";
 
 const NIRVANA_PROJECT_ROOT = process.env.NIRVANA_PROJECT_ROOT || "";
 
@@ -232,6 +233,19 @@ async function main() {
       actor: { kind: "worker", id: process.env.NIRVANA_HOST_RUNTIME || hostLabel.replace(/-hook$/, "") },
       data: { tool, ...(detail ? { detail: detail.slice(0, 200) } : {}), ...(seat ? { seat } : {}) },
     });
+  }
+
+  // Codex: what the person told the run while it works reaches this session
+  // now, as context its model reads before the next step (run-messages.ts).
+  // Only here: Claude Code's audit hooks run async, so whatever they print is
+  // dropped; its workers get the messages from their own settings file.
+  if (runFolder && stage === "post" && hostLabel === "codex-hook") {
+    const session = typeof payload.session_id === "string" && payload.session_id ? payload.session_id : `pid-${process.ppid}`;
+    const items = claimUndelivered(messageFolders(runFolder), session);
+    if (items.length) {
+      process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: deliveryText(items) } }));
+      markRead(items, "codex", session);
+    }
   }
 
   // Decide if we should record

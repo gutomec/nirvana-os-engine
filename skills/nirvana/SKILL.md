@@ -270,11 +270,15 @@ file it lists exist, totals the cost and tells the user (a desktop notice, plus
 A dispatch of yours that may outlast a command time limit of your runtime
 works the same way: `nrv dispatch … --exec --detach` prints a job id at once,
 `nrv job wait <id>` returns within 540 s, `nrv job status <id>` and
-`nrv job cancel <id>` look and stop.
+`nrv job cancel <id>` look and stop. When the user remembers something the
+work under way needs, do not wait for the end: `nrv job tell <id> "<change>"`
+reaches the worker at its next step, in its own session, and
+`--brief-file <file>` with the brief rewritten whole changes what the gate
+judges by.
 
 The engine is also an MCP server, `nrv mcp`, with the same work as tools:
 `find`, `dispatch` (returns a job id at once), `job_wait` (at most 45 s; while
-it says running, call it again), `job_status`, `job_cancel`, `job_list`,
+it says running, call it again), `job_status`, `job_cancel`, `job_tell` (a change for the work under way), `job_list`,
 `revise`, `team_cost` and `lessons_list` / `lessons_accept` / `lessons_reject`
 (the lessons a revised run proposes; only the user accepts one). When the user asks to use Nirvana through MCP, or to
 make it available in Claude Code, Codex or Hermes, run

@@ -25,6 +25,8 @@
 //   · the run folder in its environment (RUN_WORKSPACE_ENV), so a dispatch
 //     started from inside this run (only an orchestrator may start one) nests
 //     inside it (nestedOutputsBase) instead of becoming a sibling.
+//   · on claude-code, a hook in its own settings file that hands it, at its
+//     next step, what the person tells the run while it works (run-messages.ts).
 //
 // Moving the cwd has one cost that is paid back here: Claude Code loads a
 // project's `.claude/settings.json` from the cwd only, with no parent fallback,
@@ -163,6 +165,20 @@ export function contractPointer(runtime: string, workspace: string, projectRoot:
   return ` The project's instructions are in ${contract}: read them before you start.`;
 }
 
+/** The hook that hands a Claude Code worker the messages of its run (run-messages.ts). */
+export const RUN_MESSAGES_HOOK_SCRIPT = path.join(import.meta.dir, "..", "scripts", "run-messages-hook.ts");
+
+/**
+ * The hooks a Claude Code worker gets in its own settings file, beside the
+ * person's (Claude Code runs the hooks of every settings source): after each
+ * tool call, the messages of its run it has not had. Run by the bun that runs
+ * the engine, so a PATH without bun does not lose them.
+ */
+export function runMessagesHooks(bun: string = process.execPath): { PostToolUse: Array<{ hooks: Array<{ type: "command"; command: string; timeout: number }> }> } {
+  const runner = /^bun(\.exe)?$/i.test(path.basename(bun)) ? bun : "bun";
+  return { PostToolUse: [{ hooks: [{ type: "command", command: `"${runner}" "${RUN_MESSAGES_HOOK_SCRIPT}" claude-code`, timeout: 10 }] }] };
+}
+
 type Confinable = {
   runtime: string;
   cwd: string;
@@ -203,7 +219,11 @@ export function confineToWorkspace<T extends Confinable>(opts: T): { opts: T; cl
   };
   let file: string | null = null;
   if (opts.runtime === "claude-code" && !opts.claudeSettings) {
-    const settings = fenceSettings(workspace, projectRoot, process.platform);
+    const fence = fenceSettings(workspace, projectRoot, process.platform);
+    // A worker (it has a directive; a judge or a router has none) also reads,
+    // at its next step, what the person tells its run while it works.
+    const hooks = opts.appendSystemPrompt ? runMessagesHooks() : null;
+    const settings = fence || hooks ? { ...(fence ?? {}), ...(hooks ? { hooks } : {}) } : null;
     if (settings) {
       const written: string = path.join(os.tmpdir(), `${FENCE_FILE_PREFIX}${Date.now()}-${Math.random().toString(36).slice(2)}.json`);
       fs.writeFileSync(written, JSON.stringify(settings, null, 2), "utf8");
