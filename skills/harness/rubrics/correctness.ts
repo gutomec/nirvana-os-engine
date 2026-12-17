@@ -9,11 +9,6 @@ export async function evaluate(args: { artifact: string; content: string; offlin
   const fix_list: string[] = [];
   let score = 1.0;
 
-  if (content.length < 200) {
-    fix_list.push("Artifact is too short (< 200 bytes) — looks like a stub.");
-    score -= 0.5;
-  }
-
   // Placeholder density. Markers are UPPERCASE conventions and are matched
   // case-SENSITIVELY on purpose: the old /i flag made the marker TODO match
   // the Portuguese word "todo" ("todo o tráfego"), failing any dense PT-BR
@@ -29,6 +24,18 @@ export async function evaluate(args: { artifact: string; content: string; offlin
   if (phPerKWord > 5) {
     fix_list.push(`Too many placeholders (${placeholders} in ${wordCount} words = ${phPerKWord.toFixed(1)}/Kword). Resolve TODOs/TBDs.`);
     score -= 0.3;
+  }
+
+  // A stub on its face: nothing in it, or a short file holding a placeholder.
+  // Size alone is not one. A one-line answer, a verse or the single word a
+  // brief asked for is short and finished, and this rubric cannot read the
+  // brief to tell them apart: only the judge can. Failing every file under
+  // 200 bytes sent finished short pages back for correction rounds that
+  // padded them (Codex, 2026-12-16, while its judge could not run).
+  const stub = wordCount === 0 || (content.length < 200 && placeholders > 0);
+  if (stub) {
+    fix_list.push(wordCount === 0 ? "The file is empty." : "A short file that holds a placeholder (TODO, TBD, [insert…]) — looks like a stub.");
+    score -= 0.5;
   }
 
   // Structure presence (for prose). Headings are ONE form of structure, not
@@ -60,7 +67,7 @@ export async function evaluate(args: { artifact: string; content: string; offlin
   }
 
   score = Math.max(0, Math.min(1, score));
-  const passed = score >= 0.65 && content.length >= 200;
+  const passed = score >= 0.65 && !stub;
 
   return {
     name: "correctness",

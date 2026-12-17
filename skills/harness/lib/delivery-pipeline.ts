@@ -357,6 +357,10 @@ export interface GateFail {
   findings?: GateFinding[];
   /** The issues of the judge's `high` critique items. */
   materialIssues?: string[];
+  /** The judge was asked to grade this file and gave no verdict, so the
+   *  heuristic rubrics decided it without reading the brief: why, as the gate
+   *  said it (`judge_no_verdict`). */
+  judgeNoVerdict?: string;
 }
 
 export interface GateRun {
@@ -451,8 +455,25 @@ function gateFailOf(file: string, v: any): GateFail {
   }
   if (!v) findings.push({ rubric: "gate", reasoning: "the gate printed no verdict for this file", fixes: [], serious: false });
   const high = Array.isArray(v?.critique) ? v.critique.filter((c: any) => c?.severity === "high") : [];
-  return { file, fixes, failedRubrics, material: high.length > 0, findings, materialIssues: high.map((c: any) => String(c?.issue ?? "")).filter(Boolean) };
+  const noVerdict = Array.isArray(v?.judge_no_verdict?.reasons) ? v.judge_no_verdict.reasons.map(String).join("; ") : "";
+  return {
+    file, fixes, failedRubrics, material: high.length > 0, findings, materialIssues: high.map((c: any) => String(c?.issue ?? "")).filter(Boolean),
+    ...(noVerdict ? { judgeNoVerdict: noVerdict } : {}),
+  };
 }
+
+/** The failed files the heuristics decided because the judge gave no verdict,
+ *  relative to the outputs root, with the reason. */
+export function judgeNoVerdictFiles(run: Pick<GateRun, "fails">, outputsRoot: string): Array<{ file: string; reason: string }> {
+  return run.fails.filter(fl => fl.judgeNoVerdict).map(fl => ({
+    file: (path.relative(outputsRoot, fl.file) || path.basename(fl.file)).replace(/\\/g, "/"),
+    reason: fl.judgeNoVerdict!,
+  }));
+}
+
+/** What a correction, the findings and the reservations say under a file the
+ *  heuristics decided in the judge's place. */
+export const JUDGE_NO_VERDICT_NOTE = "The judge gave no verdict on this file, so these points come from offline rules that do not read the brief.";
 
 /** Run the quality gate over each artifact; collect fix lists for failures.
  * Accepts a bare script path (legacy signature, offline heuristics) or full
@@ -835,6 +856,10 @@ export interface DeliveryStatus {
   gate: "pass" | "not_assessed" | "fail" | "skipped";
   /** Only with gate `not_assessed`: each file the judge could not assess, and why. */
   not_assessed?: Array<{ file: string; reason: string }>;
+  /** Only when the gate failed files its judge gave no verdict on: the
+   *  heuristics decided each of them without reading the brief, and why the
+   *  judge did not. */
+  judge_no_verdict?: Array<{ file: string; reason: string }>;
   /** The choices the brief did not make (own-calls.ts): the brief's "(assumed)"
    *  decisions and the assumptions and premises written in the deliverables,
    *  each with its file and line. Changing one is an ordinary revision. */
@@ -909,6 +934,12 @@ export function gateRoundBlock(o: {
   const lines = [`### Round ${o.round}${o.round === 0 ? " (first gate)" : ` (after correction ${o.round})`} · ${o.pass ? "PASS" : "FAIL"} · ${new Date().toISOString()}`, ""];
   if (o.pass) { lines.push("No findings."); return lines.join("\n"); }
   lines.push(`${o.serious} serious finding(s).`, "");
+  const noVerdict = judgeNoVerdictFiles(o.run, o.outputsRoot);
+  if (noVerdict.length) {
+    lines.push("The judge gave no verdict on these files, so the offline rules decided them without reading the brief:", "");
+    for (const n of noVerdict) lines.push(`- \`${n.file}\`: ${clip(n.reason)}`);
+    lines.push("");
+  }
   const entries = o.run.fails.flatMap(fl => {
     const rel = (path.relative(o.outputsRoot, fl.file) || path.basename(fl.file)).replace(/\\/g, "/");
     const found = fl.findings ?? fl.failedRubrics.map(rubric => ({ rubric, reasoning: "", fixes: [], serious: SERIOUS_RUBRICS.has(rubric) }));
@@ -1084,6 +1115,8 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
   let sealed = false;
   // Set once the last gate round is known: the files the judge could not assess.
   let notAssessedFiles: Array<{ file: string; reason: string }> = [];
+  /** The failed files of the last round the heuristics decided in the judge's place. */
+  let noVerdictFiles: Array<{ file: string; reason: string }> = [];
   const reservationsOnDisk = (): string | null => {
     const file = path.join(args.outputsRoot, "_QA-RESERVATIONS.md");
     return fs.existsSync(file) ? file : null;
@@ -1106,6 +1139,7 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
       state: res.state,
       gate: !gateRan ? "skipped" : r.gateOutcome === "pass" || r.gateOutcome === "not_assessed" ? r.gateOutcome : "fail",
       ...(gateRan && r.gateOutcome === "not_assessed" ? { not_assessed: notAssessedFiles } : {}),
+      ...(gateRan && noVerdictFiles.length ? { judge_no_verdict: noVerdictFiles } : {}),
       serious: res.serious, reservations: res.reservations, exit_code: res.exitCode,
       ...revisionFields(args),
       ...(lastChecks.length ? { checks: lastChecks.map(c => ({ id: c.id, state: c.state, blocking: c.blocking })) } : {}),
@@ -1438,7 +1472,14 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
         ? ["A program checked the deliverables and these points are wrong (each line is one thing to fix; the same program runs again after your correction):",
           ...failedChecks.flatMap(c => [`  ${c.id} — ${c.description}:`, ...c.lines.map(l => `    - ${l}`)]), ""]
         : []),
-      ...ev.run.fails.flatMap(fl => [`File ${path.resolve(fl.file)}:`, ...fl.fixes.map(x => `  - ${x}`)]),
+      ...ev.run.fails.flatMap(fl => [
+        `File ${path.resolve(fl.file)}:`,
+        // Offline rules do not read the brief: a point that only goes against
+        // what it asked for is no defect, and padding or restructuring the
+        // file to silence it bends the work.
+        ...(fl.judgeNoVerdict ? [`  (${JUDGE_NO_VERDICT_NOTE} Fix each point that is a real defect, and a leaked secret or an invalid file always is. A point that only goes against what the brief asked for stays as the brief asked, and _DECISIONS.md says why.)`] : []),
+        ...fl.fixes.map(x => `  - ${x}`),
+      ]),
       ...(ev.claims.length
         ? ["Blocking criteria of the brief with no proof in _CLAIMS.json:", ...ev.claims.map(c => `  - ${c.id} (${c.description}): ${c.why}`)]
         : []),
@@ -1521,6 +1562,7 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
   gatedFiles = ev.files;
 
   notAssessedFiles = Object.entries(ev.run.notAssessed ?? {}).map(([f, reason]) => ({ file: path.relative(args.outputsRoot, f).replace(/\\/g, "/") || path.basename(f), reason }));
+  noVerdictFiles = judgeNoVerdictFiles(ev.run, args.outputsRoot);
   const gateOutcome = decideGateOutcome(ev.files, ev.pass, notAssessedFiles.length);
   const mode = gateModeOf(ev.run);
   const judgedFiles = Object.values(ev.run.modes).filter(m => m === "judge").length;
@@ -1544,7 +1586,13 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
     for (const n of notAssessedFiles) warn(`    ? ${shortLine(`${n.file}: ${n.reason}`)}`);
     emit("x_gate_not_assessed", { trace_id: args.pid, project_id: args.pid, business_slug: args.slug, files: ev.files.length, revisions: revUsed, mode, judged_files: judgedFiles, not_assessed: notAssessedFiles });
   } else {
-    emit("gate_failed", { trace_id: args.pid, project_id: args.pid, business_slug: args.slug, files: ev.files.length, revisions: revUsed, mode, judged_files: judgedFiles, serious: ev.serious.length, failed_rubrics: failedRubricNames(ev.run, ev.claims.length) });
+    // A fail the heuristics gave in the judge's place: what they flag was found
+    // without reading the brief, and the person reading the run must know it.
+    if (noVerdictFiles.length) {
+      warn(`  the judge gave no verdict on ${noVerdictFiles.length} failed file(s): the offline rules decided them without reading the brief (${noVerdictFiles.map(n => n.file).join(", ")})`);
+      for (const n of noVerdictFiles) warn(`    ? ${shortLine(`${n.file}: ${n.reason}`)}`);
+    }
+    emit("gate_failed", { trace_id: args.pid, project_id: args.pid, business_slug: args.slug, files: ev.files.length, revisions: revUsed, mode, judged_files: judgedFiles, serious: ev.serious.length, failed_rubrics: failedRubricNames(ev.run, ev.claims.length), ...(noVerdictFiles.length ? { judge_no_verdict: noVerdictFiles } : {}) });
   }
 
   const withhold = (verdict: DeliveryResult["gateOutcome"], why: { ceiling?: string; serious?: string[] }): DeliveryResult => {
@@ -1691,7 +1739,7 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
     "",
     "What the gate still flags — judge these points yourself; the QA verdict can also be the wrong side (over-strict rubric, contract mismatch):",
     "",
-    ...ev.run.fails.flatMap(fl => [`- ${path.basename(fl.file)}:`, ...fl.fixes.map(x => `  - ${x}`)]),
+    ...ev.run.fails.flatMap(fl => [`- ${path.basename(fl.file)}:`, ...(fl.judgeNoVerdict ? [`  - ${JUDGE_NO_VERDICT_NOTE} Why: ${shortLine(fl.judgeNoVerdict)}`] : []), ...fl.fixes.map(x => `  - ${x}`)]),
     "",
     `Iterate deliberately: nrv revise ${args.pid} "<fix instruction>"`,
     "",

@@ -6,6 +6,14 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.35 — 2026-12-17
+
+On Codex the quality judge gives its verdict again, and a delivery its judge did not look at says so. Outside a git repository or a folder Codex trusts, which is where a desktop project lives, `codex exec` refused the judge's read-only call before the model started. Every Codex run was then graded by the offline rules alone, which failed finished short files and sent them back for correction rounds that padded them, and the brief was never held against the delivery.
+
+- **The judge runs on Codex.** `_shared/lib/host-agent-driver.ts`: the light calls (the judge, the decisions) pass `--skip-git-repo-check`, as the worker always did. Without it, `codex exec -s read-only` answered "Not inside a trusted directory" in any folder that is not a git repository and that Codex does not trust, and the judge gave no verdict.
+- **A short file is no stub on its own.** `harness/rubrics/correctness.ts`: the offline rule failed every file under 200 bytes. It now fails only an empty file, or a short one that holds a placeholder (TODO, TBD, [insert…]). A one-line page or the single word a brief asked for passes: only the judge, which reads the brief, can tell a short answer from an unfinished one.
+- **A fail the judge did not give says so.** When the judge returns no verdict and the offline rules fail a file, the verdict carries `judge_no_verdict` with the reason. The delivery says it in each round of `_GATE-FINDINGS.md`, in `_QA-RESERVATIONS.md`, in the `gate_failed` event, in the run's log and in `judge_no_verdict[]` of `_STATUS.json`. The correction tells the worker that these points come from rules that do not read the brief: a point that only goes against what the brief asked for stays as asked, and `_DECISIONS.md` says why.
+
 ## 0.19.34 — 2026-12-16
 
 Work that is already running can be told something. When the person remembers what the work needs while it runs, `nrv job tell` hands it to the worker, which reads it at its next step, in the session it is working in, instead of finishing the old brief and paying again for a revision. A brief rewritten with the change is what the delivery is judged by.

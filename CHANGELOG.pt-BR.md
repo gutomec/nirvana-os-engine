@@ -6,6 +6,14 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.35 — 2026-12-17
+
+No Codex, o juiz de qualidade volta a dar o veredito, e uma entrega que o juiz não olhou passa a dizer isso. Fora de um repositório git ou de uma pasta em que o Codex confia, que é onde fica um projeto do app, o `codex exec` recusava a chamada somente leitura do juiz antes de o modelo começar. Todo run no Codex era então avaliado só pelas regras offline, que reprovavam arquivos curtos já prontos e os mandavam para rodadas de correção que os enchiam de texto, e o brief nunca era comparado com a entrega.
+
+- **O juiz roda no Codex.** `_shared/lib/host-agent-driver.ts`: as chamadas leves (o juiz, as decisões) passam `--skip-git-repo-check`, como o trabalhador sempre passou. Sem a flag, o `codex exec -s read-only` respondia "Not inside a trusted directory" em qualquer pasta que não fosse repositório git nem pasta confiável do Codex, e o juiz não dava veredito.
+- **Arquivo curto não é rascunho só por ser curto.** `harness/rubrics/correctness.ts`: a regra offline reprovava todo arquivo com menos de 200 bytes. Agora ela reprova só arquivo vazio, ou curto com um marcador de rascunho (TODO, TBD, [insert…]). Uma página de uma linha ou a única palavra que o brief pediu passam: só o juiz, que lê o brief, distingue uma resposta curta de uma inacabada.
+- **Uma reprovação que não veio do juiz diz isso.** Quando o juiz não dá veredito e as regras offline reprovam um arquivo, o veredito leva `judge_no_verdict` com o motivo. A entrega diz isso em cada rodada do `_GATE-FINDINGS.md`, no `_QA-RESERVATIONS.md`, no evento `gate_failed`, no log do run e em `judge_no_verdict[]` do `_STATUS.json`. A correção avisa o trabalhador de que esses pontos vêm de regras que não leem o brief: um ponto que só contraria o que o brief pediu fica como foi pedido, e o `_DECISIONS.md` explica o motivo.
+
 ## 0.19.34 — 2026-12-16
 
 O trabalho que já está rodando pode receber um recado. Quando a pessoa se lembra, no meio do trabalho, de algo que ele precisa, o `nrv job tell` entrega isso ao trabalhador. Ele lê no passo seguinte, na mesma sessão em que está trabalhando, em vez de terminar o brief antigo e pagar de novo por uma revisão. Um brief reescrito junto com a mudança passa a ser o que a entrega deve cumprir.
