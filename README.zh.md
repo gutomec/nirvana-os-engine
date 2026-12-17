@@ -52,7 +52,7 @@ Nirvana-OS 是一个 Bun 原生、与运行时无关的多 agent 系统。它运
 
 ## 安装
 
-本 README 描述的是 0.19.35，即当前的**稳定版**，本页顶部的一行命令安装的就是它。不需要 Node。如果缺少 [Bun](https://bun.sh)，两个安装器都会在不使用 sudo、也不需要管理员权限的情况下把它装进你的用户目录（`~/.bun`），然后继续。
+本 README 描述的是 0.19.36，即当前的**稳定版**，本页顶部的一行命令安装的就是它。不需要 Node。如果缺少 [Bun](https://bun.sh)，两个安装器都会在不使用 sudo、也不需要管理员权限的情况下把它装进你的用户目录（`~/.bun`），然后继续。
 
 运行之前：
 
@@ -69,7 +69,7 @@ Nirvana-OS 是一个 Bun 原生、与运行时无关的多 agent 系统。它运
 - Claude Code、Antigravity 和 Codex 中的审计 hook；
 - 空的内容文件夹 `~/squads`、`~/businesses` 和 `~/businesses/_library/dna`。
 
-再次运行是安全的。**关闭终端并打开一个新终端**，让 `nrv` 出现在你的 PATH 上，然后用 `nrv --version` 检查；它会显示 `0.19.35`。接着对你的 agent 说：*“检查 Nirvana-OS 是否安装正确。”* 它会运行 `nrv doctor`。退出码 1 表示只有警告；退出码 2 会列出失败的项目。
+再次运行是安全的。**关闭终端并打开一个新终端**，让 `nrv` 出现在你的 PATH 上，然后用 `nrv --version` 检查；它会显示 `0.19.36`。接着对你的 agent 说：*“检查 Nirvana-OS 是否安装正确。”* 它会运行 `nrv doctor`。退出码 1 表示只有警告；退出码 2 会列出失败的项目。
 
 通过 `curl | bash` 运行时，安装器不会提问。要在安装时选择性能档位，把它传进去：把末尾的 `bash` 换成 `bash -s -- --profile=balanced`。你也可以之后让你的 agent 来设置（见[设置](#设置)）。
 
@@ -177,7 +177,7 @@ Pack 是在 [squads.sh](https://squads.sh/en/packs) 上出售的精选公司、s
 
 让你的 agent 更新 Nirvana-OS，或者运行 `nrv update`。它会先备份 `~/.nirvana/skills`，并保留你的设置和内容。`nrv update --check` 会说出它将安装哪个版本，但不做任何改动。
 
-更新永远不会把引擎降到更旧的版本。稳定版引擎只会升到更新的稳定版，所以 0.14 的引擎会升到 0.19.35。beta 版会升到最新的更高版本，无论是 beta 还是稳定版，所以 beta 会变成它之后发布的稳定版。引擎更新后，`nrv update` 还会检查每一个带许可的已安装 pack，并在有新版本时告诉你。
+更新永远不会把引擎降到更旧的版本。稳定版引擎只会升到更新的稳定版，所以 0.14 的引擎会升到 0.19.36。beta 版会升到最新的更高版本，无论是 beta 还是稳定版，所以 beta 会变成它之后发布的稳定版。引擎更新后，`nrv update` 还会检查每一个带许可的已安装 pack，并在有新版本时告诉你。
 
 ## Beta 版
 
@@ -209,11 +209,11 @@ $env:NIRVANA_ENGINE_URL='https://github.com/gutomec/nirvana-os-engine/releases/d
 
 | 档位 | 推理投入 | 每个 worker 的上下文上限 | 评审 | worker 的视觉检查 |
 |---|---|---|---|---|
-| `max` | xhigh | 无（运行时默认） | 每次交付，最多两轮 | 开启 |
-| `balanced` | high | 400k tokens | 规则要求时 | 关闭 |
+| `max` | 沿用你的 | 无（运行时默认） | 每次交付，最多两轮 | 开启 |
+| `balanced` | 沿用你的 | 400k tokens | 规则要求时 | 关闭 |
 | `economy` | medium | 200k tokens | 仅在请求时 | 关闭 |
 
-档位从不挑选模型；那由你的运行时自己的配置决定。你显式更改的设置优先于档位。`nrv config list` 会显示每一项设置、它的值以及它的来源。完整参考见 [docs/configuration.md](./docs/configuration.md)。档位只从 0.15 起才有。
+档位从不挑选模型；那由你的运行时自己的配置决定。`max` 和 `balanced` 也不挑选推理投入：**沿用你的**指工作在同一运行时（Claude Code、Codex）上运行时，沿用启动它的会话的推理投入；否则使用你的运行时自己的配置。你显式更改的设置优先于档位。`nrv config list` 会显示每一项设置、它的值以及它的来源。完整参考见 [docs/configuration.md](./docs/configuration.md)。档位只从 0.15 起才有。
 
 **按项目设置。** 编排器用 brief 模板来写每一份 brief。引擎自带四个：`slim`（默认：简短的带标签行，用户的原话保存在文件里）、`standard`（六个段落）、`detailed`（六个段落，加上建议结构、方法和逐项标准）以及 `karpathy`，灵感来自 Andrej Karpathy 的 [X 帖子](https://x.com/karpathy/status/2105819303471976479) 和他的 [2025 Year in Review](https://karpathy.bearblog.dev/year-in-review-2025/)：在 slim 之上加一份浅白语言的摘要、一张图，以及在有帮助时的一个 HTML 讲解页，每次交付消耗更多 token。`nrv config set briefing.template detailed --project` 为项目选一个模板，`nrv brief templates` 列出全部。要修改某个模板或新建自己的模板（例如 `juridico`），运行 `nrv brief init juridico --from standard --project`：`.nirvana/brief-templates/` 中的副本优先于 `~/.nirvana/brief-templates/` 和引擎自带的模板。`briefing.altitude` 仍可作为已弃用的别名使用。自由文本形式的规则写在项目的 `CLAUDE.md`、`AGENTS.md` 或 `GEMINI.md` 中，放在 `nrv init` 会重写的 Nirvana 区块之上；你的 agent 会读取它们，并把它们带进它写的 brief。直接提出即可：*“在这个项目里使用 detailed brief”*、*“在这个项目的 CLAUDE.md 里加上：所有交付物都用巴西葡萄牙语”*。
 
@@ -277,4 +277,4 @@ $env:NIRVANA_ENGINE_URL='https://github.com/gutomec/nirvana-os-engine/releases/d
 
 许可：MIT。引擎是开源的：你可以使用、修改、分发和销售它，只需保留版权声明。0.19.18 及之前的版本以 Nirvana-OS Sustainable Use License (SUL) v1.0 发布。squads.sh 上出售的 pack 有各自的许可，Nirvana-OS 名称受 [TRADEMARK.md](./TRADEMARK.md) 保护。完整条款见 [LICENSE](./LICENSE)。
 
-状态：beta（0.x，当前为 0.19.35）。引擎今天就能用，几分钟内即可安装。在 1.0 之前，预计接口表面会持续变动。
+状态：beta（0.x，当前为 0.19.36）。引擎今天就能用，几分钟内即可安装。在 1.0 之前，预计接口表面会持续变动。

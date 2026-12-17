@@ -238,7 +238,7 @@ export const SETTINGS = {
     "Model pinned on Nirvana spawns (--model); empty (default) = specify nothing and the CLI uses the user's default.",
     { env: "NIRVANA_MODEL", expects: "model id or alias (opus, sonnet, haiku, fable, ...) or empty" }),
   "execution.effort": stringSetting("execution.effort",
-    "Effort pinned on Nirvana spawns; empty (default) = specify nothing and the CLI uses the user's default.",
+    "Effort pinned on Nirvana spawns; empty (default) = a worker on the runtime of the session that started it takes that session's effort (Claude Code, Codex), else nothing is specified and the CLI uses the user's default.",
     { env: "NIRVANA_EFFORT", expects: "low | medium | high | xhigh | max or empty" }),
   "execution.child_env": enumSetting("execution.child_env",
     "Environment a dispatched agent receives: inherit = the parent process's whole environment (local default); declared = only the system base, the NIRVANA_* scope, the credentials of the runtime about to run and the env_vars that installed squads declare (the nrv serve default).",

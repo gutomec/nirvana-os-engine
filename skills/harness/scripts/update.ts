@@ -187,6 +187,20 @@ function emitUpdated(fields: Record<string, unknown>): void {
   } catch { /* the update succeeded; the record is best-effort */ }
 }
 
+/** After an engine update in a terminal, the quality judge is checked once on
+ *  each runtime whose engine or CLI version changed (`nrv doctor --judge
+ *  --if-changed`, one short model call each, in parallel). A host app runs the
+ *  update with no terminal and checks on its own. Runs the script of the engine
+ *  just installed; an engine without it (before 0.19.36) is left alone. */
+function checkJudgeAfterUpdate(): void {
+  if (!process.stdout.isTTY || process.env.NIRVANA_JUDGE_CHECK === "off") return;
+  const script = path.join(SKILLS_ROOT, "harness", "scripts", "judge-check.ts");
+  if (!fs.existsSync(script)) return;
+  console.log("");
+  console.log(c("lime", "▶") + c("bold", " Quality judge"));
+  spawnSync(process.execPath, [script, "--if-changed"], { windowsHide: true, stdio: "inherit" });
+}
+
 /** What to run if the update made things worse. Printed by both paths. */
 function rollbackHint(backupDir: string | null): void {
   if (!backupDir) return;
@@ -273,6 +287,7 @@ async function updateFromRelease(): Promise<never> {
     pruneOldBackups(backupDir);
     emitUpdated({ path: "release", source: ENGINE_TARBALL || source, from_version: installed, to_version: releaseVersion(root), backup: backupDir });
     checkInstalledPacks();
+    checkJudgeAfterUpdate();
   } else {
     console.error(c("red", "✗ installer failed (exit code " + r.status + ")"));
   }
@@ -494,6 +509,7 @@ console.log("  " + c("yellow", "nrv doctor") + c("dim", "         # verify every
 console.log("  " + c("yellow", "nrv tui") + c("dim", "            # live cockpit"));
 console.log("");
 checkInstalledPacks();
+if (currentHead !== git("rev-parse", "--short", "HEAD").stdout) checkJudgeAfterUpdate();
 console.log("");
 rollbackHint(backupDir);
 

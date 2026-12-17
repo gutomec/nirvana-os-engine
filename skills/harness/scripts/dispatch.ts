@@ -45,7 +45,7 @@ import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { runHeadless, runtimeAvailable, AUTONOMOUS_DIRECTIVE, LEDGER_DEFAULT_TIMEOUT_MS, type Runtime } from "../lib/host-agent-driver.ts";
-import { continueSessionOnNextWorker, listRuntimes, onLedgerStall, retiredRuntimeMessage } from "../../_shared/lib/host-agent-driver.ts";
+import { continueSessionOnNextWorker, inheritedEffort, listRuntimes, onLedgerStall, retiredRuntimeMessage } from "../../_shared/lib/host-agent-driver.ts";
 import { reportStall, STALLED_EXIT } from "../lib/stall-guard.ts";
 import { amplify } from "../lib/amplifier.ts";
 import { proxyEnrichBrief } from "../lib/brief-proxy.ts";
@@ -73,7 +73,7 @@ import { runWithCascade } from "../lib/cascade-runner.ts";
 import { resolveCascadeRoot, loadCascade, nextAfter } from "../lib/cascade.ts";
 import { classify } from "../lib/quota-detector.ts";
 import { isInCooldown, getCooldown, markCooldown } from "../lib/cooldown-registry.ts";
-import { canonicalRuntimeName, loadRuntimeRules, decideRuntime, detectSessionHost, formatRulesForDirective, matchedVetoes, readAppRuntimePolicy, resolveDefaultRuntime, unavailableRuntimeMessage, type RuntimeDecision, type RuntimeRule } from "../lib/runtime-rules.ts";
+import { canonicalRuntimeName, loadRuntimeRules, decideRuntime, detectCurrentHost, detectSessionHost, formatRulesForDirective, matchedVetoes, readAppRuntimePolicy, resolveDefaultRuntime, unavailableRuntimeMessage, type RuntimeDecision, type RuntimeRule } from "../lib/runtime-rules.ts";
 import { dispatchCallerRefusal } from "../../_shared/lib/dispatch-caller.ts";
 import { enumerate, outputsDir, resolveScope } from "../../_shared/lib/scope.ts";
 import { paths as nirvanaPaths } from "../../_shared/lib/bun-helpers.ts";
@@ -1067,7 +1067,12 @@ console.log(c("dim", DECLARED_PROJECT_ROOT
 // run on balanced had spent five correction rounds.
 {
   const profile = String(resolveSetting("execution.profile").value || "none");
-  const effort = String(resolveSetting("execution.effort").value || "the runtime's own");
+  // Set (the run, execution.effort, the economy profile), else the calling
+  // session's own on its runtime, else the CLI's own configuration.
+  const caller = detectCurrentHost();
+  const inherited = caller ? inheritedEffort(caller) : null;
+  const effort = String(resolveSetting("execution.effort").value || "")
+    || (inherited ? `${inherited} on ${caller}, the calling session's; the runtime's own elsewhere` : "the runtime's own");
   const rounds = Number(resolveSetting("quality_gate.max_revisions").value);
   const visual = resolveSetting("execution.visual_checks").value ? "on" : "off";
   console.log(c("dim", `  profile: ${profile} · effort: ${effort} · gate corrections: ${rounds}${rounds > 0 ? ` (+${SERIOUS_EXTRA_ROUNDS} for serious findings)` : ""} · visual checks: ${visual}`));

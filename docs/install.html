@@ -60,7 +60,7 @@
     <p class="lede">Nirvana-OS lives inside the AI agent you already use (Claude Code, Codex, Antigravity, Pi and others). You install the engine once, install a pack if you want ready-made content, set up the project folder, and from then on you just talk. The agent is the one that runs the commands.</p>
     <div class="channels">
       <div class="channel">
-        <p class="name">Stable · 0.19.35</p>
+        <p class="name">Stable · 0.19.36</p>
         <p>For everyone. It's what the default command installs, and it's the channel this guide covers.</p>
       </div>
       <div class="channel beta" id="betas">
@@ -184,13 +184,13 @@
       <table>
         <thead><tr><th scope="col">Profile</th><th scope="col">Effort</th><th scope="col">Context cap per worker</th><th scope="col">Review</th></tr></thead>
         <tbody>
-          <tr><td><code>max</code></td><td>xhigh</td><td>none (runtime default)</td><td>every delivery, up to two rounds of fixes</td></tr>
-          <tr><td><code>balanced</code> (recommended)</td><td>high</td><td>400K tokens</td><td>when a rule calls for it</td></tr>
+          <tr><td><code>max</code></td><td>yours</td><td>none (runtime default)</td><td>every delivery, up to two rounds of fixes</td></tr>
+          <tr><td><code>balanced</code> (recommended)</td><td>yours</td><td>400K tokens</td><td>when a rule calls for it</td></tr>
           <tr><td><code>economy</code></td><td>medium</td><td>200K tokens</td><td>only when you ask</td></tr>
         </tbody>
       </table>
     </div>
-    <p>Run in an interactive terminal, the installer asks for the profile once. Through <code>curl … | bash</code> there's no terminal to ask in, so the engine defaults apply. To choose later, say <span class="say">"put Nirvana in economy mode"</span> or run <code>nrv config set execution.profile economy --global</code>. A profile never picks the model; your runtime's settings do.</p>
+    <p>Run in an interactive terminal, the installer asks for the profile once. Through <code>curl … | bash</code> there's no terminal to ask in, so the engine defaults apply. To choose later, say <span class="say">"put Nirvana in economy mode"</span> or run <code>nrv config set execution.profile economy --global</code>. A profile never picks the model; your runtime's settings do. <em>Yours</em> is the effort of the session that started the work, when the work runs on the same runtime (Claude Code, Codex), and otherwise what your runtime's settings say.</p>
   </section>
 
   <!-- Pack -->
@@ -327,7 +327,7 @@
     <h3>The engine</h3>
     <p>Say <span class="say">"update Nirvana-OS"</span> or run:</p>
     <div class="code"><pre><code>nrv update</code></pre></div>
-    <p>It backs up <code>~/.nirvana/skills</code> first and keeps your content and your settings. <code>nrv update --check</code> only tells you which version it would install. An update never moves the engine to an older version: stable only goes to a newer stable; a beta goes to the newest beta or to the stable release that follows it. A 0.14 engine goes to 0.19.35.</p>
+    <p>It backs up <code>~/.nirvana/skills</code> first and keeps your content and your settings. <code>nrv update --check</code> only tells you which version it would install. An update never moves the engine to an older version: stable only goes to a newer stable; a beta goes to the newest beta or to the stable release that follows it. A 0.14 engine goes to 0.19.36.</p>
     <h3>A pack</h3>
     <p>Say <span class="say">"update my Genesis Circle pack"</span> or run <code>nrv update</code> with the pack's slug:</p>
     <div class="code"><pre><code>nrv update genesis-circle</code></pre></div>

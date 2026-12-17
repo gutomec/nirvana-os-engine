@@ -104,6 +104,8 @@ switch (cmd) {
   case "doctor": case "capability-doctor": {
     const sub = rest[0] ?? "system";
     if (["--capability", "capability"].includes(sub)) runScript(join(S, "capability-doctor.ts"), rest.slice(1));
+    // One short call to the quality judge on each runtime (harness/lib/judge-check.ts).
+    if (rest.includes("--judge")) runScript(join(H, "judge-check.ts"), rest.filter((a) => a !== "--judge"));
     runScript(join(H, "doctor-system.ts"), (sub === "--system" || sub === "system") ? rest.slice(1) : rest);
   }
   case "audit-where": runScript(join(H, "audit-where.ts"), rest);

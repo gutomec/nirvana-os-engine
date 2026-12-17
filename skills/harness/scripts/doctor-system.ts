@@ -30,10 +30,11 @@ import { resolveScope, enumerate } from "../../_shared/lib/scope.ts";
 import { cloneRegistryPath } from "../../_shared/lib/clone-resolver.ts";
 import { RUNTIME_TARGETS, RUNTIME_SKILL_DIRS, PROJECT_CONTRACT_FILES, RUNTIME_ENTRIES, SKILLS as SKILL_NAMES } from "../../_shared/lib/runtime-dirs.ts";
 import { classifyRuntimeEntry, foreignProvider } from "../../_shared/lib/runtime-install.ts";
-import { listRuntimes, whichSync } from "../../_shared/lib/host-agent-driver.ts";
-import { resolveRunRuntime } from "../lib/runtime-rules.ts";
+import { inheritedEffort, listRuntimes, whichSync } from "../../_shared/lib/host-agent-driver.ts";
+import { detectCurrentHost, resolveRunRuntime } from "../lib/runtime-rules.ts";
 import { resolvePinnedEffort, resolveSystemModel } from "../../_shared/lib/system-model.ts";
 import { classifySkillsLitter } from "../lib/skills-litter.ts";
+import { readRecord as readJudgeRecord } from "../lib/judge-check.ts";
 import { openclawAgentsOnProjects } from "../../_shared/lib/openclaw.ts";
 import { detectOrca, orcaHooksStatus, orcaHostActive, orcaJson, orcaStatus, resolveOrcaExecutable } from "../../_shared/lib/orca.ts";
 import { botUsesNirvana, orcaAutoSetup } from "../../_shared/lib/orca-bots.ts";
@@ -193,7 +194,10 @@ add(
   const pinnedEffort = resolvePinnedEffort();
   const parts: string[] = [];
   parts.push(pinnedModel ? `model ${pinnedModel} (pinned in execution.model)` : "no model");
-  parts.push(pinnedEffort ? `effort ${pinnedEffort} (pinned in execution.effort)` : "no effort");
+  const caller = detectCurrentHost();
+  const inherited = !pinnedEffort && caller ? inheritedEffort(caller) : null;
+  parts.push(pinnedEffort ? `effort ${pinnedEffort} (pinned in execution.effort)`
+    : inherited ? `no effort, except ${inherited} on ${caller}, the effort of the ${caller} session this runs in` : "no effort");
   const pinned = pinnedModel || pinnedEffort;
   add(
     "runtime: model & effort",
@@ -202,8 +206,26 @@ add(
     + (pinned
       ? " Clear the pin to let each CLI use its own default."
       : " Each CLI uses what its own configuration says, which is the intended default.")
-    + " Effort reaches claude (--effort) and codex (model_reasoning_effort); no other runtime has the concept.",
+    + " With no effort set, a worker on the runtime of the session that started it takes that session's effort (Claude Code, Codex)."
+    + " Effort reaches claude (--effort), codex (model_reasoning_effort) and muse (--reasoning-effort); no other runtime has the concept.",
   );
+}
+
+// SECTION 1a-quinquies: THE QUALITY JUDGE — the last `nrv doctor --judge` of
+// each runtime, read here and never run: a check spends one model call per
+// runtime (harness/lib/judge-check.ts). On Codex the judge gave no verdict for
+// weeks and nothing said so; a failed check is a warning until it passes again.
+{
+  const last = Object.values(readJudgeRecord());
+  if (!last.length) {
+    add("judge: last check", "PASS", "never checked here. `nrv doctor --judge` makes one short call to the quality judge on each runtime (about 30 s, in parallel) to know it answers.");
+  }
+  for (const check of last) {
+    const when = `${check.at.slice(0, 10)}, engine ${check.engine_version}${check.runtime_version ? `, ${check.runtime_version}` : ""}`;
+    if (check.ok) add(`judge: ${check.runtime}`, "PASS", `answers (${when})`);
+    else if (check.status === "quota") add(`judge: ${check.runtime}`, "PASS", `out of quota at the last check (${when}); not a fault`);
+    else add(`judge: ${check.runtime}`, "WARN", `${check.status.replace(/_/g, " ")}: ${check.reason} (${when}). A run whose judge is here is decided by offline rules that do not read the brief; \`nrv doctor --judge\` checks again.`);
+  }
 }
 
 // SECTION 1a-ter: CLAWS ON PROJECTS — OpenClaw works in an agent's workspace,

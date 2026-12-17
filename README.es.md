@@ -52,7 +52,7 @@ El motor viene sin contenido. Creas empresas, squads y clones pidiéndoselo a tu
 
 ## Instalación
 
-Este README describe la 0.19.35, la release **estable** actual, que instala el comando de una línea del principio de esta página. No hace falta Node. Si falta [Bun](https://bun.sh), cualquiera de los dos instaladores lo pone en tu carpeta de usuario (`~/.bun`) sin sudo ni permisos de administrador y sigue adelante.
+Este README describe la 0.19.36, la release **estable** actual, que instala el comando de una línea del principio de esta página. No hace falta Node. Si falta [Bun](https://bun.sh), cualquiera de los dos instaladores lo pone en tu carpeta de usuario (`~/.bun`) sin sudo ni permisos de administrador y sigue adelante.
 
 Antes de ejecutarlo:
 
@@ -69,7 +69,7 @@ Lo que cambia en tu máquina:
 - hooks de auditoría en Claude Code, Antigravity y Codex;
 - las carpetas de contenido vacías `~/squads`, `~/businesses` y `~/businesses/_library/dna`.
 
-Volver a ejecutarlo es seguro. **Cierra la terminal y abre una nueva** para que `nrv` esté en tu PATH, y compruébalo con `nrv --version`; muestra `0.19.35`. Después pídele a tu agente: *"Comprueba que Nirvana-OS está bien instalado."* Ejecuta `nrv doctor`. La salida 1 significa solo avisos; la salida 2 lista lo que falló.
+Volver a ejecutarlo es seguro. **Cierra la terminal y abre una nueva** para que `nrv` esté en tu PATH, y compruébalo con `nrv --version`; muestra `0.19.36`. Después pídele a tu agente: *"Comprueba que Nirvana-OS está bien instalado."* Ejecuta `nrv doctor`. La salida 1 significa solo avisos; la salida 2 lista lo que falló.
 
 Con `curl | bash` el instalador no hace preguntas. Para elegir un perfil de rendimiento al instalar, pásalo así: cambia el `bash` final por `bash -s -- --profile=balanced`. También puedes fijarlo más tarde pidiéndoselo a tu agente (ver [Configuración](#configuración)).
 
@@ -178,7 +178,7 @@ Siempre hay algo nuevo en la tienda: las ofertas relámpago aparecen a menudo, y
 
 Pídele a tu agente que actualice Nirvana-OS, o ejecuta `nrv update`. Primero hace una copia de `~/.nirvana/skills` y conserva tu configuración y tu contenido. `nrv update --check` dice qué release instalaría sin cambiar nada.
 
-Una actualización nunca lleva el motor a una release más antigua. Un motor estable solo pasa a una estable más nueva, así que un motor 0.14 pasa a la 0.19.35. Una beta pasa a la release mayor más nueva, beta o estable, así que una beta se convierte en la estable que sale después de ella. Después de actualizar el motor, `nrv update` también revisa cada pack instalado que tiene licencia y avisa cuando hay una versión nueva.
+Una actualización nunca lleva el motor a una release más antigua. Un motor estable solo pasa a una estable más nueva, así que un motor 0.14 pasa a la 0.19.36. Una beta pasa a la release mayor más nueva, beta o estable, así que una beta se convierte en la estable que sale después de ella. Después de actualizar el motor, `nrv update` también revisa cada pack instalado que tiene licencia y avisa cuando hay una versión nueva.
 
 ## Betas
 
@@ -210,11 +210,11 @@ Un perfil mueve varios ajustes a la vez:
 
 | Perfil | Esfuerzo | Techo de contexto por worker | Revisión | Verificaciones visuales de los workers |
 |---|---|---|---|---|
-| `max` | xhigh | ninguno (predeterminado del runtime) | cada entrega, hasta dos rondas | activadas |
-| `balanced` | high | 400k tokens | cuando una regla lo pide | desactivadas |
+| `max` | el tuyo | ninguno (predeterminado del runtime) | cada entrega, hasta dos rondas | activadas |
+| `balanced` | el tuyo | 400k tokens | cuando una regla lo pide | desactivadas |
 | `economy` | medium | 200k tokens | solo a pedido | desactivadas |
 
-Un perfil nunca elige el modelo; eso lo hace la configuración propia de tu runtime. Un ajuste que cambias de forma explícita prevalece sobre el perfil. `nrv config list` muestra cada ajuste, su valor y de dónde viene. La referencia completa está en [docs/configuration.md](./docs/configuration.md). Los perfiles existen solo a partir de 0.15.
+Un perfil nunca elige el modelo; eso lo hace la configuración propia de tu runtime. Tampoco `max` ni `balanced` eligen el esfuerzo: **el tuyo** es el esfuerzo de la sesión que inició el trabajo, cuando corre en el mismo runtime (Claude Code, Codex), y si no, lo que dice la configuración propia de tu runtime. Un ajuste que cambias de forma explícita prevalece sobre el perfil. `nrv config list` muestra cada ajuste, su valor y de dónde viene. La referencia completa está en [docs/configuration.md](./docs/configuration.md). Los perfiles existen solo a partir de 0.15.
 
 **Por proyecto.** El orquestador escribe cada brief con una plantilla de brief. El engine trae cuatro: `slim` (la predeterminada: líneas cortas con etiqueta, las palabras del usuario guardadas en un archivo), `standard` (las seis secciones), `detailed` (las seis, más la estructura sugerida, el método y un criterio por ítem) y `karpathy`, inspirada en el [post de Andrej Karpathy en X](https://x.com/karpathy/status/2105819303471976479) y en su [2025 Year in Review](https://karpathy.bearblog.dev/year-in-review-2025/): la slim más un resumen en lenguaje sencillo, un diagrama y, cuando ayuda, una página HTML explicativa, con más tokens por entrega. `nrv config set briefing.template detailed --project` elige una para el proyecto, y `nrv brief templates` las lista. Para cambiar una o crear la tuya, por ejemplo `juridico`, ejecuta `nrv brief init juridico --from standard --project`: la copia en `.nirvana/brief-templates/` gana sobre la de `~/.nirvana/brief-templates/` y sobre la del engine. `briefing.altitude` sigue funcionando como alias obsoleto. Las reglas en texto libre van en el `CLAUDE.md`, `AGENTS.md` o `GEMINI.md` del proyecto, encima del bloque de Nirvana que `nrv init` reescribe; tu agente las lee y las lleva a los briefs que escribe. Basta con pedirlo: *"en este proyecto, usa briefs detallados"*, *"añade al CLAUDE.md de este proyecto: todo entregable en portugués de Brasil"*.
 
@@ -278,4 +278,4 @@ Autor: **Luiz Gustavo Vieira Rodrigues (gutomec / Prospecteezy)**. Sin coautores
 
 Licencia: MIT. El motor es open source: puedes usarlo, modificarlo, distribuirlo y venderlo, manteniendo el aviso de copyright. Las releases hasta la 0.19.18 se publicaron bajo la Nirvana-OS Sustainable Use License (SUL) v1.0. Los packs que se venden en squads.sh tienen su propia licencia, y el nombre Nirvana-OS está cubierto por [TRADEMARK.md](./TRADEMARK.md). Lee [LICENSE](./LICENSE) para el texto completo.
 
-Estado: beta (0.x, actualmente 0.19.35). El motor funciona hoy y se instala en minutos. Espera que la superficie siga moviéndose hasta la 1.0.
+Estado: beta (0.x, actualmente 0.19.36). El motor funciona hoy y se instala en minutos. Espera que la superficie siga moviéndose hasta la 1.0.

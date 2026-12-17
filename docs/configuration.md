@@ -50,9 +50,12 @@ nrv config unset quality_gate.max_revisions --global
 Two keys deserve a word, because the obvious thing to set is the thing not to
 set. `execution.model` and `execution.effort` are empty by design: a dispatch
 names no model and no effort, so each CLI uses whatever its own configuration
-says. Pinning them here overrides that for every run on this machine, including
+says. With no effort set, a worker that runs on the same runtime as the session
+that started it takes that session's effort: Claude Code hands it to its
+commands as `CLAUDE_EFFORT`, and Codex records it on each turn of the session.
+Pinning them here overrides that for every run on this machine, including
 runtimes where the value means nothing. Set them when you have a reason, not as
-setup.
+setup. Since 0.19.36 only the `economy` profile sets an effort (`medium`).
 
 Inside a project, `set` and `unset` default to `--project`; outside one, to
 `--global`. `--global` is always explicit about which file it means.
