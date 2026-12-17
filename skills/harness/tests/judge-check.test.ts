@@ -112,17 +112,20 @@ describe("the record", () => {
 
 describe("nrv doctor --judge", () => {
   const script = path.join(import.meta.dir, "..", "scripts", "judge-check.ts");
+  // What a Windows child needs to find and start a .cmd launcher: without PATHEXT
+  // and ComSpec the fake CLIs are not found, and every runtime reads as missing.
+  const windows = Object.fromEntries(["SystemRoot", "ComSpec", "PATHEXT", "windir"].flatMap((k) => (process.env[k] ? [[k, process.env[k]!]] : [])));
+  const envOf = (home: string, gate: string, answers: Record<string, string>): Record<string, string> => ({
+    ...windows,
+    PATH: [path.join(home, "bin"), path.dirname(process.execPath), "/usr/bin", "/bin"].join(path.delimiter),
+    HOME: home, NIRVANA_HOME: home, NIRVANA_JUDGE_CHECK_GATE: gate, FAKE_GATE_ANSWERS: JSON.stringify(answers),
+  });
   function run(home: string, args: string[], answers: Record<string, string>, gate: string) {
     const bin = path.join(home, "bin");
     for (const [cli, version] of [["claude", "2.1.349 (Claude Code)"], ["codex", "codex-cli 0.177.3"]]) {
       writeFakeCli(bin, cli, `console.log(${JSON.stringify(version)});`);
     }
-    const env: Record<string, string> = {
-      PATH: [bin, path.dirname(process.execPath), "/usr/bin", "/bin"].join(path.delimiter),
-      HOME: home, NIRVANA_HOME: home, NIRVANA_JUDGE_CHECK_GATE: gate, FAKE_GATE_ANSWERS: JSON.stringify(answers),
-      ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
-    };
-    const r = spawnSync(process.execPath, [script, "--runtime=claude-code,codex", ...args], { env, encoding: "utf8", timeout: 60_000 });
+    const r = spawnSync(process.execPath, [script, "--runtime=claude-code,codex", ...args], { env: envOf(home, gate, answers), encoding: "utf8", timeout: 60_000 });
     return { code: r.status, out: r.stdout, err: r.stderr, json: args.includes("--json") ? JSON.parse(r.stdout) : null };
   }
 
@@ -148,7 +151,7 @@ describe("nrv doctor --judge", () => {
     const record = readRecord(path.join(home, ".nirvana", "judge-check.json"));
     expect(record.codex.runtime_version).toBe("codex-cli 0.177.3");
     const after = spawnSync(process.execPath, [script, "--runtime=claude-code,codex", "--json", "--if-changed"], {
-      env: { PATH: [path.join(home, "bin"), path.dirname(process.execPath), "/usr/bin", "/bin"].join(path.delimiter), HOME: home, NIRVANA_HOME: home, NIRVANA_JUDGE_CHECK_GATE: gate, FAKE_GATE_ANSWERS: "{}" },
+      env: envOf(home, gate, {}),
       encoding: "utf8", timeout: 60_000,
     });
     const out = JSON.parse(after.stdout);
