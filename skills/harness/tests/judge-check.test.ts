@@ -112,12 +112,14 @@ describe("the record", () => {
 
 describe("nrv doctor --judge", () => {
   const script = path.join(import.meta.dir, "..", "scripts", "judge-check.ts");
-  // What a Windows child needs to find and start a .cmd launcher: without PATHEXT
-  // and ComSpec the fake CLIs are not found, and every runtime reads as missing.
+  // What a Windows child needs to find and start a .cmd launcher: a runtime is
+  // found with `where`, which lives in System32, and a .cmd needs PATHEXT and
+  // ComSpec; without them every runtime reads as missing.
   const windows = Object.fromEntries(["SystemRoot", "ComSpec", "PATHEXT", "windir"].flatMap((k) => (process.env[k] ? [[k, process.env[k]!]] : [])));
+  const system = process.platform === "win32" && process.env.SystemRoot ? [path.join(process.env.SystemRoot, "System32")] : ["/usr/bin", "/bin"];
   const envOf = (home: string, gate: string, answers: Record<string, string>): Record<string, string> => ({
     ...windows,
-    PATH: [path.join(home, "bin"), path.dirname(process.execPath), "/usr/bin", "/bin"].join(path.delimiter),
+    PATH: [path.join(home, "bin"), path.dirname(process.execPath), ...system].join(path.delimiter),
     HOME: home, NIRVANA_HOME: home, NIRVANA_JUDGE_CHECK_GATE: gate, FAKE_GATE_ANSWERS: JSON.stringify(answers),
   });
   function run(home: string, args: string[], answers: Record<string, string>, gate: string) {
