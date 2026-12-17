@@ -239,7 +239,8 @@ describe("whether a message reaches the work under way", () => {
     expect(codexHookReady(hooksFile, configFile)).toBe(false);
     const key = codexHookStateKey(hooksFile, "PostToolUse", 0, 0);
     const hash = codexHookHash("PostToolUse", "Bash|apply_patch", handler as any);
-    fs.writeFileSync(configFile, `[hooks.state."${key}"]\ntrusted_hash = "${hash}"\n`);
+    // A Windows path holds backslashes, which a TOML basic string escapes, as the engine does when it writes the key.
+    fs.writeFileSync(configFile, `[hooks.state."${key.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"]\ntrusted_hash = "${hash}"\n`);
     expect(codexHookReady(hooksFile, configFile)).toBe(true);
   });
 });
