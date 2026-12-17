@@ -52,7 +52,7 @@ The engine ships with no content. You create businesses, squads and clones by as
 
 ## Install
 
-This README describes 0.19.35, the current **stable** release, which the one-liner at the top of this page installs. Node is not needed. If [Bun](https://bun.sh) is missing, either installer puts it in your user folder (`~/.bun`) without sudo or admin rights and carries on.
+This README describes 0.19.36, the current **stable** release, which the one-liner at the top of this page installs. Node is not needed. If [Bun](https://bun.sh) is missing, either installer puts it in your user folder (`~/.bun`) without sudo or admin rights and carries on.
 
 Before you run it:
 
@@ -69,7 +69,7 @@ What it changes on your machine:
 - audit hooks in Claude Code, Antigravity and Codex;
 - the empty content folders `~/squads`, `~/businesses` and `~/businesses/_library/dna`.
 
-Running it again is safe. **Close the terminal and open a new one** so `nrv` is on your PATH, and check with `nrv --version`; it prints `0.19.35`. Then ask your agent: *"Check that Nirvana-OS is installed correctly."* It runs `nrv doctor`. Exit 1 means warnings only; exit 2 lists what failed.
+Running it again is safe. **Close the terminal and open a new one** so `nrv` is on your PATH, and check with `nrv --version`; it prints `0.19.36`. Then ask your agent: *"Check that Nirvana-OS is installed correctly."* It runs `nrv doctor`. Exit 1 means warnings only; exit 2 lists what failed.
 
 Through `curl | bash` the installer asks no questions. To pick a performance profile at install time, pass it through: replace the final `bash` with `bash -s -- --profile=balanced`. You can also set it later by asking your agent (see [Settings](#settings)).
 
@@ -178,7 +178,7 @@ There is always something new in the store: flash sales come up often, and speci
 
 Ask your agent to update Nirvana-OS, or run `nrv update`. It backs up `~/.nirvana/skills` first and keeps your settings and content. `nrv update --check` names the release it would install without changing anything.
 
-An update never moves the engine to an older release. A stable engine moves only to a newer stable, so a 0.14 engine moves to 0.19.35. A beta moves to the newest greater release, beta or stable, so a beta becomes the stable release that follows it. After an engine update, `nrv update` also checks every installed pack that has a license and says when one has a newer version.
+An update never moves the engine to an older release. A stable engine moves only to a newer stable, so a 0.14 engine moves to 0.19.36. A beta moves to the newest greater release, beta or stable, so a beta becomes the stable release that follows it. After an engine update, `nrv update` also checks every installed pack that has a license and says when one has a newer version.
 
 ## Betas
 
@@ -210,11 +210,11 @@ A profile moves several settings at once:
 
 | Profile | Effort | Context ceiling per worker | Review | Visual checks by workers |
 |---|---|---|---|---|
-| `max` | xhigh | none (runtime default) | every delivery, up to two rounds | on |
-| `balanced` | high | 400k tokens | when a rule asks for it | off |
+| `max` | yours | none (runtime default) | every delivery, up to two rounds | on |
+| `balanced` | yours | 400k tokens | when a rule asks for it | off |
 | `economy` | medium | 200k tokens | only on request | off |
 
-A profile never picks the model; your runtime's own configuration does. A setting you change explicitly wins over the profile. `nrv config list` shows every setting, its value and where it came from. The full reference is [docs/configuration.md](./docs/configuration.md). Profiles exist only from 0.15 on.
+A profile never picks the model; your runtime's own configuration does. Nor does `max` or `balanced` pick the effort: **yours** is the effort of the session that started the work, when the work runs on the same runtime (Claude Code, Codex), and otherwise what your runtime's own configuration says. A setting you change explicitly wins over the profile. `nrv config list` shows every setting, its value and where it came from. The full reference is [docs/configuration.md](./docs/configuration.md). Profiles exist only from 0.15 on.
 
 **Per project.** The orchestrator writes each brief with a brief template. The engine ships four: `slim` (the default: short labelled lines, the user's words kept in a file), `standard` (the six sections), `detailed` (the six plus a suggested structure, the method and one criterion per item) and `karpathy`, after Andrej Karpathy's [post on X](https://x.com/karpathy/status/2105819303471976479) and his [2025 Year in Review](https://karpathy.bearblog.dev/year-in-review-2025/): slim plus a plain-language summary, a diagram and, when it helps, an HTML explainer, at more tokens per delivery. `nrv config set briefing.template detailed --project` picks one for a project, and `nrv brief templates` lists them. To change one or add your own, say `juridico`, run `nrv brief init juridico --from standard --project`: the copy in `.nirvana/brief-templates/` wins over `~/.nirvana/brief-templates/` and over the engine's. `briefing.altitude` still works as a deprecated alias. Rules in free text go in the project's `CLAUDE.md`, `AGENTS.md` or `GEMINI.md`, above the Nirvana block that `nrv init` rewrites; your agent reads them and carries them into the briefs it writes. Asking is enough: *"in this project, use detailed briefs"*, *"add to this project's CLAUDE.md: every deliverable in Brazilian Portuguese"*.
 
@@ -278,4 +278,4 @@ Author: **Luiz Gustavo Vieira Rodrigues (gutomec / Prospecteezy)**. No co-author
 
 License: MIT. The engine is open source: you may use, change, distribute and sell it, keeping the copyright notice. Releases up to 0.19.18 were published under the Nirvana-OS Sustainable Use License (SUL) v1.0. The packs sold on squads.sh have their own license, and the Nirvana-OS name is covered by [TRADEMARK.md](./TRADEMARK.md). Read [LICENSE](./LICENSE) for the full text.
 
-Status: beta (0.x, currently 0.19.35). The engine works today and installs in minutes. Expect the surface to keep moving until 1.0.
+Status: beta (0.x, currently 0.19.36). The engine works today and installs in minutes. Expect the surface to keep moving until 1.0.

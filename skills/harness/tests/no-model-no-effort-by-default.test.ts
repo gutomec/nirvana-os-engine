@@ -37,7 +37,11 @@ const saved = { ...process.env };
 const emptyHome = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-no-pin-home-"));
 roots.push(emptyHome);
 beforeEach(() => {
-  for (const k of ["NIRVANA_MODEL", "NIRVANA_EFFORT", "NIRVANA_PROFILE", "ANTHROPIC_MODEL", "CLAUDE_CONFIG_DIR"]) delete process.env[k];
+  // The session the suite runs in is not the caller of these runs: its effort
+  // (CLAUDE_EFFORT, a codex thread) and its markers are taken away, and each
+  // test that needs a caller says which.
+  for (const k of ["NIRVANA_MODEL", "NIRVANA_EFFORT", "NIRVANA_PROFILE", "ANTHROPIC_MODEL", "CLAUDE_CONFIG_DIR",
+    "CLAUDE_EFFORT", "CODEX_THREAD_ID", "CODEX_HOME", "NIRVANA_HOST_RUNTIME"]) delete process.env[k];
   process.env.NIRVANA_HOME = emptyHome;
 });
 afterAll(() => { restoreEnv(saved); });
@@ -166,3 +170,47 @@ describe("what the user asked for IS passed", () => {
     expect(effortIn(argvOf("claude-code", { effort: "altissimo" }))).toBe(false);
   }, 60_000);
 });
+
+describe("with nothing set, a worker takes the effort of the session that started it, on the same runtime", () => {
+  /** A codex home holding one session whose last turn ran at `effort`. */
+  function codexHome(thread: string, effort: string): string {
+    const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "nrv-codex-home-")));
+    roots.push(home);
+    const day = path.join(home, "sessions", "2026", "12", "17");
+    fs.mkdirSync(day, { recursive: true });
+    const turn = (e: string) => JSON.stringify({ type: "turn_context", payload: { model: "gpt-6.1-sol", effort: e } });
+    fs.writeFileSync(path.join(day, `rollout-2026-12-17T10-00-00-${thread}.jsonl`),
+      [JSON.stringify({ type: "session_meta", payload: { id: thread } }), turn("medium"), turn(effort), ""].join("\n"));
+    return home;
+  }
+
+  test("claude-code: the session's CLAUDE_EFFORT reaches a claude worker", () => {
+    process.env.NIRVANA_HOST_RUNTIME = "claude-code";
+    process.env.CLAUDE_EFFORT = "low";
+    const argv = argvOf("claude-code");
+    expect(argv[argv.indexOf("--effort") + 1], argv.join(" ")).toBe("low");
+  }, 60_000);
+
+  test("codex: the last turn of the calling codex session reaches a codex worker", () => {
+    const thread = "01a2c0de-0000-7000-8000-000000000001";
+    process.env.NIRVANA_HOST_RUNTIME = "codex";
+    process.env.CODEX_HOME = codexHome(thread, "xhigh");
+    process.env.CODEX_THREAD_ID = thread;
+    expect(argvOf("codex")).toContain('model_reasoning_effort="xhigh"');
+  }, 60_000);
+
+  test("another runtime's effort is never carried over", () => {
+    process.env.NIRVANA_HOST_RUNTIME = "claude-code";
+    process.env.CLAUDE_EFFORT = "max";
+    expect(effortIn(argvOf("codex"))).toBe(false);
+  }, 60_000);
+
+  test("an effort that was set wins over the session's", () => {
+    process.env.NIRVANA_HOST_RUNTIME = "claude-code";
+    process.env.CLAUDE_EFFORT = "xhigh";
+    process.env.NIRVANA_EFFORT = "medium";
+    const argv = argvOf("claude-code");
+    expect(argv[argv.indexOf("--effort") + 1]).toBe("medium");
+  }, 60_000);
+});
+

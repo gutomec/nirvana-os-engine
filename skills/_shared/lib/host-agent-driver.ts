@@ -56,7 +56,8 @@ import * as os from "node:os";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { randomUUID } from "node:crypto";
-import { EFFORT_LEVELS, isEffortLevel, resolvePinnedEffort, resolveSystemModel } from "./system-model.ts";
+import { EFFORT_LEVELS, isEffortLevel, resolvePinnedEffort, resolveSystemModel, type EffortLevel } from "./system-model.ts";
+import { callerEffort } from "./caller-effort.ts";
 import { resolveSetting } from "./settings.ts";
 import { childEnv } from "./orca.ts";
 import { childEnvFor, doNotTrack, type ChildEnvMode } from "./child-env.ts";
@@ -1422,8 +1423,10 @@ export interface RunHeadlessOpts {
   /** Optional effort override — `low | medium | high | xhigh | max`. Passed
    * only to the CLIs that HAVE the concept: `claude --effort <level>` and
    * codex's own `model_reasoning_effort` config key, overridden per run with
-   * `-c`. Unset (the default) passes nothing, so each CLI uses the effort its
-   * user configured: measured on this machine, `~/.codex/config.toml` carries
+   * `-c`. Unset (the default), a worker on the runtime of the session that
+   * started it takes that session's effort (inheritedEffort), and otherwise
+   * nothing is passed, so each CLI uses the effort its user configured:
+   * measured on this machine, `~/.codex/config.toml` carries
    * `model_reasoning_effort = "xhigh"`, which is exactly the value a dispatch
    * must not overwrite with a guess. A runtime with no effort flag warns once
    * and runs without it rather than failing. */
@@ -1693,9 +1696,30 @@ function warnEffortUnsupported(opts: { effort?: string }, runtime: string): void
   console.error(`[effort] ${runtime} has no effort setting — the requested '${raw}' is not passed; the CLI runs at its own default.`);
 }
 
+/** The runtime hosting the session this process runs in, by its env markers
+ *  (runtime-rules detectCurrentHost, which honours NIRVANA_HOST_RUNTIME, the
+ *  name the engine stamps on every child). Loaded at call time: runtime-rules
+ *  imports this module. */
+let sessionHostOf: ((env: NodeJS.ProcessEnv) => string | null) | null | undefined;
+function callerRuntime(): string | null {
+  if (sessionHostOf === undefined) {
+    try { sessionHostOf = require(path.join(import.meta.dir, "..", "..", "harness", "lib", "runtime-rules.ts")).detectCurrentHost; }
+    catch { sessionHostOf = null; }
+  }
+  try { return sessionHostOf ? sessionHostOf(process.env) : null; } catch { return null; }
+}
+
+/** The effort of the session that started this work, when that session is
+ *  `runtime` itself (caller-effort.ts), or null. A worker takes it only when no
+ *  effort was set: by the call, `execution.effort` or the economy profile. */
+export function inheritedEffort(runtime: string): EffortLevel | null {
+  if (!EFFORT_CAPABLE.has(runtime)) return null;
+  try { return callerEffort(runtime, callerRuntime()); } catch { return null; }
+}
+
 function effortFor(opts: { effort?: string }, runtime: string): string | null {
   const raw = (opts.effort ?? "").trim().toLowerCase() || resolvePinnedEffort() || "";
-  if (!raw) return null;
+  if (!raw) return inheritedEffort(runtime);
   if (!isEffortLevel(raw)) {
     if (!effortWarned.has(`bad:${raw}`)) {
       effortWarned.add(`bad:${raw}`);

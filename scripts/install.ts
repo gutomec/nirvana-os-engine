@@ -1061,8 +1061,8 @@ async function offerHermesBridge(): Promise<boolean> {
 
 const PROFILES = ["max", "balanced", "economy"] as const;
 const PROFILE_HELP: Record<(typeof PROFILES)[number], string> = {
-  max: "highest quality, highest token use: xhigh effort, no context ceiling, every delivery reviewed, up to two correction rounds",
-  balanced: "recommended: high effort, a 400k context ceiling, review when a rule asks for it",
+  max: "highest quality, highest token use: no context ceiling, every delivery reviewed, up to two correction rounds",
+  balanced: "recommended: a 400k context ceiling, review when a rule asks for it",
   economy: "lowest token use: medium effort, a 200k context ceiling, review only on request",
 };
 

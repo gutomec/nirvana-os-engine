@@ -97,6 +97,13 @@ for (const key of Object.keys(process.env)) {
   if (key.startsWith("ORCA_")) delete process.env[key];
 }
 
+// And the effort of the session the suite runs in (0.19.36): a worker on the
+// caller's runtime takes it, so a suite started from Claude Code at xhigh, or
+// from a Codex thread, put `--effort xhigh` in argv a test expected without it.
+// A test of that inheritance sets its own.
+delete process.env.CLAUDE_EFFORT;
+delete process.env.CODEX_THREAD_ID;
+
 if (!process.env.NIRVANA_AUDIT_KEY) {
   process.env.NIRVANA_AUDIT_KEY = path.join(process.env.HARNESS_LOGS_DIR!, "audit-key");
 }

@@ -2,13 +2,13 @@
 
 The engine is free and installs on macOS, Windows (PowerShell), Windows with WSL (Ubuntu) and Linux. Once it is installed you do not drive it by hand: you talk to your AI agent (Claude Code, Codex, Antigravity, Pi…) and the agent runs Nirvana-OS. The commands on this page are for the install itself, and for anyone who wants them.
 
-This file describes **0.19.35**, the current stable release, which the plain one-liner installs. The illustrated guide, with a tab per system, is at [gutomec.github.io/nirvana-os-engine/install.html](https://gutomec.github.io/nirvana-os-engine/install.html), and betas have [their own page](https://gutomec.github.io/nirvana-os-engine/beta.html).
+This file describes **0.19.36**, the current stable release, which the plain one-liner installs. The illustrated guide, with a tab per system, is at [gutomec.github.io/nirvana-os-engine/install.html](https://gutomec.github.io/nirvana-os-engine/install.html), and betas have [their own page](https://gutomec.github.io/nirvana-os-engine/beta.html).
 
 There are two release channels:
 
 | Channel | Version | Who it is for |
 |---|---|---|
-| Stable | `v0.19.35` | everyone; the plain one-liner installs it |
+| Stable | `v0.19.36` | everyone; the plain one-liner installs it |
 | Beta | none right now | testers; see [Install a beta](#install-a-beta) |
 
 ## Before you start
@@ -26,7 +26,7 @@ You also need at least one agent CLI: [Claude Code](https://claude.com/claude-co
 
 ## Install
 
-The plain one-liner installs the latest stable release (0.19.35).
+The plain one-liner installs the latest stable release (0.19.36).
 
 macOS, Linux and WSL:
 
@@ -42,7 +42,7 @@ irm https://gutomec.github.io/nirvana-os-engine/install.ps1 | iex
 
 The script finds Bun or installs it, downloads the engine tarball, and runs the engine's installer with that Bun. Running it again is safe; over an earlier engine it keeps your content, packs and settings.
 
-**Close the terminal and open a new one** when it finishes, so `~/.local/bin` is on your PATH. Then check the version, which prints `0.19.35`:
+**Close the terminal and open a new one** when it finishes, so `~/.local/bin` is on your PATH. Then check the version, which prints `0.19.36`:
 
 ```bash
 nrv --version
@@ -242,9 +242,11 @@ Profiles exist from 0.15 on. One profile moves several settings at once:
 
 | Profile | Effort | Context ceiling per worker | Review | Visual checks by workers |
 |---|---|---|---|---|
-| `max` | xhigh | none (runtime default) | every delivery, up to two rounds | on |
-| `balanced` | high | 400k tokens | when a rule asks for it | off |
+| `max` | yours | none (runtime default) | every delivery, up to two rounds | on |
+| `balanced` | yours | 400k tokens | when a rule asks for it | off |
 | `economy` | medium | 200k tokens | only on request | off |
+
+**Yours** is the effort of the session that started the work, when the work runs on the same runtime (Claude Code, Codex), and otherwise what your runtime's own configuration says.
 
 Ask your agent (*"put Nirvana in economy mode"*, *"maximum quality"*), or run:
 

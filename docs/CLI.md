@@ -18,6 +18,7 @@ nrv <subcommand> [args]
 | `nrv install --check` | Report the hook and PATH wiring; exit 0 if ready, 1 if it needs setup. |
 | `nrv install --repair-path` | Windows: list temporary `nrv-*` entries left on the user PATH (nothing written); `--apply` removes exactly those. |
 | `nrv doctor` | Full system diagnostic: binaries and runtimes, skills links, hooks, dependencies, registries, pack licenses, and the `config` section with every setting's effective value and origin. Exit 0 healthy, 1 warnings only, 2 a `FAIL` line. |
+| `nrv doctor --judge [--runtime=<name>,…] [--if-changed] [--json]` | One short call to the quality judge on each installed runtime, in parallel (about 30 s): in a temporary folder outside any repository, a page that contradicts a one-line brief must be failed by that runtime's own judge. The result is kept in `~/.nirvana/judge-check.json` and plain `nrv doctor` shows it without spending anything. `--if-changed` checks only the runtimes never checked or checked on another engine or runtime version; `nrv update` runs it that way in a terminal. Exit 0 every judge answered, 1 one did not. |
 
 ## Configure
 

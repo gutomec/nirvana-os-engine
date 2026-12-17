@@ -13,8 +13,14 @@
  * runtime's `--model` unchanged (only codex filters non-OpenAI ids), so one id
  * cannot be right for claude, codex and agy at once. Each runtime keeps the
  * model its own configuration names; a profile tunes what is runtime-neutral:
- * effort, the context ceiling of a worker, the review policy, routing and the
- * judge.
+ * the context ceiling of a worker, the review policy, routing and the judge.
+ *
+ * Nor does `max` or `balanced` set the effort (they did until 0.19.36, `xhigh`
+ * and `high`): a worker runs at the effort of the session that started it on
+ * the same runtime, else at the one its CLI's configuration names, which is the
+ * effort the person uses when they work directly. Pinning one here lowered a
+ * Codex set to `xhigh` to `high` on every run of a balanced install. `economy`
+ * keeps `medium`, because choosing it is asking to spend less.
  */
 
 import type { SettingValue } from "./settings-schema.ts";
@@ -29,14 +35,13 @@ export function isProfileName(value: unknown): value is ProfileName {
 /** The defaults each profile brings. Every key must exist in the schema and
  *  every value must validate against it (settings-profiles.test.ts). */
 export const PROFILE_PRESETS: Record<ProfileName, Readonly<Record<string, SettingValue>>> = {
-  // Highest quality, highest token use: the deepest effort, no context ceiling,
+  // Highest quality, highest token use: no context ceiling,
   // every delivery reviewed, two correction rounds, and agents that render
   // their visual work to check it. The reviewer runs on another installed
   // runtime when there is one, in every profile: the same model misses the same
   // errors, and the review falls back to the session's runtime when the other
   // one is absent, paused or fails.
   max: {
-    "execution.effort": "xhigh",
     "execution.context_window": 0,
     "execution.visual_checks": true,
     "review.policy": "always",
@@ -52,7 +57,6 @@ export const PROFILE_PRESETS: Record<ProfileName, Readonly<Record<string, Settin
   // and the judge on the text deliverables (.md, .txt, .html), which the
   // offline heuristics cannot hold to the brief.
   balanced: {
-    "execution.effort": "high",
     "execution.context_window": 400000,
     "review.policy": "rule",
     "review.runtime": "other",
