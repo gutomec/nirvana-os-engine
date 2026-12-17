@@ -277,6 +277,9 @@ or `skipped`. `not_assessed` means the judge was asked and gave no verdict on
 some file (its call failed, or its answer was not the schema) while the
 heuristic rubrics passed it: the delivery goes out with reservations,
 `not_assessed[]` names each file and why, and it is never reported as approved.
+`judge_no_verdict[]` names the failed files the judge gave no verdict on: the
+offline rules failed them without reading the brief, so tell the user the
+judge did not look and that what they flag may be no defect.
 Several verdicts on one delivery resolve to the most severe (fail >
 not_assessed > pass). `own_calls[]` lists the choices the brief did not make,
 each `{ text, file, line }`: the brief's decisions marked "(assumed)", and the

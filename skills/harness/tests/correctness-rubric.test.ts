@@ -52,3 +52,40 @@ describe("correctness rubric — structure is more than headings", () => {
     expect(r.passed).toBe(true); // -0.2 alone must not fail an otherwise-real artifact
   });
 });
+
+// The failure this prevents (Codex, 2026-12-16): with the judge unable to run,
+// this rubric decided alone and failed every file under 200 bytes, so finished
+// one-line pages went back for correction rounds that padded them.
+describe("correctness rubric — short is not a stub", () => {
+  test("a one-line verse passes", async () => {
+    const r = await evaluate({ artifact: "pages/page1.txt", content: "The sea at dawn holds a quiet light.\n" });
+    expect(r.passed).toBe(true);
+    expect(r.fix_list).toEqual([]);
+  });
+
+  test("the single word a brief asked for passes", async () => {
+    const r = await evaluate({ artifact: "pages/changed.txt", content: "mountains\n" });
+    expect(r.passed).toBe(true);
+  });
+
+  test("a short script passes", async () => {
+    const r = await evaluate({ artifact: "hello.py", content: "print('hello')\n" });
+    expect(r.passed).toBe(true);
+  });
+
+  test("an empty or blank file fails as empty", async () => {
+    for (const content of ["", "  \n\t\n"]) {
+      const r = await evaluate({ artifact: "page.md", content });
+      expect(r.passed).toBe(false);
+      expect(r.fix_list).toContain("The file is empty.");
+    }
+  });
+
+  test("a short file holding a placeholder fails as a stub", async () => {
+    for (const content of ["TODO\n", "# Page 2\n\nTBD: write this page.\n", "Dear [insert name],\n"]) {
+      const r = await evaluate({ artifact: "page.md", content });
+      expect(r.passed).toBe(false);
+      expect(r.fix_list.some((f) => f.includes("looks like a stub"))).toBe(true);
+    }
+  });
+});

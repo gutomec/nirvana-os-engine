@@ -71,10 +71,16 @@ export type Unassessed = { rubric?: string; reason: string };
 
 /** A passing verdict whose judge could not grade some rubric becomes
  *  NOT_ASSESSED (fail > not assessed > pass), with the reasons and the status
- *  the heuristic or judged rubrics gave. Any other verdict is returned as is. */
+ *  the heuristic or judged rubrics gave. A heuristic verdict that is not a pass
+ *  keeps its status and carries the same reasons as `judge_no_verdict`: the
+ *  heuristics decided in the judge's place, with rubrics that do not read the
+ *  brief, and whoever reads the verdict must know that. Any other verdict is
+ *  returned as is. */
 export function withUnassessed(v: GateVerdict, unassessed: readonly Unassessed[]): GateVerdict {
-  if (v.status !== "PASS" || !unassessed.length) return v;
-  return { ...v, status: "NOT_ASSESSED", not_assessed: { reasons: unassessed.map(u => (u.rubric ? `${u.rubric}: ${u.reason}` : u.reason).replace(/\s+/g, " ").slice(0, 300)), heuristic_status: v.status } };
+  if (!unassessed.length) return v;
+  const reasons = unassessed.map(u => (u.rubric ? `${u.rubric}: ${u.reason}` : u.reason).replace(/\s+/g, " ").slice(0, 300));
+  if (v.status === "PASS") return { ...v, status: "NOT_ASSESSED", not_assessed: { reasons, heuristic_status: v.status } };
+  return v.mode === "heuristic" ? { ...v, judge_no_verdict: { reasons } } : v;
 }
 
 /** The audit event of a file's verdict. */
@@ -607,6 +613,7 @@ async function heuristicVerdict(artifact: string, rubrics: string[], offline: bo
       score_avg: verdict.score,
       failed_rubrics: results.filter(r => !r.passed && !r.skipped).map(r => r.name),
       ...(verdict.not_assessed ? { not_assessed: verdict.not_assessed } : {}),
+      ...(verdict.judge_no_verdict ? { judge_no_verdict: verdict.judge_no_verdict } : {}),
     };
     const _stamp = require(path.join(SKILLS_ROOT, "_shared/lib/audit-provenance.ts")).stamp;
     fs.appendFileSync(path.join(dir, "audit.jsonl"), JSON.stringify(_stamp(event)) + "\n");
