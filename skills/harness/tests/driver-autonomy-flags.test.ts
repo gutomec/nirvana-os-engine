@@ -97,7 +97,7 @@ describe("light layer — buildCall argv per adapter", () => {
     ["claude-code",
       ["-p", "--no-session-persistence", "--output-format", "json", "--dangerously-skip-permissions", "--append-system-prompt", "persona"],
       ["-p", "--no-session-persistence", "--output-format", "json", "--append-system-prompt", "persona"]],
-    ["codex", ["exec", "--dangerously-bypass-approvals-and-sandbox"], ["exec"]],
+    ["codex", ["exec", "--skip-git-repo-check", "--dangerously-bypass-approvals-and-sandbox"], ["exec", "--skip-git-repo-check"]],
     ["antigravity-cli",
       ["--input-format", "stream-json", "--output-format", "stream-json", "--dangerously-skip-permissions", "-p="],
       ["--input-format", "stream-json", "--output-format", "stream-json", "-p="]],

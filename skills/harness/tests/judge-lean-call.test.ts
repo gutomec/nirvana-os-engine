@@ -130,9 +130,13 @@ describe("what the driver passes to each CLI", () => {
 
   test("codex: the read-only sandbox in place of the bypass, and the effort as its config key, after `exec`", () => {
     const h = byName("codex");
-    const call = { args: ["exec", "--dangerously-bypass-approvals-and-sandbox"], input: "persona\n\n---\n\nmessage" };
+    // Read-only, Codex refuses a folder that is no git repository and not one
+    // it trusts, before the model: the judge runs in the person's project.
+    expect(h.buildCall("persona", "message").args.slice(0, 2)).toEqual(["exec", "--skip-git-repo-check"]);
+    const call = { args: ["exec", "--skip-git-repo-check", "--dangerously-bypass-approvals-and-sandbox"], input: "persona\n\n---\n\nmessage" };
     const a = __testables.withCallOpts(h, call, { answerOnly: true, effort: "low" }).args;
     expect(a[0]).toBe("exec");
+    expect(a).toContain("--skip-git-repo-check");
     expect(a).not.toContain("--dangerously-bypass-approvals-and-sandbox");
     expect(a[a.indexOf("-s") + 1]).toBe("read-only");
     expect(a.slice(-2)).toEqual(["-c", 'model_reasoning_effort="low"']);

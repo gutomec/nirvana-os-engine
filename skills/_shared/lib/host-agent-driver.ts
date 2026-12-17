@@ -799,9 +799,16 @@ const RUNTIMES: RuntimeAdapter[] = [
     // Autonomy (`codex exec --help`, audited 2026-08-26): "--dangerously-
     // bypass-approvals-and-sandbox  Skip all confirmation prompts and execute
     // commands without sandboxing" — the same flag runCodex passes.
+    // `--skip-git-repo-check`, as runCodex passes it: without the bypass (an
+    // answer-only call's read-only sandbox, or the switch off), `codex exec`
+    // outside a git repository or a folder Codex trusts refuses before the
+    // model ("Not inside a trusted directory", codex 0.177.3, 2026-12-17).
+    // The quality judge runs answer-only in the person's project, which the
+    // desktop app never makes a repository, so on Codex it never gave a
+    // verdict and the offline heuristics drove every correction round.
     buildCall(persona, userMsg) {
       const merged = persona ? `${persona}\n\n---\n\n${userMsg}` : userMsg;
-      const args = ["exec"];
+      const args = ["exec", "--skip-git-repo-check"];
       if (headlessSkipPermissions()) args.push("--dangerously-bypass-approvals-and-sandbox");
       return { args, input: merged };
     },
