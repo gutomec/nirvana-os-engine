@@ -5,6 +5,7 @@
 // a group of them side by side and returns when the last one ends. It starts
 // itself as a child, which is the one place that can wait for many at once.
 import { spawn, spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 
 export interface SpawnResult { status: number | null; stdout: string }
 
@@ -34,7 +35,8 @@ function run(argv: string[]): Promise<SpawnResult> {
 }
 
 async function main() {
-  const calls = JSON.parse(await Bun.stdin.text()) as string[][];
+  // Read in one go: on Windows, Bun ends a program whose only pending work is Bun.stdin.text().
+  const calls = JSON.parse(readFileSync(0, "utf8")) as string[][];
   process.stdout.write(JSON.stringify(await Promise.all(calls.map(run))));
 }
 
