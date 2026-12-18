@@ -6,7 +6,7 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
-## Não lançado
+## 0.19.40 — 2026-12-18
 
 Um botão só para tudo o que confere uma entrega, e duas escolhas que eram só de cada projeto agora podem ser feitas uma vez para todos.
 

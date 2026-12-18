@@ -6,7 +6,7 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
-## Unreleased
+## 0.19.40 — 2026-12-18
 
 One switch for everything that checks a delivery, and two choices that were each project's alone can now be made once for all of them.
 
