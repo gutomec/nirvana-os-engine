@@ -274,6 +274,8 @@ case "$cmd" in
     exec "$BUN_BIN" "$SKILLS/harness/scripts/dispatch.ts" "$@" --exec --auto ;;
   revise)
     exec "$BUN_BIN" "$SKILLS/harness/scripts/revise.ts" "$@" ;;
+  work)
+    exec "$BUN_BIN" "$SKILLS/harness/scripts/work.ts" "$@" ;;
   run-track)
     exec "$BUN_BIN" "$SKILLS/harness/scripts/run-track.ts" "$@" ;;
   job|jobs)

@@ -178,6 +178,29 @@ Name the run `--project <YYYYMMDD>-<subject>-<part>`, e.g.
 day; add `-2` when that folder already exists. Without it the engine names it
 `<YYYYMMDD>-<HHMM>-<target>`.
 
+**A request that takes more than one dispatch is one work, judged once.** Give
+every dispatch of it the same `--part-of <work>`, e.g.
+`--part-of 20261001-acme-brand`. A part gets only the automatic checks (a leaked
+secret, a broken file, a promised file missing), never a judge. When the last
+one has ended:
+
+```bash
+nrv work judge <work> --request-file <the path `nrv brief request` printed>
+```
+
+It reads every part together, against what the user asked, sends each problem
+to the session that made it and judges again only what changed. It refuses
+while a part is missing: finish that part first, or leave it out with
+`--drop <part>`. `nrv work status <work>` lists the parts. It exits like a
+dispatch (§6) and takes `--detach`. A request one dispatch covers needs none of
+this: the end of that dispatch is the end of the work.
+
+`--look text|visual|full` only when the user said how to check the work: read
+the text, look at it (pages are pictured on a computer and on a phone), or
+both. It goes on the dispatch when there is one, on `nrv work judge` when there
+are several; otherwise `quality_gate.judge_enabled` decides. Never ask a worker
+for screenshots as proof: looking is the judge's, once, at the end.
+
 `--review` only when the user asked for a review, `--no-review` only when they
 said to skip it; otherwise leave both out and `review.policy` decides. At most
 one reviewer checks the whole delivery.
@@ -273,9 +296,12 @@ are; there is no reset.
 Read `<outputs>/_STATUS.json` first (`state`, `gate`, `serious`,
 `reservations`, `own_calls`), then `<outputs>/_SUMMARY.md`, and
 `_QA-RESERVATIONS.md` when it exists. `gate` is `pass`, `not_assessed`, `fail`
-or `skipped`. `skipped` on a delivered run means the user keeps
-`delivery.check` off: no review, verification or judge ran, so say it was
-delivered without being checked and never call it approved. `not_assessed` means the judge was asked and gave no verdict on
+or `skipped`. With `part_of`, the run is one part of a larger work: say that
+part is ready, never that the work is done, and go on to the next one; the
+report below is for after `nrv work judge`, whose `judged_with` marks each part.
+`skipped` on any other delivered run means the user keeps `delivery.check` off:
+no review, verification or judge ran, so say it was delivered without being
+checked and never call it approved. `not_assessed` means the judge was asked and gave no verdict on
 some file (its call failed, or its answer was not the schema) while the
 heuristic rubrics passed it: the delivery goes out with reservations,
 `not_assessed[]` names each file and why, and it is never reported as approved.
@@ -341,7 +367,8 @@ nrv revise --last [<business|squad>] "<the change>"   # the newest run (of that 
 The worker continues its own session and keeps everything it knew; a new
 dispatch rebuilds that context from nothing. The project id is the `--project`
 you named (the folder under `outputs/`). Revise exits like a dispatch (table
-above). When no session can be continued it still runs, in a fresh session
+above). After a revise of a part, run `nrv work judge <work>` again: it judges
+only what changed. When no session can be continued it still runs, in a fresh session
 seeded with the brief, the delivery and the gate findings, and says so. The
 same goes, once, for a session that cannot go on (past what its runtime will
 carry, or a resume that ended at once without writing a file); the fresh

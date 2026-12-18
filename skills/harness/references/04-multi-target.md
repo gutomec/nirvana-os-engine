@@ -31,14 +31,14 @@ When the cascade picks multiple targets that need to collaborate, create a share
 ```
 For each wave in manifest.parallel_waves:
   For each phase in wave (parallel when no write-conflict):
-    - Dispatch (business/squad/agent-x) with DISPATCH-INSTRUCTION path
+    - Dispatch (business/squad/agent-x) with DISPATCH-INSTRUCTION path and --part-of <trace_id>
     - Emit dispatch_<type> audit event
   Wait until every phase in wave has HANDOFF.json status="completed"
     AND outputs/_SUMMARY.md exists.
   Update manifest.json (finished_at, status per phase).
   Next wave.
 
-After last wave: global quality gate + delivered.
+After last wave: nrv work judge <trace_id> --request-file brief-enriched.md, once, then delivered.
 ```
 
 ## Read order for downstream targets (before producing)
@@ -79,23 +79,26 @@ concurrently and each one notifies as it lands, carrying its `<result>`.
 
 Every call returns a launch receipt immediately — that is normal and it is not
 the work. The wave is finished when the last of its notifications has arrived,
-and each target is gated as its own notification lands (see below). What the
+and each target is checked as its own notification lands (see below). What the
 orchestrator must never do is read the receipts as results and go scanning the
 output directory to guess what finished. Measured on a real 13-target run: 13
 dispatches, 13 receipts, not one notification acted on, and a 9-hour wall clock
 spent largely on polling.
 
-## Gate each return, not the wave
+## Check each return, judge the whole once
 
-A wave returns its targets together only when they finish together, which they
-rarely do. Each result that lands is verified and gated immediately — on its own
-output, before the next dispatch — so a target that fails is re-dispatched while
+Each target is a part of one work: dispatch it with `--part-of <trace_id>`. As a
+result lands, read its `_STATUS.json`: the engine has already run the automatic
+checks on it (a leaked secret, a broken file, a promised file missing). A part
+that failed or was withheld goes back to its worker (`nrv revise`) at once, while
 its siblings are still working, instead of after everyone is home.
 
-Waiting for the wave to complete before checking anything looks tidier and costs
-a full serial round on every failure. Measured on a real run: first return
-04:51:15, last return 05:05:27, both gated at 05:06 in one loop — fourteen
-minutes in which a rejected artifact would have gone unnoticed and unfixed.
+No part is judged alone. What was asked exists only when all of them are ready,
+and a judge that reads one part cannot tell whether it fits the others. After
+the last wave, `nrv work judge <trace_id>` reads every part together, once,
+against the request, looks at them when the person wants the work looked at, and
+sends each problem to the session that made it. Only what changed is judged
+again.
 
 ## Wave boundaries are checkpoints
 
@@ -120,7 +123,7 @@ accumulation.
 ## Scripted path: `nrv multi-target plan|run|status`
 
 The loop above is what you run in an interactive session: one `Agent(...)` per
-target, each return gated as it lands. When nothing stays alive to receive a
+target, each return checked as it lands. When nothing stays alive to receive a
 notification (a headless run, a runtime whose only delegation primitive is a
 shell, a run you need to pick up after a crash), the same DAG runs through the
 typed engine instead.
@@ -129,7 +132,7 @@ typed engine instead.
 per node, for a canonical Run in the kernel, or to resume after a failure, and
 whenever the session is headless or the runtime delegates only through a
 shell. In every other case run the in-process protocol above: one `Agent(...)`
-per target, each return gated as it lands. Do not mix the two on the same plan.
+per target, each return checked as it lands. Do not mix the two on the same plan.
 
 ```bash
 nrv multi-target plan .nirvana/plans/<trace_id>.json     # compile: waves, decisions, reservation, workspace
@@ -137,6 +140,10 @@ nrv multi-target run .nirvana/plans/<trace_id>.json      # execute over the Run 
 nrv multi-target run .nirvana/plans/<trace_id>.json --retry-failed   # after fixing the cause of a failed/withheld Run: delivered nodes stay, the rest runs again
 nrv multi-target status .nirvana/plans/<trace_id>.json   # read-only projection of the Run
 ```
+
+`run` judges the whole plan once, after its last node is delivered, as
+`nrv work judge` does. Exit 75 means the judge waits for its quota: run the same
+command again and it goes on from the judgment.
 
 The plan file (`nirvana.multi-target-plan/v1alpha1`) carries the enriched
 brief, one sub-brief per node, the dependency graph and, optionally, the

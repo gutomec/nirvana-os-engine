@@ -19,8 +19,9 @@ const HANDOFF_STATES: ReadonlySet<string> = new Set(["delivered", "delivered_wit
  *  absolute path, the summary's path, and what the orchestrator reports to the
  *  user (`projectId` names the run in the revise command). Empty for a state
  *  that delivered nothing to report (stopped, waiting on quota, indeterminate,
- *  failed). */
-export function returnHandoffLines(outputsRoot: string, state: string, projectId = "<project>"): string[] {
+ *  failed). With `partOf`, the run did one part of a larger work: the report
+ *  waits for the judgment of the whole. */
+export function returnHandoffLines(outputsRoot: string, state: string, projectId = "<project>", partOf: string | null = null): string[] {
   if (!HANDOFF_STATES.has(state)) return [];
   const root = path.resolve(outputsRoot);
   const files = deliverableFiles(root).sort().map((rel) => path.join(root, ...rel.split("/")));
@@ -32,6 +33,12 @@ export function returnHandoffLines(outputsRoot: string, state: string, projectId
   const summary = path.join(root, "_SUMMARY.md");
   lines.push(`  Summary:      ${fs.existsSync(summary) ? summary : "(no _SUMMARY.md was written)"}`);
   lines.push("");
+  if (partOf && !withheld) {
+    lines.push(`  This is one part of ${partOf}, and nobody has judged it yet. When every part has ended (nrv work status ${partOf}):`);
+    lines.push(`    nrv work judge ${partOf}`);
+    lines.push("  It judges all the parts together, once, and sends each problem to the session that made it. Report the whole work to the user after it, never a part as finished work.");
+    return lines;
+  }
   lines.push("  Report to the user now, in their language:");
   lines.push(withheld
     ? "    1. that the delivery was withheld and why (_STATUS.json, _GATE-FINDINGS.md), and what was done (from _SUMMARY.md)"

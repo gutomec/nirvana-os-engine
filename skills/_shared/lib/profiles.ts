@@ -36,19 +36,18 @@ export function isProfileName(value: unknown): value is ProfileName {
  *  every value must validate against it (settings-profiles.test.ts). */
 export const PROFILE_PRESETS: Record<ProfileName, Readonly<Record<string, SettingValue>>> = {
   // Highest quality, highest token use: no context ceiling,
-  // every delivery reviewed, two correction rounds, and agents that render
-  // their visual work to check it. The reviewer runs on another installed
+  // every delivery reviewed, two correction rounds, and a judge that reads and
+  // looks at the finished work. The reviewer runs on another installed
   // runtime when there is one, in every profile: the same model misses the same
   // errors, and the review falls back to the session's runtime when the other
   // one is absent, paused or fails.
   max: {
     "execution.context_window": 0,
-    "execution.visual_checks": true,
     "review.policy": "always",
     "review.runtime": "other",
     "review.max_rounds": 2,
     "routing.mode": "agentic",
-    "quality_gate.judge_enabled": "reports",
+    "quality_gate.judge_enabled": "true",
     "quality_gate.judge_effort": "model",
     "skills.select": "top:3",
     "skills.source": "registry",

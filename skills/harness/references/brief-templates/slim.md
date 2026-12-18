@@ -63,8 +63,8 @@ project's worker session (the same as `--continue-from <project>`).
 
 ## What the run can prove
 
-Ask only for what the run can prove under its settings. With
-`execution.visual_checks` off (every profile but `max`) workers take no
-screenshots and drive no GUI, so evidence of a visual review is the user's to
-give, never a criterion. A brief does not describe or change settings;
+Ask only for what the run can prove under its settings. Workers take no
+screenshots and drive no GUI, so evidence of a visual review is never a
+criterion: when the user wants the work looked at, the judge looks at it once,
+at the end (`--look visual` or `full`). A brief does not describe or change settings;
 `nrv config set` does, before the dispatch, when the user asked.

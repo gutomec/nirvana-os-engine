@@ -70,7 +70,7 @@ names, paths, quotes and the user's own words are never simplified.
 
 The explain-back files live in `_explain/` and in `_SUMMARY.md`, which the
 quality gate does not judge as deliverables, so the project's prose rules
-cannot fail the work over them. With `execution.visual_checks` off (every
-profile but `max`) the worker makes the diagram and the HTML page but takes no
-screenshots and drives no GUI to check them, and no criterion asks for that.
+cannot fail the work over them. The worker makes the diagram and the
+HTML page but takes no screenshots and drives no GUI to check them, and no
+criterion asks for that: the judge looks at the end (`--look visual`).
 A brief does not change settings; `nrv config set` does, when the user asked.

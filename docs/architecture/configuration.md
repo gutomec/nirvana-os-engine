@@ -89,7 +89,7 @@ Generated from the schema. `nrv config explain <key>` shows the description of e
 | `baselines.squad_capability_usd` | none | `0.3` | global, project | number >= 0 (USD) |
 | `baselines.business_usd` | none | `0.8` | global, project | number >= 0 (USD) |
 | `baselines.per_handoff_usd` | none | `0.05` | global, project | number >= 0 (USD) |
-| `quality_gate.judge_enabled` | `NIRVANA_JUDGE_ENABLED` | `reports` | global, project | reports / true / false |
+| `quality_gate.judge_enabled` | `NIRVANA_JUDGE_ENABLED` | `reports` | global, project | reports / visual / true / false |
 | `quality_gate.max_revisions` | none | `2` | global, project | integer >= 0 |
 | `quality_gate.escalate_after` | none | `2` | global, project | integer >= 0 |
 | `quality_gate.rubric_fallback` | none | `prose_shortform` | global, project | rubric name |
@@ -100,6 +100,8 @@ Legacy variable forms, kept for compatibility: `NIRVANA_MULTI_TARGET_KILL_SWITCH
 `updates.check` is the only global-only key: the release check belongs to the machine, not the project. The bash `bin/nrv`, which decides before any Bun code whether to print the release notice, still reads only the variable and `CI`. With `updates.check: false` in the global file, the Bun refresher writes a cache without a notice, and bash prints nothing and does not relaunch it.
 
 Turning off the LLM judge: `nrv config set quality_gate.judge_enabled false` (or `off`) turns it off for the machine or the project, `NIRVANA_JUDGE_ENABLED=false` turns it off in the environment, and `nrv dispatch ... --no-judge` turns it off for a single run. With the judge off, the offline heuristic gate keeps running and the run still records a verdict.
+
+The judge acts once, on the finished work. `reports` reads its text, `visual` looks at its pages, pictures and documents, `true` does both; `--look text|visual|full`, on a dispatch or on `nrv work judge`, chooses for one work and wins over the setting and over `delivery.check`. A work done in several dispatches gives each of them `--part-of <work>`: a part gets the automatic checks and no judge, and `nrv work judge <work>` judges all of them together when the last has ended.
 
 ## Brief templates
 

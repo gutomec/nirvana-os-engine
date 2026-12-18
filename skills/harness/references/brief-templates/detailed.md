@@ -61,8 +61,8 @@ that the review and the gate check; `nrv brief decide` appends to `Decisions`.
   the worker's.
 - **Done when:** one observable criterion per item the user asked for, by
   reference to a test, a schema or a rubric where one exists. Ask only for what
-  the run can prove: with `execution.visual_checks` off (every profile but
-  `max`) workers take no screenshots and drive no GUI.
+  the run can prove: workers take no screenshots and drive no GUI. Looking at
+  the work is the judge's, at the end (`--look visual`).
 - **Output:** every artifact the user receives, file name and format. The
   engine gives each run its folder, and the delivery check reads this list.
 
