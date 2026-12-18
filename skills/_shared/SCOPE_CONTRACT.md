@@ -4,8 +4,15 @@
 
 ## TL;DR
 
-The scope is the `scope` field of `<project>/.nirvana/project.yaml`, set with
-`nrv init --scope=<mode>` (or the Glance config panel):
+The scope is the setting `library.scope`. One for every project, in the global
+config, and one of a project's own, which wins and is kept in the `scope` field
+of `<project>/.nirvana/project.yaml`:
+
+```sh
+nrv config set library.scope merge --global    # every project without its own
+nrv config set library.scope project --project # this project (or nrv init --scope=project)
+nrv config unset library.scope --project       # this project follows every project's again
+```
 
 ```
 global   # only ~/squads/* and ~/businesses/*  (default)
@@ -14,10 +21,16 @@ merge    # both, project overrides global by slug
 ```
 
 Resolution, highest first: `--scope=<mode>` > `NIRVANA_SCOPE` in the
-environment > the manifest > a `NIRVANA_SCOPE` line in a legacy project's
-`.env` (read only when the manifest has none; `nrv init` moves it into the
-manifest) > `global`. One resolver for every reader: `resolveScopeMode` in
+environment > the project's own choice, in its manifest > a `NIRVANA_SCOPE`
+line in a legacy project's `.env` (read only when the manifest has none;
+`nrv init` moves it into the manifest) > `library.scope` in the global config >
+`global`. One resolver for every reader: `resolveScopeMode` in
 `lib/project-root.js`.
+
+Every manifest written before 0.19.40 holds `scope: global` whether or not
+anyone asked for it, so that value alone is not a choice: the project follows
+every project's. It is a choice when the manifest's `chosen` list names
+`scope`, which is what the commands above and `nrv init --scope` write.
 
 ## What scope controls
 
@@ -77,7 +90,7 @@ Override with `NIRVANA_PROJECT_ROOT=/abs/path` (env or shell export).
 
 - A repo without `.nirvana/project.yaml` behaves exactly like before: `global`,
   unless a legacy `.env` names another scope.
-- A manifest without a valid `scope` — same: assumes `global`.
+- A manifest without a valid `scope` — follows `library.scope`, `global` by default.
 - A user in `~` (no project root) — same: `global`, registries in `~/`.
 - Existing tools (`paths.js`, `paths.sh`, `bun-helpers.ts.paths`) keep their public API. Only the resolution branches; the keys are unchanged.
 

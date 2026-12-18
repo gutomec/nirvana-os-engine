@@ -207,11 +207,13 @@ describe("the scope lives in the project manifest", () => {
     expect(manifestScope(null)).toBeNull();
   });
 
+  // The choice for every project, under these, is project-choices.test.ts's.
   test("environment > manifest > legacy .env > global", () => {
+    const env = { NIRVANA_HOME: fs.mkdtempSync(path.join(os.tmpdir(), "nrv-scope-home-")) };
     const root = withManifest('{"scope": "project"}');
-    expect(resolveScopeMode(root, { NIRVANA_SCOPE: "merge" }, { NIRVANA_SCOPE: "global" })).toBe("merge");
-    expect(resolveScopeMode(root, {}, { NIRVANA_SCOPE: "merge" })).toBe("project");
-    expect(resolveScopeMode(withManifest(null), {}, { NIRVANA_SCOPE: "merge" })).toBe("merge");
-    expect(resolveScopeMode(withManifest(null), {}, {})).toBe("global");
+    expect(resolveScopeMode(root, { ...env, NIRVANA_SCOPE: "merge" }, { NIRVANA_SCOPE: "global" })).toBe("merge");
+    expect(resolveScopeMode(root, env, { NIRVANA_SCOPE: "merge" })).toBe("project");
+    expect(resolveScopeMode(withManifest(null), env, { NIRVANA_SCOPE: "merge" })).toBe("merge");
+    expect(resolveScopeMode(withManifest(null), env, {})).toBe("global");
   });
 });

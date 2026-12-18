@@ -8,9 +8,10 @@ do engine que os instaladores de uma linha e os setups de pack consomem.
 
 ## Não lançado
 
-Um botão só para tudo o que confere uma entrega.
+Um botão só para tudo o que confere uma entrega, e duas escolhas que eram só de cada projeto agora podem ser feitas uma vez para todos.
 
 - **`delivery.check`.** Desligado, a entrega sai como o trabalho a devolveu: sem segunda revisão, verificação, juiz nem correção. Vem ligado, e vale para todos os projetos (`--global`) ou para um só (`--project`, que prevalece). O valor de um segredo que esta máquina guarda ainda retém a entrega, um trabalho que não deixou arquivo nenhum ainda falha, e um trabalho interrompido no meio ainda fica para a pessoa decidir. `_STATUS.json` diz `gate: "skipped"`, os eventos do trabalho dizem que verificação e qualidade foram puladas, e o resumo diz que a entrega não foi conferida. `--review` ainda pede uma revisão num trabalho só.
+- **`library.scope` e `orchestrator.mode`.** O que um projeto vê da biblioteca (`global`, `project`, `merge`) e quando os agentes dele usam o Nirvana (`on-demand`, `always`) são configurações como as outras: `nrv config set library.scope merge --global` vale para todos os projetos, e a escolha do próprio projeto prevalece. Essa continua no `.nirvana/project.yaml` dele, onde o `nrv init --scope` e o `--orchestrators` a escrevem; `nrv config unset <chave> --project` a desfaz. Os engines anteriores escreviam os dois padrões em todo manifesto, então um padrão ali só conta como escolha quando a nova lista `chosen` do manifesto o nomeia, e o manifesto de um projeto novo só guarda o que foi escolhido. O `nrv init` rodado de novo sem `--orchestrators` mantém a escolha do próprio projeto.
 
 ## 0.19.39 — 2026-12-18
 

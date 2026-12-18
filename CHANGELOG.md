@@ -8,9 +8,10 @@ one-line installers and pack setups consume.
 
 ## Unreleased
 
-One switch for everything that checks a delivery.
+One switch for everything that checks a delivery, and two choices that were each project's alone can now be made once for all of them.
 
 - **`delivery.check`.** With it off, a delivery goes out as the worker returned it: no second review, verification, judge or correction. It is on by default, and set for all projects (`--global`) or for one (`--project`, which wins). The value of a secret this machine holds still withholds a delivery, a run that left no file still fails, and a run cut short is still for a person to decide. `_STATUS.json` says `gate: "skipped"`, the run's events say verification and quality were skipped, and the summary says the delivery was not checked. `--review` still asks for a review on one run.
+- **`library.scope` and `orchestrator.mode`.** What a project sees of the library (`global`, `project`, `merge`) and when the agents in it use Nirvana (`on-demand`, `always`) are settings like the others: `nrv config set library.scope merge --global` holds for every project, and a project's own choice wins. That one stays in its `.nirvana/project.yaml`, where `nrv init --scope` and `--orchestrators` write it; `nrv config unset <key> --project` takes it back. Earlier engines wrote both defaults in every manifest, so a default there counts as a choice only when the manifest's new `chosen` list names it, and a new project's manifest holds only what was chosen. `nrv init` run again without `--orchestrators` keeps the project's own choice.
 
 ## 0.19.39 — 2026-12-18
 

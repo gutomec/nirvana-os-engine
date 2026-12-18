@@ -47,7 +47,7 @@ import { readSubsystems } from "./subsystems.ts";
 import { paths, invalidatePathsCache, overridePath } from "../../../_shared/lib/bun-helpers.ts";
 import { readEnvFile, writeEnvFile, setVar, deleteVar, getVar, toMap } from "../../../_shared/lib/env-file.ts";
 import { CONFIG_SCHEMA, getField, isEditableKey, maskSecret } from "./config-schema.ts";
-import { manifestScope } from "../../../_shared/lib/project-root.js";
+import { manifestChoice } from "../../../_shared/lib/project-root.js";
 import {
   SETTINGS_SCHEMA, SettingsError, engineConfigPath, globalConfigPath, projectConfigPath,
   requireSpec, resolveAllSettings, resolveSetting, setSetting, settingInfo, unsetSetting,
@@ -1297,15 +1297,17 @@ export async function startServer(opts: ServerOptions) {
         const globalEntries = readEnvFile(globalEnvPath);
         const projectMap = toMap(projectEntries);
         const globalMap = toMap(globalEntries);
-        // The scope lives in the project's manifest, not in any .env.
-        const manifestMode = manifestScope(projectDir);
+        // The scope lives in no .env: the project's own is in its manifest, and
+        // the one for every project is the setting library.scope.
+        const ownScope = manifestChoice(projectDir, "scope");
+        const everyScope = resolveSetting("library.scope", { projectRoot: null, env: { ...process.env, NIRVANA_SCOPE: "" } });
 
         const groups = CONFIG_SCHEMA.map(g => ({
           ...g,
           fields: g.fields.map(f => {
             const isScope = f.key === "NIRVANA_SCOPE";
-            const projectVal = isScope ? (manifestMode ?? projectMap[f.key]) : projectMap[f.key];
-            const globalVal = isScope ? undefined : globalMap[f.key];
+            const projectVal = isScope ? (ownScope ?? projectMap[f.key]) : projectMap[f.key];
+            const globalVal = isScope ? (everyScope.source === "global" ? String(everyScope.value) : undefined) : globalMap[f.key];
             const effective = projectVal !== undefined ? projectVal : (globalVal !== undefined ? globalVal : f.default || "");
             const source: "project" | "global" | "default" =
               projectVal !== undefined ? "project" :
@@ -1365,19 +1367,19 @@ export async function startServer(opts: ServerOptions) {
 
           const applied: Array<{ key: string; from: string; to: string; action: string }> = [];
 
-          // The scope is per project and lives in .nirvana/project.yaml: written
-          // there, never to a .env and never to process.env (an environment
-          // value would outrank the manifest for the rest of this process).
-          const scopeUpdate = "NIRVANA_SCOPE" in updates ? updates.NIRVANA_SCOPE : deletes.includes("NIRVANA_SCOPE") ? "global" : null;
+          // The scope is the setting library.scope: the project's own goes to
+          // its .nirvana/project.yaml and every project's to the global
+          // config.yaml, never to a .env and never to process.env (an
+          // environment value would outrank both for the rest of this process).
+          const scopeUpdate = "NIRVANA_SCOPE" in updates ? updates.NIRVANA_SCOPE : deletes.includes("NIRVANA_SCOPE") ? "" : null;
           delete updates.NIRVANA_SCOPE;
           const scopeDeleteAt = deletes.indexOf("NIRVANA_SCOPE");
           if (scopeDeleteAt >= 0) deletes.splice(scopeDeleteAt, 1);
           if (scopeUpdate !== null) {
-            if (targetScope === "global") return json({ error: "the scope is per project: it lives in the project's .nirvana/project.yaml" }, 400);
-            if (projectInspection().kind !== "project") return json({ error: "not a Nirvana project: run `nrv init` first" }, 400);
-            const from = manifestScope(projectDir) ?? "global";
-            projectService.setScope(projectDir, scopeUpdate as "global" | "project" | "merge");
-            applied.push({ key: "NIRVANA_SCOPE", from, to: scopeUpdate, action: "set" });
+            if (targetScope === "project" && projectInspection().kind !== "project") return json({ error: "not a Nirvana project: run `nrv init` first" }, 400);
+            const where = { scope: targetScope, projectRoot: projectDir, ignoreEnv: true } as const;
+            const done = scopeUpdate ? setSetting("library.scope", scopeUpdate, where) : unsetSetting("library.scope", where);
+            applied.push({ key: "NIRVANA_SCOPE", from: String(done.from ?? ""), to: scopeUpdate, action: scopeUpdate ? "set" : "delete" });
           }
 
           let entries = readEnvFile(filePath);

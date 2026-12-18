@@ -135,6 +135,7 @@ function explain(key: string): number {
 function reportEffective(key: string, scope: SettingScope): void {
   const effective = resolveSetting(key);
   if (effective.source !== scope) console.log(`effective value now: ${show(effective.value)} (${sourceLabel(effective)})`);
+  if (key === "orchestrator.mode") console.log("AGENTS.md, CLAUDE.md and GEMINI.md of a project keep the mode they were written with: run `nrv init .` in it to bring them to this one");
 }
 
 function set(key: string, value: string): number {

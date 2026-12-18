@@ -106,7 +106,7 @@ A brief's `Session: continue <project>` line is the same as `nrv dispatch --cont
 
 | Command | What it does |
 |---|---|
-| `nrv init <dir>` | Create a new Nirvana project: `.nirvana/project.yaml`, a `.env` with the library scope, and the contract in `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`. `--orchestrators=always` (the default when run by an agent or a script) makes Nirvana the orchestrator of every concrete deliverable; `--orchestrators=on-demand` writes a short note and Nirvana acts only when asked by name. `--copy` (portable delivery), `--scope=project\|merge`. `--blueprint <slug>[@<x.y.z>]` (since 0.19.30) makes the project from a blueprint of the library, below. |
+| `nrv init <dir>` | Create a new Nirvana project: `.nirvana/project.yaml` and the contract in `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`. `--orchestrators=on-demand` (the default) writes a short note and Nirvana acts only when asked by name; `--orchestrators=always` makes it the orchestrator of every concrete deliverable. `--copy` (portable delivery), `--scope=global\|project\|merge`. Without either flag the project follows the choice for every project (`orchestrator.mode` and `library.scope`, since 0.19.40). `--blueprint <slug>[@<x.y.z>]` (since 0.19.30) makes the project from a blueprint of the library, below. |
 | `nrv resume <project>` | Resume an incomplete project from its audit log. |
 | `nrv export <project> [--format=zip\|tgz]` | Bundle a project's outputs to share. |
 | `nrv clean <project> [--hard]` | Remove a project scaffold (trash by default). |
