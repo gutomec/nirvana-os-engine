@@ -77,7 +77,7 @@ import type { DispatchRole } from "../../_shared/lib/dispatch-depth.ts";
 import { scopeGuard } from "../../_shared/lib/scope-guard.ts";
 import { isRunStatePath } from "../../_shared/lib/run-state.ts";
 import { isRunStateFile } from "../../_shared/lib/run-plumbing.ts";
-import { inBuildOutput, isDependencyDirName, isDependencyNoise } from "../../_shared/lib/deliverable-noise.ts";
+import { inBuildOutput, isDependencyDirName, isDependencyNoise, isSupportingFile } from "../../_shared/lib/deliverable-noise.ts";
 import { briefWorkDirs, workElsewhereRule } from "../../_shared/lib/brief-work-dirs.ts";
 import { applicableChecks, checksBlock, readRunChecks, runProgramChecks, settledCriteriaNote, settledCriteriaRule, type CheckResult, type ProgramCheck } from "./program-checks.ts";
 import { briefInputFiles, writeSeal } from "./delivery-seal.ts";
@@ -85,7 +85,8 @@ import { claimsContract, soloDirective } from "./business-solo.ts";
 import { claimProblems, criteriaFromBrief, SERIOUS_EXTRA_ROUNDS, type ClaimProblem } from "./solo-review.ts";
 import { runFolderOf } from "../../_shared/lib/run-workspace.ts";
 import { detectKind } from "../../_shared/lib/surface.ts";
-import { GATEABLE_EXTS } from "../scripts/quality-gate.ts";
+import { GATEABLE_EXTS, rubricsForExt } from "../scripts/quality-gate.ts";
+import { spawnAllSync } from "./spawn-parallel.ts";
 import { harnessLogsDir } from "../../_shared/lib/log-paths.ts";
 import { resolveSetting } from "../../_shared/lib/settings.ts";
 import { judgeScope, type HarnessConfig } from "./harness-config.ts";
@@ -282,6 +283,12 @@ export interface GateRunOpts {
   /** Judge mode only: the extensions the judge takes. A file outside the set
    *  keeps its offline heuristic rubrics. Absent = the judge takes every file. */
   judgeExts?: ReadonlySet<string>;
+  /** Files that only support the delivery (isSupportingFile): checked for a
+   *  leaked secret and a broken file, never sent to the judge. */
+  supporting?: ReadonlySet<string>;
+  /** The judge's passes of the earlier rounds of this delivery, by file. One
+   *  whose bytes did not change keeps its verdict; this run adds its own. */
+  approved?: ApprovedFiles;
   /** Env for the gate child (trace/project/business ids for its audit emit). */
   env?: Record<string, string | undefined>;
   /** Called before each file is judged (the pipeline renews the run's lease
@@ -335,6 +342,12 @@ export const REPORT_EXTS: ReadonlySet<string> = new Set([".md", ".txt", ".html",
 export const SERIOUS_RUBRICS: ReadonlySet<string> = new Set([
   "secret-leak", "json-valid", "html-valid", "pdf-valid", "yaml-valid", "brief-fidelity",
 ]);
+
+/** What a file that only supports the delivery is checked for: a leaked secret,
+ *  and that it is what its extension promises. */
+function supportingRubrics(file: string): string[] {
+  return rubricsForExt(path.extname(file)).filter(r => SERIOUS_RUBRICS.has(r));
+}
 
 /** One failed rubric on one file, in the words the gate gave. */
 export interface GateFinding {
@@ -438,6 +451,16 @@ export function byteIdenticalCopies(files: string[]): Map<string, string> {
   return copies;
 }
 
+/** Judge sessions that run side by side. Each is one answer-only call of the runtime. */
+export const JUDGE_PARALLEL_SESSIONS = 4;
+
+/** A judged file that passed, with the hash of the bytes the judge read. */
+export type ApprovedFiles = Map<string, { hash: string; v: any }>;
+
+function fileHash(file: string): string | null {
+  try { return createHash("sha256").update(fs.readFileSync(file)).digest("hex"); } catch { return null; }
+}
+
 /** A failed file's record, from the verdict the gate printed (null when it printed none). */
 function gateFailOf(file: string, v: any): GateFail {
   const fixes: string[] = [];
@@ -484,46 +507,69 @@ export const JUDGE_NO_VERDICT_NOTE = "The judge gave no verdict on this file, so
  * verdict. A file the batch did not decide (its answer did not parse, or the
  * batch child crashed) is judged by a call of its own, as every file was before.
  * A judged file that repeats another byte for byte (byteIdenticalCopies) takes
- * that file's verdict and is not judged again. */
+ * that file's verdict and is not judged again, and so does one the judge passed
+ * in an earlier round and no correction touched (opts.approved). The sessions
+ * run JUDGE_PARALLEL_SESSIONS at a time. */
 export function runGateOnce(files: string[], gate: string | GateRunOpts): GateRun {
   const opts: GateRunOpts = typeof gate === "string" ? { gateScript: gate, offline: true } : gate;
   const fails: GateFail[] = [];
   const modes: GateRun["modes"] = {};
-  const judged = (f: string) => !opts.offline && (opts.judgeExts === undefined || opts.judgeExts.has(path.extname(f).toLowerCase()));
+  const judged = (f: string) => !opts.offline && !opts.supporting?.has(f) && (opts.judgeExts === undefined || opts.judgeExts.has(path.extname(f).toLowerCase()));
   const judgeFlags = [
     ...(opts.produces?.length ? [`--produces=${opts.produces.join(",")}`] : []),
     ...(opts.briefFile ? [`--brief-file=${opts.briefFile}`] : []),
   ];
-  const spawnGate = (argv: string[]) => spawnSync("bun", [opts.gateScript, ...argv], {
-    windowsHide: true,
-    encoding: "utf8",
-    env: { ...process.env, ...(opts.env ?? {}) },
-  });
+  const spawnGates = (calls: string[][]) => spawnAllSync(calls.map(argv => [opts.gateScript, ...argv]), { ...process.env, ...(opts.env ?? {}) });
   const stopped = (): GateRun => ({ pass: false, fails, modes, stopped: true });
 
+  const decided = new Map<string, { v: any; failed: boolean }>();
+  // What the judge passed in an earlier round and nobody changed since. An HTML
+  // page is judged again: its layout check reads the files around it.
+  for (const f of files.filter(judged)) {
+    const before = opts.approved?.get(f);
+    if (before && path.extname(f).toLowerCase() !== ".html" && before.hash === fileHash(f)) decided.set(f, { v: before.v, failed: false });
+  }
+  if (decided.size) opts.progress?.(`gate: ${decided.size} file(s) the judge passed did not change; their verdicts stand`);
+
   // Progress over the judged files of this round, in the order they are sent.
-  const judgedFiles = files.filter(judged);
+  const judgedFiles = files.filter(f => judged(f) && !decided.has(f));
   const copyOf = byteIdenticalCopies(judgedFiles);
   const label = opts.label ?? ((f: string) => path.basename(f));
   const placed = new Set<string>();
   const place = (batch: string[]): number => { const from = placed.size + 1; for (const f of batch) placed.add(f); return from; };
 
-  const decided = new Map<string, { v: any; failed: boolean }>();
-  for (const batch of planJudgeBatches(judgedFiles.filter(f => !copyOf.has(f)))) {
+  // Every judge session of the round: the batches, then each file that travels alone.
+  const batches = planJudgeBatches(judgedFiles.filter(f => !copyOf.has(f)));
+  const inBatch = new Set(batches.flat());
+  const sessions = [...batches, ...judgedFiles.filter(f => !copyOf.has(f) && !inBatch.has(f)).map(f => [f])];
+  for (let at = 0; at < sessions.length; at += JUDGE_PARALLEL_SESSIONS) {
     if (opts.shouldStop?.()) return stopped();
-    opts.beforeBatch?.(batch);
-    const from = place(batch);
-    opts.progress?.(`gate: judging files ${from}-${from + batch.length - 1} of ${judgedFiles.length} in one session (${batch.map(label).join(", ")})`);
-    const g = spawnGate(["--batch", "--auto", "--with-revisions", ...judgeFlags, ...batch]);
-    let out: any = null;
-    try { out = JSON.parse(g.stdout); } catch { out = null; }
-    // The judge's runtime is out of quota: every judged file would fail the
-    // same way, one call each. The run stops here and says it could not judge.
-    if (out?.judge_unavailable?.reason === "quota") return { pass: false, fails, modes, judgeQuota: judgeQuotaOf(out.judge_unavailable) };
-    if (g.status !== 0 || out?.mode !== "batch" || !out.verdicts || typeof out.verdicts !== "object") continue;
-    for (const f of batch) {
-      const v = out.verdicts[f];
-      if (v && typeof v === "object") decided.set(f, { v, failed: v.status !== "PASS" && v.status !== "NOT_ASSESSED" });
+    const group = sessions.slice(at, at + JUDGE_PARALLEL_SESSIONS);
+    // The longest wait is told last: the lease it renews covers the whole group.
+    for (const session of group) if (session.length === 1) opts.beforeFile?.(session[0]);
+    for (const session of group) if (session.length > 1) opts.beforeBatch?.(session);
+    for (const session of group) {
+      const from = place(session);
+      opts.progress?.(session.length > 1
+        ? `gate: judging files ${from}-${from + session.length - 1} of ${judgedFiles.length} in one session (${session.map(label).join(", ")})`
+        : `gate: judging file ${from} of ${judgedFiles.length} (${label(session[0])})`);
+    }
+    const results = spawnGates(group.map(session => session.length > 1
+      ? ["--batch", "--auto", "--with-revisions", ...judgeFlags, ...session]
+      : [session[0], "--auto", "--with-revisions", ...judgeFlags]));
+    for (const [i, session] of group.entries()) {
+      const g = results[i];
+      let out: any = null;
+      try { out = JSON.parse(g.stdout); } catch { out = null; }
+      // The judge's runtime is out of quota: every judged file would fail the
+      // same way, one call each. The run stops here and says it could not judge.
+      if (out?.judge_unavailable?.reason === "quota") return { pass: false, fails, modes, judgeQuota: judgeQuotaOf(out.judge_unavailable) };
+      if (session.length === 1) { decided.set(session[0], { v: out, failed: g.status !== 0 }); continue; }
+      if (g.status !== 0 || out?.mode !== "batch" || !out.verdicts || typeof out.verdicts !== "object") continue;
+      for (const f of session) {
+        const v = out.verdicts[f];
+        if (v && typeof v === "object") decided.set(f, { v, failed: v.status !== "PASS" && v.status !== "NOT_ASSESSED" });
+      }
     }
   }
 
@@ -542,12 +588,9 @@ export function runGateOnce(files: string[], gate: string | GateRunOpts): GateRu
     if (!d) {
       if (opts.shouldStop?.()) return stopped();
       opts.beforeFile?.(f);
-      if (judged(f)) {
-        opts.progress?.(placed.has(f)
-          ? `gate: judging ${label(f)} on its own (its batch gave no verdict for it)`
-          : `gate: judging file ${place([f])} of ${judgedFiles.length} (${label(f)})`);
-      }
-      const g = spawnGate([f, "--auto", ...(judged(f) ? ["--with-revisions", ...judgeFlags] : ["--offline"])]);
+      if (judged(f)) opts.progress?.(`gate: judging ${label(f)} on its own (its batch gave no verdict for it)`);
+      const [g] = spawnGates([[f, "--auto", ...(judged(f) ? ["--with-revisions", ...judgeFlags]
+        : opts.supporting?.has(f) ? [`--rubrics=${supportingRubrics(f).join(",")}`, "--offline"] : ["--offline"])]]);
       let v: any = null;
       try { v = JSON.parse(g.stdout); } catch { v = null; }
       if (v?.judge_unavailable?.reason === "quota") return { pass: false, fails, modes, judgeQuota: judgeQuotaOf(v.judge_unavailable) };
@@ -555,6 +598,10 @@ export function runGateOnce(files: string[], gate: string | GateRunOpts): GateRu
     }
     outcome.set(f, d);
     modes[f] = d.v?.mode === "judge" ? "judge" : "heuristic";
+    if (opts.approved && d.v?.mode === "judge" && d.v.status === "PASS") {
+      const hash = fileHash(f);
+      if (hash) opts.approved.set(f, { hash, v: d.v });
+    }
     if (d.failed) fails.push(gateFailOf(f, d.v));
     else if (d.v?.status === "NOT_ASSESSED") {
       const reasons = Array.isArray(d.v.not_assessed?.reasons) ? d.v.not_assessed.reasons.map(String) : [];
@@ -1342,8 +1389,9 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
     // those of this run, never those of a squad capability the worker did not use.
     try { fs.writeFileSync(briefFile, briefWithRequest(args.brief, { baseDirs: [args.projectRoot] }) + settledCriteriaNote(applicableChecks(programChecks, args.outputsRoot)), "utf8"); } catch { briefFile = undefined; }
   }
+  const approved: ApprovedFiles = new Map();
   const gateOpts: GateRunOpts = {
-    gateScript, offline: !judgeMode, produces: args.produces, briefFile, env: gateEnv,
+    gateScript, offline: !judgeMode, approved, produces: args.produces, briefFile, env: gateEnv,
     beforeFile: () => renew(GATE_LEASE_SEC),
     // One session judges the whole batch, so the lease covers the batch.
     beforeBatch: () => renew(BATCH_LEASE_SEC),
@@ -1396,7 +1444,11 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
         not_measured: checks.filter(c => c.state === "not_measured").map(c => c.id),
       });
     }
-    const run = runGateOnce(files, failedChecks.length ? { ...gateOpts, offline: true } : gateOpts);
+    const support = files.filter(f => isSupportingFile(path.relative(args.outputsRoot, f), namedInBrief));
+    // Evidence delivered alone is the delivery, and the judge reads it.
+    const supporting = new Set(support.length < files.length ? support : []);
+    if (judgeMode && supporting.size) log(`  gate: ${supporting.size} supporting file(s) (checks, evidence, logs) get the automatic checks only`);
+    const run = runGateOnce(files, { ...gateOpts, supporting, ...(failedChecks.length ? { offline: true } : {}) });
     const claims = criteria.length ? claimProblems(args.outputsRoot, criteria, workDirs) : [];
     const seriousFindings = [
       ...seriousFindingsOf(run, args.outputsRoot),

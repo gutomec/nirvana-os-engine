@@ -2,7 +2,7 @@
 name: prose_shortform
 display_name: "Prose — Shortform (post, copy, caption, comment)"
 type: harness_rubric
-version: 1.0.0
+version: 2.0.0
 target_model: inherit
 pass_threshold: 75
 applies_to_produces:
@@ -28,8 +28,9 @@ aliases:
   - email-marketing
   - roteiro-de-post
 description: |
-  Short, dense, no fat. The criteria reflect that the most common failures
-  in short prose are genericness, a weak hook and a missing/generic CTA.
+  Short texts: a post, a caption, an e-mail, a note. Judges whether the text
+  does what was asked and whether what it says is right. An opening hook, a
+  call to action, hashtags or line breaks count only when the brief asks.
 ---
 
 # Prose Shortform Rubric
@@ -38,43 +39,23 @@ description: |
 ```json
 {
   "artifact": "<text>",
-  "brief": "<original brief>",
-  "platform": "instagram"|"linkedin"|"twitter"|"blog"|"email"|null,
-  "expected_length_chars": <number|null>
+  "brief": "<the brief, with the person's own words when it carries them>"
 }
 ```
 
 ## Criteria
 
-1. **hook_strength** (weight 25)  
-   The first sentence stops the scroll. Failures: starts with "in this post", "let's
-   talk about", "many professionals". No specific promise.
+1. **brief_fidelity** (weight 55)  
+   Everything the brief asked for is there, as it asked, with nothing it ruled
+   out. A format, length, tone, platform or style counts here only when the
+   brief names it.
 
-2. **brief_fidelity** (weight 20)  
-   Covers every point of the brief without inflating.
+2. **factual_precision** (weight 25)  
+   Facts, numbers, dates, names and quotes are right, and none is invented.
 
-3. **specificity** (weight 15)  
-   Concrete > abstract. Numbers, names, examples. No clichés.
-
-4. **cta_quality** (weight 10)  
-   A CTA exists, is clear, is specific. "Learn more" does not count. "Reply to
-   this post with X" counts.
-
-5. **no_llm_tells** (weight 10)  
-   Same criterion as longform, adjusted: em-dash overuse, rule-of-three,
-   "let's explore", "ultimately", "transform your life". The equivalent tells in the deliverable's language count too.
-
-6. **platform_fit** (weight 10)  
-   Character limit respected. Tone suited to the platform. Hashtags
-   (Instagram) or tags (LinkedIn) coherent. No blog tone mixed into
-   Twitter.
-
-7. **scannability** (weight 5)  
-   Line breaks, emphasis (bold/italic) where they make sense. Not a
-   compact block of text.
-
-8. **brand_consistency** (weight 5)  
-   If the brief mentioned a brand/client, the tone is consistent.
+3. **complete_and_coherent** (weight 20)  
+   The text is finished: no placeholder, nothing cut short. It does not
+   contradict itself.
 
 ## Output schema
 Same as prose-longform: `verdict`, `total_score`, `criteria_scores[]`, `critique[]`.

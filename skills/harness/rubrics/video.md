@@ -2,7 +2,7 @@
 name: video
 display_name: "Video (reel, ad, explainer)"
 type: harness_rubric
-version: 1.0.0
+version: 2.0.0
 target_model: inherit
 pass_threshold: 70
 applies_to_produces:
@@ -20,8 +20,9 @@ aliases:
   - motion-graphic
   - shorts
 description: |
-  Evaluates video (assuming the judge receives a structured description or
-  a storyboard + key frames). The hook in the first 3s is decisive.
+  A video, or the script, storyboard or notes of one. Judges whether it is what
+  was asked and whether it works. The opening, the pacing, captions, music and a
+  call to action are the person's, and count only when the brief asks for them.
 ---
 
 # Video Rubric
@@ -29,39 +30,26 @@ description: |
 ## Inputs
 ```json
 {
-  "artifact_description": "<storyboard or frame-level description>",
-  "artifact_path": "<file path>",
-  "duration_seconds": <number>,
-  "brief": "<original>"
+  "artifact": "<the script, storyboard or description; a video file comes by its path>",
+  "brief": "<the brief, with the person's own words when it carries them>"
 }
 ```
 
 ## Criteria
 
-1. **hook_first_3s** (weight 30)  
-   The first 3 seconds hold attention. Failure: channel logo at the start,
-   "hi everyone", slow exposition.
+1. **brief_fidelity** (weight 55)  
+   Everything the brief asked for is there, as it asked, with nothing it ruled
+   out. A format, length, tone, platform or style counts here only when the
+   brief names it.
 
-2. **brief_fidelity** (weight 20)  
-   Main message delivered. Appropriate tone. Persona/product portrayed.
+2. **correct_content** (weight 25)  
+   What is said and what is written on screen is right and not invented, and
+   the two do not contradict each other.
 
-3. **pacing** (weight 15)  
-   Cuts at the right cadence. No dead air. Music/SFX match the cuts.
-
-4. **audio_quality** (weight 10)  
-   Clear voice, no ambient noise, balanced levels. Music does not compete with speech.
-
-5. **caption_quality** (weight 10)  
-   Closed captions present, synchronized, no typos. The platform requires it.
-
-6. **cta_quality** (weight 5)  
-   Visual + audible CTA. Clear. Specific.
-
-7. **brand_consistency** (weight 5)  
-   Colors, tone, logo placement.
-
-8. **platform_fit** (weight 5)  
-   Aspect ratio (9:16 reels, 1:1 feed, 16:9 YouTube). Duration within the limit.
+3. **it_works** (weight 20)  
+   Nothing is broken: no part missing or cut short, no placeholder, no text or
+   speech that cannot be read or understood, no frozen or black stretch the
+   piece does not mean.
 
 ## Output schema
-Default. Critique[] cites timecodes (mm:ss).
+Default. `critique[]` cites timecodes (mm:ss) or the scene when there is one.

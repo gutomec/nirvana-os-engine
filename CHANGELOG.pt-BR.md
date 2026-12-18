@@ -6,6 +6,15 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.39 — 2026-12-18
+
+O juiz de qualidade julga se a entrega é o que foi pedido e se funciona, nunca a forma dela, e uma entrega pronta deixa de esperar muito por ele. As rubricas pontuavam uma forma própria: gancho nos três primeiros segundos, legendas e chamada para ação eram 45 dos 100 pontos de um vídeo, e fazer o que o briefing pediu valia 20. Um trabalho fiel ao pedido voltava até toda entrega ficar igual.
+
+- **O que o juiz cobra.** `harness/lib/judge.ts` diz a ele, acima de toda rubrica: formato, tamanho, estrutura, abertura, tom, estilo, ritmo, legendas, chamada para ação e afins são da pessoa, e só entram quando o briefing os pede, citando as palavras que pedem. As oito rubricas em `harness/rubrics` (2.0.0) pontuam primeiro o pedido e depois só o que pode estar errado ou quebrado naquele tipo de trabalho: um número ou uma citação inventados, código que não rodaria, uma contradição, uma imagem malformada, uma página que não funciona. WCAG AA é cobrado quando o briefing pede. As travas sobre as fontes de uma pesquisa e sobre citações jurídicas continuam.
+- **Sessões lado a lado.** `harness/lib/spawn-parallel.ts`: até quatro sessões do juiz rodam ao mesmo tempo; rodavam uma depois da outra. Vinte imagens levavam 81 s e levam 11 s, com os mesmos vereditos.
+- **Um arquivo que o juiz aprovou não é julgado de novo.** Depois de uma correção, só voltam ao juiz os arquivos que mudaram, e as páginas HTML, cuja verificação de layout lê os arquivos ao redor.
+- **Testes e evidências não são julgados.** Arquivos em pastas como `qa`, `screenshots`, `evidence` e `logs` passam pelas verificações automáticas (segredo vazado, arquivo quebrado) e não pelo juiz, a menos que o briefing nomeie o arquivo ou que eles sejam a entrega inteira. Uma entrega de 115 arquivos tinha 89 capturas de tela dos próprios testes.
+
 ## 0.19.38 — 2026-12-18
 
 O navegador e o uso do computador do próprio Nirvana, para trabalhos em qualquer runtime, que nunca perguntam qual navegador usar. Vêm desligados: um trabalho usa o navegador e o uso do computador do runtime em que roda, como a pessoa os configurou lá, e os do Nirvana entram quando a pessoa os liga. Até aqui o dispatch não oferecia nenhum dos dois: um trabalho que precisava de uma página atrás do login da pessoa, de mandar uma imagem a um site ou da janela de um app, num runtime sem ferramenta própria para isso, perguntava qual navegador usar, ou parava ali.

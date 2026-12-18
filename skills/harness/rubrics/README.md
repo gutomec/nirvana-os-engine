@@ -23,6 +23,14 @@ After the frontmatter, the Markdown body contains:
 - `## Criteria` — numbered list of criteria with weights (normally summing to 100)
 - `## Output schema` — schema of the judge's JSON response
 
+## What a rubric may charge for
+
+Whether the deliverable does what the brief asked, and whether what is in it is right and works. Nothing about its form: length, structure, opening, tone, style, pacing, captions, a call to action and the like belong to the person, and count only when the brief asks for them. `judge.ts` says so to the judge above every rubric (`SCOPE_LINES`), and `tests/judge-scope.test.ts` fails a rubric that scores anything else.
+
+`brief_fidelity` is therefore the heaviest criterion, or ties with it. The others name what is wrong or broken in that kind of work: an invented citation, a script that would not run, an image with a six-fingered hand. A rubric is not the place for what a good post, video or page usually looks like: a criterion like that sends back work that did what was asked until every delivery looks the same.
+
+`mind-clone-voice-fidelity.md` is apart: it grades a voice the person chose, runs only through `nrv gate voice-fidelity`, and the delivery's judge never picks it.
+
 ## Components that consume rubrics
 
 | Module | Function |
@@ -63,7 +71,7 @@ When a new deliverable type does not match any of the 8 existing ones:
 
 1. Define the `produces` slug (e.g. `podcast-episode`).
 2. Create `<name>.md` in this directory with complete frontmatter.
-3. Ensure ≥ 5 criteria with weights summing to 100.
+3. Write few criteria, with weights summing to 100: `brief_fidelity` first, then only what can be wrong or broken in that type.
 4. Include the JSON output schema.
 5. Add tests in `tests/rubric-selector.test.ts` covering the mapping.
 6. Run the suite.
@@ -73,15 +81,13 @@ When a new deliverable type does not match any of the 8 existing ones:
 - For a small variation of an existing type (e.g. an Instagram "carousel" → use `prose_shortform` with a hint).
 - For a single one-off test — use `mock_judge` instead.
 - For a change to an existing criterion — version the existing rubric, do not create a new one.
+- For a format, a style or a structure, however common in that type: the brief asks for those.
 
-## Hard gates (an individual failure fails the artifact without revision)
+## Hard gates
 
-Some rubrics declare criteria with a **HARD GATE** in the body:
+Two rubrics mark a criterion as a **HARD GATE** in the body, because the person cannot see the defect by looking:
 
-- `data-research.md`: `source_grounding` (no source = full regeneration)
-- `juridical.md`: `citation_verifiability` (an invented citation = full regeneration)
-- `design.md`: `wcag_2_2_AA` (accessibility failure)
-- `image.md`: traditionally `no_artifacts` when critical
+- `data-research.md`: `source_grounding` (a conclusion resting on a figure nobody can trace)
+- `juridical.md`: `citation_verifiability` (an invented citation)
 
-`judge.ts` must flag severity:"high" on any of these items; the loop then
-decides whether to accept a revision (severity high is fixable=true) or abort (fixable=false).
+The judge flags those items `severity: "high"`, which fails the file whatever its score.

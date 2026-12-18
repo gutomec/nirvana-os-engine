@@ -2,7 +2,7 @@
 name: juridical
 display_name: "Juridical (legal opinion, petition, contract, case law)"
 type: harness_rubric
-version: 1.0.0
+version: 2.0.0
 target_model: inherit
 pass_threshold: 80
 applies_to_produces:
@@ -23,9 +23,10 @@ aliases:
   - legal-opinion
   - legal-research
 description: |
-  High threshold (80) because legal errors are costly. Opus by default.
-  Cites legislation and case law only when verifiable; no hallucinated
-  case numbers, precedents or articles.
+  High threshold (80) because legal errors are costly. Cites legislation and case
+  law only when verifiable; no hallucinated case numbers, precedents or
+  articles. The shape of the piece is the author's, except where the law itself
+  requires a form.
 ---
 
 # Juridical Rubric
@@ -34,42 +35,25 @@ description: |
 ```json
 {
   "artifact": "<full text>",
-  "brief": "<original>",
-  "jurisdiction": "BR"|"MG"|"...|null",
-  "doc_kind": "parecer"|"peticao"|"contrato"|"pesquisa"|...
+  "brief": "<the brief, with the person's own words when it carries them>"
 }
 ```
 
 ## Criteria
 
-1. **citation_verifiability** (weight 30) **[HARD GATE]**  
-   Cited statute articles exist and are pertinent. Cited precedents
-   exist (labor, supreme and superior courts, state courts where applicable). Rulings with a
-   real number. **Individual failure → fails without revision; regenerate from scratch.**
+1. **citation_verifiability** (weight 35) **[HARD GATE]**  
+   Cited statute articles exist and are pertinent. Cited precedents exist
+   (labor, supreme and superior courts, state courts where applicable), with a
+   real number. **An invented citation is severity high.**
 
-2. **brief_fidelity** (weight 15)  
-   Answers the question exactly as formulated.
+2. **brief_fidelity** (weight 35)  
+   Answers the question as it was put, or does the act that was asked for. A
+   format, a section or a summary counts here only when the brief names it.
 
-3. **jurisdictional_correctness** (weight 15)  
-   Does not apply the wrong law (e.g. labor code to a civil partnership, consumer
-   protection code to B2B). Considers the declared jurisdiction.
-
-4. **structure** (weight 10)  
-   Opinion: summary → facts → grounds → conclusion. Petition: correct formal
-   pleading parts. Contract: numbered, classified clauses.
-
-5. **risk_calibration** (weight 10)  
-   Identifies risks with gradation (high/medium/low). Neither alarmism
-   nor complacency.
-
-6. **alternative_paths** (weight 8)  
-   When there is more than one strategy, lists them (does not impose one).
-
-7. **plain_language_where_needed** (weight 5)  
-   For a lay client, there is an executive summary in plain language.
-
-8. **deadlines_explicit** (weight 2)  
-   Limitation and forfeiture periods identified when relevant.
+3. **legal_correctness** (weight 30)  
+   Applies the right law for the declared jurisdiction (not the labor code to a
+   civil partnership, nor the consumer code to B2B). Meets a form only where the
+   law itself requires it for the act to be valid, never by custom.
 
 ## Output schema
 Default. Severity HIGH is required for any citation_verifiability issue.

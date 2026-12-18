@@ -90,3 +90,21 @@ export function isDependencyNoise(relPath: string, named: ReadonlySet<string> = 
 export function isDependencyDirName(name: string): boolean {
   return DEPENDENCY_DIRS.has(name);
 }
+
+/** Folders where an agent keeps what it made to check or prove its own work. */
+export const SUPPORT_DIRS: ReadonlySet<string> = new Set([
+  "qa", "shots", "screenshots", "evidence", "logs", "capturas", "evidencias", "evidências",
+]);
+
+/**
+ * True when `relPath` only supports the delivery: it sits in a folder of checks
+ * or evidence and the brief does not name it. It is still the run's work, so it
+ * is gated for a leaked secret and a broken file, and the judge does not read
+ * it: on 2026-12-17 a delivery of 115 files held 89 screenshots of its own
+ * checks, and the judge opened every one of them, twice.
+ */
+export function isSupportingFile(relPath: string, named: ReadonlySet<string> = new Set()): boolean {
+  const segs = segmentsOf(relPath);
+  const base = segs.pop()?.toLowerCase();
+  return !!base && !named.has(base) && segs.some((s) => SUPPORT_DIRS.has(s.toLowerCase().normalize("NFC")));
+}

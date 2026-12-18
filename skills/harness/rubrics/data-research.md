@@ -2,7 +2,7 @@
 name: data_research
 display_name: "Data / Research (research report, data analysis, dataset)"
 type: harness_rubric
-version: 1.0.0
+version: 2.0.0
 target_model: inherit
 pass_threshold: 75
 applies_to_produces:
@@ -26,8 +26,9 @@ aliases:
   - research
   - planilha
 description: |
-  Rigorous research: verifiable sources, no fabrication. Opus by default
-  because hallucinations are catastrophic here.
+  Research and data. Judges whether it answers what was asked and whether what it
+  states is true and can be checked. The sections and their order are the
+  person's, and count only when the brief asks for them.
 ---
 
 # Data / Research Rubric
@@ -35,43 +36,29 @@ description: |
 ## Inputs
 ```json
 {
-  "artifact": "<full report>",
-  "brief": "<original>",
-  "claimed_sources": ["<URL or citation>", ...]
+  "artifact": "<full report or dataset>",
+  "brief": "<the brief, with the person's own words when it carries them>"
 }
 ```
 
 ## Criteria
 
 1. **source_grounding** (weight 30) **[HARD GATE]**  
-   Every numeric/factual claim points to a verifiable source (URL,
-   paper, official database). No loose numbers. No "studies show" without
-   a citation. **Serious failure → fails without revision (regenerate from scratch).**
+   A figure or fact the reader will rely on can be traced: to a source, to the
+   data delivered with it, or to what the brief gave. Where the source is cited
+   is the author's choice. **A conclusion resting on a figure nobody can trace
+   is severity high.**
 
-2. **no_fabrication** (weight 25)  
-   Names, dates and quotes from people exist as cited. Beware of invented
+2. **no_fabrication** (weight 30)  
+   Names, dates, studies and quotes exist as cited. Beware of invented
    "executives of company X" and papers that do not exist.
 
-3. **brief_fidelity** (weight 15)  
-   Covers the requested scope. Does not drift into nearby tangents.
+3. **brief_fidelity** (weight 30)  
+   Covers the requested scope, as it was asked. A format, a section or a method
+   counts here only when the brief names it.
 
-4. **methodology_explicit** (weight 10)  
-   How was the data obtained? Sample size, time window, filters, source.
-   No black box.
-
-5. **calibration** (weight 10)  
-   When uncertain, says "uncertain". Does not inflate certainty. Distinguishes
-   primary data from informed opinion.
-
-6. **synthesis_quality** (weight 5)  
-   Goes beyond listing sources: draws a coherent conclusion, identifies a pattern.
-
-7. **structure** (weight 3)  
-   Executive summary → method → findings → implications → limitations.
-
-8. **trade_offs_explicit** (weight 2)  
-   When recommending, shows the trade-off. Does not present a single
-   solution without alternatives.
+4. **calibration** (weight 10)  
+   Does not state as certain what is uncertain, nor opinion as data.
 
 ## Output schema
-Default. Critique[] must cite evidence for each item.
+Default. `critique[]` must cite evidence for each item.

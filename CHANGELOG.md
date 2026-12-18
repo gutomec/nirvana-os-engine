@@ -6,6 +6,15 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.39 — 2026-12-18
+
+The quality judge judges whether the delivery is what was asked and whether it works, never its form, and a finished delivery no longer waits long for it. Its rubrics used to score a form of their own: a hook in the first three seconds, captions and a call to action were 45 of a video's 100 points and doing what the brief asked was 20, so work faithful to the request was sent back until every delivery looked the same.
+
+- **What the judge charges for.** `harness/lib/judge.ts` tells it, above every rubric: format, length, structure, opening, tone, style, pacing, captions, a call to action and the like belong to the person, and one is raised only when the brief asks for it, quoting the words that ask. The eight rubrics in `harness/rubrics` (2.0.0) score the request first, then only what can be wrong or broken in that kind of work: an invented figure or citation, code that would not run, a contradiction, a malformed picture, a page that does not work. WCAG AA is charged when the brief asks for it. The hard gates on the sources of research and on legal citations stay.
+- **Sessions side by side.** `harness/lib/spawn-parallel.ts`: up to four judge sessions run at once; they ran one after another. Twenty pictures took 81 s and take 11 s, with the same verdicts.
+- **A file the judge passed is not judged again.** After a correction, only the files that changed go back to the judge, and the HTML pages, whose layout check reads the files around them.
+- **Checks and evidence are not judged.** Files in folders such as `qa`, `screenshots`, `evidence` and `logs` get the automatic checks (a leaked secret, a broken file) and not the judge, unless the brief names the file or they are the whole delivery. One delivery of 115 files held 89 screenshots of its own checks.
+
 ## 0.19.38 — 2026-12-18
 
 Nirvana's own web browser and computer use, for workers on any runtime, which never ask which browser to use. They are off by default: a worker uses the browser and computer use of the runtime it runs on, as the person set them up there, and Nirvana's come on when the person turns them on. Until now dispatch offered neither: work that needed a page behind the person's sign-in, a picture sent to a site or an app's window, on a runtime with no such tool of its own, asked the person which browser to use, or stopped there.
