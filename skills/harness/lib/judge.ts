@@ -197,8 +197,8 @@ export interface JudgeOutput {
 /**
  * The verdict, from the critique and the score. A deliverable fails when it has
  * a material defect (a `high` critique item) or scores below the rubric's
- * threshold; a score AT the threshold passes. Style, polish and nits are `low`
- * or `medium` items and reach the author as notes, never as a fail on their own.
+ * threshold; a score AT the threshold passes. Small slips are `low` items and
+ * reach the author as notes, never as a fail on their own; taste is no item.
  *
  * It used to be the model's own `verdict`, under a persona told to prefer
  * "fail" at the threshold: real text deliverables scoring exactly 70 against a
@@ -230,6 +230,28 @@ export function mostSevereVerdict(verdicts: readonly string[]): GateVerdictValue
   return worst;
 }
 
+/** What the judge may charge for, the same for every rubric, one file or a batch.
+ *  The rubrics used to score a format of their own (a hook in the first three
+ *  seconds, a call to action, captions, one H1, hero then social proof): work
+ *  that did exactly what the person asked was sent back until it looked like
+ *  every other delivery, and a raw log was failed for having no header. The
+ *  form of a deliverable is the person's, so it counts only when they asked. */
+const SCOPE_LINES = [
+  `What you judge: whether the deliverable does what the brief asked, and whether`,
+  `what is in it is right and works. Nothing else.`,
+  `The form is not yours to judge. Format, length, structure, order, headings,`,
+  `opening, closing, tone, style, wording, punctuation, pacing, visual taste,`,
+  `captions, music, a call to action, a summary, a header or a legend belong to the`,
+  `person and to whoever did the work. Raise one only when the brief asks for it,`,
+  `and quote in the item the words that ask. When the brief does not ask, its`,
+  `absence, or a choice you would not have made, is not an item at any severity and`,
+  `never lowers a score.`,
+  `Never ask for a change that only makes the deliverable more like others of its`,
+  `type. When the brief carries the person's own words, they win over the rest of it.`,
+  `A file that only supports the delivery (a log, a raw output, a capture, notes) is`,
+  `judged on whether it is true, never on how it is presented.`,
+];
+
 /** How a critique item is graded: the same scale for one file or a batch. */
 const SEVERITY_LINES = [
   `Severity of each critique item:`,
@@ -241,10 +263,10 @@ const SEVERITY_LINES = [
   `  depends on; a size, length, duration or count the brief states (its`,
   `  "Measure:" lines, or the request's own words) is missed by more than about a`,
   `  fifth, counted in the deliverable itself, not in its notes or a rendered copy.`,
-  `- "medium": a real quality problem worth fixing that does not stop the`,
-  `  deliverable from doing its job.`,
-  `- "low": style, polish, wording, structure preferences, and anything a competent`,
-  `  editor would call a matter of taste.`,
+  `- "medium": a part of the request done only halfway, or something wrong that does`,
+  `  not stop the deliverable from doing its job.`,
+  `- "low": a small slip that is plainly wrong, such as a typo. A matter of taste is`,
+  `  not an item, not even a low one.`,
   `Not defects: professional defaults the executor declared as assumptions (for`,
   `example under an "## Assumptions" heading, in any language), anything the brief`,
   `did not ask for, and choices of method, format or length the brief left open.`,
@@ -286,8 +308,8 @@ function verdictLines(threshold: string): string[] {
   return [
     `Verdict: "fail" only when there is at least one "high" item or the total score`,
     `is below the pass threshold (${threshold}); otherwise "pass". A score AT the`,
-    `threshold passes. Style, polish and nits never make the verdict fail on their`,
-    `own: list them as "low" items so they reach the author as notes.`,
+    `threshold passes. Small slips never make the verdict fail on their own: list them`,
+    `as "low" items so they reach the author as notes.`,
     `Score each criterion on what is there, and do not deduct twice for one problem.`,
   ];
 }
@@ -297,7 +319,9 @@ function buildPersona(rubric: RubricMeta): string {
     `You are the quality judge of an autonomous multi-agent system.`,
     `You apply ONE rubric: "${rubric.display_name}".`,
     `You decide whether the deliverable does what the brief asked, and you name`,
-    `what would make it better.`,
+    `what is missing, wrong or broken.`,
+    ``,
+    ...SCOPE_LINES,
     ``,
     `You MUST return ONLY a single JSON object matching the output schema below,`,
     `or the JSON schema the rubric declares at its end when it declares one. No`,
@@ -648,7 +672,9 @@ function buildBatchPersona(rubrics: RubricMeta[]): string {
     `rubric(s) it is graded by. Grade each file by its own rubric(s) alone, as if it`,
     `were the only file: a defect of one file never lowers the score of another.`,
     `You decide whether each deliverable does what the brief asked, and you name`,
-    `what would make it better.`,
+    `what is missing, wrong or broken.`,
+    ``,
+    ...SCOPE_LINES,
     ``,
     `You MUST return ONLY a single JSON object {"verdicts": [ ... ]} with one entry`,
     `per (file, rubric) pair listed under "Your task". Each entry is`,

@@ -101,6 +101,8 @@ describe("runGateOnce — media in sessions of a few, copies once, progress told
     expect(run.pass).toBe(true);
     const seen = calls();
     expect(seen.every((c) => c.batch)).toBe(true);
+    // The sessions run side by side, so they may be logged in any order.
+    seen.sort((x, y) => x.files[0].localeCompare(y.files[0]));
     expect(seen.map((c) => c.files.length)).toEqual([5, 5, 2]);
     expect(seen.flatMap((c) => c.files)).toEqual(files.slice(0, 12));
     // Every file has its verdict, the copies included.

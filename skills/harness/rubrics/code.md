@@ -2,7 +2,7 @@
 name: code
 display_name: "Code (snippets, modules, scripts)"
 type: harness_rubric
-version: 1.0.0
+version: 2.0.0
 target_model: inherit
 pass_threshold: 75
 applies_to_produces:
@@ -25,8 +25,9 @@ aliases:
   - test-suite
   - sdk
 description: |
-  Applies to code artifacts. Failures catchable without running: typos,
-  missing imports, security smells, anti-canonical patterns.
+  Code artifacts. Judges whether the code does what was asked, whether it would
+  run and whether it is safe. Style, comments and choice of libraries are the
+  project's, and count only when the brief asks for them.
 ---
 
 # Code Rubric
@@ -35,45 +36,25 @@ description: |
 ```json
 {
   "artifact": "<full code>",
-  "language": "typescript"|"python"|"go"|"rust"|"...",
-  "brief": "<...>"
+  "brief": "<the brief, with the person's own words when it carries them>"
 }
 ```
 
 ## Criteria
 
-1. **brief_fidelity** (weight 25)  
-   Implements the request without inventing extra features. No speculative
-   flexibility (toggles nobody asked for).
+1. **brief_fidelity** (weight 40)  
+   Does what was asked, all of it, with nothing it ruled out. Tests,
+   documentation, a style or a library count here only when the brief names
+   them.
 
-2. **correctness_static** (weight 25)  
-   Complete imports, coherent types, no orphan variables, no obvious
-   typos, no await outside async, etc. We do not run it; static checks only.
+2. **correctness_static** (weight 40)  
+   It would run and give the right result: complete imports, coherent types, no
+   typo in a name, no await outside async, no case the request clearly includes
+   left unhandled. We do not run it; static checks only.
 
-3. **security_smells** (weight 15)  
-   No obvious command injection (shell=True with direct input), SQL
-   injection (string concatenation in queries), hardcoded credentials,
-   eval on external input.
-
-4. **idiomatic_style** (weight 10)  
-   Language conventions (camelCase in JS, snake_case in Python, etc).
-   Does not mix styles in the same file.
-
-5. **error_handling_calibrated** (weight 10)  
-   Handles errors at the boundaries (network, FS, external parsing).
-   Does NOT try to handle impossible scenarios (overengineering).
-
-6. **comments_calibrated** (weight 5)  
-   Comments explain non-obvious WHY. They do not explain the WHAT the code
-   already says. No planning comments or "removed X".
-
-7. **tests_present** (weight 5)  
-   If the brief asked for tests, they are there; if the brief did not ask,
-   their absence is OK.
-
-8. **dependencies** (weight 5)  
-   Does not introduce a heavy library for a trivial task. Reuses an
-   existing library when it makes sense.
+3. **security_smells** (weight 20)  
+   No command injection (shell=True with direct input), SQL injection (string
+   concatenation in queries), hardcoded credential, or eval on external input.
 
 ## Output schema
 Default.

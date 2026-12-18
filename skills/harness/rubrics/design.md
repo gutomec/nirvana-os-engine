@@ -2,7 +2,7 @@
 name: design
 display_name: "Design (UI, landing page, design system, mockup)"
 type: harness_rubric
-version: 1.0.0
+version: 2.0.0
 target_model: inherit
 pass_threshold: 75
 applies_to_produces:
@@ -25,8 +25,10 @@ aliases:
   - brand-kit
   - site
 description: |
-  Evaluates design (assuming generated HTML/CSS or a structured Figma
-  description). WCAG 2.2 AA is the accessibility hard gate.
+  A page, screen, mockup or design system. Judges whether it is what was asked
+  and whether it works for whoever opens it. Layout, section order, palette,
+  type and spacing are the person's. A named standard, such as WCAG 2.2 AA, is
+  charged when the brief asks for it.
 ---
 
 # Design Rubric
@@ -34,42 +36,27 @@ description: |
 ## Inputs
 ```json
 {
-  "artifact": "<HTML/CSS code or screenshot description>",
-  "tokens": "<DTCG tokens.json if available>",
-  "brief": "<original>"
+  "artifact": "<HTML/CSS code or a description of the screen>",
+  "brief": "<the brief, with the person's own words when it carries them>"
 }
 ```
 
 ## Criteria
 
-1. **brief_fidelity** (weight 20)  
-   The layout delivers what was requested. Requested sections present. CTA with clear hierarchy.
+1. **brief_fidelity** (weight 50)  
+   Everything the brief asked for is there, as it asked, with nothing it ruled
+   out. A format, length, tone, platform or style counts here only when the
+   brief names it.
 
-2. **wcag_2_2_AA** (weight 20) **[HARD GATE — individual failure fails the artifact]**  
-   Text color contrast ≥ 4.5:1. Visible focus. Minimum touch target
-   44×44. Labels for all inputs. Alt text on images.
+2. **it_works** (weight 30)  
+   Nothing is broken: no overlapping or cut-off content, no control that leads
+   nowhere when the brief expects it to act, no missing image, no placeholder
+   left behind.
 
-3. **visual_hierarchy** (weight 15)  
-   Clear eye travel: hero → benefit → social proof → CTA. No
-   "wall of text". Scalable headlines (mobile/desktop).
-
-4. **typography_system** (weight 10)  
-   Consistent scale. Readable line-height (1.4-1.6 body). Serif/sans
-   pairing respected.
-
-5. **color_palette_discipline** (weight 10)  
-   Colors derive from tokens, not hardcoded at random. States (hover/active/
-   disabled) coherent. Working dark mode if applicable.
-
-6. **spacing_rhythm** (weight 10)  
-   Consistent spacing scale (4/8/16/24/32...). No random padding.
-
-7. **responsive** (weight 10)  
-   Mobile-first or at least declared breakpoints. No horizontal overflow.
-
-8. **performance_hints** (weight 5)  
-   Images with lazy loading; fonts with font-display: swap; no huge
-   hardcoded assets.
+3. **anyone_can_use_it** (weight 20)  
+   Text can be read against its background, a field says what goes in it, and an
+   image that carries information says it in words too. This is about a person
+   who could not use the page, never about how it looks.
 
 ## Output schema
-Default. A WCAG failure requires severity:high.
+Default.
