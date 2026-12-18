@@ -9,10 +9,13 @@
 //   nrv computer status          whether those permissions are given (no window)
 //   nrv computer <command> ...   one of Open Computer Use's commands (call, list-apps, snapshot, ...)
 //   nrv tools [status] [--json]  both tools: version, browser, permissions
-//   nrv tools install            put both in ~/.nirvana/node_modules at the pinned versions
+//   nrv tools install [browser|computer] [--installed]
+//                                put them in ~/.nirvana/node_modules at the pinned versions (both by
+//                                default; --installed: only those already there, as nrv update does)
 //
 // The session is PLAYWRIGHT_CLI_SESSION, which dispatch sets for each run, else
-// "nirvana". A tool that is not there yet is installed on its first use.
+// "nirvana". A tool that is not there yet is installed on its first use, and
+// only that one: nothing installs them otherwise.
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -29,9 +32,9 @@ function runner(): string {
   return Bun.which("node") ?? process.execPath;
 }
 
-/** Installs what is missing or at another version; true when both tools are there after. */
-function install(quiet = false): boolean {
-  const specs = toolsToInstall();
+/** Installs these tools where missing or at another version; true when they are all there after. */
+function install(kinds: AgentToolKind[], quiet = false): boolean {
+  const specs = toolsToInstall(depsStore(), kinds);
   if (!specs.length) return true;
   ensureDepsHome();
   const root = path.dirname(depsStore());
@@ -40,18 +43,18 @@ function install(quiet = false): boolean {
   // `bun add --cwd` merges into the store's manifest and keeps the other packages (deps-home.ts).
   const bun = process.env.NIRVANA_BUN || process.execPath;
   const done = spawnSync(bun, ["add", "--cwd", root, ...specs], { encoding: "utf8", env: depsEnv(), windowsHide: true });
-  if (done.status !== 0 && toolsToInstall().length) {
+  if (done.status !== 0 && toolsToInstall(depsStore(), kinds).length) {
     console.error(`nrv: the install failed: ${(done.stderr || done.stdout || done.error?.message || "").trim().slice(0, 400)}`);
     return false;
   }
-  return toolsToInstall().length === 0;
+  return toolsToInstall(depsStore(), kinds).length === 0;
 }
 
 /** Runs a tool's own command with these arguments and settings, passing its output and exit code through. */
 function run(kind: AgentToolKind, args: string[], env: Record<string, string> = {}): never {
   let entry = toolEntry(kind);
   if (!entry) {
-    if (!install()) process.exit(4);
+    if (!install([kind])) process.exit(4);
     entry = toolEntry(kind);
   }
   if (!entry) {
@@ -101,7 +104,7 @@ async function main(): Promise<void> {
   if (group === "computer") {
     const sub = rest[0] ?? "status";
     if (sub === "status") {
-      if (!toolEntry("computer") && !install()) process.exit(4);
+      if (!toolEntry("computer") && !install(["computer"])) process.exit(4);
       const state = permissions();
       if (json) console.log(JSON.stringify(state ?? { allGranted: true, note: "permissions are macOS's alone" }));
       else console.log(state === null ? "computer: ready (no permission to give on this system)" : state.allGranted ? "computer: ready" : `computer: missing ${state.missingPermissions?.join(" and ")}; run \`nrv computer setup\``);
@@ -115,8 +118,16 @@ async function main(): Promise<void> {
   if (group === "tools") {
     const sub = rest.find((a) => !a.startsWith("-")) ?? "status";
     if (sub === "install") {
-      const ok = install();
-      console.log(ok ? `tools: ${(Object.keys(AGENT_TOOLS) as AgentToolKind[]).map((k) => `${AGENT_TOOLS[k].pkg} ${toolVersion(k)}`).join(", ")}` : "tools: the install failed");
+      const named = rest.filter((a): a is AgentToolKind => a in AGENT_TOOLS);
+      const asked = named.length ? named : (Object.keys(AGENT_TOOLS) as AgentToolKind[]);
+      // nrv update brings up to date what the person already uses, and installs nothing new.
+      const kinds = rest.includes("--installed") ? asked.filter((k) => toolVersion(k) !== null) : asked;
+      if (!kinds.length) {
+        console.log("tools: none installed; each installs itself on its first use");
+        process.exit(0);
+      }
+      const ok = install(kinds);
+      console.log(ok ? `tools: ${kinds.map((k) => `${AGENT_TOOLS[k].pkg} ${toolVersion(k)}`).join(", ")}` : "tools: the install failed");
       process.exit(ok ? 0 : 4);
     }
     if (sub === "status") {
@@ -134,13 +145,13 @@ async function main(): Promise<void> {
         }
         if (target) console.log(`  browser used: ${target.kind === "none" ? `none — ${target.why}` : target.label}`);
         if (state) console.log(`  computer permissions: ${state.allGranted ? "given" : `missing ${state.missingPermissions?.join(" and ")} (nrv computer setup)`}`);
-        if (!report.browser.installed || !report.computer.installed) console.log("  nrv tools install puts them in ~/.nirvana/node_modules");
+        if (!report.browser.installed || !report.computer.installed) console.log("  each installs itself on its first use; nrv tools install puts them in ~/.nirvana/node_modules now");
       }
       process.exit(0);
     }
   }
 
-  console.error("usage: nrv browser [connect|status|<playwright-cli command>] | nrv computer [setup|status|<open-computer-use command>] | nrv tools [status|install] [--json]");
+  console.error("usage: nrv browser [connect|status|<playwright-cli command>] | nrv computer [setup|status|<open-computer-use command>] | nrv tools [status|install [browser|computer] [--installed]] [--json]");
   process.exit(2);
 }
 

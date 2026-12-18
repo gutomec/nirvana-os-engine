@@ -229,15 +229,16 @@ add(
   }
 }
 
-// SECTION 1a-sexies: THE BROWSER AND THE COMPUTER every worker has
-// (_shared/lib/agent-tools.ts). Missing is a warning: a worker that needs a
-// page or an app then has nothing to do it with. Which browser a run uses is
-// `nrv browser status`; it is not probed here, where nothing may connect.
+// SECTION 1a-sexies: NIRVANA'S BROWSER AND COMPUTER USE (_shared/lib/agent-tools.ts),
+// off unless tools.browser or tools.computer turns them on, or the desktop app does
+// for work started from a conversation. Missing is fine: each installs itself on
+// its first use. Which browser a run uses is `nrv browser status`; it is not probed
+// here, where nothing may connect.
 for (const kind of ["browser", "computer"] as const) {
   const tool = AGENT_TOOLS[kind];
   const version = toolVersion(kind);
-  if (!version) add(`tools: ${kind}`, "WARN", `${tool.pkg} is not installed; \`nrv tools install\` puts it in ~/.nirvana/node_modules (it also installs itself on first use).`);
-  else if (version !== tool.version) add(`tools: ${kind}`, "WARN", `${tool.pkg} ${version}, pinned ${tool.version}: \`nrv tools install\`.`);
+  if (!version) add(`tools: ${kind}`, "PASS", `${tool.pkg} not installed; it installs itself on its first use (\`nrv tools install ${kind}\` does it now).`);
+  else if (version !== tool.version) add(`tools: ${kind}`, "WARN", `${tool.pkg} ${version}, pinned ${tool.version}: \`nrv tools install ${kind}\`.`);
   else add(`tools: ${kind}`, "PASS", `${tool.pkg} ${version}, through \`nrv ${kind}\``);
 }
 if (process.platform === "darwin" && toolEntry("computer")) {

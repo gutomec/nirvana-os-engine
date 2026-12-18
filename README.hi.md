@@ -249,7 +249,7 @@ Beta पर आने के बाद, `nrv update` और हर pack setup �
 | `nrv validate <squad\|business\|clone> <slug> [--fix]` | एक एंटिटी का प्रवेश द्वार |
 | `nrv team candidates\|init\|sync\|status\|remove\|flow` | आपकी लाइब्रेरी से बनी एजेंटों की टीम, OpenBot, Hermes के Bot Mode या Claude Code पर |
 | `nrv bot list\|ask\|status` | काम का एक हिस्सा OpenBot के आपके एजेंट या Hermes के Bot को सौंपता है |
-| `nrv browser` / `nrv computer` / `nrv tools status` | हर worker के पास मौजूद वेब ब्राउज़र और डेस्कटॉप ऐप्स (Playwright CLI, Open Computer Use); यह कभी नहीं पूछता कि कौन-सा ब्राउज़र। `nrv computer setup` macOS की अनुमतियाँ एक बार देता है |
+| `nrv browser` / `nrv computer` / `nrv tools status` | workers के लिए Nirvana का वेब ब्राउज़र और डेस्कटॉप ऐप्स (Playwright CLI, Open Computer Use), जो `tools.browser` या `tools.computer` चालू करने तक बंद रहते हैं और पहले उपयोग पर इंस्टॉल होते हैं; यह कभी नहीं पूछता कि कौन-सा ब्राउज़र। `nrv computer setup` macOS की अनुमतियाँ एक बार देता है |
 | `nrv glance` | वेब कॉकपिट (सिर्फ़ ब्राउज़ करने के लिए `--read-only`) |
 | `nrv uninstall --engine` | इंजन हटाता है और आपका कंटेंट रखता है |
 

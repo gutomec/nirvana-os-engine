@@ -249,7 +249,7 @@ $env:NIRVANA_ENGINE_URL='https://github.com/gutomec/nirvana-os-engine/releases/d
 | `nrv validate <squad\|business\|clone> <slug> [--fix]` | بوابة قبول لكيان واحد |
 | `nrv team candidates\|init\|sync\|status\|remove\|flow` | فريق وكلاء مبني من مكتبتك، على OpenBot أو Bot Mode في Hermes أو Claude Code |
 | `nrv bot list\|ask\|status` | تسليم جزء من العمل إلى وكيل تحتفظ به في OpenBot أو إلى Bot في Hermes |
-| `nrv browser` / `nrv computer` / `nrv tools status` | متصفح الويب وتطبيقات سطح المكتب المتاحة لكل عامل (Playwright CLI وOpen Computer Use)؛ لا يسأل أبداً أي متصفح يستخدم. يمنح `nrv computer setup` أذونات macOS مرة واحدة |
+| `nrv browser` / `nrv computer` / `nrv tools status` | متصفح الويب وتطبيقات سطح المكتب الخاصة بـ Nirvana للعمّال (Playwright CLI وOpen Computer Use)، معطّلة حتى يفعّلها `tools.browser` أو `tools.computer`، وتُثبَّت عند أول استخدام؛ لا يسأل أبداً أي متصفح يستخدم. يمنح `nrv computer setup` أذونات macOS مرة واحدة |
 | `nrv glance` | قمرة قيادة على الويب (`--read-only` للتصفح فقط) |
 | `nrv uninstall --engine` | إزالة المحرك مع الإبقاء على محتواك |
 

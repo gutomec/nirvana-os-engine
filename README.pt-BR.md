@@ -249,7 +249,7 @@ Para agentes e usuários avançados. `nrv help` lista tudo; `nrv <comando> --hel
 | `nrv validate <squad\|business\|clone> <slug> [--fix]` | Portão de admissão de uma entidade |
 | `nrv team candidates\|init\|sync\|status\|remove\|flow` | Um time de agentes montado da sua biblioteca, no OpenBot, no Bot Mode do Hermes ou no Claude Code |
 | `nrv bot list\|ask\|status` | Entrega uma parte do trabalho a um agente que você mantém no OpenBot ou a um Bot do Hermes |
-| `nrv browser` / `nrv computer` / `nrv tools status` | O navegador e os apps do computador que todo trabalho tem (Playwright CLI, Open Computer Use); nunca pergunta qual navegador. `nrv computer setup` dá ao computador as permissões do macOS uma vez |
+| `nrv browser` / `nrv computer` / `nrv tools status` | O navegador e os apps do computador do Nirvana para os trabalhos (Playwright CLI, Open Computer Use), desligados até `tools.browser` ou `tools.computer` os ligar e instalados no primeiro uso; nunca pergunta qual navegador. `nrv computer setup` dá ao computador as permissões do macOS uma vez |
 | `nrv glance` | Cockpit web (`--read-only` só para navegar) |
 | `nrv uninstall --engine` | Remove o engine e mantém o seu conteúdo |
 

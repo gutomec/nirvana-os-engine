@@ -248,7 +248,7 @@ $env:NIRVANA_ENGINE_URL='https://github.com/gutomec/nirvana-os-engine/releases/d
 | `nrv validate <squad\|business\|clone> <slug> [--fix]` | 单个实体的准入门 |
 | `nrv team candidates\|init\|sync\|status\|remove\|flow` | 从你的库中组建的 agent 团队，运行在 OpenBot、Hermes 的 Bot Mode 或 Claude Code 上 |
 | `nrv bot list\|ask\|status` | 把一部分工作交给你在 OpenBot 里的 agent 或 Hermes 的 Bot |
-| `nrv browser` / `nrv computer` / `nrv tools status` | 每个 worker 都有的网页浏览器和桌面应用（Playwright CLI、Open Computer Use）；从不询问用哪个浏览器。`nrv computer setup` 一次性授予 macOS 权限 |
+| `nrv browser` / `nrv computer` / `nrv tools status` | Nirvana 为 worker 提供的网页浏览器和桌面应用（Playwright CLI、Open Computer Use），在 `tools.browser` 或 `tools.computer` 开启前保持关闭，首次使用时安装；从不询问用哪个浏览器。`nrv computer setup` 一次性授予 macOS 权限 |
 | `nrv glance` | Web 驾驶舱（`--read-only` 仅浏览） |
 | `nrv uninstall --engine` | 移除引擎并保留你的内容 |
 

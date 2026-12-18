@@ -51,6 +51,9 @@ describe("what is installed", () => {
     expect(toolVersion("computer", store)).toBe("1.0.0");
     expect(toolEntry("browser", store)).toBe(path.join(store, "@playwright", "cli", "playwright-cli.js"));
     expect(toolEntry("computer", fakeStore({}))).toBeNull();
+    // The first use of one tool installs that one alone.
+    expect(toolsToInstall(fakeStore({}), ["computer"])).toEqual([`open-computer-use@${AGENT_TOOLS.computer.version}`]);
+    expect(toolsToInstall(store, ["browser"])).toEqual([]);
   });
 });
 
@@ -124,13 +127,24 @@ describe("what a worker is told", () => {
     expect(text).toContain("Never type a password, pay, buy");
   });
 
-  test("nothing about a tool that is off or not installed", () => {
+  test("nothing about a tool that is off; one not installed yet is told, since its first use installs it", () => {
     const store = fakeStore({ browser: AGENT_TOOLS.browser.version });
-    const browserOnly = agentToolsDirective({ browser: true, computer: true, store });
+    const browserOnly = agentToolsDirective({ browser: true, computer: false, store });
     expect(browserOnly).toContain("nrv browser connect");
     expect(browserOnly).not.toContain("nrv computer");
-    expect(agentToolsDirective({ browser: false, computer: true, store })).toBe("");
-    expect(agentToolsDirective({ browser: true, computer: true, store: fakeStore({}) })).toBe("");
+    expect(agentToolsDirective({ browser: false, computer: false, store })).toBe("");
+    const empty = fakeStore({});
+    const before = agentToolsDirective({ browser: true, computer: true, store: empty });
+    expect(before).toContain("nrv computer setup");
+    expect(before).toContain(`once the first command installed the tool: ${path.join(empty, "open-computer-use", AGENT_TOOLS.computer.skill)}`);
+  });
+
+  test("off unless the person turns them on: the setting, or the app for work started from a conversation", async () => {
+    const { SETTINGS } = await import("../lib/settings-schema.ts");
+    expect(SETTINGS["tools.browser"]!.default).toBe(false);
+    expect(SETTINGS["tools.computer"]!.default).toBe(false);
+    expect(SETTINGS["tools.browser"]!.env).toBe("NIRVANA_TOOLS_BROWSER");
+    expect(SETTINGS["tools.computer"]!.env).toBe("NIRVANA_TOOLS_COMPUTER");
   });
 });
 

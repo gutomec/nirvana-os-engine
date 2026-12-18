@@ -28,6 +28,7 @@ import * as path from "node:path";
 import * as os from "node:os";
 import { spawnSync } from "node:child_process";
 import { ensureDir } from "../../_shared/lib/ensure-dir.ts";
+import { depsStore } from "../../_shared/lib/deps-home.ts";
 import { mayReplace, planEngineUpdate, whatsNew } from "../../nirvana/scripts/engine-release.ts";
 import { installedPackLicenses, legacyProvenancePath } from "../../_shared/lib/license-store.ts";
 
@@ -201,15 +202,17 @@ function checkJudgeAfterUpdate(): void {
   spawnSync(process.execPath, [script, "--if-changed"], { windowsHide: true, stdio: "inherit" });
 }
 
-/** The browser and the computer every worker has (agent-tools.ts), at the versions the engine just
- *  installed pins: installed or brought up to date here, so a worker does not wait for the download.
- *  Runs the script of the engine just installed; an engine without it (before 0.19.38) is left alone. */
+/** Nirvana's browser and computer use (agent-tools.ts), brought to the versions the engine just
+ *  installed pins, when they are already here: an update installs neither, since each installs itself
+ *  on its first use. Runs the script of the engine just installed; one without it (before 0.19.38) is left alone. */
 function updateAgentTools(): void {
   const script = path.join(SKILLS_ROOT, "harness", "scripts", "agent-tools.ts");
   if (!fs.existsSync(script)) return;
+  const store = depsStore();
+  if (!fs.existsSync(path.join(store, "@playwright", "cli")) && !fs.existsSync(path.join(store, "open-computer-use"))) return;
   console.log("");
   console.log(c("lime", "▶") + c("bold", " Browser and computer"));
-  spawnSync(process.execPath, [script, "tools", "install"], { windowsHide: true, stdio: "inherit" });
+  spawnSync(process.execPath, [script, "tools", "install", "--installed"], { windowsHide: true, stdio: "inherit" });
 }
 
 /** What to run if the update made things worse. Printed by both paths. */
