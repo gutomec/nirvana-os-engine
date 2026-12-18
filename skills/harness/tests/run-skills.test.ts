@@ -7,8 +7,10 @@ import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { findSkill, manifestOf, type CatalogSkill } from "../../_shared/lib/skill-catalog.ts";
 import { PROFILE_PRESETS } from "../../_shared/lib/profiles.ts";
+import { retiredValue, getSettingSpec } from "../../_shared/lib/settings-schema.ts";
+import { buildSoloReviewPrompt } from "../lib/solo-review.ts";
 import {
-  autoSlots, declaredSkills, manifestSkills, parseSelect, pinnedSpec, planRunSkills, readRunPins, restoreRunSkills, runSkillsRoot, seatSkills,
+  declaredSkills, enginePicks, manifestSkills, parseSelect, pinnedSpec, planRunSkills, readRunPins, restoreRunSkills, runSkillsRoot, seatSkills, skillsUsed,
   type SkillsPolicy,
 } from "../lib/run-skills.ts";
 
@@ -51,16 +53,20 @@ afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 const base = { projectId: "p1", brief: "A quarterly report with charts.", runtime: "claude-code" as const, searchImpl: noSearch };
 
 describe("the policy", () => {
-  test("modes, slots and the profiles", () => {
-    expect(parseSelect("top:3")).toEqual({ kind: "top", n: 3 });
+  test("the engine picks or it does not; the old ceilings still read as the pick", () => {
+    expect(parseSelect("auto")).toEqual({ kind: "auto" });
+    for (const old of ["fill", "top:1", "top:5"]) {
+      expect(parseSelect(old)).toEqual({ kind: "auto" });
+      expect(retiredValue(getSettingSpec("skills.select")!, old)).toMatchObject({ to: "auto" });
+    }
     expect(() => parseSelect("top:9")).toThrow();
-    expect(autoSlots(policy("fill"))).toBe(2);
-    expect(autoSlots(policy("top:3"))).toBe(3);
-    expect(autoSlots(policy("declared"))).toBe(0);
-    expect(autoSlots(policy("top:3", "declared"))).toBe(0);
+    expect(enginePicks(policy("auto"))).toBe(true);
+    expect(enginePicks(policy("declared"))).toBe(false);
+    expect(enginePicks(policy("off"))).toBe(false);
+    expect(enginePicks(policy("auto", "declared"))).toBe(false);
     expect(PROFILE_PRESETS.economy["skills.select"]).toBe("declared");
-    expect(PROFILE_PRESETS.balanced["skills.select"]).toBe("fill");
-    expect(PROFILE_PRESETS.max).toMatchObject({ "skills.select": "top:3", "skills.source": "registry" });
+    expect(PROFILE_PRESETS.balanced).toMatchObject({ "skills.select": "auto", "skills.source": "catalog" });
+    expect(PROFILE_PRESETS.max).toMatchObject({ "skills.select": "auto", "skills.source": "registry" });
   });
 
   test("declared lists come from manifests and seats", () => {
@@ -76,15 +82,15 @@ describe("the policy", () => {
 });
 
 describe("planning a run", () => {
-  test("the request and the declared list come first; fill adds only what they leave out", async () => {
+  test("the request and the declared list come first; the pick adds to them", async () => {
     const pick = picker({ skills: ["slides", "blocked", "nope"] });
-    const plan = await planRunSkills({ ...base, requested: [], declared: ["charts"], policy: policy("fill"), runHeadlessImpl: pick.impl, catalogImpl: () => catalog, env });
+    const plan = await planRunSkills({ ...base, requested: [], declared: ["charts"], policy: policy("auto"), runHeadlessImpl: pick.impl, catalogImpl: () => catalog, env });
     expect(plan.skills.map(s => [s.id, s.chosen_by])).toEqual([["charts", "declared"], ["slides", "auto"]]);
     expect(pick.calls[0]!.noTools).toBe(true);
-    expect(pick.calls[0]!.prompt).toContain("Already chosen: charts");
+    expect(pick.calls[0]!.prompt).toContain("ALREADY CHOSEN: charts");
     // Trust ok: neither the one with findings nor the quarantined one is offered.
-    expect(pick.calls[0]!.system).not.toContain("- risky");
-    expect(pick.calls[0]!.system).not.toContain("- blocked");
+    expect(pick.calls[0]!.prompt).not.toContain("- risky");
+    expect(pick.calls[0]!.prompt).not.toContain("- blocked");
     expect(plan.directive).toContain(path.join(runSkillsRoot("p1", env), "charts", "SKILL.md"));
     expect(readRunPins("p1", env).map(p => p.id)).toEqual(["charts", "slides"]);
     expect(plan.costUsd).toBe(0.01);
@@ -97,14 +103,14 @@ describe("planning a run", () => {
     const off = await planRunSkills({ ...base, projectId: "p2", requested: ["slides"], declared: ["charts"], policy: policy("off"), runHeadlessImpl: pick.impl, catalogImpl: () => catalog, env });
     expect(off.skills.map(s => [s.id, s.chosen_by])).toEqual([["slides", "request"]]);
     expect(pick.calls).toHaveLength(0);
-    await planRunSkills({ ...base, projectId: "p3", requested: [], declared: [], policy: policy("top:2", "catalog", "review"), runHeadlessImpl: pick.impl, catalogImpl: () => catalog, env });
-    expect(pick.calls[0]!.system).toContain("- risky");
-    expect(pick.calls[0]!.system).not.toContain("- blocked");
+    await planRunSkills({ ...base, projectId: "p3", requested: [], declared: [], policy: policy("auto", "catalog", "review"), runHeadlessImpl: pick.impl, catalogImpl: () => catalog, env });
+    expect(pick.calls[0]!.prompt).toContain("- risky");
+    expect(pick.calls[0]!.prompt).not.toContain("- blocked");
   });
 
   test("a quarantined skill the request names is a note, not a crash; an empty catalog costs no call", async () => {
     const pick = picker({ skills: [] });
-    const plan = await planRunSkills({ ...base, requested: ["blocked"], declared: [], policy: policy("fill"), runHeadlessImpl: pick.impl, catalogImpl: () => [catalog[3]!], env });
+    const plan = await planRunSkills({ ...base, requested: ["blocked"], declared: [], policy: policy("auto"), runHeadlessImpl: pick.impl, catalogImpl: () => [catalog[3]!], env });
     expect(plan.skills).toEqual([]);
     expect(plan.notes[0]).toContain("quarantined");
     expect(pick.calls).toHaveLength(0);
@@ -170,15 +176,109 @@ describe("planning a run", () => {
   });
 });
 
+describe("nothing is cut", () => {
+  test("every skill picked comes, and the pick reads each card and the request whole", async () => {
+    const many = Array.from({ length: 12 }, (_, i) => skill(`s${i}`));
+    many[0]!.what = `${"w".repeat(900)} END-OF-WHAT`;
+    many[1]!.not_for = `${"n".repeat(700)} END-OF-NOT-FOR`;
+    const pick = picker({ skills: many.map(s => s.id) });
+    const plan = await planRunSkills({ ...base, brief: `${"b".repeat(20_000)} END-OF-BRIEF`, requested: [], declared: [], policy: policy("auto"), runHeadlessImpl: pick.impl, catalogImpl: () => many, env });
+    expect(plan.skills.map(s => s.id)).toEqual(many.map(s => s.id));
+    for (const end of ["END-OF-WHAT", "END-OF-NOT-FOR", "END-OF-BRIEF"]) expect(pick.calls[0]!.prompt).toContain(end);
+    expect(pick.calls[0]!.system).not.toMatch(/at most|\b\d+ skill/);
+  });
+
+  test("the worker gets every path and every description whole, and is told to use them as skills of its own", async () => {
+    const long = `${"d".repeat(1000)} END-OF-DESCRIPTION`;
+    const s = skill("long");
+    fs.writeFileSync(path.join(s.path, "SKILL.md"), `---\nname: long\ndescription: ${long}\n---\n\nSECRET-BODY\n`);
+    s.digest = manifestOf(s.path).digest;
+    const plan = await planRunSkills({ ...base, requested: ["long"], declared: [], policy: policy("declared"), catalogImpl: () => [s], env });
+    expect(plan.directive).toContain("Treat them as skills, the same as the ones installed in your runtime");
+    expect(plan.directive).toContain(path.join(runSkillsRoot("p1", env), "long", "SKILL.md"));
+    expect(plan.directive).toContain("END-OF-DESCRIPTION");
+    // By path, never by content.
+    expect(plan.directive).not.toContain("SECRET-BODY");
+  });
+});
+
+describe("the pick's answer", () => {
+  const answering = (result: string) => planRunSkills({ ...base, requested: [], declared: [], policy: policy("auto"), runHeadlessImpl: (() => ({ ok: true, result, costUsd: 0 })) as never, catalogImpl: () => catalog, env });
+
+  test("is found before the event stream Codex returns after it", async () => {
+    const stream = ['{"type":"thread.started","thread_id":"t"}', '{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"ok"}}', '{"type":"turn.completed","usage":{"input_tokens":9}}'].join("\n");
+    const plan = await answering(`{"skills":["charts"],"registry_keywords":null}\n\n--- codex event stream ---\n${stream}`);
+    expect(plan.skills.map(s => s.id)).toEqual(["charts"]);
+  });
+
+  test("one that cannot be read is said so, never taken for a choice of none", async () => {
+    const plan = await answering("I would use the charts skill.");
+    expect(plan.notes.join()).toContain("had no list of skills");
+    expect(plan.considered.find(k => k.id === "charts")).toMatchObject({ loaded: false, reason: "error" });
+  });
+});
+
+describe("skills that point to each other", () => {
+  const point = (from: CatalogSkill, file: string, text: string) => {
+    fs.mkdirSync(path.dirname(path.join(from.path, file)), { recursive: true });
+    fs.writeFileSync(path.join(from.path, file), text);
+    from.digest = manifestOf(from.path).digest;
+  };
+
+  test("one that is chosen brings the ones its files point to, and what those point to", async () => {
+    const [video, core, motion, other] = ["video", "video-core", "video-motion", "other"].map(id => skill(id)) as [CatalogSkill, CatalogSkill, CatalogSkill, CatalogSkill];
+    point(video, "references/scenes.md", "See ../../video-core/rules.md and ../charts/x.md; other/ is not a path to a skill.");
+    point(core, "rules.md", "Motion is in `../video-motion/SKILL.md`, the film in ../video/SKILL.md.");
+    const plan = await planRunSkills({ ...base, requested: ["video"], declared: [], policy: policy("declared"), catalogImpl: () => [video, core, motion, other], env });
+    expect(plan.skills.map(s => [s.id, s.chosen_by])).toEqual([["video", "request"], ["video-core", "request"], ["video-motion", "request"]]);
+    expect(plan.considered.find(k => k.id === "video-core")).toMatchObject({ loaded: true, reason: "companion", detail: "video" });
+    expect(fs.existsSync(path.resolve(plan.skills[0]!.path, "references", "../../video-core/rules.md"))).toBe(true);
+  });
+
+  test("the triage holds for it: out with a note under the engine's own pick, in when the person asked, never when quarantined", async () => {
+    const [video, net, bad] = [skill("video"), skill("net", "review"), skill("bad", "quarantined")];
+    point(video!, "SKILL.md", "---\nname: video\ndescription: Makes video.\n---\n\n../net/a.md ../bad/b.md\n");
+    const of = (over: object, projectId: string) => planRunSkills({ ...base, projectId, requested: [], declared: [], policy: policy("auto"), runHeadlessImpl: picker({ skills: ["video"] }).impl, catalogImpl: () => [video!, net!, bad!], env, ...over });
+    const picked = await of({}, "p1");
+    expect(picked.skills.map(s => s.id)).toEqual(["video"]);
+    expect(picked.notes.join("\n")).toContain("video points to net, which was left out");
+    expect(picked.considered.filter(k => k.id === "net")).toHaveLength(1);
+    const asked = await of({ requested: ["video"], policy: policy("declared") }, "p2");
+    expect(asked.skills.map(s => s.id)).toEqual(["video", "net"]);
+  });
+});
+
+describe("which skills were opened", () => {
+  test("only the ones whose SKILL.md was read count, or the disk does not say", async () => {
+    const plan = await planRunSkills({ ...base, requested: ["charts", "slides"], declared: [], policy: policy("declared"), catalogImpl: () => catalog, env });
+    const before = skillsUsed(plan.skills, "p1", env);
+    fs.readFileSync(path.join(plan.skills[0]!.path, "SKILL.md"), "utf8");
+    const after = skillsUsed(plan.skills, "p1", env);
+    if (!after.known) { expect(after).toEqual({ known: false, opened: [], not_opened: [] }); return; }
+    expect(before).toEqual({ known: true, opened: [], not_opened: ["charts", "slides"] });
+    expect(after).toEqual({ known: true, opened: ["charts"], not_opened: ["slides"] });
+    expect(fs.readdirSync(runSkillsRoot("p1", env)).sort()).toEqual(["charts", "slides"]);
+  });
+});
+
+describe("the reviewer", () => {
+  const prompt = (skills?: { id: string; what: string }[]) => buildSoloReviewPrompt({ business: "biz", briefFile: "/b.md", outputsRoot: "/o", criteria: [], claims: null, skills });
+  test("is told the skills the work followed, and that what they direct is not its to undo; with none, nothing", () => {
+    expect(prompt([{ id: "charts", what: "Makes charts." }])).toContain("- charts: Makes charts.");
+    expect(prompt([{ id: "charts", what: "" }])).toContain("not yours to undo");
+    expect(prompt()).not.toContain("Skills the work followed");
+  });
+});
+
 describe("the run's skill report", () => {
   test("keeps the loaded skills and the ones left out, each with its reason", async () => {
     catalog.push(skill("tables"), skill("maps"), skill("notes"));
     const pick = picker({ skills: ["slides", "tables", "maps"] });
-    const plan = await planRunSkills({ ...base, requested: ["missing-id"], declared: ["charts"], policy: policy("fill"), runHeadlessImpl: pick.impl, catalogImpl: () => catalog, env });
+    const plan = await planRunSkills({ ...base, requested: ["missing-id"], declared: ["charts"], policy: policy("auto"), runHeadlessImpl: pick.impl, catalogImpl: () => catalog, env });
     const by = Object.fromEntries(plan.considered.map(k => [k.id, [k.loaded, k.reason]]));
     expect(by).toMatchObject({
       charts: [true, "declared"], slides: [true, "picked"], tables: [true, "picked"],
-      maps: [false, "cap"], notes: [false, "low_fit"], risky: [false, "triage"], blocked: [false, "triage"],
+      maps: [true, "picked"], notes: [false, "low_fit"], risky: [false, "triage"], blocked: [false, "triage"],
     });
     expect(by["missing-id"]).toEqual([false, "not_found"]);
     for (const k of plan.considered) if (!k.loaded) expect(k.detail).toBeTruthy();
@@ -202,6 +302,17 @@ describe("a revision", () => {
     const back = await restoreRunSkills("p1", { env });
     expect(back.skills.map(s => s.path)).toEqual(plan.skills.map(s => s.path));
     expect(fs.existsSync(path.join(back.skills[0]!.path, "SKILL.md"))).toBe(true);
+  });
+
+  test("a change that needs another skill brings it, beside the ones the run had, and the next revision has both", async () => {
+    await planRunSkills({ ...base, requested: ["charts"], declared: [], policy: policy("declared"), catalogImpl: () => catalog, env });
+    const already = { skills: [{ ...readRunPins("p1", env)[0]!, path: path.join(runSkillsRoot("p1", env), "charts"), needs_runtime: false }], directive: "", notes: [], considered: [{ id: "charts", from: "revision" as const, loaded: true, reason: "restored" as const }], costUsd: null };
+    const pick = picker({ skills: ["slides"] });
+    const plan = await planRunSkills({ ...base, brief: "Now make slides of it.", requested: [], declared: [], already, policy: policy("auto"), runHeadlessImpl: pick.impl, catalogImpl: () => catalog, env });
+    expect(pick.calls[0]!.prompt).toContain("THE CHANGE ASKED OF WORK ALREADY DONE\nNow make slides of it.");
+    expect(pick.calls[0]!.prompt).toContain("ALREADY CHOSEN: charts");
+    expect(plan.considered.filter(k => k.loaded).map(k => [k.id, k.reason])).toEqual([["charts", "restored"], ["slides", "picked"]]);
+    expect(readRunPins("p1", env).map(p => p.id)).toEqual(["charts", "slides"]);
   });
 });
 

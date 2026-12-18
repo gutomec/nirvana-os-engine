@@ -86,7 +86,8 @@ under `## Intake`, one `name: value` line each, or on the dispatch as
 When the user names an Agent Skill ("use the pdf skill", a skills.sh link, an
 `owner/repo`), pass it on the dispatch as `--skill <id | owner/repo#name>`, one
 flag per skill; never install it in a runtime. The engine also brings the
-skills the target lists and its own pick (`skills.select`); `nrv skill search
+skills the target lists and every one it finds the work needs
+(`skills.select`), and `nrv revise` takes `--skill` too; `nrv skill search
 "<keywords>"` shows what the catalog has. Reference: docs/skills.md.
 
 ## 2. Pick the businesses

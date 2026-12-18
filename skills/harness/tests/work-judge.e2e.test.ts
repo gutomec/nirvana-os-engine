@@ -81,7 +81,7 @@ beforeAll(() => {
     HOME: home, USERPROFILE: home, NIRVANA_HOME: home, NIRVANA_SKILLS_DIR: SKILLS, NIRVANA_PROJECT_ROOT: projectRoot,
     NIRVANA_HOST_RUNTIME: "claude-code", NIRVANA_AGENT_RUNTIME: "claude-code", NIRVANA_RUN_LEDGER_DB: path.join(root, "ledger.sqlite"), NIRVANA_STATE_DB: path.join(root, "state.db"),
     HARNESS_LOGS_DIR: path.join(root, "logs"), NIRVANA_NO_UPDATE_CHECK: "1", NIRVANA_SCOPE_QUIET: "1", NRV_PREFLIGHT: "0",
-    NIRVANA_JUDGE_ENABLED: "reports", NIRVANA_HTML_LAYOUT: "0", NRV_HOST_ANCESTRY: "0", NIRVANA_FINISH_NOTICE: "0", FAKE_CAPTURE_DIR: capture,
+    NIRVANA_JUDGE_ENABLED: "reports", NIRVANA_HTML_LAYOUT: "0", NRV_HOST_ANCESTRY: "0", FAKE_CAPTURE_DIR: capture,
     PATH: [bin, env.PATH ?? ""].join(path.delimiter),
   });
 });

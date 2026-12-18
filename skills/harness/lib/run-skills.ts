@@ -4,9 +4,12 @@
 //   1. the request: `--skill <id | owner/repo[/path][@sha] | owner/repo#name | folder>`; it wins over everything, and a
 //      name the catalog does not have is looked up on skills.sh and imported into the catalog, triaged, before use;
 //   2. what the business, its seats or the squad list under `skills:`; a name there is never looked up on skills.sh;
-//   3. the engine's own pick, by `skills.select` (declared | fill | top:N | off), from where `skills.source` allows
+//   3. the engine's own pick, by `skills.select` (auto | declared | off), from where `skills.source` allows
 //      (declared | catalog | registry), at the triage `skills.trust` accepts (ok | review). A skill from a source with
 //      findings to review never comes in on the engine's own pick.
+//
+// The engine picks every skill the work needs, with no ceiling on how many (0.19.42), and a skill that points to another
+// by path (`../<id>/`) brings that one too.
 //
 // The run's report keeps every skill considered: the ones loaded and the ones left out, each with its reason.
 //
@@ -19,15 +22,15 @@ import * as os from "node:os";
 import * as path from "node:path";
 import {
   addToCatalog, callingProcess, findSkill, findingsLine, isSourceSpec, listCatalog, materializeCatalogSkill, materializeSourceSkill, ReviewRefused, searchRegistry,
-  skillsDirective, splitSpec, type CatalogSkill, type MaterializedSkill, type SkillPin,
+  markSkillsUnread, openedSkills, pointedSkills, skillsDirective, splitSpec, type CatalogSkill, type MaterializedSkill, type SkillPin,
 } from "../../_shared/lib/skill-catalog.ts";
 import { resolveSetting } from "../../_shared/lib/settings.ts";
-import { extractJsonObject } from "../../_shared/lib/model-json.ts";
+import { extractJsonWithKeys } from "../../_shared/lib/model-json.ts";
 import { runHeadless, type Runtime, type RunHeadlessOpts, type RunHeadlessResult } from "./host-agent-driver.ts";
 import { routerCwd } from "./agentic-router.ts";
 import YAML from "yaml";
 
-export type SelectMode = { kind: "declared" } | { kind: "fill" } | { kind: "top"; n: number } | { kind: "off" };
+export type SelectMode = { kind: "auto" } | { kind: "declared" } | { kind: "off" };
 
 export interface SkillsPolicy {
   select: SelectMode;
@@ -37,10 +40,10 @@ export interface SkillsPolicy {
 
 export function parseSelect(text: string): SelectMode {
   const t = text.trim().toLowerCase();
-  const top = /^top:([1-5])$/.exec(t);
-  if (top) return { kind: "top", n: Number(top[1]) };
-  if (t === "declared" || t === "fill" || t === "off") return { kind: t };
-  throw new Error(`skills: "${text}" is not declared, fill, top:N (1 to 5) or off`);
+  // Until 0.19.41 the pick had a ceiling: `fill` (two) and `top:N`. A setting or a flag that still says so means the pick.
+  if (t === "fill" || /^top:[1-5]$/.test(t)) return { kind: "auto" };
+  if (t === "auto" || t === "declared" || t === "off") return { kind: t };
+  throw new Error(`skills: "${text}" is not auto, declared or off`);
 }
 
 /** The settings, with this dispatch's own `--skills` over them. */
@@ -52,11 +55,8 @@ export function skillsPolicy(override?: string | null, cwd?: string): SkillsPoli
   };
 }
 
-/** How many the engine may add on its own. */
-export function autoSlots(policy: SkillsPolicy): number {
-  if (policy.source === "declared") return 0;
-  return policy.select.kind === "fill" ? 2 : policy.select.kind === "top" ? policy.select.n : 0;
-}
+/** Whether the engine may add skills on its own. */
+export const enginePicks = (policy: SkillsPolicy): boolean => policy.select.kind === "auto" && policy.source !== "declared";
 
 /** The `skills:` list of a manifest or a seat's front matter: ids or sources, as text. */
 export function declaredSkills(value: unknown): string[] {
@@ -94,15 +94,16 @@ export function runSkillsRoot(projectId: string, env: NodeJS.ProcessEnv = proces
 const pinsFile = (projectId: string, env: NodeJS.ProcessEnv = process.env) => `${runSkillsRoot(projectId, env)}.json`;
 
 /**
- * One skill a run weighed. Loaded: `requested`, `declared`, `picked` (the engine's pick) or `restored` (a revision).
- * Left out: `cap` (past the engine's slots), `low_fit` (offered to the pick, not chosen), `triage` (quarantined, or
- * findings the policy does not take), `not_found`, `changed` (its source no longer gives what the run had) or `error`.
+ * One skill a run weighed. Loaded: `requested`, `declared`, `picked` (the engine's pick), `companion` (another skill of
+ * the run points to it by path) or `restored` (a revision). Left out: `cap` (a second one from skills.sh), `low_fit`
+ * (offered to the pick, not chosen), `triage` (quarantined, or findings the policy does not take), `not_found`,
+ * `changed` (its source no longer gives what the run had) or `error`.
  */
 export interface ConsideredSkill {
   id: string;
   from: "request" | "declared" | "catalog" | "registry" | "revision";
   loaded: boolean;
-  reason: "requested" | "declared" | "picked" | "restored" | "cap" | "low_fit" | "triage" | "not_found" | "changed" | "error";
+  reason: "requested" | "declared" | "picked" | "companion" | "restored" | "cap" | "low_fit" | "triage" | "not_found" | "changed" | "error";
   detail?: string;
 }
 
@@ -126,6 +127,8 @@ export interface PlanArgs {
   brief: string;
   requested: string[];
   declared: string[];
+  /** A revision: the skills the run already has, which stay; `brief` is then the change, and the pick looks for what it needs besides them. */
+  already?: RunSkills;
   policy: SkillsPolicy;
   runtime: Runtime;
   cwd?: string;
@@ -139,30 +142,31 @@ export interface PlanArgs {
 
 const allowed = (skill: CatalogSkill, trust: SkillsPolicy["trust"]) => skill.selectable && (skill.triage === "ok" || trust === "review");
 
-/** One answer-only call over the catalog's cards: which skills help this work. */
-function choose(args: PlanArgs, candidates: CatalogSkill[], chosen: string[], slots: number, fill: boolean): { ids: string[]; keywords: string | null; costUsd: number | null; error?: string } {
+/** One answer-only call over the catalog's cards, whole, and the request, whole: every skill this work needs. */
+function choose(args: PlanArgs, candidates: CatalogSkill[], chosen: string[]): { ids: string[]; keywords: string | null; costUsd: number | null; error?: string } {
   const registry = args.policy.source === "registry";
-  const cards = candidates.map(c => `- ${c.id}: ${c.what.replace(/\s+/g, " ").slice(0, 300)}${c.not_for ? ` Not for: ${c.not_for.replace(/\s+/g, " ").slice(0, 160)}` : ""}`).join("\n");
+  const cards = candidates.map(c => `- ${c.id}: ${c.what.replace(/\s+/g, " ")}${c.not_for ? ` Not for: ${c.not_for.replace(/\s+/g, " ")}` : ""}`).join("\n");
   const system = [
     "You pick Agent Skills for a piece of work. A skill is a set of instructions and files an agent follows; it helps only when its deliverable matches a part of the work.",
-    `Pick at most ${slots} skill id(s) from the catalog below${fill ? ", only for parts of the work that the skills already chosen do not cover" : ", the best for the work"}. Picking none is a good answer when nothing fits.`,
+    "From the CATALOG in the message, pick every skill the work needs, as many as that is. Pick one only when it covers a real part of this work that no skill already chosen covers: resembling the subject is not enough, and picking none is a good answer when nothing fits.",
     registry ? "When nothing in the catalog fits and a public skill would clearly help, give 1 to 4 generic English keywords for a search on skills.sh (never names, places or details of the request); otherwise null." : "",
     'Answer with JSON only: {"skills": ["<id>", ...], "registry_keywords": <string or null>}.',
-    "",
-    "CATALOG",
-    cards || "(empty)",
   ].filter(Boolean).join("\n");
-  const prompt = `${chosen.length ? `Already chosen: ${chosen.join(", ")}.\n\n` : ""}THE WORK\n${args.brief.slice(0, 6000)}`;
+  // The catalog goes in the message, not in the system text: some runtimes take the latter on the command line, which has a limit.
+  const prompt = [`CATALOG\n${cards || "(empty)"}`, ...(chosen.length ? [`ALREADY CHOSEN: ${chosen.join(", ")}`] : []),
+    `${args.already ? "THE CHANGE ASKED OF WORK ALREADY DONE" : "THE WORK"}\n${args.brief}`].join("\n\n");
   const runner = args.runHeadlessImpl ?? runHeadless;
   const res = runner({
     runtime: args.runtime, prompt, appendSystemPrompt: system, cwd: routerCwd(), noTools: true,
     ...(args.maxBudgetUsd ? { maxBudgetUsd: args.maxBudgetUsd } : {}), timeoutMs: 120_000, dispatchRole: "planner",
   });
   if (!res.ok) return { ids: [], keywords: null, costUsd: res.costUsd ?? null, error: res.error || res.stderr || "the skill pick failed" };
-  const answer = extractJsonObject(res.result || "") as { skills?: unknown; registry_keywords?: unknown } | null;
+  // The object that has the answer, by its key: Codex returns its own event stream after it, which is JSON too.
+  const answer = extractJsonWithKeys<{ skills?: unknown; registry_keywords?: unknown }>(res.result || "", "skills");
+  if (!answer) return { ids: [], keywords: null, costUsd: res.costUsd ?? null, error: "its answer had no list of skills" };
   const known = new Set(candidates.map(c => c.id));
-  const ids = Array.isArray(answer?.skills) ? (answer!.skills as unknown[]).map(String).filter((id, i, all) => known.has(id) && all.indexOf(id) === i) : [];
-  const keywords = registry && typeof answer?.registry_keywords === "string" && answer.registry_keywords.trim() ? answer.registry_keywords.trim() : null;
+  const ids = Array.isArray(answer.skills) ? (answer.skills as unknown[]).map(String).filter((id, i, all) => known.has(id) && all.indexOf(id) === i) : [];
+  const keywords = registry && typeof answer.registry_keywords === "string" && answer.registry_keywords.trim() ? answer.registry_keywords.trim() : null;
   return { ids, keywords, costUsd: res.costUsd ?? null };
 }
 
@@ -173,9 +177,9 @@ export async function planRunSkills(args: PlanArgs): Promise<RunSkills> {
   const catalog = (args.catalogImpl ?? (() => listCatalog(env)))();
   const byId = new Map(catalog.map(s => [s.id, s]));
   const search = args.searchImpl ?? searchRegistry;
-  const skills: MaterializedSkill[] = [];
-  const notes: string[] = [];
-  const considered: ConsideredSkill[] = [];
+  const skills: MaterializedSkill[] = [...(args.already?.skills ?? [])];
+  const notes: string[] = [...(args.already?.notes ?? [])];
+  const considered: ConsideredSkill[] = [...(args.already?.considered ?? [])];
   let costUsd: number | null = null;
   const have = (id: string) => skills.some(s => s.id === id);
   const leftOut = (id: string, from: ConsideredSkill["from"], reason: ConsideredSkill["reason"], detail: string) => {
@@ -228,21 +232,19 @@ export async function planRunSkills(args: PlanArgs): Promise<RunSkills> {
   for (const spec of args.requested) await bring(spec, "request");
   if (args.policy.select.kind !== "off") for (const spec of args.declared) await bring(spec, "declared");
 
-  const slots = autoSlots(args.policy);
-  if (slots > 0) {
+  if (enginePicks(args.policy)) {
     for (const s of catalog) {
       if (have(s.id) || allowed(s, args.policy.trust)) continue;
       leftOut(s.id, "catalog", "triage", !s.selectable ? "quarantined by its triage" : `triage ${s.triage}: skills.trust is ${args.policy.trust}`);
     }
     const candidates = catalog.filter(s => !have(s.id) && allowed(s, args.policy.trust) && s.triage !== "quarantined");
     if (candidates.length || args.policy.source === "registry") {
-      const pick = choose(args, candidates, skills.map(s => s.id), slots, args.policy.select.kind === "fill");
+      const pick = choose(args, candidates, skills.map(s => s.id));
       costUsd = pick.costUsd;
       if (pick.error) notes.push(`the engine's own skill pick did not answer: ${pick.error}`);
-      for (const [i, id] of pick.ids.entries()) {
+      for (const id of pick.ids) {
         const skill = byId.get(id);
         if (!skill || have(id)) continue;
-        if (i >= slots) { leftOut(id, "catalog", "cap", `past the ${slots} skill(s) the engine may add`); continue; }
         try { loaded(materializeCatalogSkill(skill, root, "auto"), "catalog"); } catch (e) { notes.push(leftOut(id, "catalog", "error", `${id}: ${(e as Error).message}`)); }
       }
       for (const c of candidates) {
@@ -275,11 +277,33 @@ export async function planRunSkills(args: PlanArgs): Promise<RunSkills> {
     }
   }
 
+  // A skill that points to another by path brings it, and that one what it points to. The triage holds for each.
+  for (let i = 0; i < skills.length; i++) {
+    const parent = skills[i]!;
+    for (const id of pointedSkills(parent, known => byId.has(known))) {
+      if (have(id)) continue;
+      const skill = byId.get(id)!;
+      const asked = parent.chosen_by === "request" && skill.selectable;
+      const was = considered.findIndex(k => k.id === id && !k.loaded);
+      if (was >= 0) considered.splice(was, 1);
+      if (!asked && !allowed(skill, args.policy.trust)) {
+        notes.push(leftOut(id, "catalog", "triage", `${parent.id} points to ${id}, which was left out: ${skill.selectable ? `it has findings to review and skills.trust is ${args.policy.trust}` : "quarantined by its triage"}`));
+        continue;
+      }
+      try {
+        skills.push(materializeCatalogSkill(skill, root, parent.chosen_by));
+        considered.push({ id, from: "catalog", loaded: true, reason: "companion", detail: parent.id });
+      } catch (e) { notes.push(leftOut(id, "catalog", "error", `${id}: ${(e as Error).message}`)); }
+    }
+  }
+
   if (skills.length || considered.length) {
     fs.mkdirSync(path.dirname(pinsFile(args.projectId, env)), { recursive: true });
     fs.writeFileSync(pinsFile(args.projectId, env), `${JSON.stringify({ project_id: args.projectId, skills: skills.map(toPin), notes, considered }, null, 2)}\n`, "utf8");
   }
-  return { skills, directive: skillsDirective(skills), notes, considered, costUsd };
+  const directive = skillsDirective(skills);
+  markSkillsUnread(skills);
+  return { skills, directive, notes, considered, costUsd };
 }
 
 /** The pins a run recorded, for a revision. */
@@ -323,11 +347,22 @@ export async function restoreRunSkills(projectId: string, opts: { cwd?: string; 
       out(pin.id, /changed since the run/.test(message) ? "changed" : /refused by its triage/.test(message) ? "triage" : "error", `${pin.id}: ${message}`);
     }
   }
-  return { skills, directive: skillsDirective(skills), notes, considered, costUsd: null };
+  const directive = skillsDirective(skills);
+  markSkillsUnread(skills);
+  return { skills, directive, notes, considered, costUsd: null };
 }
 
-/** Takes the run's copies away when this process ends; the pins stay. */
-export function removeCopiesOnExit(projectId: string, env: NodeJS.ProcessEnv = process.env): void {
+/** What `x_run_skills_used` says: the skills the worker opened, and the ones it was given and did not. `known` is false where the disk does not say. */
+export function skillsUsed(skills: MaterializedSkill[], projectId: string, env: NodeJS.ProcessEnv = process.env): { known: boolean; opened: string[]; not_opened: string[] } {
+  const opened = openedSkills(skills, runSkillsRoot(projectId, env));
+  return { known: opened !== null, opened: opened ?? [], not_opened: opened ? skills.map(s => s.id).filter(id => !opened.includes(id)) : [] };
+}
+
+/** When this process ends: says which skills were opened, then takes the run's copies away; the pins stay. */
+export function closeSkillsOnExit(projectId: string, skills: MaterializedSkill[], report: (used: ReturnType<typeof skillsUsed>) => void, env: NodeJS.ProcessEnv = process.env): void {
   const root = runSkillsRoot(projectId, env);
-  process.once("exit", () => { try { fs.rmSync(root, { recursive: true, force: true }); } catch { /* best effort */ } });
+  process.once("exit", () => {
+    try { if (skills.length) report(skillsUsed(skills, projectId, env)); } catch { /* the record is missing one line */ }
+    try { fs.rmSync(root, { recursive: true, force: true }); } catch { /* best effort */ }
+  });
 }

@@ -6,6 +6,19 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.42 — 2026-12-18
+
+Every skill the work needs reaches the agent that does it, whole and by path, on any runtime. The engine used to cut the list short, and a revision could only use what the first run had.
+
+- **No ceiling on the skills of a run.** `skills.select` is now `auto` (the listed ones, plus every one the work needs), `declared` or `off`. `fill` (two) and `top:N` are gone; a setting or a flag that still says so is read as `auto`.
+- **Nothing is cut.** The pick reads each skill's description and the request whole (it stopped at 300 and at 6,000 characters), and the agent gets each description whole (it stopped at 240), with the path of its `SKILL.md` and never its content.
+- **Told to use them as its own.** The agent is told that these are the skills for this work, to be treated as the ones installed in its runtime and used the way it always uses skills.
+- **The pick is no longer lost on Codex.** Codex returns its event stream after its answer, and the engine read the choice from the wrong end of it: a run on Codex went without any skill the engine had picked, and said none fitted. An answer that cannot be read is now said so, never taken for a choice of none.
+- **Skills that point to each other come together.** One whose files name another by path (`../video-core/rules.md`) brings it, so no path leads nowhere. The triage still holds for each.
+- **A revision can bring a new skill.** "Now add a voice-over" weighs the catalog again for that change. `nrv revise` takes `--skill`, `--skills` and `--no-auto-skills`, and the MCP `revise` tool takes `skills`. A correction of the judge only brings back what was there.
+- **The reviewer knows the skills.** It is told which ones the work followed, so it does not ask to undo what they direct. The quality judge still holds the delivery to the request alone.
+- **Which skills were opened.** `x_run_skills_used` in the audit lists the skills the agent opened and the ones it did not, on any runtime; where the disk does not keep the time of a reading, it says so.
+
 ## 0.19.41 — 2026-12-18
 
 The judge acts once, on the finished work, and can look at it. A request done in several dispatches used to be judged piece by piece, by a judge that never saw the pieces together; each is now a part of one work, judged whole when the last one is ready.

@@ -6,6 +6,19 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.42 — 2026-12-18
+
+Toda skill de que o trabalho precisa chega ao agente que o faz, inteira e pelo caminho, em qualquer runtime. O engine encurtava a lista, e uma revisão só podia usar o que a primeira execução tinha.
+
+- **Sem teto para as skills de uma execução.** `skills.select` agora é `auto` (as listadas, mais todas de que o trabalho precisa), `declared` ou `off`. `fill` (duas) e `top:N` saíram; uma configuração ou uma opção que ainda diga isso é lida como `auto`.
+- **Nada é cortado.** A escolha lê inteiros a descrição de cada skill e o pedido (parava em 300 e em 6.000 caracteres), e o agente recebe cada descrição inteira (parava em 240), com o caminho do `SKILL.md` e nunca o conteúdo.
+- **Orientado a usá-las como suas.** O agente é avisado de que essas são as skills deste trabalho, para tratar como as instaladas no runtime dele e usar do jeito que sempre usa skills.
+- **A escolha não se perde mais no Codex.** O Codex devolve o fluxo de eventos depois da resposta, e o engine lia a escolha pela ponta errada: uma execução no Codex ia sem nenhuma skill que o engine tinha escolhido, e dizia que nenhuma servia. Uma resposta que não dá para ler agora é dita assim, nunca tomada por uma escolha de nenhuma.
+- **Skills que apontam umas para as outras vêm juntas.** Uma cujos arquivos citam outra pelo caminho (`../video-core/rules.md`) traz essa também, e nenhum caminho fica sem destino. A triagem continua valendo para cada uma.
+- **Uma revisão pode trazer uma skill nova.** "Agora coloque uma narração" pesa o catálogo de novo para essa mudança. `nrv revise` aceita `--skill`, `--skills` e `--no-auto-skills`, e a ferramenta MCP `revise` aceita `skills`. Uma correção do juiz só traz de volta o que havia.
+- **O revisor conhece as skills.** Ele sabe quais o trabalho seguiu, para não pedir que se desfaça o que elas orientam. O juiz de qualidade continua cobrando só o pedido.
+- **Quais skills foram abertas.** `x_run_skills_used`, na auditoria, lista as skills que o agente abriu e as que não abriu, em qualquer runtime; onde o disco não guarda a hora de uma leitura, ele diz isso.
+
 ## 0.19.41 — 2026-12-18
 
 O juiz atua uma vez só, no trabalho pronto, e pode olhar para ele. Um pedido feito em vários despachos era julgado pedaço por pedaço, por um juiz que nunca via os pedaços juntos; agora cada um é uma parte de um trabalho só, julgado inteiro quando a última fica pronta.

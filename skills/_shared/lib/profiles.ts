@@ -49,7 +49,7 @@ export const PROFILE_PRESETS: Record<ProfileName, Readonly<Record<string, Settin
     "routing.mode": "agentic",
     "quality_gate.judge_enabled": "true",
     "quality_gate.judge_effort": "model",
-    "skills.select": "top:3",
+    "skills.select": "auto",
     "skills.source": "registry",
   },
   // The recommended default: a 400k ceiling, review when a rule asks for it,
@@ -63,7 +63,7 @@ export const PROFILE_PRESETS: Record<ProfileName, Readonly<Record<string, Settin
     "routing.mode": "cards",
     "quality_gate.judge_enabled": "reports",
     "quality_gate.judge_effort": "medium",
-    "skills.select": "fill",
+    "skills.select": "auto",
     "skills.source": "catalog",
   },
   // Lowest token use: a 200k ceiling, medium effort, review only when the user

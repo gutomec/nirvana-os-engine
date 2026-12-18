@@ -141,10 +141,13 @@ jobs:
           export NIRVANA_ENGINE_TARBALL="$PWD/dist/nirvana-os-engine.tar.gz" NIRVANA_BOOTSTRAP_YES=1
           # --update on both: the earlier steps already installed the engine here,
           # and a bare --dry-run rightly answers "already installed" in that case.
-          sh skills/nirvana/scripts/bootstrap.sh --dry-run --update | grep -q "dry run"
+          # To a file first: `grep -q` stops reading at the match, and a script still writing then fails.
+          sh skills/nirvana/scripts/bootstrap.sh --dry-run --update > "$RUNNER_TEMP/dry.log"
+          grep -q "dry run" "$RUNNER_TEMP/dry.log"
           sh skills/nirvana/scripts/bootstrap.sh --update | tee "$RUNNER_TEMP/boot.log"
           grep -q "Checksum verified" "$RUNNER_TEMP/boot.log"
-          sh skills/nirvana/scripts/bootstrap.sh | grep -q "already installed"
+          sh skills/nirvana/scripts/bootstrap.sh > "$RUNNER_TEMP/again.log"
+          grep -q "already installed" "$RUNNER_TEMP/again.log"
           test -f "$HOME/.nirvana/skills/nirvana/SKILL.md"
           test ! -e "$HOME/.nirvana/skills/nirvana-os"
           test -f "$HOME/.squads-registry.json"

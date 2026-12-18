@@ -88,7 +88,8 @@ import { MULTI_TARGET_NODE_ID_ENV } from "../lib/gauntlet/multi-target-dispatch-
 import { describeSettingSource, resolveSetting, settingsEnvForChild } from "../../_shared/lib/settings.ts";
 import { cleanModelId, RUN_MODELS_ENV, runModelsRecord } from "../../_shared/lib/system-model.ts";
 import { planRouteWithFallback, resolveDispatchPlan, runAgentX, type DispatchPlan } from "../lib/dispatch-cascade.ts";
-import { manifestSkills, planRunSkills, removeCopiesOnExit, seatSkills, skillsPolicy, toPin } from "../lib/run-skills.ts";
+import { skillWhat, type MaterializedSkill } from "../../_shared/lib/skill-catalog.ts";
+import { closeSkillsOnExit, manifestSkills, planRunSkills, seatSkills, skillsPolicy, toPin } from "../lib/run-skills.ts";
 import { runSquadHeadless } from "../lib/squad-exec.ts";
 import { partsToPlan } from "../lib/auto-parts-plan.ts";
 import { engineGate } from "./multi-target.ts";
@@ -631,7 +632,7 @@ function printUsage(write: (line: string) => void): void {
     "    --skill <spec>          an Agent Skill for this run, repeatable: a catalog id, owner/repo[/path], owner/repo#name",
     "                            or a folder; a name the catalog lacks is looked up on skills.sh. Read by path, never",
     "                            installed in the runtime, which keeps the person's own tools, MCP servers and skills",
-    "    --skills=<mode>         the engine's own pick for this run: declared | fill | top:N | off (skills.select)",
+    "    --skills=<mode>         the engine's own pick for this run: auto | declared | off (skills.select)",
     "    --no-auto-skills        only the skills the request names and the target lists (same as --skills=declared)",
     "    -h, --help              this text",
     "",
@@ -1338,6 +1339,7 @@ const rulesDirective = formatRulesForDirective(runtimeRules) + openBotSpecialist
  * own pick by `skills.select` (or `--skills`, or `--no-auto-skills`). They are copied outside the project and outside
  * every runtime, read by path, and recorded in the audit; "" when the run has none.
  */
+let workSkills: MaterializedSkill[] = [];   // what this run's worker follows; its reviewer is told
 async function runSkillsDirective(projectId: string, declared: string[], runtime: string, projectRoot: string | undefined): Promise<string> {
   let policy;
   try {
@@ -1351,7 +1353,8 @@ async function runSkillsDirective(projectId: string, declared: string[], runtime
     cwd: projectRoot, maxBudgetUsd: effectiveBudgetUsd(),
   });
   if (!plan.skills.length && !plan.notes.length && !plan.considered.length) return "";
-  removeCopiesOnExit(projectId);
+  workSkills = plan.skills;
+  closeSkillsOnExit(projectId, plan.skills, used => emit("x_run_skills_used", { trace_id: projectId, project_id: projectId, ...used }));
   emit("x_run_skills", {
     trace_id: projectId, project_id: projectId, select: policy.select, source: policy.source, trust: policy.trust,
     skills: plan.skills.map(toPin), considered: plan.considered, left_out: plan.considered.filter(k => !k.loaded),
@@ -2983,7 +2986,7 @@ if (wantExec) {
     // delivery, corrections in the worker's own session, then the normal
     // delivery pipeline below (verify → gate → deliver) as for any run.
     const review = runSoloReviewStage({
-      maxBudgetUsd: effectiveBudgetUsd(), rulesDirective,
+      maxBudgetUsd: effectiveBudgetUsd(), rulesDirective, skills: workSkills.map(s => ({ id: s.id, what: skillWhat(s.path) })),
       ...(ledgerRunId ? { ledger: { runId: ledgerRunId, watchDir: oroot } } : {}),
       business: slug, bizDir, briefFile: sr.briefFile, outputsRoot: oroot, projectRoot,
       worker: { runtime: sr.finalRuntime, sessionId: sr.sessionId, launch: sr.launch },

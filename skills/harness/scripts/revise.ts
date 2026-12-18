@@ -97,7 +97,7 @@ import { notifyFinish } from "../lib/finish-notice.ts";
 import { createJob, finishJob, JOB_ID_RE, noteJob, openJobStore, stateFromExit } from "../../_shared/lib/job-store.ts";
 import { JOB_ID_ENV } from "../lib/job-launch.ts";
 import { RUN_MODELS_ENV } from "../../_shared/lib/system-model.ts";
-import { removeCopiesOnExit, restoreRunSkills } from "../lib/run-skills.ts";
+import { closeSkillsOnExit, planRunSkills, restoreRunSkills, skillsPolicy, toPin } from "../lib/run-skills.ts";
 import { proposeLessons } from "../lib/seat-lessons.ts";
 import { seatsThatWorked } from "../../businesses/scripts/verify-deliverable.ts";
 
@@ -138,7 +138,7 @@ function arg(name: string): string | undefined {
 
 const SKILLS = process.env.NIRVANA_SKILLS_DIR || (fs.existsSync(path.join(os.homedir(), ".nirvana", "skills")) ? path.join(os.homedir(), ".nirvana", "skills") : path.join(os.homedir(), ".claude", "skills"));
 // Skip space-form value-flag values so they aren't mistaken for positionals.
-const VALUE_FLAGS = new Set(["--max-budget", "--timeout", "--runtime"]);
+const VALUE_FLAGS = new Set(["--max-budget", "--timeout", "--runtime", "--skill", "--skills"]);
 const positional: string[] = [];
 {
   const argv = process.argv.slice(2);
@@ -175,7 +175,7 @@ if (wantLast && !lastPick && change) {
   process.exit(4);
 }
 if (!projectId || !change) {
-  console.error('Usage: nrv revise <project_id> "<change>" [--zip] [--max-budget=<usd>] [--timeout=<min>] [--runtime=<rt>] [--safe]');
+  console.error('Usage: nrv revise <project_id> "<change>" [--zip] [--max-budget=<usd>] [--timeout=<min>] [--runtime=<rt>] [--skill <spec>] [--no-auto-skills] [--safe]');
   console.error('       nrv revise --last [<business|squad|agent-x>] "<change>"');
   process.exit(4);   // EXIT.INVALID_ARGS — 2 now means WITHHELD (see the table above)
 }
@@ -468,8 +468,28 @@ const solo = role === "solo";
 // The user's USE_* rules, as the dispatch handed them to the worker.
 // With them, what kept failing this entity's gate in its recent runs.
 // The run's skills come back at the same paths: the dispatch removed its copies when it ended.
-const revisionSkills = await restoreRunSkills(projectId!, { cwd: projectRoot || process.cwd() });
-if (revisionSkills.skills.length) removeCopiesOnExit(projectId!);
+// A person's change may need one the run did not have ("now add a voice-over"): the engine weighs the catalog again for
+// the change, and what it picks stays with the run. A correction of the judge, or a resume, only brings back what was there.
+let revisionSkills = await restoreRunSkills(projectId!, { cwd: projectRoot || process.cwd() });
+{
+  const requested = process.argv.flatMap((a, i, all) => (a.startsWith("--skill=") ? a.slice(8).split(",") : a === "--skill" && all[i + 1] ? all[i + 1]!.split(",") : [])).map(v => v.trim()).filter(Boolean);
+  let policy = skillsPolicy(null, projectRoot);
+  try { policy = skillsPolicy(process.argv.includes("--no-auto-skills") ? "declared" : arg("--skills") ?? null, projectRoot); } catch (e) { console.error(c("yellow", `⚠ ${(e as Error).message}; the revision goes on with the configured skills`)); }
+  if (!correcting && process.env.NRV_IN_SWEEP !== "1") {
+    revisionSkills = await planRunSkills({
+      projectId: projectId!, brief: change, requested, declared: [], already: revisionSkills, policy, runtime: rt,
+      cwd: projectRoot || process.cwd(), ...(maxBudget ? { maxBudgetUsd: Number(maxBudget) } : {}),
+    });
+  }
+  if (revisionSkills.skills.length || revisionSkills.considered.length) {
+    const ids = { trace_id: projectId, project_id: projectId, revision: true };
+    appendAudit({
+      event: "x_run_skills", ...ids, select: policy.select, source: policy.source, trust: policy.trust, skills: revisionSkills.skills.map(toPin),
+      considered: revisionSkills.considered, left_out: revisionSkills.considered.filter(k => !k.loaded), notes: revisionSkills.notes, cost_usd: revisionSkills.costUsd,
+    }, projectRoot);
+    closeSkillsOnExit(projectId!, revisionSkills.skills, used => appendAudit({ event: "x_run_skills_used", ...ids, ...used }, projectRoot));
+  }
+}
 for (const note of revisionSkills.notes) console.error(c("yellow", `⚠ skill: ${note}`));
 const rulesDirective = formatRulesForDirective(loadRuntimeRules(resolveCascadeRoot(projectRoot || process.cwd()))) + openBotSpecialistsDirective()
   + (kind === "business" || kind === "squad" ? await recurringFindingsDirective(kind, slug, { cwd: projectRoot || process.cwd() }) : "")
