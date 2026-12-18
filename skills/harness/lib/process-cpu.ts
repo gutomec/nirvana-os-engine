@@ -107,7 +107,10 @@ export function processTable(timeoutMs = 4000): ProcRow[] | null {
         .filter((p) => p.length === 3 && p.every(Number.isFinite))
         .map(([pid, ppid, cpuMs]) => ({ pid, ppid, cpuMs }));
     }
-    const r = spawnSync("ps", ["-A", "-o", "pid=,ppid=,time="], { encoding: "utf8", timeout: timeoutMs });
+    // On busy hosts the full process table exceeds spawnSync's default 1 MiB
+    // maxBuffer, which fails with ENOBUFS and reads as "cannot tell". Give it
+    // room, the same headroom program-checks and runtime-rules already use.
+    const r = spawnSync("ps", ["-A", "-o", "pid=,ppid=,time="], { encoding: "utf8", timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024 });
     if (r.status !== 0) return null;
     const rows: ProcRow[] = [];
     for (const line of (r.stdout || "").trim().split("\n")) {
@@ -142,7 +145,7 @@ export function processCommands(timeoutMs = 4000): ProcCommand[] | null {
       if (r.status !== 0) return null;
       return parseCommandLines(r.stdout || "", /\r?\n/);
     }
-    const r = spawnSync("ps", ["-A", "-ww", "-o", "pid=,ppid=,command="], { encoding: "utf8", timeout: timeoutMs });
+    const r = spawnSync("ps", ["-A", "-ww", "-o", "pid=,ppid=,command="], { encoding: "utf8", timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024 });
     if (r.status !== 0) return null;
     return parseCommandLines(r.stdout || "", "\n");
   } catch { return null; }
