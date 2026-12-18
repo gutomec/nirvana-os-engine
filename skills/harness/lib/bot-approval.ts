@@ -60,7 +60,7 @@ export function withoutBotEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.Proc
 
 /** The job the bot asked for, as the MCP server would start it. */
 export interface PendingStart {
-  kind: "dispatch" | "revise";
+  kind: "dispatch" | "revise" | "work";
   script: string;
   args: string[];
   label: string;

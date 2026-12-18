@@ -24,6 +24,8 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { getJob, JOB_ID_RE, jobOutcome, listJobs, newJobId, openJobStore, refreshJob, type Job, type JobStatus } from "../../_shared/lib/job-store.ts";
 import { dispatchCallerRefusal } from "../../_shared/lib/dispatch-caller.ts";
+import { isLook } from "./harness-config.ts";
+import { WORK_NAME_RE } from "./work-record.ts";
 import { isSafeId } from "../../_shared/lib/run-id.ts";
 import { loadTeam, scopeLibrary, teamFileOf, teamHomeDir, TEAM_SLUG_RE } from "../../_shared/lib/team.ts";
 import { teamProjectFolder, writeTeamCost } from "../../_shared/lib/team-cost.ts";
@@ -67,6 +69,7 @@ export const SERVER_INSTRUCTIONS = [
   "Then `dispatch` starts the work as a background job and returns its job_id at once. The work goes on if this server stops.",
   `Wait with \`job_wait\` (it returns within ${TOOL_MAX_WAIT_S} s); while it says running, call it again with the same job_id. \`job_status\` shows where a job is, \`job_cancel\` ends it, \`job_list\` lists the newest.`,
   "`skill_search` and `skill_get` find and open Agent Skills from the person's catalog, without installing them; `dispatch` takes skills for a run.",
+  "A request that takes more than one dispatch is one work: give each the same `part_of`, then call `work_judge` once, when the last has ended. It judges every part together and sends each problem to the session that made it; a part alone is never reported as finished work.",
   "Work still running is changed with `job_tell`: the worker reads the message at its next step, in the session it works in, and a brief rewritten with it is what the delivery is judged by. Do not wait for the end to ask for the change.",
   "A delivered project is changed with `revise` (project id and the change), never by editing its files yourself. `team_cost` totals what a team's project cost.",
   "A revised run proposes lessons for the seats that worked on it: `lessons_list` shows them, and only the person decides with `lessons_accept` or `lessons_reject`.",
@@ -82,6 +85,7 @@ interface ToolDef {
   annotations: Record<string, boolean | string>;
 }
 
+const lookProp = { type: "string", enum: ["text", "visual", "full"], description: "Only when the person said how the work is to be checked: text reads it, visual looks at it (pages are pictured on a computer and on a phone), full does both. Without it, their settings decide. For a work of several parts it goes on `work_judge`." };
 const jobIdProp = { type: "string", description: "The job id that `dispatch` or `revise` returned, like job-20261128-190000-a1b2c3.", pattern: JOB_ID_RE.source };
 
 export const TOOLS: ToolDef[] = [
@@ -103,6 +107,8 @@ export const TOOLS: ToolDef[] = [
         slug: { type: "string", description: "squad: `<squad>:<capability id>` or `<squad>`; business: the business slug; auto: omit." },
         request: { type: "string", minLength: 1, description: "The request, verbatim, in the person's words." },
         outputs_root: { type: "string", description: "Optional folder where the deliverables go (relative to the server's folder or absolute). Without it the engine picks the project's outputs folder." },
+        part_of: { type: "string", pattern: WORK_NAME_RE.source, description: "The name of the larger work this dispatch is one part of, the same on each of its dispatches, like 20261001-acme-brand. Nothing judges the part alone: call `work_judge` with this name when the last part has ended." },
+        look: lookProp,
         skills: { type: "array", items: { type: "string", minLength: 1 }, maxItems: 10, description: "Optional Agent Skills for this run: catalog ids (`skill_search` lists them), owner/repo[/path], owner/repo#name or a folder. The worker reads them by path; nothing is installed in its runtime." },
         skills_mode: { type: "string", pattern: "^(declared|fill|off|top:[1-5])$", description: "Optional: the engine's own skill pick for this run (declared, fill, top:N, off). Without it, the skills.select setting." },
       },
@@ -192,6 +198,22 @@ export const TOOLS: ToolDef[] = [
         change: { type: "string", minLength: 1, description: "The change, in the person's words." },
       },
       required: ["project", "change"], additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  },
+  {
+    name: "work_judge",
+    title: "Judge a finished work",
+    description: "Judge, once and together, every part of a work done in several dispatches (`dispatch` with part_of), when the last one has ended. Each problem goes back to the session that made it, and only what changed is judged again. Refuses while a part is missing, and says which. Starts a background job and returns its job_id; wait with `job_wait`. After a later `revise` of a part, call it again: it judges what changed. Same as `nrv work judge <work>`.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        work: { type: "string", pattern: WORK_NAME_RE.source, description: "The name given as part_of." },
+        request: { type: "string", description: "What the person asked for, verbatim and whole: the work is judged against it." },
+        look: lookProp,
+        drop: { type: "array", items: { type: "string", minLength: 1 }, maxItems: 20, description: "Optional parts to leave out of the work, by project id." },
+      },
+      required: ["work"], additionalProperties: false,
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   },
@@ -374,7 +396,7 @@ async function earlyEnd(id: string, signal: AbortSignal): Promise<Job | null> {
 }
 
 /** Starts the job; for a bot, asks the person first (bot-approval.ts), unless the person turned approvals off. */
-async function startJob(kind: "dispatch" | "revise", script: string, args: string[], ctx: CallContext, label: string, request: string, id?: string): Promise<ToolResult> {
+async function startJob(kind: "dispatch" | "revise" | "work", script: string, args: string[], ctx: CallContext, label: string, request: string, id?: string): Promise<ToolResult> {
   const caller = botCaller();
   if (!caller) return launchJob(kind, script, args, ctx, label, id);
   if (approvalsSkipped()) {
@@ -462,7 +484,7 @@ async function toolPermissionPrompt(args: Record<string, unknown>, ctx: CallCont
   }
 }
 
-async function launchJob(kind: "dispatch" | "revise", script: string, args: string[], ctx: CallContext, label: string, id?: string, cwd: string = ctx.cwd, env?: NodeJS.ProcessEnv): Promise<ToolResult> {
+async function launchJob(kind: "dispatch" | "revise" | "work", script: string, args: string[], ctx: CallContext, label: string, id?: string, cwd: string = ctx.cwd, env?: NodeJS.ProcessEnv): Promise<ToolResult> {
   let db;
   try { db = store(); } catch (e) { return toolError(`The job store cannot be opened: ${(e as Error).message}. Run \`nrv doctor\` in a terminal.`); }
   const started = startDetachedJob(db, { id, script, args, command: [kind, ...args], cwd, ...(env ? { env } : {}) });
@@ -473,7 +495,7 @@ async function launchJob(kind: "dispatch" | "revise", script: string, args: stri
   if (ended && ended.state === "no_changes_applied") {
     return toolError([`The ${kind} ended without changing any file (${jobOutcome(ended).line}).`, describeJob(ended)].join("\n"), jobSummary(ended));
   }
-  if (ended && !(ended.status === "finished" && ended.state === "delivered")) {
+  if (ended && !(ended.status === "finished" && ended.exit_code === 0)) {
     return toolError([`The ${kind} stopped before it got to work (${jobOutcome(ended).line}).`, describeJob(ended), "Fix what the output says and call it again."].join("\n"), jobSummary(ended));
   }
   const job = ended ?? getJob(db, started.job.id)!;
@@ -517,7 +539,13 @@ async function toolDispatch(args: Record<string, unknown>, ctx: CallContext): Pr
   const mode = typeof args.skills_mode === "string" && args.skills_mode.trim() ? args.skills_mode.trim() : "";
   if (mode && !/^(declared|fill|off|top:[1-5])$/.test(mode)) return toolError("skills_mode is declared, fill, top:N (1 to 5) or off.");
   const skillFlags = [...specs.map(v => `--skill=${v}`), ...(mode ? [`--skills=${mode}`] : [])];
-  return startJob("dispatch", path.join(SCRIPTS, "dispatch.ts"), [...head, ...brief, "--exec", ...outputs, ...skillFlags], ctx, label, request, id);
+  const partOf = typeof args.part_of === "string" ? args.part_of.trim() : "";
+  if (partOf && !WORK_NAME_RE.test(partOf)) return toolError("part_of is the name of the work: letters, digits, '.', '_' and '-'.");
+  const look = typeof args.look === "string" ? args.look : "";
+  if (look && !isLook(look)) return toolError("look is text, visual or full.");
+  if (look && partOf) return toolError("One part is not judged alone: pass look to work_judge, when every part has ended.");
+  const judging = [...(partOf ? [`--part-of=${partOf}`] : []), ...(look ? [`--look=${look}`] : [])];
+  return startJob("dispatch", path.join(SCRIPTS, "dispatch.ts"), [...head, ...brief, "--exec", ...outputs, ...skillFlags, ...judging], ctx, label, request, id);
 }
 
 async function toolSkillSearch(args: Record<string, unknown>): Promise<ToolResult> {
@@ -569,6 +597,25 @@ async function toolRevise(args: Record<string, unknown>, ctx: CallContext): Prom
   if (!change.trim()) return toolError("change is empty: say what to change, in the person's words.");
   if (change.startsWith("--")) return toolError("change must not start with \"--\" (it would be read as a flag): start it with a word.");
   return startJob("revise", path.join(SCRIPTS, "revise.ts"), [project, change], ctx, `revision of ${project}`, change);
+}
+
+async function toolWorkJudge(args: Record<string, unknown>, ctx: CallContext): Promise<ToolResult> {
+  const work = typeof args.work === "string" ? args.work.trim() : "";
+  if (!WORK_NAME_RE.test(work)) return toolError(`work is the name given as part_of (got "${work}").`);
+  const look = typeof args.look === "string" ? args.look : "";
+  if (look && !isLook(look)) return toolError("look is text, visual or full.");
+  const drop = Array.isArray(args.drop) ? args.drop.map((v) => String(v).trim()).filter(Boolean) : [];
+  if (drop.some((v) => v.startsWith("-"))) return toolError("drop holds the project ids of parts.");
+  const id = newJobId();
+  const request = typeof args.request === "string" ? args.request : "";
+  const asked: string[] = [];
+  if (request.trim()) {
+    const file = jobLogFile(id).replace(/\.log$/, ".request.md");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, request, "utf8");
+    asked.push(`--request-file=${file}`);
+  }
+  return startJob("work", path.join(SCRIPTS, "work.ts"), ["judge", work, ...asked, ...(look ? [`--look=${look}`] : []), ...drop.map((d) => `--drop=${d}`)], ctx, `judgment of ${work}`, request, id);
 }
 
 async function toolJobWait(args: Record<string, unknown>, ctx: CallContext): Promise<ToolResult> {
@@ -724,6 +771,7 @@ export async function callTool(name: string, args: Record<string, unknown>, ctx:
     case "job_tell": return toolJobTell(args);
     case "job_list": return toolJobList(args);
     case "revise": return toolRevise(args, ctx);
+    case "work_judge": return toolWorkJudge(args, ctx);
     case "team_cost": return toolTeamCost(args, ctx);
     case "lessons_list": return toolLessonsList(args);
     case "lessons_accept": return toolLessonDecide("accept", args);

@@ -56,8 +56,8 @@ An optional `## Suggested structure` (sections, order, outline) above
 - **Inputs:** the paths the worker needs, never their content.
 - **Done when:** observable criteria, by reference to a test, a schema or a
   rubric where one exists. Mark with `(blocking)` the ones the delivery fails
-  without. Ask only for what the run can prove: with `execution.visual_checks`
-  off (every profile but `max`) workers take no screenshots and drive no GUI.
+  without. Ask only for what the run can prove: workers take no screenshots and
+  drive no GUI. Looking at the work is the judge's, at the end (`--look visual`).
 - **Output:** files and formats. The engine gives each run its folder.
 
 No method, no steps, no seats, no file list the user did not ask for. A brief

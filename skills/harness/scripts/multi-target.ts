@@ -34,10 +34,16 @@
 // what is missing executes. `run` and `status` always address the latest Run
 // of that chain.
 //
-// Exit codes: 0 delivered · 1 failed · 2 withheld · 4 invalid plan, invalid
+// The nodes are parts of one work (`--part-of <project>`): none is judged alone.
+// Once all of them are delivered, `nrv work judge <project>` judges the whole
+// and sends each problem to the session of the node that made it.
+//
+// Exit codes: 0 delivered · 1 failed · 2 withheld · 75 the judge waits for its
+// quota (repeat the command) · 4 invalid plan, invalid
 // arguments, engine switched off, or a retry refused (plan or reservation
 // changed, Run not terminal, nothing to reopen).
 //
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -61,6 +67,8 @@ import { freezeExecutionSnapshot } from "../lib/runtime-snapshot.ts";
 import { harnessLogsDir } from "../../_shared/lib/log-paths.ts";
 import { MULTI_TARGET_ENGINE_ENV, MULTI_TARGET_KILL_SWITCH_ENV } from "../../_shared/lib/settings-schema.ts";
 import { resolveSetting } from "../../_shared/lib/settings.ts";
+import { QUOTA_WAIT_EXIT } from "../lib/delivery-pipeline.ts";
+import { findWork } from "../lib/work-record.ts";
 
 const requireCjs = createRequire(import.meta.url);
 const auditLib = requireCjs("../lib/audit.js") as {
@@ -373,6 +381,13 @@ function commandPlan(file: string, argv: string[]): number {
   return EXIT.delivered;
 }
 
+/** The one judgment of the plan, after its last node (scripts/work.ts). Returns its exit code. */
+function judgePlan(projectId: string, projectRoot: string, ws: string, json: boolean): number {
+  const r = spawnSync(process.execPath, [path.join(import.meta.dir, "work.ts"), "judge", projectId, `--request-file=${path.join(ws, "brief-enriched.md")}`],
+    { windowsHide: true, cwd: projectRoot, env: { ...process.env, NIRVANA_PROJECT_ROOT: projectRoot }, stdio: ["ignore", json ? 2 : "inherit", "inherit"] });
+  return r.status ?? EXIT.failed;
+}
+
 async function commandRun(file: string, argv: string[]): Promise<number> {
   const json = argv.includes("--json");
   const retryFailed = argv.includes("--retry-failed");
@@ -521,9 +536,12 @@ async function commandRun(file: string, argv: string[]): Promise<number> {
       console.error(`  Run ${runId} is still in ${getRun(kernel, projectId, runId)?.state ?? "?"}; repeat the command to resume.`);
       return EXIT.failed;
     }
-    const terminal: CanonicalRunState = snapshot.state === "delivered" ? "completed" : snapshot.state === "withheld" ? "withheld" : "failed";
     let current = getRun(kernel, projectId, runId)!;
     if (current.state === "running") current = transition(kernel, projectId, runId, "verifying", actor);
+    const judged = snapshot.state === "delivered" && findWork(projectId, projectRoot) ? judgePlan(projectId, projectRoot, ws, json) : EXIT.delivered;
+    if (judged === QUOTA_WAIT_EXIT) return QUOTA_WAIT_EXIT;
+    const terminal: CanonicalRunState = snapshot.state !== "delivered" ? (snapshot.state === "withheld" ? "withheld" : "failed")
+      : judged === EXIT.delivered ? "completed" : judged === EXIT.withheld ? "withheld" : "failed";
     if (current.state === "verifying") {
       current = transition(kernel, projectId, runId, terminal, actor, { reason: snapshot.terminalReason ?? null, cost_usd: snapshot.reportedCostUsd });
     }

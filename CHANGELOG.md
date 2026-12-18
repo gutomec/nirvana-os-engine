@@ -6,6 +6,20 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.41 — 2026-12-18
+
+The judge acts once, on the finished work, and can look at it. A request done in several dispatches used to be judged piece by piece, by a judge that never saw the pieces together; each is now a part of one work, judged whole when the last one is ready.
+
+- **Parts of one work.** `nrv dispatch … --part-of <work>`: the run gets the automatic checks (a leaked secret, a broken file, a promised file missing) and no judge and no second review, and its `_STATUS.json` names the work in `part_of`. Every node of a multi-target plan is one, and so is a squad a team's member dispatches. A run started inside another is not judged on its own either.
+- **`nrv work judge <work>`.** Once every part has ended, one judge reads all of them together, against what the person asked (`--request-file`) and what each part was asked. Each problem goes to the session that made the file, in parallel, and only what changed, with what was still open, is judged again. It refuses while a part is missing (`--drop <part>` leaves one out), takes `--detach` and exits like a dispatch. Asked again after a `nrv revise`, it judges what changed. `nrv multi-target run` does it at the end of its plan, `nrv team finish` asks for it, and the MCP server has it as `work_judge`.
+- **How the judge looks.** `quality_gate.judge_enabled` has a new value, `visual`: it looks at pages, pictured on a computer and on a phone with the machine's own browser and no window, and at pictures, PDFs, slides and documents. `reports` still reads the text, and `true` now does both, pages included. `--look text|visual|full` chooses for one work, over the settings. The pictures reach the judge by path and stay out of the deliverables.
+- **The worker takes no screenshots of its own work in any profile.** `max` used to ask every worker for them; looking is now the judge's, once, at the end. `execution.visual_checks` still turns them on.
+- **Corrections with several squads.** A finding went to the last squad of the run, whoever made the file. It goes to the one whose folder holds the file, in its own session.
+- **`orchestrator.mode` reaches the agents when it changes.** Claude Code and Codex went on following the text `nrv init` had written in the project; only Antigravity asked for the mode in force. `nrv setup` now gives the first two a `SessionStart` hook that says it where that text says the other one, and a project's own choice, made with `nrv config` or in the cockpit, rewrites the engine's note in its `AGENTS.md`, `CLAUDE.md` and `GEMINI.md`, for every other runtime. The hooks stay silent in a worker, and in a session whose host app says how to reach Nirvana itself (`NIRVANA_HOST_INSTRUCTIONS`).
+- **Your lines below the full contract are kept.** Going from `--orchestrators=always` to `on-demand`, or refreshing an older contract, took along whatever was written right after it, up to the next block of the engine or the end of the file. Each version of the contract now ends at its own last line.
+- **A correction asks only for what was found.** Every correction also carried a writing rule of the engine's own, about hyphens, which changed text nobody had found wrong. It is gone.
+- **Followed like a run.** The final judgment writes `_EVENTS.jsonl` in its folder, with each judgment, correction and verdict, and its `_STATUS.json` lists the parts in `parts`, with where the files of each are.
+
 ## 0.19.40 — 2026-12-18
 
 One switch for everything that checks a delivery, and two choices that were each project's alone can now be made once for all of them.

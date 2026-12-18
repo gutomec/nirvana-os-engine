@@ -37,7 +37,7 @@ import { resolveSetting } from "../../_shared/lib/settings.ts";
  *  makes in seconds. Empty when the checks are on. */
 export function visualChecksLine(): string {
   if (resolveSetting("execution.visual_checks").value) return "";
-  return "- NO VISUAL SELF-CHECKS: no screenshots, capture passes, Lighthouse runs, or opening and clicking through a GUI app, even when a squad step or the brief asks; a brief cannot lift this. The user reviews.";
+  return "- NO VISUAL SELF-CHECKS: no screenshots, capture passes, Lighthouse runs, or opening and clicking through a GUI app, even when a squad step or the brief asks; a brief cannot lift this. The finished work is looked at once, at the end, by others.";
 }
 
 /** Autonomous-mode directive: the quality contract of a run nobody supervises,

@@ -79,9 +79,16 @@ it use Nirvana. Since 0.19.40 both can be chosen for every project
 (`--global`). A project's own choice wins over that one, as everywhere, and is
 kept in its `.nirvana/project.yaml`, where `nrv init --scope` and
 `nrv init --orchestrators` also write it. A project that never chose follows
-every project's, the ones made before 0.19.40 included. `AGENTS.md`,
-`CLAUDE.md` and `GEMINI.md` carry the mode that was in force when `nrv init`
-wrote them: run `nrv init .` in a project to bring them to the new one.
+every project's, the ones made before 0.19.40 included.
+
+Since 0.19.41 a change of `orchestrator.mode` reaches the agents on its own.
+Claude Code, Codex and Antigravity are told the mode in force when a session
+starts, where the project's `AGENTS.md`, `CLAUDE.md` or `GEMINI.md` was written
+for the other one; a session already open keeps the one it started with, except
+in Antigravity. A project's own choice also rewrites the engine's note in those
+three files, in place and with your lines kept, for every other runtime that
+reads them. A choice for every project changes no file: for another runtime,
+run `nrv init .` in the project.
 
 Inside a project, `set` and `unset` default to `--project`; outside one, to
 `--global`. `--global` is always explicit about which file it means.

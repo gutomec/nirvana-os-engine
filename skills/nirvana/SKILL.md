@@ -255,15 +255,16 @@ A team finishes on its own. Its orchestrator decides scope and cost, writes
 every choice in `_DECISIONS.md` and delivers; only an act outside the project
 the request did not authorize (sending, paying, publishing, deleting) is left
 for the user. A part that is a squad's capability is handed to
-`nrv dispatch --squad=<slug>:<capability> --exec` by the member who owns it, so
-it gets the gate, the program checks, the seal and one audit trace; a member
+`nrv dispatch --squad=<slug>:<capability> --exec --part-of <project folder's name>`
+by the member who owns it, so it gets the program checks, the seal and one audit
+trace, and `nrv work judge <that name>` judges every part together before the end; a member
 never dispatches a business, `--auto` or `--agent-x`, and the engine refuses
 those when a Hermes Bot or an OpenBot agent of a team runs them. On Hermes,
 OpenBot and Orca a member starts a long squad part with `--detach` and waits
 with `nrv job wait <job id>`, which returns within 540 s (exit 124: still
 running, call it again). The orchestrator's last step is
 `nrv team finish <project folder>`: it refuses until `delivery.md` and every
-file it lists exist, totals the cost and tells the user (a desktop notice, plus
+file it lists exist and the squads' parts were judged, totals the cost and tells the user (a desktop notice, plus
 `hermes send` or an OpenBot routine when `team.yaml` names one under
 `notify:`).
 
@@ -279,7 +280,7 @@ judges by.
 The engine is also an MCP server, `nrv mcp`, with the same work as tools:
 `find`, `dispatch` (returns a job id at once), `job_wait` (at most 45 s; while
 it says running, call it again), `job_status`, `job_cancel`, `job_tell` (a change for the work under way), `job_list`,
-`revise`, `team_cost` and `lessons_list` / `lessons_accept` / `lessons_reject`
+`revise`, `work_judge` (a work of several dispatches, judged once at the end), `team_cost` and `lessons_list` / `lessons_accept` / `lessons_reject`
 (the lessons a revised run proposes; only the user accepts one). When the user asks to use Nirvana through MCP, or to
 make it available in Claude Code, Codex or Hermes, run
 `nrv mcp register` (`--dry-run` first shows what it writes): it registers the
@@ -406,9 +407,11 @@ user's words.
   ceiling, review, the judge and routing together; a key the user sets
   explicitly beats it. Change one key only when the user asked for that
   behaviour ("no review", "no AI judge").
-- **When it takes effect.** A setting applies from the next dispatch. A new
-  orchestration mode rewrites `AGENTS.md`, `CLAUDE.md` and `GEMINI.md`: tell the
-  user to open a new session for it to take hold.
+- **When it takes effect.** A setting applies from the next dispatch. A
+  project's own orchestration mode rewrites `AGENTS.md`, `CLAUDE.md` and
+  `GEMINI.md`; one for every project changes no file, and Claude Code, Codex and
+  Antigravity are told it as a session starts. Tell the user to open a new
+  session for it to take hold.
 - Never edit `config.yaml` or `project.yaml` by hand, and never change a
   setting the user did not ask for.
 

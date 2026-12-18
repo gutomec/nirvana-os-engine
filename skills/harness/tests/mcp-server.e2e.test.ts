@@ -159,7 +159,7 @@ describe("nrv mcp: the protocol", () => {
     expect((await client.request("ping")).result).toEqual({});
     const list = await client.request("tools/list", {}, "\r\n");
     expect(list.result.resultType).toBeUndefined();
-    expect(list.result.tools.map((t: any) => t.name)).toEqual(["find", "dispatch", "skill_search", "skill_get", "job_status", "job_wait", "job_cancel", "job_tell", "job_list", "revise", "team_cost", "lessons_list", "lessons_accept", "lessons_reject", "approval_wait"]);
+    expect(list.result.tools.map((t: any) => t.name)).toEqual(["find", "dispatch", "skill_search", "skill_get", "job_status", "job_wait", "job_cancel", "job_tell", "job_list", "revise", "work_judge", "team_cost", "lessons_list", "lessons_accept", "lessons_reject", "approval_wait"]);
     for (const t of list.result.tools) {
       expect(t.inputSchema.type).toBe("object");
       expect(t.description.length).toBeGreaterThan(40);
@@ -174,7 +174,7 @@ describe("nrv mcp: the protocol", () => {
     expect(discover.result._meta["io.modelcontextprotocol/serverInfo"].name).toBe("nirvana");
     const list = await client.request("tools/list", { _meta: MODERN });
     expect(list.result.resultType).toBe("complete");
-    expect(list.result.tools).toHaveLength(15);
+    expect(list.result.tools).toHaveLength(16);
     expect(typeof list.result.ttlMs).toBe("number");
     const bad = await client.request("tools/list", { _meta: { "io.modelcontextprotocol/protocolVersion": "1900-01-01" } });
     expect(bad.error.code).toBe(-32022);
@@ -226,6 +226,33 @@ describe("nrv mcp: dispatch as a job", () => {
     expect(status.structuredContent.state).toBe("delivered");
     const list = await client.call("job_list", {});
     expect(list.structuredContent.jobs[0].job_id).toBe(id);
+  }, 180_000);
+
+  test("a part of a work is not judged alone; work_judge judges the work, and refuses while there is none", async () => {
+    const fx = fixture();
+    const outputs = path.join(fx.project, "finance");
+    const client = start(fx, { FAKE_CLAUDE_OUTPUTS_ROOT: outputs });
+    const none = await client.call("work_judge", { work: "20261218-close" });
+    expect(none.isError).toBe(true);
+    expect(text(none)).toContain("no work named '20261218-close' here");
+    const both = await client.call("dispatch", { target: "squad", slug: "ledger", request: "Close the month.", part_of: "20261218-close", look: "visual" });
+    expect(text(both)).toContain("pass look to work_judge");
+    const d = await client.call("dispatch", { target: "squad", slug: "ledger:finance.close.execute", request: "Close the month.", outputs_root: "finance", part_of: "20261218-close" });
+    expect(d.structuredContent.command).toContain("--part-of=20261218-close");
+    const part = await waitDone(client, d.structuredContent.job_id);
+    expect(part.structuredContent.state).toBe("delivered");
+    expect(JSON.parse(fs.readFileSync(path.join(outputs, "_STATUS.json"), "utf8"))).toMatchObject({ gate: "skipped", part_of: "20261218-close" });
+    const j = await client.call("work_judge", { work: "20261218-close", request: "Close the month." });
+    expect(j.isError, text(j)).toBeUndefined();
+    const done = await waitDone(client, j.structuredContent.job_id);
+    expect(done.structuredContent.state).toBe("delivered");
+    expect(JSON.parse(fs.readFileSync(path.join(outputs, "_STATUS.json"), "utf8"))).toMatchObject({ judged_with: "20261218-close" });
+    // A judge that gives no verdict ends at once, with reservations: the check was made, and is no failed start.
+    const judging = start(fx, { FAKE_CLAUDE_OUTPUTS_ROOT: outputs, NIRVANA_JUDGE_ENABLED: "true" });
+    const unread = await judging.call("work_judge", { work: "20261218-close" });
+    expect(unread.isError, text(unread)).toBeUndefined();
+    const told = await waitDone(judging, unread.structuredContent.job_id);
+    expect(told.structuredContent).toMatchObject({ state: "delivered_with_reservations", exit_code: 0 });
   }, 180_000);
 
   test("job_cancel ends a running job; notifications/cancelled drops a job_wait without an answer", async () => {

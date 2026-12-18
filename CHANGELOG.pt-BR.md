@@ -6,6 +6,20 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.41 — 2026-12-18
+
+O juiz atua uma vez só, no trabalho pronto, e pode olhar para ele. Um pedido feito em vários despachos era julgado pedaço por pedaço, por um juiz que nunca via os pedaços juntos; agora cada um é uma parte de um trabalho só, julgado inteiro quando a última fica pronta.
+
+- **Partes de um trabalho.** `nrv dispatch … --part-of <trabalho>`: a execução passa pelas checagens automáticas (um segredo vazado, um arquivo quebrado, um arquivo prometido que falta), sem juiz e sem segunda revisão, e o `_STATUS.json` dela diz o trabalho em `part_of`. Todo nó de um plano multi-target é uma parte, e também o squad que o membro de uma equipe despacha. Uma execução iniciada dentro de outra também não é julgada sozinha.
+- **`nrv work judge <trabalho>`.** Quando todas as partes terminam, um juiz lê todas juntas, contra o que a pessoa pediu (`--request-file`) e o que foi pedido a cada parte. Cada problema volta para a sessão que fez o arquivo, em paralelo, e só o que mudou, com o que ainda estava aberto, é julgado de novo. Ele recusa enquanto falta uma parte (`--drop <parte>` deixa uma de fora), aceita `--detach` e termina com os códigos de um despacho. Chamado de novo depois de um `nrv revise`, julga o que mudou. O `nrv multi-target run` faz isso no fim do plano, o `nrv team finish` cobra, e o servidor MCP tem a ferramenta `work_judge`.
+- **Como o juiz olha.** `quality_gate.judge_enabled` tem um valor novo, `visual`: ele olha as páginas, fotografadas no tamanho de um computador e de um celular com o navegador da própria máquina e sem janela, e as imagens, PDFs, slides e documentos. `reports` continua lendo o texto, e `true` agora faz os dois, páginas incluídas. `--look text|visual|full` escolhe para um trabalho só, acima das configurações. As fotos chegam ao juiz por caminho e ficam fora da entrega.
+- **O trabalhador não fotografa o próprio trabalho em nenhum perfil.** O `max` pedia isso a todos; olhar agora é do juiz, uma vez, no fim. `execution.visual_checks` ainda liga essas fotos.
+- **Correções com vários squads.** Um problema ia para o último squad da execução, fosse quem fosse que tinha feito o arquivo. Agora vai para aquele em cuja pasta o arquivo está, na sessão dele.
+- **O `orchestrator.mode` chega aos agentes quando muda.** O Claude Code e o Codex continuavam seguindo o texto que o `nrv init` tinha escrito no projeto; só o Antigravity perguntava pelo modo em vigor. O `nrv setup` agora dá aos dois um gancho `SessionStart` que diz o modo quando aquele texto diz o outro, e a escolha do próprio projeto, feita com `nrv config` ou no painel, reescreve a nota do engine em `AGENTS.md`, `CLAUDE.md` e `GEMINI.md`, para todo outro programa que os lê. Os ganchos ficam calados num trabalhador e numa sessão cujo aplicativo diz por conta própria como chegar ao Nirvana (`NIRVANA_HOST_INSTRUCTIONS`).
+- **As suas linhas abaixo do contrato completo ficam.** Trocar `--orchestrators=always` por `on-demand`, ou atualizar um contrato antigo, levava junto o que estivesse escrito logo depois dele, até o próximo bloco do engine ou o fim do arquivo. Cada versão do contrato agora termina na sua última linha.
+- **Uma correção pede só o que foi encontrado.** Toda correção levava também uma regra de escrita do próprio engine, sobre hifens, que mudava texto em que ninguém tinha visto problema. Ela saiu.
+- **Acompanhado como uma execução.** O julgamento final escreve `_EVENTS.jsonl` na pasta dele, com cada julgamento, correção e veredito, e o `_STATUS.json` dele lista as partes em `parts`, com a pasta dos arquivos de cada uma.
+
 ## 0.19.40 — 2026-12-18
 
 Um botão só para tudo o que confere uma entrega, e duas escolhas que eram só de cada projeto agora podem ser feitas uma vez para todos.

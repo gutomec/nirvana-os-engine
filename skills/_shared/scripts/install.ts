@@ -7,10 +7,10 @@
  * run multiple times — it won't duplicate hooks already wired.
  *
  * Currently configures:
- *   - Claude Code   → ~/.claude/settings.json      (PreToolUse + PostToolUse)
+ *   - Claude Code   → ~/.claude/settings.json      (PreToolUse + PostToolUse, SessionStart)
  *   - Antigravity   → ~/.gemini/config/hooks.json   (named hook "nirvana-os": PreInvocation context)
  *
- *   - Codex         → ~/.codex/hooks.json           (PreToolUse + PostToolUse, matcher Bash|apply_patch)
+ *   - Codex         → ~/.codex/hooks.json           (PreToolUse + PostToolUse, matcher Bash|apply_patch; SessionStart)
  *                     plus the trust record in ~/.codex/config.toml that lets a
  *                     headless `codex exec` run them (see _shared/lib/codex-hooks.ts)
  *
@@ -116,6 +116,11 @@ const AGENTS_TO_INSTALL: AgentInstallSpec[] = [
           timeout: 5,
         }],
       }],
+      // When to use Nirvana in the project, where its CLAUDE.md says another
+      // mode than the one in force. Not async: the model has to read it.
+      SessionStart: [{
+        hooks: [{ name: "nirvana-session-start", type: "command", command: `bun "${SESSION_START_SCRIPT}" --session claude-code`, timeout: 10 }],
+      }],
     },
   },
   {
@@ -135,6 +140,10 @@ const AGENTS_TO_INSTALL: AgentInstallSpec[] = [
       PostToolUse: [{
         matcher: "Bash|apply_patch",
         hooks: [{ type: "command", command: `bun "${HOOK_SCRIPT}" post codex`, async: true, timeout: 5 }],
+      }],
+      // As in Claude Code, for AGENTS.md.
+      SessionStart: [{
+        hooks: [{ type: "command", command: `bun "${SESSION_START_SCRIPT}" --session codex`, timeout: 10 }],
       }],
     },
   },
@@ -575,7 +584,7 @@ function codexTrust(mode: "install" | "uninstall" | "check"): string[] {
   const hooksFile = codexHooksPath();
   const configFile = codexConfigPath();
   let entries;
-  try { entries = codexHookTrustEntries(hooksFile, configFile, NIRVANA_TOKENS[0]); } catch (e) { return [`⚠ could not read ${hooksFile}: ${(e as Error).message}`]; }
+  try { entries = NIRVANA_TOKENS.flatMap((token) => codexHookTrustEntries(hooksFile, configFile, token)); } catch (e) { return [`⚠ could not read ${hooksFile}: ${(e as Error).message}`]; }
   if (mode === "uninstall") {
     // The hooks are already gone from hooks.json by now; the keys to drop are
     // whatever OUR records were. Read them by prefix + our known events.
@@ -642,9 +651,9 @@ COMPATIBILITY
 
 WHAT IT DOES
   1. Verifies toolchain (bun installed, PATH includes ~/.local/bin)
-  2. Patches every agent's settings.json with audit hooks, idempotent
-       - Claude Code: ~/.claude/settings.json (PreToolUse + PostToolUse)
-       - Codex:       ~/.codex/hooks.json     (PreToolUse + PostToolUse)
+  2. Patches every agent's settings.json with our hooks, idempotent
+       - Claude Code: ~/.claude/settings.json (PreToolUse + PostToolUse audit, SessionStart context)
+       - Codex:       ~/.codex/hooks.json     (PreToolUse + PostToolUse audit, SessionStart context)
        - Antigravity: ~/.gemini/config/hooks.json (PreInvocation context)
      and removes the hooks it once wrote for the Gemini CLI (~/.gemini/settings.json)
   3. Creates timestamped backups before modifying any file

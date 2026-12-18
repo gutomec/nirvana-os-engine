@@ -42,6 +42,16 @@ describe("returnHandoffLines", () => {
     expect(lines[lines.length - 1]).toBe("    5. what is still open");
   });
 
+  test("a part of a larger work is not reported: its whole is judged first", () => {
+    const root = outputsRoot();
+    write(root, "page.html");
+    const lines = returnHandoffLines(root, "delivered", "page", "20261218-brand").join("\n");
+    expect(lines).toContain("nrv work judge 20261218-brand");
+    expect(lines).not.toContain("Report to the user now");
+    // Withheld, it is the part's own problem, said now.
+    expect(returnHandoffLines(root, "withheld", "page", "20261218-brand").join("\n")).toContain("Report to the user now");
+  });
+
   test("a relative outputs root is still printed absolute", () => {
     const root = outputsRoot();
     const file = write(root, "report.md");

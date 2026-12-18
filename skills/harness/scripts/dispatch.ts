@@ -83,7 +83,8 @@ import { recordBriefTemplate, recordRequest, resolveActiveTemplate } from "../li
 import { preflightReindex } from "../lib/preflight-index.ts";
 import { maybeSweep } from "./supervisor.ts";
 import * as runLedger from "../lib/run-ledger.ts";
-import { loadHarnessConfig } from "../lib/harness-config.ts";
+import { isLook, loadHarnessConfig, LOOKS, type Look } from "../lib/harness-config.ts";
+import { MULTI_TARGET_NODE_ID_ENV } from "../lib/gauntlet/multi-target-dispatch-adapters.ts";
 import { describeSettingSource, resolveSetting, settingsEnvForChild } from "../../_shared/lib/settings.ts";
 import { cleanModelId, RUN_MODELS_ENV, runModelsRecord } from "../../_shared/lib/system-model.ts";
 import { planRouteWithFallback, resolveDispatchPlan, runAgentX, type DispatchPlan } from "../lib/dispatch-cascade.ts";
@@ -93,6 +94,7 @@ import { partsToPlan } from "../lib/auto-parts-plan.ts";
 import { engineGate } from "./multi-target.ts";
 import { prepareSquadEnvs, squadRunEnv } from "../../_shared/lib/squad-env.ts";
 import { readRunSession, sessionTarget, writeWorkerSession } from "../lib/run-session.ts";
+import { openPart, recordPartSession, saveSession, workFolder, WORK_NAME_RE, type PartWorker, type WorkPart } from "../lib/work-record.ts";
 import { sessionHome } from "../../_shared/lib/host-agent-driver.ts";
 import { parseSquadTarget, resolveSquadCapability } from "../lib/capability-resolver.ts";
 import { parseMessageTargetSpec } from "../lib/control-plane/agent-x-canary-queue.ts";
@@ -171,7 +173,7 @@ export function argAll(name: string, argv: string[] = process.argv): string[] {
 // filter(!startsWith("--")) treats the "X" in "--project X" as a positional,
 // which made "--project caso-bruno" leak its value as the inline brief and
 // override --brief-file. Skip the token after each known value-flag.
-const VALUE_FLAGS = new Set(["--project", "--runtime", "--model", "--manifest", "--brief-file", "--outputs-root", "--max-budget", "--timeout", "--max-revisions", "--execution-mode", "--gauntlet-intensity", "--business", "--squad", "--run-id", "--mode", "--scope", "-s", "--continue-from", "--intake", "--skill", "--skills"]);
+const VALUE_FLAGS = new Set(["--project", "--runtime", "--model", "--manifest", "--brief-file", "--outputs-root", "--max-budget", "--timeout", "--max-revisions", "--execution-mode", "--gauntlet-intensity", "--business", "--squad", "--run-id", "--mode", "--scope", "-s", "--continue-from", "--intake", "--skill", "--skills", "--part-of", "--look"]);
 /** Flags that take no value. With VALUE_FLAGS, everything this command reads
  *  (`--scope`/`-s` is read by the scope resolver). */
 const BOOLEAN_FLAGS = new Set(["--auto", "--agent-x", "--judge-x", "--exec", "--run", "--claude-code", "--scaffold-only", "--zip", "--pdf", "--html",
@@ -617,6 +619,8 @@ function printUsage(write: (line: string) => void): void {
     "    --timeout=<min>         wall-clock ceiling for the run (default none; a hang is caught by the stall guard, exit 76)",
     "    --max-revisions=<n>     automatic revisions after a failed gate (default: quality_gate.max_revisions)",
     "    --safe                  opt in to restricted mode (limited tools + sandbox); default = full trust",
+    "    --part-of=<work>        this run is one part of a larger work: no judge here; `nrv work judge <work>` judges every part together, once, at the end",
+    "    --look=<how>            how the judge checks this delivery, over the settings: text | visual (pages are pictured) | full",
     "    --no-judge              skip the LLM judge for this run; the offline heuristic gate still runs",
     "    --strict-route          an ambiguous route FAILS instead of auto-picking the top candidate",
     "    --force-deliver         deliver even when the gate fails (delivered gate:\"fail-forced\")",
@@ -672,6 +676,19 @@ function refuse(message: string): never {
   process.exit(4);
 }
 const cliArgs = process.argv.slice(2);
+// --part-of <work>: this dispatch does one part of a larger work. It gets only
+// the checks a program decides; `nrv work judge <work>` judges the whole, once.
+const partOfWork = process.argv.some(a => a === "--part-of" || a.startsWith("--part-of=")) ? arg("--part-of") ?? "" : null;
+if (partOfWork !== null && !WORK_NAME_RE.test(partOfWork)) refuse(`--part-of takes the name of the work (letters, numbers, '.', '_' and '-'), the same on each of its parts`);
+// A dispatch started inside another run is a step of that run, and is judged
+// where that run's delivery is, at its end.
+const judgedWith = partOfWork ?? (NESTED_OUTPUTS_BASE ? path.basename(path.dirname(NESTED_OUTPUTS_BASE)) : null);
+const partMeta = judgedWith ? { part_of: judgedWith } : {};
+const lookFlag = process.argv.some(a => a === "--look" || a.startsWith("--look=")) ? arg("--look") ?? "" : undefined;
+if (lookFlag !== undefined && !isLook(lookFlag)) refuse("--look takes text (the judge reads), visual (it looks at images, PDFs and pictures of pages) or full (both)");
+if (lookFlag && process.argv.includes("--no-judge")) refuse("--look asks for a judgment and --no-judge refuses one: choose one");
+if (lookFlag && partOfWork) refuse(`a part is not judged on its own: ask for it at the end, nrv work judge ${partOfWork} --look ${lookFlag}`);
+const look = lookFlag as Look | undefined;
 // Who may dispatch what, first: it is about the caller, not the input. The
 // driver refuses the spawn as well; refusing here means a worker that tries
 // gets the rule before a folder, a ledger row or a router call exists. The
@@ -1161,6 +1178,12 @@ const harnessConfig = loadHarnessConfig();
 // --no-judge: this run keeps only the offline heuristic gate, whatever the
 // config says. `quality_gate.judge_enabled: false` does the same for good.
 if (process.argv.includes("--no-judge")) harnessConfig.quality_gate.judge_enabled = "false";
+// --look: how the person asked for this delivery to be judged. Asked for, it is
+// judged, even with the checking turned off in the settings.
+if (look) {
+  harnessConfig.quality_gate.judge_enabled = LOOKS[look];
+  if (harnessConfig.delivery) harnessConfig.delivery.check = true;
+}
 // Revision budget: the flag wins, otherwise the config key that until now had
 // no reader (quality_gate.max_revisions) — a hardcoded 2 here made the setting
 // a lie for anyone who edited config.yaml.
@@ -1938,6 +1961,8 @@ interface DeliverOpts {
   acceptancePromisesPaths?: boolean;
   afterGate?: Parameters<typeof runDelivery>[0]["afterGate"];
   onSession?: (sid: string) => void;
+  /** A route of several squads: who made what (DeliveryArgs.workers). */
+  workers?: DeliveryArgs["workers"];
   /** Blocking criteria the solo review left unconfirmed: serious for the gate. */
   reviewBlockingMissed?: string[];
   /** The squad environment the producer ran with (squad-env.ts squadRunEnv):
@@ -1945,8 +1970,25 @@ interface DeliverOpts {
   env?: Record<string, string>;
 }
 
+/** This run as a part of a larger work (`--part-of`): noted before its worker
+ *  starts, so the work knows it is being done. Null for a run of its own, and
+ *  for a dispatch nested in another run, which is judged inside that run. */
+let workPart: WorkPart | null = null;
+function openWorkPart(p: { pid: string; oroot: string; projectRoot: string; workers: Array<Omit<PartWorker, "session_file">> }): void {
+  if (!partOfWork) return;
+  workPart = openPart(workFolder(partOfWork, DECLARED_PROJECT_ROOT), { project: p.pid, run_id: ledgerRunId, outputs_root: p.oroot, project_root: p.projectRoot,
+    workers: p.workers.map(w => ({ ...w, session_file: null })), brief: briefWithRequest(brief!, { baseDirs: [p.projectRoot] }), node: process.env[MULTI_TARGET_NODE_ID_ENV] ?? null });
+}
+/** Keeps a worker's session where `nrv revise` finds it and, in a part, where the judgment of the work does. */
+function keepSession(session: { file: string; data: Record<string, unknown> }, worker = 0): void {
+  if (workPart) recordPartSession(partOfWork!, workFolder(partOfWork!, DECLARED_PROJECT_ROOT), workPart.id, worker, session);
+  else saveSession(session.file, session.data);
+}
+
 function deliveryArgs(opts: DeliverOpts): DeliveryArgs {
   return {
+    ...(judgedWith ? { partOf: judgedWith } : {}),
+    ...(opts.workers && opts.workers.length > 1 ? { workers: opts.workers } : {}),
     // The brief the person rewrote while the work ran (`nrv job tell --brief-file`),
     // when they did: the delivery is judged by what "done" means now.
     brief: currentBrief(runEventsFolder, brief!),
@@ -2040,7 +2082,9 @@ function printDeliverySummary(res: DeliveryResult, pid: string, oroot: string, z
     console.log(c("yellow", `⏸ Waiting on quota (exit ${res.exitCode}): ${res.quotaWait.step === "judge" ? "the judge" : res.quotaWait.step === "correction" ? "a correction" : "the worker"} met a spent quota (${res.quotaWait.hint}). Nothing was judged as final and nothing was delivered.`));
     console.log(c("dim", `  Resets: ${Number.isFinite(at.getTime()) ? at.toLocaleString() : res.quotaWait.resetAt}${res.quotaWait.named ? "" : " (estimated: the runtime named no time)"}. The supervisor resumes the run at or after it; the files stay on disk.`));
   } else if (status.state === "delivered") {
-    console.log(c("green", `✓ Autopilot complete: delivered${res.gateOutcome === "skipped" ? ", not checked (delivery.check is off)" : ""}.`));
+    console.log(c("green", judgedWith && res.gateOutcome === "skipped"
+      ? `✓ Part ready: the automatic checks pass. Not judged: ${judgedWith} is judged once, whole.`
+      : `✓ Autopilot complete: delivered${res.gateOutcome === "skipped" ? ", not checked (delivery.check is off)" : ""}.`));
   } else if (status.state === "delivered_with_reservations") {
     console.log(c("yellow", `⚠ Delivered with reservations${res.gateOutcome === "not_assessed" ? " (the judge could not assess every file: not approved)" : ""}: ${status.reservations ?? "see _SUMMARY.md"}`));
   } else if (status.state === "withheld") {
@@ -2057,7 +2101,7 @@ function printDeliverySummary(res: DeliveryResult, pid: string, oroot: string, z
   console.log(c("dim", `  Status:       ${path.join(oroot, "_STATUS.json")}`));
   if (zipPath) console.log(c("dim", `  Zip:          ${zipPath}`));
   const finalState = res.stopped ? "stopped" : res.quotaWait ? "quota_wait" : status.state;
-  for (const line of returnHandoffLines(oroot, finalState, pid)) console.log(line);
+  for (const line of returnHandoffLines(oroot, finalState, pid, partOfWork)) console.log(line);
   notifyFinish(pid, finalState.replace(/_/g, " "), oroot, res.gateOutcome);
   console.log("");
   console.log(c("cyan", "  Ask for changes (keeps the session):"));
@@ -2226,6 +2270,7 @@ if (pendingCascade?.kind === "squad-only") {
       return { ok: candidate.ok, sessionId: candidate.sessionId, costUsd: candidate.costUsd, error: candidate.error };
     };
     const executionSnapshot = frozenExecutionSnapshot(pid, rt, "squad");
+    openWorkPart({ pid, oroot, projectRoot, workers: [{ kind: "squad", slug: squad, dir: oroot }] });
     try {
       const result = runAgentXGauntlet({
         kernel, legacy: createHarnessLegacyAdapter({ ledger: legacy, auditCwd: projectRoot }), producerTarget,
@@ -2236,8 +2281,8 @@ if (pendingCascade?.kind === "squad-only") {
         reviseCandidate: request => produce(request.candidateRoot, writeRevisionBrief(brief, request).text),
         evaluator,
         finalGate({ sessionId }) {
-          writeWorkerSession({ projectId: pid, kind: "squad", slug: squad, runtime: (sessionId && sessionRuntimes.get(sessionId)) || rt,
-            sessionId, projectDir: projDir, projectRoot, outputsRoot: oroot, workspace: runFolderOf(projDir, projectRoot) });
+          keepSession(writeWorkerSession({ projectId: pid, kind: "squad", slug: squad, runtime: (sessionId && sessionRuntimes.get(sessionId)) || rt,
+            sessionId, projectDir: projDir, projectRoot, outputsRoot: oroot, workspace: runFolderOf(projDir, projectRoot) }));
           finalDelivery = runDelivery({ ...deliveryArgs({ pid, slugOrNull: null, targetKind: "squad", rt, oroot,
             projDir, projectRoot, sessionId, withManifest: false, produces: squadProduces, env: squadRunVars }), ledger: null, maxRevisions: 0 });
           return { exitCode: finalDelivery.exitCode, gateOutcome: finalDelivery.gateOutcome };
@@ -2267,10 +2312,11 @@ if (pendingCascade?.kind === "squad-only") {
       runtime: rt,
       meta: { ...dispatcherMeta(), project_dir: projDir, project_root: projectRoot, scaffold_root: scaffoldRoot,
         brief_path: path.join(scaffoldRoot, "brief.md"), outputs_root: oroot, mode: "squad-only",
-        runtime_source: runtimeDecision.source, dispatch_role: "squad" },
+        runtime_source: runtimeDecision.source, dispatch_role: "squad", ...partMeta },
     });
     ledgerRunId = row.run_id;
   });
+  openWorkPart({ pid, oroot, projectRoot, workers: squads.map(sq => ({ kind: "squad" as const, slug: sq, dir: squads.length > 1 ? path.join(oroot, sq) : oroot })) });
   // No childPid here: the heartbeat sidecar (spawned inside runHeadless, once
   // the runner below actually calls spawnSync) discovers the real CLI child
   // and records it — see run-ledger.ts recordChildPid. Writing process.pid
@@ -2288,6 +2334,8 @@ if (pendingCascade?.kind === "squad-only") {
   // that squad's own conversation, on the runtime that finished it.
   let lastSquadSession: ReturnType<typeof writeWorkerSession> | null = null;
   let lastRuntime: Runtime = rt;
+  // Who made what: a correction goes to the squad whose file has the problem.
+  const squadWorkers: NonNullable<DeliveryArgs["workers"]> = [];
   if (squads.length) runEvent("phase.started", { phase: "work" });
   for (const sq of squads) {
     const outDir = squads.length > 1 ? path.join(oroot, sq) : oroot;
@@ -2307,6 +2355,10 @@ if (pendingCascade?.kind === "squad-only") {
       workspace: runFolderOf(projDir, projectRoot) });
     // The delivery's corrections resume the last session, on its own runtime.
     if (r.sessionId) { lastRuntime = r.finalRuntime; lastSquadSession = written; }
+    const worker = squads.indexOf(sq);
+    keepSession(written, worker);
+    squadWorkers.push({ dir: outDir, label: sq, sessionId: r.sessionId, runtime: r.finalRuntime,
+      onSession: (sid) => { written.data.session_id = sid; keepSession(written, worker); } });
     if (!r.ok) {
       // Stop the route, but do NOT abandon what is already on disk — the
       // delivery pipeline below decides (see deliverAfterRuntimeError).
@@ -2329,8 +2381,9 @@ if (pendingCascade?.kind === "squad-only") {
     onSession: (sid: string) => {
       if (!lastSquadSession) return;
       lastSquadSession.data.session_id = sid;
-      fs.writeFileSync(lastSquadSession.file, JSON.stringify(lastSquadSession.data, null, 2));
+      saveSession(lastSquadSession.file, lastSquadSession.data);
     },
+    workers: squadWorkers,
   };
   publication.verify();
   if (squadError) {
@@ -2480,6 +2533,7 @@ if (pendingCascade?.kind === "agent-x") {
         error: candidate.error || candidate.stderr || undefined };
     };
     const executionSnapshot = frozenExecutionSnapshot(pid, rt, "agent-x");
+    openWorkPart({ pid, oroot, projectRoot: PROJECT_ROOT, workers: [{ kind: "agent-x", slug: "agent-x", dir: oroot }] });
     try {
       const result = runAgentXGauntlet({
         kernel, legacy: createHarnessLegacyAdapter({ ledger: legacy, auditCwd: PROJECT_ROOT }),
@@ -2493,8 +2547,8 @@ if (pendingCascade?.kind === "agent-x") {
         },
         evaluator,
         finalGate({ sessionId }) {
-          writeWorkerSession({ projectId: pid, kind: "agent-x", slug: "agent-x", runtime: (sessionId && sessionRuntimes.get(sessionId)) || rt,
-            sessionId, projectDir: projDir, projectRoot: PROJECT_ROOT, outputsRoot: oroot, workspace: runFolderOf(projDir, PROJECT_ROOT) });
+          keepSession(writeWorkerSession({ projectId: pid, kind: "agent-x", slug: "agent-x", runtime: (sessionId && sessionRuntimes.get(sessionId)) || rt,
+            sessionId, projectDir: projDir, projectRoot: PROJECT_ROOT, outputsRoot: oroot, workspace: runFolderOf(projDir, PROJECT_ROOT) }));
           finalDelivery = runDelivery({ ...deliveryArgs({ pid, slugOrNull: null, targetKind: "agent-x", rt, oroot,
             projDir, projectRoot: PROJECT_ROOT, sessionId, withManifest: false }), ledger: null, maxRevisions: 0 });
           return { exitCode: finalDelivery.exitCode, gateOutcome: finalDelivery.gateOutcome };
@@ -2523,10 +2577,11 @@ if (pendingCascade?.kind === "agent-x") {
       runtime: rt,
       meta: { ...dispatcherMeta(), project_dir: projDir, project_root: PROJECT_ROOT, scaffold_root: scaffoldRoot,
         brief_path: briefPath, outputs_root: oroot, mode: "agent-x",
-        runtime_source: runtimeDecision.source, dispatch_role: "agent-x" },
+        runtime_source: runtimeDecision.source, dispatch_role: "agent-x", ...partMeta },
     });
     ledgerRunId = row.run_id;
   });
+  openWorkPart({ pid, oroot, projectRoot: PROJECT_ROOT, workers: [{ kind: "agent-x", slug: "agent-x", dir: oroot }] });
   // No childPid here: the heartbeat sidecar (spawned inside runHeadless, once
   // the runner below actually calls spawnSync) discovers the real CLI child
   // and records it — see run-ledger.ts recordChildPid. Writing process.pid
@@ -2554,12 +2609,13 @@ if (pendingCascade?.kind === "agent-x") {
   // conversation, on the runtime that finished it.
   const agentXSession = writeWorkerSession({ projectId: pid, kind: "agent-x", slug: "agent-x", runtime: r.finalRuntime,
     sessionId: r.sessionId, projectDir: projDir, projectRoot: PROJECT_ROOT, outputsRoot: oroot, workspace: runFolderOf(projDir, PROJECT_ROOT) });
+  keepSession(agentXSession);
   const agentXDeliverOpts = {
     pid, slugOrNull: null, targetKind: "agent-x" as const, rt: r.finalRuntime, oroot,
     projDir, projectRoot: PROJECT_ROOT, sessionId: r.sessionId, withManifest: false,
     onSession: (sid: string) => {
       agentXSession.data.session_id = sid;
-      fs.writeFileSync(agentXSession.file, JSON.stringify(agentXSession.data, null, 2));
+      saveSession(agentXSession.file, agentXSession.data);
     },
   };
   publication.verify();
@@ -2723,7 +2779,7 @@ if (wantExec && !businessCanaryDecision.enabled) {
         project_dir: projDir, project_root: projectRoot, scaffold_root: scaffoldRoot,
         outputs_root: execOutputsRoot ?? null,
         prompt_path: path.join(projDir, "solo-prompt.md"), brief_path: workerBriefFile ?? path.join(projDir, "brief.md"),
-        mode: "solo", runtime_source: runtimeDecision.source, dispatch_role: "solo",
+        mode: "solo", runtime_source: runtimeDecision.source, dispatch_role: "solo", ...partMeta,
       },
     });
     ledgerRunId = row.run_id;
@@ -2803,6 +2859,7 @@ if (wantExec) {
         error: candidate.error || candidate.stderr || undefined };
     };
     const executionSnapshot = frozenExecutionSnapshot(pid, rt, "business");
+    openWorkPart({ pid, oroot, projectRoot, workers: [{ kind: "business", slug, dir: oroot }] });
     const attempt = {
       markProductionStarted() {},
       run() {
@@ -2823,7 +2880,7 @@ if (wantExec) {
               session_id: sessionId, project_dir: projDir, project_root: projectRoot, outputs_root: oroot,
               workspace: sessionHome(sessionId) ?? runWorkspace ?? null,
               zip_path: null, created_at: new Date().toISOString(), manifest: manifest ?? null, run_models: runModelsRecord() };
-            fs.writeFileSync(sessionFile, JSON.stringify(sessionData, null, 2));
+            keepSession({ file: sessionFile, data: sessionData });
             const afterGate = () => runBusinessPostGate({ projectId: pid, businessSlug: slug, runtime: rt,
               projectDir: projDir, projectRoot, outputsRoot: oroot, skillsRoot: SKILLS,
               sessionFile, sessionData, rulesDirective, maxBudgetUsd: budget.candidateBudgetUsd,
@@ -2861,7 +2918,7 @@ if (wantExec) {
         const row = runLedger.openRun(ledgerHandle, { traceId: pid, projectId: pid, targetSlug: slug, targetKind: "business",
           runtime: rt, meta: { ...dispatcherMeta(), project_dir: projDir, project_root: projectRoot, scaffold_root: scaffoldRoot,
             outputs_root: oroot, prompt_path: outputPath, brief_path: workerBriefFile ?? tmpBriefFile, mode: "single",
-            runtime_source: runtimeDecision.source, dispatch_role: "solo" } });
+            runtime_source: runtimeDecision.source, dispatch_role: "solo", ...partMeta } });
         ledgerRunId = row.run_id;
       });
     } catch (error) {
@@ -2884,6 +2941,7 @@ if (wantExec) {
     process.exit(1);
   }
   supersedePriorRuns(ledgerRunId ?? publication.runId);
+  openWorkPart({ pid, oroot, projectRoot, workers: [{ kind: "business", slug, dir: oroot }] });
   // No childPid here: the heartbeat sidecar (spawned inside runHeadless, once
   // the runner below actually calls spawnSync) discovers the real CLI child
   // and records it — see run-ledger.ts recordChildPid. Writing process.pid
@@ -2932,8 +2990,8 @@ if (wantExec) {
       policy: resolveSetting("review.policy").value as ReviewPolicy,
       runtimePref: resolveSetting("review.runtime").value as "other" | "same",
       maxRounds: Number(resolveSetting("review.max_rounds").value),
-      // delivery.check off: no review either, unless this run asks for one (--review).
-      userAsked: reviewAsked, userDeclined: reviewDeclined || (harnessConfig.delivery?.check === false && !reviewAsked), yolo,
+      // delivery.check off, or a part of a larger work: no review either, unless this run asks for one (--review).
+      userAsked: reviewAsked, userDeclined: reviewDeclined || ((harnessConfig.delivery?.check === false || !!judgedWith) && !reviewAsked), yolo,
       timeoutMs: timeoutMin ? parseInt(timeoutMin, 10) * 60 * 1000 : undefined,
       emit: (event, payload) => emit(event, { trace_id: pid, project_id: pid, ...payload }),
       log: message => console.log(c("dim", message)),
@@ -2959,7 +3017,7 @@ if (wantExec) {
     // The model the run was started with, so a revision continues on it.
     run_models: runModelsRecord(),
   };
-  fs.writeFileSync(sessionFile, JSON.stringify(sessionData, null, 2));
+  keepSession({ file: sessionFile, data: sessionData });
   // Session id into the ledger so the supervisor can resume this conversation.
   if (ledgerRunId) ledgerTry(() => runLedger.recordSession(ledgerHandle!, ledgerRunId!, res.sessionId ?? null));
 
@@ -3007,7 +3065,7 @@ if (wantExec) {
     onSession: (sid: string) => {
       res.sessionId = sid;
       sessionData.session_id = sid;
-      fs.writeFileSync(sessionFile, JSON.stringify(sessionData, null, 2));
+      saveSession(sessionFile, sessionData);
     },
   };
   let delivery: DeliveryResult;

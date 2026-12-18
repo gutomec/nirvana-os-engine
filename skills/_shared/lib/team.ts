@@ -388,7 +388,7 @@ function squadSection(m: TeamMember, lib: TeamLibrary): string[] {
 }
 
 /** The one dispatch a member makes, as its instructions name it. */
-export const MEMBER_SQUAD_COMMAND = "nrv dispatch --squad=<squad>:<capability id> \"<the part, in the request's words>\" --exec --outputs-root <project folder>/<your area>/<squad>";
+export const MEMBER_SQUAD_COMMAND = "nrv dispatch --squad=<squad>:<capability id> \"<the part, in the request's words>\" --exec --part-of <the project folder's name> --outputs-root <project folder>/<your area>/<squad>";
 
 /** The rule a member is told, and the engine applies when a member's host runs
  *  `nrv dispatch` (team-hosts.ts, `teamMemberCaller`). */
@@ -437,9 +437,9 @@ export function sharedRules(spec: TeamSpec, host: TeamHost): string[] {
     `- Every project has one folder under \`${spec.output_root}\`. Write your files there, in your area's subfolder, and pass **paths** in messages, never pasted documents.`,
     "- Talk to the user in the language of their messages. Deliverables are in the language of the request; a document governed by local law (a contract, a filing, a public bid) is in that jurisdiction's language. Code, file names and identifiers are in English.",
     talk,
-    "- You do the work of your role yourself, except a part that is a capability of an installed squad (your role's squads are listed below; `nrv find \"<the part>\"` finds others). That part goes to the engine, which runs the squad's program checks and quality gate, seals the files and records one audit trace, at the cost of a direct dispatch:",
+    "- You do the work of your role yourself, except a part that is a capability of an installed squad (your role's squads are listed below; `nrv find \"<the part>\"` finds others). That part goes to the engine, which runs the squad's program checks, seals the files and records one audit trace, at the cost of a direct dispatch. Nobody judges that part alone: the orchestrator has the whole project judged once, at the end:",
     `  \`${MEMBER_SQUAD_COMMAND}\``,
-    `${wait} Then read \`_STATUS.json\` in that folder (state, gate, program checks) and answer with the folder, the state and the project id. Exit 0 is delivered (\`_SEAL.json\` holds the hash of every file approved); 2 is withheld by the gate; anything else, report what it printed. Do not redo that part yourself and do not dispatch it twice: a correction is \`nrv revise <project id> "<change>"\`.`,
+    `${wait} Then read \`_STATUS.json\` in that folder (state, gate, program checks) and answer with the folder, the state and the project id. Exit 0 is delivered (\`_SEAL.json\` holds the hash of every file approved); 2 is withheld by the automatic checks; anything else, report what it printed. Do not redo that part yourself and do not dispatch it twice: a correction is \`nrv revise <project id> "<change>"\`.`,
     `- ${MEMBER_DISPATCH_RULE}${host === "openbot" ? " The engine refuses the others when you run `nrv` from your workspace folder, which is how it knows you: run it from there." : host === "hermes" ? " The engine refuses the others in your profile." : ""} Do not create or delete agents.`,
     "- **Effort fits the question.** Do what the task needs to be decided well, then stop. An estimate with its source and its margin, in minutes, beats an exact figure that takes an hour; go deeper only when the number would change a decision, and say so first.",
     "- **Never end a turn waiting on something nobody will wake you for.** A command that runs longer than your turn either finishes before you answer or is not started. When the host has a wake-up for it, open one and say so; otherwise answer with what you have and what is missing.",
@@ -475,7 +475,8 @@ function protocolSection(spec: TeamSpec, m: TeamMember, ctx: CompileContext): st
         ? `5. **Review.** Send ${reviewer.name} the list of files that changed and what each must satisfy, not \"the whole project\". Pass each blocking finding to the member who owns it, at most two rounds.`
         : "5. **Review.** Check each part against the request before you deliver; there is no separate reviewer in this team.",
       "6. **Delivery.** Write `delivery.md`: the decisions and why (the path of `_DECISIONS.md`), what was left out and why, every file with its path, each part a squad delivered with its folder, its state and its project id, and the acts left for the person. Give the person the project folder's full path.",
-      `7. **Finish.** Your last step: \`nrv team finish --team ${spec.team} <project folder>\`. It checks that \`delivery.md\` and every file it lists exist, totals the project's cost and tells the person the delivery is ready. When it refuses, it names what is missing: fix that and run it again.`,
+      "7. **Judge the whole, once.** When a squad delivered any part and every part has ended: `nrv work judge <the project folder's name> --request-file <project folder>/brief.md`. It judges all of those parts together, sends each problem to the session that made it and prints where the work stands. A part that is missing is finished first, or left out with `--drop <part>`. It can outlast your command time limit: `--detach` prints a job id, and `nrv job wait <job id>` waits for it.",
+      `8. **Finish.** Your last step: \`nrv team finish --team ${spec.team} <project folder>\`. It checks that \`delivery.md\` and every file it lists exist, totals the project's cost and tells the person the delivery is ready. When it refuses, it names what is missing: fix that and run it again.`,
     ];
   }
   if (m.id === spec.reviewer) {

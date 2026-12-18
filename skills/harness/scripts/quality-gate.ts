@@ -12,6 +12,8 @@
 //   bun quality-gate.ts <artifact_path> --auto                   # explicit auto
 //   bun quality-gate.ts <artifact_path> --offline                # skip LLM rubrics
 //   bun quality-gate.ts --batch --with-revisions <artifact>...   # one judge session, many files
+//     --look=visual|full   the judge also gets pictures of each HTML page
+//                          (visual: the pictures without the page's text)
 //
 // Exit codes:
 //   0 = PASS (all selected rubrics passed), or NOT_ASSESSED: the judge was
@@ -29,6 +31,7 @@ import * as path from "node:path";
 import * as os from "node:os";
 import { quotaStop } from "../lib/quota-detector.ts";
 import { isMediaOrBinary, mediaRef, type MediaRef } from "../../_shared/lib/media-ref.ts";
+import { shootPages } from "../lib/page-shots.ts";
 
 export type RubricResult = {
   name: string;
@@ -241,6 +244,9 @@ interface JudgeContext {
   produces: string[];
   maxRev: number;
   brief?: string;
+  /** --look: an HTML page reaches the judge as pictures (visual), or as its
+   *  text and pictures (full). Absent: as text. */
+  look?: "visual" | "full";
   selector: SelectorMod;
   judgeMod: JudgeMod;
 }
@@ -255,11 +261,13 @@ async function judgeContext(args: string[]): Promise<JudgeContext | null> {
   const briefFileArg = args.find(a => a.startsWith("--brief-file="))?.slice("--brief-file=".length);
   let brief: string | undefined;
   if (briefFileArg) { try { brief = fs.readFileSync(briefFileArg, "utf8").trim() || undefined; } catch { brief = undefined; } }
+  const lookArg = args.find(a => a.startsWith("--look="))?.slice("--look=".length);
+  const look = lookArg === "visual" || lookArg === "full" ? lookArg : undefined;
   try {
     const selector = await import("../lib/rubric-selector.ts");
     await import("../lib/revision-dispatch.ts");
     const judgeMod = await import("../lib/judge.ts");
-    return { produces, maxRev, brief, selector, judgeMod };
+    return { produces, maxRev, brief, look, selector, judgeMod };
   } catch (e: any) {
     console.error(`--with-revisions unavailable (${e.message}); falling back to heuristic rubrics.`);
     return null;
@@ -279,6 +287,24 @@ function judgeRubricsFor(ctx: JudgeContext, artifact: string): Rubric[] {
     console.error(`No ${ext} rubric matches produces=[${ctx.produces.join(",")}]; using ${rubricNames[0]}, the one the extension implies.`);
   }
   return rubricNames.map((name) => ctx.selector.getRubric(name)).filter((r): r is Rubric => !!r);
+}
+
+/** What each rubric of a file is judged by. A page's last rubric is the one of
+ *  what is seen: the pictures are its, and a judgment that only looks keeps it alone. */
+const onlyLooked = (ctx: JudgeContext, rubrics: Rubric[], seen?: MediaRef[]): Rubric[] => (seen?.length && ctx.look === "visual" ? rubrics.slice(-1) : rubrics);
+
+/** The pictures of the HTML pages among `files`, for a judgment that looks. A
+ *  page with none (no browser here) is judged by its text, and said so. */
+async function picturesOf(ctx: JudgeContext, files: string[]): Promise<Map<string, MediaRef[]>> {
+  const seen = new Map<string, MediaRef[]>();
+  const pages = ctx.look ? files.filter(f => path.extname(f).toLowerCase() === ".html") : [];
+  if (!pages.length) return seen;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-shots-"));
+  process.on("exit", () => fs.rmSync(dir, { recursive: true, force: true }));
+  const { shots, missing } = await shootPages(pages, dir);
+  if (missing) console.error(`[gate] pages judged without pictures: ${missing}.`);
+  for (const [file, taken] of shots) seen.set(file, taken.flatMap(t => mediaRef(t) ?? []));
+  return seen;
 }
 
 /** The gate verdict of a judged file, from its judge verdicts (one per judge
@@ -422,8 +448,8 @@ type JudgedRun = number | { fallback: Unassessed[] };
 async function runWithRevisions(artifact: string, content: string, args: string[]): Promise<JudgedRun> {
   const ctx = await judgeContext(args);
   if (!ctx) return { fallback: [{ reason: "the judge could not be loaded" }] };
-  const rubrics = judgeRubricsFor(ctx, artifact);
-  if (!rubrics.length) {
+  const matching = judgeRubricsFor(ctx, artifact);
+  if (!matching.length) {
     console.error(`No .md rubric resolvable; falling back to heuristics.`);
     return { fallback: [{ reason: "no judge rubric resolves for this file" }] };
   }
@@ -436,9 +462,11 @@ async function runWithRevisions(artifact: string, content: string, args: string[
   const unassessed: Unassessed[] = [];
   // A media file goes to the judge as its path, type and size, never its bytes.
   const media = mediaRef(artifact);
+  const seen = (await picturesOf(ctx, [artifact])).get(artifact);
+  const rubrics = onlyLooked(ctx, matching, seen);
   for (const rubric of rubrics) {
     const result = await ctx.judgeMod.judge(
-      { rubric, artifact: content, ...(media ? { media } : {}), brief: ctx.brief, trace_id: process.env.NIRVANA_TRACE_ID || undefined,
+      { rubric, artifact: seen?.length && ctx.look === "visual" ? "" : content, ...(media ? { media } : {}), ...(seen?.length && rubric === rubrics.at(-1) ? { seen } : {}), brief: ctx.brief, trace_id: process.env.NIRVANA_TRACE_ID || undefined,
         business_slug: process.env.NIRVANA_BUSINESS_SLUG || undefined },
     );
     if (result.schema_valid) { verdicts.push({ rubric, result }); continue; }
@@ -520,12 +548,14 @@ async function runBatch(artifacts: string[], args: string[]): Promise<GateBatchO
   }
   // A media file is given to the judge by its absolute path (it opens the file);
   // the label stays the short name the judge answers about.
-  const items: Array<{ id: string; label: string; artifact: string; media?: MediaRef; rubrics: Rubric[]; file: string }> = [];
+  const pictures = await picturesOf(ctx, artifacts);
+  const items: Array<{ id: string; label: string; artifact: string; media?: MediaRef; seen?: MediaRef[]; rubrics: Rubric[]; file: string }> = [];
   for (const a of artifacts) {
     const rubrics = judgeRubricsFor(ctx, a);
     if (!rubrics.length) { await heuristic(a, [{ reason: "no judge rubric resolves for this file" }]); continue; }
     const media = mediaRef(a);
-    items.push({ id: `F${items.length + 1}`, label: path.relative(common, path.resolve(a)).replace(/\\/g, "/"), artifact: media ? "" : readArtifact(a), ...(media ? { media } : {}), rubrics, file: a });
+    const seen = pictures.get(a);
+    items.push({ id: `F${items.length + 1}`, label: path.relative(common, path.resolve(a)).replace(/\\/g, "/"), artifact: media || (seen?.length && ctx.look === "visual") ? "" : readArtifact(a), ...(media ? { media } : {}), ...(seen?.length ? { seen } : {}), rubrics: onlyLooked(ctx, rubrics, seen), file: a });
   }
   if (!items.length) return out;
 
@@ -553,7 +583,7 @@ async function runBatch(artifacts: string[], args: string[]): Promise<GateBatchO
     const got = res.verdicts.get(it.id);
     const verdicts = it.rubrics.flatMap(rubric => { const result = got?.get(rubric.name); return result ? [{ rubric, result }] : []; });
     if (verdicts.length !== it.rubrics.length) { out.unjudged.push(it.file); continue; }
-    out.verdicts[it.file] = await judgedVerdict(it.file, it.artifact, verdicts, ctx.maxRev);
+    out.verdicts[it.file] = await judgedVerdict(it.file, it.artifact || readArtifact(it.file), verdicts, ctx.maxRev);
   }
   return out;
 }

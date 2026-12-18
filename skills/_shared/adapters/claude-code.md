@@ -262,6 +262,8 @@ Hooks are declared per event, as matcher groups that each carry a `hooks` list o
 | `PreCompact` | Before compaction (manual or auto) | Save critical state (Business v2 §9.3) |
 | `PostCompact` | After compaction completes | Re-inject state the summary dropped |
 
+Nirvana installs, in `~/.claude/settings.json`, `PreToolUse` and `PostToolUse` (the audit trail) and `SessionStart`, which runs `gemini-session-start.ts --session claude-code` and tells the session when to use Nirvana where the project's `CLAUDE.md` says another mode than the one in force (`orchestrator.mode`).
+
 Configured in `settings.json` (user, project or local), in plugin `hooks/hooks.json`, or in skill and subagent frontmatter. `--bare` skips hooks from settings and plugins. In `-p`, a settings file that fails validation is silently ignored. See the `update-config` skill for the exact syntax.
 
 ---

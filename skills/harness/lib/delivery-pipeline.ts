@@ -31,7 +31,7 @@
 // stop` marks it abandoned) stops before the next gate, judge call or
 // correction, spawns nothing more and keeps the row's own state.
 //
-// The LLM judge follows quality_gate.judge_enabled (reports | true | false);
+// The LLM judge follows quality_gate.judge_enabled (reports | visual | true | false);
 // the heuristics cover everything else, and secret-leak and the validity
 // rubrics run in both modes. The text deliverables of a round share one judge
 // session (planJudgeBatches), each file keeping its own verdict.
@@ -284,6 +284,9 @@ export interface GateRunOpts {
   /** Judge mode only: the extensions the judge takes. A file outside the set
    *  keeps its offline heuristic rubrics. Absent = the judge takes every file. */
   judgeExts?: ReadonlySet<string>;
+  /** Judge mode only: the judge also looks at pictures of each HTML page
+   *  (quality-gate.ts --look). */
+  look?: "visual" | "full";
   /** Files that only support the delivery (isSupportingFile): checked for a
    *  leaked secret and a broken file, never sent to the judge. */
   supporting?: ReadonlySet<string>;
@@ -336,6 +339,10 @@ export function producesForRubric(produces: readonly string[] | null | undefined
  *  PDFs keep their heuristics here; with `judge_enabled: true` the judge gets
  *  them by path (media-ref.ts) and opens them itself. */
 export const REPORT_EXTS: ReadonlySet<string> = new Set([".md", ".txt", ".html", ".fountain"]);
+
+/** The deliverables a person sees: what `judge_enabled: "visual"` sends to the
+ *  judge, an HTML page as pictures of it (page-shots.ts). */
+export const VISUAL_EXTS: ReadonlySet<string> = new Set([".html", ".png", ".jpg", ".jpeg", ".webp", ".pdf"]);
 
 /** Rubrics whose failure is SERIOUS (owner rule A): a leaked secret, or a file
  *  that is not what its extension promises. Style, wiki-lint and structure
@@ -476,7 +483,7 @@ export const JUDGE_PARALLEL_SESSIONS = 4;
 /** A judged file that passed, with the hash of the bytes the judge read. */
 export type ApprovedFiles = Map<string, { hash: string; v: any }>;
 
-function fileHash(file: string): string | null {
+export function fileHash(file: string): string | null {
   try { return createHash("sha256").update(fs.readFileSync(file)).digest("hex"); } catch { return null; }
 }
 
@@ -537,6 +544,7 @@ export function runGateOnce(files: string[], gate: string | GateRunOpts): GateRu
   const judgeFlags = [
     ...(opts.produces?.length ? [`--produces=${opts.produces.join(",")}`] : []),
     ...(opts.briefFile ? [`--brief-file=${opts.briefFile}`] : []),
+    ...(opts.look ? [`--look=${opts.look}`] : []),
   ];
   const spawnGates = (calls: string[][]) => spawnAllSync(calls.map(argv => [opts.gateScript, ...argv]), { ...process.env, ...(opts.env ?? {}) });
   const stopped = (): GateRun => ({ pass: false, fails, modes, stopped: true });
@@ -820,6 +828,15 @@ export interface DeliveryArgs {
    *  under the outputs root; one that has none is serious. Default: on for a
    *  business (its worker writes the claims), off otherwise. */
   claimsCheck?: boolean;
+  /** This run did ONE part of a larger work (`--part-of <work>`): no judge and
+   *  no opinion here. It gets the checks a program decides (a leaked secret, a
+   *  broken file, a promised file that is missing) and waits for the one
+   *  judgment of the whole work, `nrv work judge <work>`. */
+  partOf?: string | null;
+  /** The workers of a route of several squads, each with the folder it wrote
+   *  in: a correction goes to the session that made the file at fault. Absent:
+   *  one worker, `sessionId`. */
+  workers?: Array<{ dir: string; label: string; sessionId: string | null; runtime: Runtime; onSession?: (sessionId: string) => void }>;
   /** Blocking criteria the solo review left unconfirmed
    *  (SoloReviewOutcome.blockingMissed). Each one is serious; the pipeline
    *  cannot re-run the review, so they withhold the delivery. */
@@ -890,7 +907,8 @@ export interface DeliveryResult {
   /** True for `delivered` and `delivered_with_reservations`. */
   delivered: boolean;
   state: DeliveryState;
-  /** `skipped`: delivery.check is off, so nothing judged the delivery. */
+  /** `skipped`: nothing judged the delivery (delivery.check is off, or it is a
+   *  part of a larger work, judged with it). */
   gateOutcome: GateOutcome | "fail-forced" | "fail-accepted" | "skipped";
   produced: string[];
   gatedFiles: string[];
@@ -934,6 +952,14 @@ export interface DeliveryStatus {
   serious: string[];
   reservations: string | null;
   exit_code: DeliveryExitCode;
+  /** The larger work this run did one part of. With gate `skipped` it was not
+   *  judged yet: `nrv work judge <part_of>` judges every part together, and
+   *  then writes the gate here. */
+  part_of?: string;
+  /** The work whose one judgment gave this part its gate. */
+  judged_with?: string;
+  /** The status of the judgment of a whole work: the parts it judged and where each one's files are. */
+  parts?: Array<{ id: string; label: string; project: string; outputs_root: string }>;
   /** Only on a run stopped under the pipeline (DeliveryResult.stopped). */
   stopped?: string;
   /** Only on a delivery waiting on quota: when it resets and which step met it. */
@@ -956,9 +982,10 @@ export interface DeliveryStatus {
 }
 
 /** A revision's `changed_files`, for every `_STATUS.json` written on its behalf. */
-function revisionFields(args: Pick<DeliveryArgs, "changedFiles">): Pick<DeliveryStatus, "changed_files"> {
-  if (!args.changedFiles) return {};
-  try { return { changed_files: args.changedFiles() }; } catch { return {}; }
+function revisionFields(args: Pick<DeliveryArgs, "changedFiles" | "partOf">): Pick<DeliveryStatus, "changed_files" | "part_of"> {
+  const part = args.partOf ? { part_of: args.partOf } : {};
+  if (!args.changedFiles) return part;
+  try { return { ...part, changed_files: args.changedFiles() }; } catch { return part; }
 }
 
 export const STATUS_FILE = "_STATUS.json";
@@ -978,7 +1005,7 @@ export const GATE_FINDINGS_FILE = "_GATE-FINDINGS.md";
 const FINDING_TEXT_MAX = 2_000;
 
 /** Append to `_GATE-FINDINGS.md`, creating it with its header. */
-function appendGateFindings(outputsRoot: string, block: string): void {
+export function appendGateFindings(outputsRoot: string, block: string): void {
   const file = path.join(outputsRoot, GATE_FINDINGS_FILE);
   try {
     const header = fs.existsSync(file) ? "" : [
@@ -1108,6 +1135,26 @@ function appendReservations(outputsRoot: string, block: string): string | null {
   } catch { return null; }
 }
 
+interface TurnFindings { checks: CheckResult[]; fails: GateFail[]; claims: ClaimProblem[] }
+type Crew = NonNullable<DeliveryArgs["workers"]>[number];
+
+/** One correction turn per worker whose files have findings. With one worker
+ *  (no `workers`) that is one turn with all of them. A finding on a file no
+ *  worker's folder holds goes to the last one, who saw the work complete. */
+export function correctionTurns(workers: readonly Crew[] | undefined, outputsRoot: string, findings: TurnFindings): Array<TurnFindings & { worker: Crew | null }> {
+  if (!workers || workers.length < 2) return [{ worker: null, ...findings }];
+  const inside = (dir: string, file: string) => { const rel = path.relative(path.resolve(dir), path.resolve(file)); return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel); };
+  const last = workers[workers.length - 1];
+  const ownerOfFile = (file: string) => workers.find(w => inside(w.dir, file)) ?? last;
+  const ownerOfCheck = (c: CheckResult) => workers.find(w => c.id.startsWith(`${path.relative(outputsRoot, w.dir).replace(/\\/g, "/")}:`)) ?? last;
+  return workers.map(worker => ({
+    worker,
+    checks: findings.checks.filter(c => ownerOfCheck(c) === worker),
+    fails: findings.fails.filter(f => ownerOfFile(f.file) === worker),
+    claims: worker === last ? findings.claims : [],
+  })).filter(t => t.checks.length || t.fails.length || t.claims.length);
+}
+
 export function runDelivery(args: DeliveryArgs): DeliveryResult {
   const log = args.log ?? ((l: string) => console.log(l));
   const warn = args.warn ?? ((l: string) => console.error(l));
@@ -1207,7 +1254,7 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
     const ownCalls = produced.length ? collectOwnCalls({ files: produced, brief: args.brief, briefFile: briefFileOf(args.projectDir) }) : [];
     writeDeliveryStatus(args.outputsRoot, {
       state: res.state,
-      gate: !gateRan ? "skipped" : r.gateOutcome === "pass" || r.gateOutcome === "not_assessed" ? r.gateOutcome : "fail",
+      gate: !gateRan || r.gateOutcome === "skipped" ? "skipped" : r.gateOutcome === "pass" || r.gateOutcome === "not_assessed" ? r.gateOutcome : "fail",
       ...(gateRan && r.gateOutcome === "not_assessed" ? { not_assessed: notAssessedFiles } : {}),
       ...(gateRan && noVerdictFiles.length ? { judge_no_verdict: noVerdictFiles } : {}),
       serious: res.serious, reservations: res.reservations, exit_code: res.exitCode,
@@ -1286,8 +1333,8 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
   // the directive that keeps it from dispatching, never the generic one.
   const directive = solo ? soloDirective(args.rulesDirective ?? "") : AUTONOMOUS_DIRECTIVE + (args.rulesDirective ?? "");
   /** One correction turn of the producer: a verify shortfall or a gate finding. */
-  const correct = (resume: string | undefined, prompt: string, label: string) => runHeadlessImpl({
-    runtime: args.runtime, prompt, cwd: args.projectRoot, addDirs: [args.projectDir, args.outputsRoot, ...workDirs],
+  const correct = (resume: string | undefined, prompt: string, label: string, runtime: Runtime = args.runtime) => runHeadlessImpl({
+    runtime, prompt, cwd: args.projectRoot, addDirs: [args.projectDir, args.outputsRoot, ...workDirs],
     sessionId: resume,
     appendSystemPrompt: directive,
     maxBudgetUsd: args.maxBudgetUsd, timeoutMs: args.timeoutMs, yolo: args.yolo,
@@ -1403,7 +1450,9 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
   // without a runtime the gate stays on the heuristics, and secret-leak and
   // the validity rubrics run either way.
   const scope = judgeScope(args.config.quality_gate.judge_enabled);
-  const judgeMode = checked && scope !== "off" && runtimeAvailable(args.runtime);
+  // A part of a larger work is never judged alone: the judge sees the whole, at the end.
+  const part = checked && args.partOf ? args.partOf : null;
+  const judgeMode = checked && !part && scope !== "off" && runtimeAvailable(args.runtime);
   if (checked) args.phaseStarted?.("gate", { judge: judgeMode });
   // The judge grades against the brief (JudgeInput.brief). It lives in the
   // run's workspace, beside HANDOFF.json, never among the deliverables.
@@ -1426,11 +1475,15 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
     label: (f) => path.relative(args.outputsRoot, f).replace(/\\/g, "/") || path.basename(f),
     shouldStop: stopped,
     ...(judgeMode && scope === "reports" ? { judgeExts: REPORT_EXTS } : {}),
+    ...(judgeMode && scope === "visual" ? { judgeExts: VISUAL_EXTS, look: "visual" as const } : {}),
+    ...(judgeMode && scope === "all" ? { look: "full" as const } : {}),
   };
   if (!checked) { /* said above: nothing is judged */ }
+  else if (part) log(`  part of ${part}: automatic checks only (a leaked secret, a broken file, a promised file missing); the judge sees the whole work at the end`);
   else if (!judgeMode) log(`  gate mode: offline heuristics${scope === "off" ? " (quality_gate.judge_enabled=false)" : ` (no ${args.runtime} runtime for the judge)`}`);
   else if (scope === "reports") log(`  gate mode: LLM judge on text deliverables (${[...REPORT_EXTS].join(", ")}); heuristics for the rest`);
-  else log("  gate mode: LLM judge on every gateable file");
+  else if (scope === "visual") log("  gate mode: LLM judge on what a person sees (images, PDFs and pictures of each page); heuristics for the rest");
+  else log("  gate mode: LLM judge on every gateable file, and on pictures of each page");
 
   gatedFiles = gateableFiles(args.outputsRoot, namedInBrief);
 
@@ -1478,7 +1531,7 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
     }
     const support = files.filter(f => isSupportingFile(path.relative(args.outputsRoot, f), namedInBrief));
     // Evidence delivered alone is the delivery, and the judge reads it.
-    const supporting = new Set(support.length < files.length ? support : []);
+    const supporting = new Set(part ? files : support.length < files.length ? support : []);
     if (judgeMode && supporting.size) log(`  gate: ${supporting.size} supporting file(s) (checks, evidence, logs) get the automatic checks only`);
     const run = runGateOnce(files, { ...gateOpts, supporting, ...(failedChecks.length ? { offline: true } : {}) });
     const claims = criteria.length ? claimProblems(args.outputsRoot, criteria, workDirs) : [];
@@ -1512,7 +1565,7 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
   // A correction's runtime could not run at all (not a quota): the loop ends
   // and the last real round decides.
   let runtimeBlocked = false;
-  while (!ev.pass) {
+  rounds: while (!ev.pass) {
     // A serious finding keeps being corrected past the normal limit, up to
     // `seriousExtra` more rounds; the limit is read again every round, so a
     // round that clears the serious part falls back to the normal one.
@@ -1547,95 +1600,102 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
     const regressed = failedChecks.filter(c => approvedByProgram.has(c.id));
     for (const c of ev.checks) { if (c.state === "pass") approvedByProgram.add(c.id); }
     if (regressed.length) appendGateFindings(args.outputsRoot, `Round ${revUsed}: the last correction broke ${regressed.map(c => c.id).join(", ")}, which a program had approved. The next correction restores it and answers nothing else.\n`);
-    const fixLines = regressed.length ? [
-      "Your last correction broke a criterion that a program had already approved. Restore it: fix exactly the lines below and change nothing else. Whatever finding led you to that change is overruled by the program.",
-      ...regressed.flatMap(c => [`  ${c.id} — ${c.description}:`, ...c.lines.map(l => `    - ${l}`)]), "",
-    ] : [
-      // What a program found comes first: it is exact, and it is checked again
-      // by the same program after the correction.
-      ...(failedChecks.length
-        ? ["A program checked the deliverables and these points are wrong (each line is one thing to fix; the same program runs again after your correction):",
-          ...failedChecks.flatMap(c => [`  ${c.id} — ${c.description}:`, ...c.lines.map(l => `    - ${l}`)]), ""]
-        : []),
-      ...ev.run.fails.flatMap(fl => [
-        `File ${path.resolve(fl.file)}:`,
-        // Offline rules do not read the brief: a point that only goes against
-        // what it asked for is no defect, and padding or restructuring the
-        // file to silence it bends the work.
-        ...(fl.judgeNoVerdict ? [`  (${JUDGE_NO_VERDICT_NOTE} Fix each point that is a real defect, and a leaked secret or an invalid file always is. A point that only goes against what the brief asked for stays as the brief asked, and _DECISIONS.md says why.)`] : []),
-        ...fl.fixes.map(x => `  - ${x}`),
-      ]),
-      ...(ev.claims.length
-        ? ["Blocking criteria of the brief with no proof in _CLAIMS.json:", ...ev.claims.map(c => `  - ${c.id} (${c.description}): ${c.why}`)]
-        : []),
-    ];
-    const fixPrompt = [
-      "The quality gate rejected the deliverables. Fix EXACTLY these points, rewriting the files at the same path:",
-      "",
-      ...fixLines,
-      "",
-      ...settledCriteriaRule(applicableChecks(programChecks, args.outputsRoot)),
-      `The deliverables are in ${path.resolve(args.outputsRoot)}.`,
-      workElsewhereRule(path.resolve(args.outputsRoot), workDirs),
-      ...(ev.claims.length
-        ? [`Each blocking criterion needs an entry in _CLAIMS.json whose files exist under ${path.resolve(args.outputsRoot)}${workDirs.length ? ` or under ${workDirs.join(", ")}` : ""}. _CLAIMS.json is ${claimsContract(criteria, [path.resolve(args.outputsRoot), ...workDirs])}`]
-        : []),
-      ...(solo ? ["Then update _SUMMARY.md and _CLAIMS.json wherever what they say changed."] : []),
-      "Hyphen rule (the most common failure): use '-' only for compound words; never to join clauses or as a dash. Replace it with a comma, a colon or a period.",
-      scopeGuard(),
-      "Do not print a summary: deliver the corrected files.",
-    ].join("\n");
-    const revise = (resume: string | undefined, prompt: string) => correct(resume, prompt, `revision ${revUsed}`);
-    let rr = revise(sessionId || undefined, fixPrompt);
-    let coldRetry = false;
-    // A stop kills the correction's worker, which reads like a session that
-    // did not resume: the cold retry below would start a new one.
-    if (!rr.ok && stopped()) return finishStopped(`cold retry of correction ${revUsed}`);
-    // A spent quota is not a session that failed to resume: a cold retry would
-    // meet the same limit, and so would every round after it.
-    const quotaNow = !rr.ok ? classify(args.runtime, rr) : null;
-    if (!rr.ok && sessionId && quotaNow?.kind !== "quota_exhausted" && quotaNow?.kind !== "auth_failed") {
-      // The session could not be resumed (expired, pruned, another runtime).
-      // Without a second try the gate re-ran on unchanged files and the round
-      // was spent; a cold run gets the brief the resumed one would have had.
-      coldRetry = true;
-      warn(`  revision ${revUsed}: the session did not resume — retrying cold`);
-      rr = revise(undefined, [fixPrompt, "", "The brief these deliverables answer:", args.brief].join("\n"));
-    }
-    // The runtime answered from a NEW conversation (agy on an id it no longer
-    // knows): the correction ran without the run's context. Not re-run (the
-    // turn was paid); said here and in the audit.
-    if (rr.resumeLost) {
-      warn(`  revision ${revUsed}: the session did NOT resume — this correction ran without the previous context`);
-      for (const w of rr.warnings ?? []) warn(`    ${w}`);
-    }
-    // A correction whose runtime failed (a spent quota, a credential, the
-    // transport) did not run: it is not a round. Counted, it used to spend the
-    // limit and, re-gated on unchanged files, read as "no progress" — two such
-    // "rounds" in 16 seconds withheld a delivery on 2026-10-14.
-    const failure = !rr.ok ? classify(args.runtime, rr) : null;
-    const notARound = !!failure && (failure.kind !== "error" || isTransportFailure([rr.error, rr.stderr].filter(Boolean).join("\n")));
-    emit("revision_auto", { trace_id: args.pid, project_id: args.pid, business_slug: args.slug, attempt: revUsed, ok: rr.ok, ...(coldRetry ? { cold_retry: true } : {}), ...(rr.resumeLost ? { resume_lost: true } : {}), ...(ev.serious.length ? { serious: ev.serious.length } : {}), failed_rubrics: failedRubricNames(ev.run, ev.claims.length), ...(notARound ? { counted: false, runtime_failure: failure!.kind === "error" ? "transport" : failure!.kind } : {}) });
-    if (rr.sessionId) {
-      sessionId = rr.sessionId;
-      args.onSession?.(rr.sessionId);
-      if (led) ledgerTry(() => runLedger.recordSession(led.handle, led.runId, rr.sessionId), warn);
-    }
-    workerEnded();
-    if (notARound) {
-      revUsed--;
-      previousSerious = null;
-      const why = String(rr.error || rr.stderr || `exit ${rr.exitCode}`);
-      if (failure!.kind === "quota_exhausted") {
-        appendGateFindings(args.outputsRoot, `Correction ${revUsed + 1} did not run: the runtime's quota is spent (${failure!.hint}). Not counted as a round; the delivery waits for the reset.\n`);
-        const q = quotaStop(why, args.runtime);
-        return finishQuota({ step: "correction", resetAt: q?.resetAt ?? new Date(Date.now() + failure!.ttlSec * 1000).toISOString(), named: q?.named ?? false, hint: failure!.hint }, why);
+    // Each finding goes to whoever made the file, in the session that made it.
+    for (const turn of correctionTurns(args.workers, args.outputsRoot, regressed.length
+      ? { checks: regressed, fails: [], claims: [] }
+      : { checks: failedChecks, fails: ev.run.fails, claims: ev.claims })) {
+      if (stopped()) return finishStopped(`correction round ${revUsed}`);
+      const fixLines = regressed.length ? [
+        "Your last correction broke a criterion that a program had already approved. Restore it: fix exactly the lines below and change nothing else. Whatever finding led you to that change is overruled by the program.",
+        ...turn.checks.flatMap(c => [`  ${c.id} — ${c.description}:`, ...c.lines.map(l => `    - ${l}`)]), "",
+      ] : [
+        // What a program found comes first: it is exact, and it is checked again
+        // by the same program after the correction.
+        ...(turn.checks.length
+          ? ["A program checked the deliverables and these points are wrong (each line is one thing to fix; the same program runs again after your correction):",
+            ...turn.checks.flatMap(c => [`  ${c.id} — ${c.description}:`, ...c.lines.map(l => `    - ${l}`)]), ""]
+          : []),
+        ...turn.fails.flatMap(fl => [
+          `File ${path.resolve(fl.file)}:`,
+          // Offline rules do not read the brief: a point that only goes against
+          // what it asked for is no defect, and padding or restructuring the
+          // file to silence it bends the work.
+          ...(fl.judgeNoVerdict ? [`  (${JUDGE_NO_VERDICT_NOTE} Fix each point that is a real defect, and a leaked secret or an invalid file always is. A point that only goes against what the brief asked for stays as the brief asked, and _DECISIONS.md says why.)`] : []),
+          ...fl.fixes.map(x => `  - ${x}`),
+        ]),
+        ...(turn.claims.length
+          ? ["Blocking criteria of the brief with no proof in _CLAIMS.json:", ...turn.claims.map(c => `  - ${c.id} (${c.description}): ${c.why}`)]
+          : []),
+      ];
+      const fixPrompt = [
+        "The quality gate rejected the deliverables. Fix EXACTLY these points, rewriting the files at the same path:",
+        "",
+        ...fixLines,
+        "",
+        ...settledCriteriaRule(applicableChecks(programChecks, args.outputsRoot)),
+        `The deliverables are in ${path.resolve(turn.worker?.dir ?? args.outputsRoot)}.`,
+        workElsewhereRule(path.resolve(turn.worker?.dir ?? args.outputsRoot), workDirs),
+        ...(turn.claims.length
+          ? [`Each blocking criterion needs an entry in _CLAIMS.json whose files exist under ${path.resolve(args.outputsRoot)}${workDirs.length ? ` or under ${workDirs.join(", ")}` : ""}. _CLAIMS.json is ${claimsContract(criteria, [path.resolve(args.outputsRoot), ...workDirs])}`]
+          : []),
+        ...(solo ? ["Then update _SUMMARY.md and _CLAIMS.json wherever what they say changed."] : []),
+        scopeGuard(),
+        "Do not print a summary: deliver the corrected files.",
+      ].join("\n");
+      const turnRuntime = turn.worker?.runtime ?? args.runtime;
+      const turnSession = turn.worker ? turn.worker.sessionId : sessionId;
+      const revise = (resume: string | undefined, prompt: string) => correct(resume, prompt, `revision ${revUsed}${turn.worker ? ` · ${turn.worker.label}` : ""}`, turnRuntime);
+      let rr = revise(turnSession || undefined, fixPrompt);
+      let coldRetry = false;
+      // A stop kills the correction's worker, which reads like a session that
+      // did not resume: the cold retry below would start a new one.
+      if (!rr.ok && stopped()) return finishStopped(`cold retry of correction ${revUsed}`);
+      // A spent quota is not a session that failed to resume: a cold retry would
+      // meet the same limit, and so would every round after it.
+      const quotaNow = !rr.ok ? classify(turnRuntime, rr) : null;
+      if (!rr.ok && turnSession && quotaNow?.kind !== "quota_exhausted" && quotaNow?.kind !== "auth_failed") {
+        // The session could not be resumed (expired, pruned, another runtime).
+        // Without a second try the gate re-ran on unchanged files and the round
+        // was spent; a cold run gets the brief the resumed one would have had.
+        coldRetry = true;
+        warn(`  revision ${revUsed}: the session did not resume — retrying cold`);
+        rr = revise(undefined, [fixPrompt, "", "The brief these deliverables answer:", args.brief].join("\n"));
       }
-      const kind = failure!.kind === "error" ? "transport" : failure!.kind;
-      warn(`  correction ${revUsed + 1} did not run (${kind}: ${shortLine(why)}): not counted as a round, and no further correction runs on this runtime`);
-      appendGateFindings(args.outputsRoot, `Correction ${revUsed + 1} did not run (${kind}: ${shortLine(why)}). Not counted as a round; the corrections stop here.\n`);
-      runtimeBlocked = true;
-      break;
+      // The runtime answered from a NEW conversation (agy on an id it no longer
+      // knows): the correction ran without the run's context. Not re-run (the
+      // turn was paid); said here and in the audit.
+      if (rr.resumeLost) {
+        warn(`  revision ${revUsed}: the session did NOT resume — this correction ran without the previous context`);
+        for (const w of rr.warnings ?? []) warn(`    ${w}`);
+      }
+      // A correction whose runtime failed (a spent quota, a credential, the
+      // transport) did not run: it is not a round. Counted, it used to spend the
+      // limit and, re-gated on unchanged files, read as "no progress" — two such
+      // "rounds" in 16 seconds withheld a delivery on 2026-10-14.
+      const failure = !rr.ok ? classify(turnRuntime, rr) : null;
+      const notARound = !!failure && (failure.kind !== "error" || isTransportFailure([rr.error, rr.stderr].filter(Boolean).join("\n")));
+      emit("revision_auto", { trace_id: args.pid, project_id: args.pid, business_slug: args.slug, attempt: revUsed, ok: rr.ok, ...(turn.worker ? { worker: turn.worker.label } : {}), ...(coldRetry ? { cold_retry: true } : {}), ...(rr.resumeLost ? { resume_lost: true } : {}), ...(ev.serious.length ? { serious: ev.serious.length } : {}), failed_rubrics: failedRubricNames(ev.run, ev.claims.length), ...(notARound ? { counted: false, runtime_failure: failure!.kind === "error" ? "transport" : failure!.kind } : {}) });
+      if (rr.sessionId) {
+        if (turn.worker) { turn.worker.sessionId = rr.sessionId; turn.worker.onSession?.(rr.sessionId); }
+        else { sessionId = rr.sessionId; args.onSession?.(rr.sessionId); }
+        if (led) ledgerTry(() => runLedger.recordSession(led.handle, led.runId, rr.sessionId), warn);
+      }
+      workerEnded();
+      if (notARound) {
+        revUsed--;
+        previousSerious = null;
+        const why = String(rr.error || rr.stderr || `exit ${rr.exitCode}`);
+        if (failure!.kind === "quota_exhausted") {
+          appendGateFindings(args.outputsRoot, `Correction ${revUsed + 1} did not run: the runtime's quota is spent (${failure!.hint}). Not counted as a round; the delivery waits for the reset.\n`);
+          const q = quotaStop(why, turnRuntime);
+          return finishQuota({ step: "correction", resetAt: q?.resetAt ?? new Date(Date.now() + failure!.ttlSec * 1000).toISOString(), named: q?.named ?? false, hint: failure!.hint }, why);
+        }
+        const kind = failure!.kind === "error" ? "transport" : failure!.kind;
+        warn(`  correction ${revUsed + 1} did not run (${kind}: ${shortLine(why)}): not counted as a round, and no further correction runs on this runtime`);
+        appendGateFindings(args.outputsRoot, `Correction ${revUsed + 1} did not run (${kind}: ${shortLine(why)}). Not counted as a round; the corrections stop here.\n`);
+        runtimeBlocked = true;
+        break rounds;
+      }
     }
     if (stopped()) return finishStopped(`gate after correction ${revUsed}`);
     ev = evaluate();
@@ -1648,7 +1708,7 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
 
   notAssessedFiles = Object.entries(ev.run.notAssessed ?? {}).map(([f, reason]) => ({ file: path.relative(args.outputsRoot, f).replace(/\\/g, "/") || path.basename(f), reason }));
   noVerdictFiles = judgeNoVerdictFiles(ev.run, args.outputsRoot);
-  const gateOutcome = !checked && ev.pass ? "skipped" : decideGateOutcome(ev.files, ev.pass, notAssessedFiles.length);
+  const gateOutcome = (!checked || part) && ev.pass ? "skipped" : decideGateOutcome(ev.files, ev.pass, notAssessedFiles.length);
   const mode = gateModeOf(ev.run);
   const judgedFiles = Object.values(ev.run.modes).filter(m => m === "judge").length;
   mark("gated", { metaPatch: { gate: gateOutcome, revisions: revUsed } });
@@ -1663,6 +1723,10 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
 
   if (gateOutcome === "skipped") {
     // Nothing judged it: neither gate_passed nor gate_failed.
+    if (part) {
+      log(`  ready: ${ev.files.length} file(s) pass the automatic checks${revUsed ? ` after ${revUsed} correction(s)` : ""}; not judged yet, ${part} is judged when every part is ready`);
+      emit("x_part_ready", { trace_id: args.pid, project_id: args.pid, business_slug: args.slug, part_of: part, files: ev.files.length, revisions: revUsed });
+    }
   } else if (gateOutcome === "pass") {
     log(`  gate PASS (${ev.files.length} file(s)${revUsed ? `, after ${revUsed} revision(s)` : ""}, ${mode} mode)`);
     emit("gate_passed", { trace_id: args.pid, project_id: args.pid, business_slug: args.slug, files: ev.files.length, revisions: revUsed, mode, judged_files: judgedFiles });

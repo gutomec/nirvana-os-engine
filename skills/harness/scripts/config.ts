@@ -26,6 +26,7 @@ import {
   defaultWriteScope, requireSpec, resolveAllSettings, resolveSetting, setSetting, settingInfo, SettingsError, unsetSetting,
   type ResolvedSetting, type SettingScope, type SettingValue,
 } from "../../_shared/lib/settings.ts";
+import { followSettingChange } from "../../_shared/lib/project-contract.ts";
 
 const EXIT = { ok: 0, failure: 1, invalid: 4 } as const;
 
@@ -135,12 +136,13 @@ function explain(key: string): number {
 function reportEffective(key: string, scope: SettingScope): void {
   const effective = resolveSetting(key);
   if (effective.source !== scope) console.log(`effective value now: ${show(effective.value)} (${sourceLabel(effective)})`);
-  if (key === "orchestrator.mode") console.log("AGENTS.md, CLAUDE.md and GEMINI.md of a project keep the mode they were written with: run `nrv init .` in it to bring them to this one");
+  if (key === "orchestrator.mode" && scope === "global") console.log("Claude Code, Codex and Antigravity follow it from their next session, in every project with no choice of its own. Any other runtime reads the project's AGENTS.md: run `nrv init .` there to bring it to this mode");
 }
 
 function set(key: string, value: string): number {
   const scope = scopeFlag() ?? defaultWriteScope().scope;
   const change = setSetting(key, value, { scope, audit });
+  followSettingChange(change);
   if (change.changed) {
     const was = change.from === null ? "" : ` (was ${show(change.from)})`;
     console.log(`${key} = ${show(change.to)} written to ${tilde(change.path)} (${scopeWord(scope)})${was}`);
@@ -154,6 +156,7 @@ function set(key: string, value: string): number {
 function unset(key: string): number {
   const scope = scopeFlag() ?? defaultWriteScope().scope;
   const change = unsetSetting(key, { scope, audit });
+  followSettingChange(change);
   if (change.changed) console.log(`${key} removed from ${tilde(change.path)} (${scopeWord(scope)}); was ${show(change.from)}`);
   else console.log(`${key} was not set in ${tilde(change.path)} (${scopeWord(scope)}); nothing changed`);
   reportEffective(key, scope);

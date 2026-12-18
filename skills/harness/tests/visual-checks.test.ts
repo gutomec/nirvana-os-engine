@@ -32,12 +32,9 @@ describe("visual self-checks", () => {
     expect(directive).toContain("clicking through a GUI app");
   });
 
-  test.each(["balanced", "economy"])("the %s profile keeps them off", (profile) => {
+  // Looking at the work is the judge's, once, at the end: no profile has the worker do it.
+  test.each(["max", "balanced", "economy"])("the %s profile keeps them off", (profile) => {
     expect(directiveUnder({ NIRVANA_PROFILE: profile })).toContain("NO VISUAL SELF-CHECKS");
-  });
-
-  test("the max profile turns them on", () => {
-    expect(directiveUnder({ NIRVANA_PROFILE: "max" })).not.toContain("NO VISUAL SELF-CHECKS");
   });
 
   test("an explicit setting beats the profile, both ways", () => {

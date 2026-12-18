@@ -33,6 +33,7 @@ import { parse as parseYaml } from "yaml";
 import { defaultDotenvFiles, knownSecrets, scanText } from "./secret-scan.ts";
 import { readZip, writeZip, type ZipEntry } from "./zip.ts";
 import { ensureClaudeDenyRules } from "./claude-deny-rules.ts";
+import { blockEnd } from "./project-contract.ts";
 import { resolveShimTarget } from "./host-agent-driver.ts";
 import { ProjectService, type ProjectBlueprint } from "../../harness/lib/control-plane/project-service.ts";
 
@@ -1129,7 +1130,7 @@ const DATA_NAMES = new Set(["data", "clients", "customers", "inputs", "input", "
 const DEFAULT_EXCLUDE = ["outputs/", ".harness-logs/", ".maestro-logs/", "**/__pycache__/", "**/.venv/"];
 
 /** A project's own lines of an instruction file: the engine's blocks removed
- *  (each with the end init-project.ts gives it), a blueprint block reduced to
+ *  (each with the end project-contract.ts gives it), a blueprint block reduced to
  *  its rules. */
 export function ownLines(text: string): string {
   let out = text;
@@ -1148,8 +1149,7 @@ export function ownLines(text: string): string {
       end = bodyStart + closeAt + close.length;
       if (m[1] === "blueprint") keep = after.slice(0, closeAt).replace(/^\s*<!-- blueprint [^>]*-->\s*/, "").trim();
     } else {
-      const sentinel = m[1] === "writing-contract" ? "Gate flags = build fails. No auto-rewrite."
-        : m[1] === "on-demand-contract" ? (m[2] === "1" ? "`nrv glance`." : "never invoke Nirvana again.") : null;
+      const sentinel = blockEnd(m[0]);
       const s = sentinel ? after.indexOf(sentinel) : -1;
       const cut = Math.min(s >= 0 && (nextOpen < 0 || s < nextOpen) ? s + sentinel!.length : Infinity, nextOpen >= 0 ? nextOpen : Infinity);
       end = Number.isFinite(cut) ? bodyStart + cut : out.length;

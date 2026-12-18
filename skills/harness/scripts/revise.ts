@@ -64,6 +64,7 @@ import { spawnSync } from "node:child_process";
 import { runtimeAvailable, AUTONOMOUS_DIRECTIVE, type Runtime } from "../lib/host-agent-driver.ts";
 import { onLedgerStall } from "../../_shared/lib/host-agent-driver.ts";
 import { reportStall, STALLED_EXIT } from "../lib/stall-guard.ts";
+import { patchPart, saveSession, type SessionPart } from "../lib/work-record.ts";
 import { findRunSessions, latestRunSession, runRoots as projectRunRoots, type RunSessionFile } from "../lib/run-session.ts";
 import { looksLikeMissingSession, looksLikeSaturatedSession } from "../../_shared/lib/session-capture.ts";
 import { detectExecutionRuntime } from "../lib/control-plane/execution-runner.ts";
@@ -154,7 +155,13 @@ const lastPick = wantLast
   ? latestRunSession({ target: positional.length >= 2 ? positional[0] : null })
   : null;
 const projectId = wantLast ? lastPick?.projectId : positional[0];
-const change = wantLast ? positional[positional.length - 1] : positional[1];
+// A correction the judgment of a whole work asks for (scripts/work.ts): the
+// session by its file, since the parts of one plan share a run folder, and the
+// request by its file, since it can be long.
+const correctionSession = arg("--session-file");
+const changeFile = arg("--change-file");
+const correcting = !!changeFile;
+const change = changeFile ? fs.readFileSync(changeFile, "utf8").trim() : wantLast ? positional[positional.length - 1] : positional[1];
 const runtimeFlag = arg("--runtime");
 const wantZip = process.argv.includes("--zip");
 // Default = full trust (same criterion as dispatch.ts). --safe opts into restricted.
@@ -206,7 +213,9 @@ function findSessions(pid: string): RunSessionFile[] {
 const ledger = (() => {
   try {
     const handle = runLedger.openLedger();
-    return { handle, row: runLedger.findByTraceId(handle, projectId) };
+    // A part's own row: the runs of one plan share the trace, and the newest is another part's.
+    const own = correctionSession ? (JSON.parse(fs.readFileSync(correctionSession, "utf8")).part as SessionPart | undefined)?.run_id : null;
+    return { handle, row: own ? runLedger.getRun(handle, own) : runLedger.findByTraceId(handle, projectId) };
   } catch (e) {
     console.error(c("dim", `  (run ledger unavailable: ${(e as Error)?.message ?? e}; the revision is not tracked)`));
     return null;
@@ -252,7 +261,11 @@ function legacySession(pid: string): RunSessionFile | null {
   return null;
 }
 
-let sessions: RunSessionFile[] = findSessions(projectId);
+let sessions: RunSessionFile[] = correctionSession ? (() => {
+  const data = JSON.parse(fs.readFileSync(correctionSession, "utf8"));
+  const kind: RunSessionFile["kind"] = data.target_kind === "squad" || data.target_kind === "agent-x" ? data.target_kind : "business";
+  return [{ file: correctionSession, kind, slug: data.target_slug ?? data.business_slug ?? "agent-x" }];
+})() : findSessions(projectId);
 if (!sessions.length) {
   const legacy = legacySession(projectId);
   if (legacy) sessions = [legacy];
@@ -269,7 +282,11 @@ if (sessions.length > 1) {
 const { file: sessionFile, kind } = sessions[0];
 const legacyData = (sessions[0] as RunSessionFile & { legacy?: Record<string, unknown> }).legacy;
 const session: Record<string, any> = legacyData ? { ...legacyData } : JSON.parse(fs.readFileSync(sessionFile, "utf8"));
+// The larger work this run did one part of, when it did: the revision gets the
+// automatic checks, and the judgment is the work's (`nrv work judge`).
+const part = session.part as SessionPart | undefined;
 const meta: Record<string, unknown> = ledger?.row?.meta ?? {};
+const partOf = part?.work ?? (typeof meta.part_of === "string" ? meta.part_of : null);
 const metaStr = (key: string): string | null => {
   const v = meta[key] ?? session[key];
   return typeof v === "string" && v ? v : null;
@@ -343,7 +360,7 @@ const scaffoldRoot = metaStr("scaffold_root") ?? (kind === "agent-x" ? path.dirn
  *  else beside the session. Never the project root, which holds no brief. */
 function readBrief(): string | null {
   const briefName = kind === "agent-x" ? "brief-enriched.md" : "brief.md";
-  for (const file of [metaStr("brief_path"), path.join(scaffoldRoot, briefName), path.join(projDir, "brief.md")]) {
+  for (const file of [part?.brief_file, metaStr("brief_path"), path.join(scaffoldRoot, briefName), path.join(projDir, "brief.md")]) {
     if (!file) continue;
     const text = readIfExists(file);
     if (text?.trim()) return text;
@@ -353,7 +370,8 @@ function readBrief(): string | null {
 const brief = readBrief();
 // The owner's revisions travel with the run: this one is recorded before the
 // worker starts, and the gate below judges against the brief plus all of them.
-recordRevision(projDir, change);
+// A correction of the judge's is not the owner's word, and is not kept as one.
+if (!correcting) recordRevision(projDir, change);
 // The note a revision that changed nothing left at the top of the summary
 // spoke of that revision, not of this one.
 clearRevisionNote(oroot);
@@ -426,6 +444,8 @@ const ledgerRun: { handle: runLedger.LedgerHandle; runId: string } | null = (() 
         dispatcher_pid: process.pid, dispatcher_started_at: runLedger.processStartedAt(process.pid) },
     });
     runLedger.markState(handle, fresh.run_id, "running");
+    // The part is being worked on again, under this attempt.
+    if (part) { part.run_id = fresh.run_id; patchPart(part.folder, part.id, { run_id: fresh.run_id, pid: process.pid }); saveSession(sessionFile, session); }
     return { handle, runId: fresh.run_id };
   } catch (e) {
     console.error(c("dim", `  (run ledger: ${(e as Error)?.message ?? e}; the revision is not tracked)`));
@@ -583,8 +603,7 @@ const finalRuntime = (res.finalRuntime ?? rt) as Runtime;
 if ((res.sessionId && res.sessionId !== sessionId) || finalRuntime !== sessionRuntime) {
   if (res.sessionId) session.session_id = res.sessionId;
   session.runtime = finalRuntime;
-  fs.mkdirSync(path.dirname(sessionFile), { recursive: true });
-  fs.writeFileSync(sessionFile, JSON.stringify(session, null, 2));
+  saveSession(sessionFile, session);
 }
 if (ledgerRun && res.sessionId) {
   try { runLedger.recordSession(ledgerRun.handle, ledgerRun.runId, res.sessionId); } catch { /* the session file has it */ }
@@ -653,7 +672,8 @@ function finishNoChanges(runtimeError: string | null): never {
   console.log(c("red", `✗ No change applied: the revision changed no deliverable; ${why}.`));
   console.log(c("dim", `  Nothing was judged or delivered. The files in ${oroot} are the earlier delivery's.`));
   writeDeliveryStatus(oroot, { state: NO_CHANGES_APPLIED, gate: "skipped", serious: [], reservations: null, exit_code: 1, changed_files: [] });
-  writeRevisionNote(oroot, [
+  // The part's summary is the person's: a correction that changed nothing is told by the judgment.
+  if (!correcting) writeRevisionNote(oroot, [
     `> **No change applied.** The revision of ${new Date().toISOString()} asked: "${oneLine(change!)}".`,
     `> No deliverable changed, so that change was not applied and nothing was judged or delivered: ${why}.`,
     "> What follows is the summary of the earlier delivery.",
@@ -672,7 +692,7 @@ function finishNoChanges(runtimeError: string | null): never {
   }
   appendAudit({ event: "x_revise_no_changes", trace_id: projectId, project_id: projectId, business_slug: kind === "business" ? slug : null,
     target_kind: kind, target_slug: slug, runtime: finalRuntime, session_id: res.sessionId ?? null, fresh_session: freshReason, error: runtimeError }, projectRoot);
-  notifyFinish(projectId!, "no changes applied", oroot);
+  if (!correcting) notifyFinish(projectId!, "no changes applied", oroot);
   process.exit(1);
 }
 
@@ -685,7 +705,7 @@ function rezip(): string | null {
   const z = spawnSync("bun", [exportScript, projectId, "--format=zip", "--deliverables-only", `--output=${out}`], { windowsHide: true, encoding: "utf8", stdio: "inherit" });
   if (z.status !== 0) return null;
   session.zip_path = out;
-  fs.writeFileSync(sessionFile!, JSON.stringify(session, null, 2));
+  saveSession(sessionFile, session);
   return out;
 }
 
@@ -723,9 +743,10 @@ const deliveryArgs: DeliveryArgs = {
   afterGate: () => ({ zipPath: rezip() }),
   onSession: (sid) => {
     session.session_id = sid;
-    fs.writeFileSync(sessionFile!, JSON.stringify(session, null, 2));
+    saveSession(sessionFile, session);
   },
   changedFiles: changedNow,
+  ...(partOf ? { partOf } : {}),
   verifyScript: path.join(SKILLS, "businesses/scripts/verify-deliverable.ts"),
   gateScript: path.join(SKILLS, "harness/scripts/quality-gate.ts"),
   log: (l) => console.log(c("dim", l)),
@@ -739,7 +760,9 @@ function printOutcome(result: DeliveryResult): void {
     console.log(c("yellow", `⏸ Waiting on quota (exit ${result.exitCode}): ${result.quotaWait.hint}. Nothing more ran; nothing was delivered.`));
     console.log(c("dim", `  Resets: ${result.quotaWait.resetAt}${result.quotaWait.named ? "" : " (estimated)"}.`));
   } else if (result.state === "delivered") {
-    console.log(c("green", "✓ Revision applied and delivered."));
+    console.log(c("green", partOf && result.gateOutcome === "skipped"
+      ? `✓ Revision applied. Not judged: ${partOf} is judged once, whole.`
+      : "✓ Revision applied and delivered."));
   } else if (result.state === "delivered_with_reservations") {
     console.log(c("yellow", result.gateOutcome === "not_assessed"
       ? "✓ Revision applied and delivered WITH RESERVATIONS: the judge could not assess every file (not approved)."
@@ -760,7 +783,9 @@ function printOutcome(result: DeliveryResult): void {
   console.log(c("dim", `  Changed:      ${changed.length ? `${changed.slice(0, 10).join(", ")}${changed.length > 10 ? ` and ${changed.length - 10} more` : ""} (changed_files in ${STATUS_FILE})` : "no deliverable"}`));
   if (result.zipPath) console.log(c("dim", `  Zip:          ${result.zipPath}`));
   const finalState = result.stopped ? "stopped" : result.quotaWait ? "quota_wait" : result.state;
-  for (const line of returnHandoffLines(oroot, finalState, projectId)) console.log(line);
+  // The judgment that asked for a correction tells the person how the work ended.
+  if (correcting) return;
+  for (const line of returnHandoffLines(oroot, finalState, projectId, partOf)) console.log(line);
   notifyFinish(projectId!, finalState.replace(/_/g, " "), oroot, result.gateOutcome);
   proposeSeatLessons();
   console.log("");

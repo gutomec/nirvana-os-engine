@@ -276,7 +276,7 @@ export const SETTINGS = {
   // profile, each an image the model reads. The user reviews the result and
   // asks for changes; only the max profile pays for it.
   "execution.visual_checks": booleanSetting("execution.visual_checks",
-    "Lets dispatched agents check their own visual work by rendering it: screenshots, capture passes across viewports, Lighthouse runs, reading images of their output. Off, they skip those steps even when a squad's workflow asks for them, and the user reviews the result. On in the max profile.",
+    "Lets dispatched agents check their own visual work by rendering it: screenshots, capture passes across viewports, Lighthouse runs, reading images of their output. Off, they skip those steps even when a squad's workflow asks for them: looking at the work is the judge's, once, when everything is ready (quality_gate.judge_enabled visual or true). Off in every profile.",
     { default: false, env: "NIRVANA_VISUAL_CHECKS", fromEnv: (raw) => parseBooleanWord(raw) ?? raw }),
   "execution.context_window": numberSetting("execution.context_window",
     "Context ceiling, in tokens, for the agents Nirvana dispatches: above it the runtime compacts the conversation. 0 = the runtime default. Applies to claude-code (CLAUDE_CODE_AUTO_COMPACT_WINDOW) and codex (model_auto_compact_token_limit).",
@@ -447,7 +447,7 @@ export const SETTINGS = {
       fromEnv: (raw) => (["global", "project", "merge"].includes(raw.toLowerCase()) ? raw.toLowerCase() : null),
     }),
   "orchestrator.mode": enumSetting("orchestrator.mode",
-    "When the agents working in a project use Nirvana: on-demand (default) = only when the request names Nirvana, or one of the user's businesses, squads or mind-clones; always = every concrete deliverable goes through it. A project's own choice is kept in its .nirvana/project.yaml (also `nrv init --orchestrators`); a project with none follows the global one. AGENTS.md, CLAUDE.md and GEMINI.md are written for the mode in force when `nrv init` runs.",
+    "When the agents working in a project use Nirvana: on-demand (default) = only when the request names Nirvana, or one of the user's businesses, squads or mind-clones; always = every concrete deliverable goes through it. A project's own choice is kept in its .nirvana/project.yaml (also `nrv init --orchestrators`); a project with none follows the global one. Claude Code, Codex and Antigravity are told the mode in force as a session starts; a project's own choice also rewrites the engine's note in its AGENTS.md, CLAUDE.md and GEMINI.md, for every other runtime.",
     ["on-demand", "always"], { default: "on-demand", manifest: "orchestration_mode" }),
   "orchestrator.decisions": enumSetting("orchestrator.decisions",
     "Who settles an open point of a request: ask (default) = the orchestrator may ask the user what a professional default does not settle; auto = it asks nothing, decides every open point itself and reports each decision with its reason. Meant to be set per project.",
@@ -475,28 +475,30 @@ export const SETTINGS = {
   "baselines.per_handoff_usd": numberSetting("baselines.per_handoff_usd",
     "Estimated cost per handoff.", { default: 0.05, type: nonNegative, expects: "number >= 0 (USD)" }),
 
-  // Three values, and the old two keep their meaning: `true` judges every gateable
-  // file, `false` keeps the offline heuristics only. `reports` (the default)
-  // judges the text deliverables (.md, .txt, .html), the reports and research
-  // whose content the heuristics cannot check against the brief, and leaves
-  // code, images and data files to their heuristic rubrics.
+  // How the judge looks at the finished work. `reports` (the default) reads the
+  // text deliverables (.md, .txt, .html), the reports and research whose content
+  // the heuristics cannot check against the brief, and leaves code, images and
+  // data files to their heuristic rubrics. `visual` looks at what a person sees:
+  // images, PDFs and pictures of each HTML page. `true` does both, on every
+  // gateable file. `false` keeps the offline heuristics only.
   "quality_gate.judge_enabled": {
     key: "quality_gate.judge_enabled", kind: "enum",
     // A YAML `true`/`false` written before this key had three values is still
     // valid and reads as the matching word, so every value has one spelling.
     // `off` is accepted as a spelling of `false`, the way the judge is turned off.
-    type: z.union([z.boolean(), z.enum(["reports", "true", "false", "off"])])
-      .transform((v) => (v === true ? "true" : v === false || v === "off" ? "false" : v)) as unknown as z.ZodType<"reports" | "true" | "false">,
-    default: "reports", options: ["reports", "true", "false"], scopes: ["global", "project"],
-    description: "Quality gate LLM judge, on the session's runtime (execution.default_runtime when there is no session; the run's with review.runtime same): reports (default) = judges text deliverables (.md, .txt, .html) against the brief and leaves the rest to the heuristics; true = judges everything the gate covers; false = offline heuristics only. Secret-leak and file-validity checks run either way.",
-    expects: "reports | true | false", env: "NIRVANA_JUDGE_ENABLED", secret: false,
+    type: z.union([z.boolean(), z.enum(["reports", "visual", "true", "false", "off"])])
+      .transform((v) => (v === true ? "true" : v === false || v === "off" ? "false" : v)) as unknown as z.ZodType<"reports" | "visual" | "true" | "false">,
+    default: "reports", options: ["reports", "visual", "true", "false"], scopes: ["global", "project"],
+    description: "The LLM judge of the finished work, on the session's runtime (execution.default_runtime when there is no session; the run's with review.runtime same). It judges once, when every part is ready, against what was asked. reports (default) = reads the text deliverables (.md, .txt, .html); visual = looks at images, PDFs and pictures of each HTML page; true = reads and looks, on everything the gate covers; false = offline heuristics only. Secret-leak and file-validity checks run either way.",
+    expects: "reports | visual | true | false", env: "NIRVANA_JUDGE_ENABLED", secret: false,
     fromEnv: (raw) => {
-      if (raw.trim().toLowerCase() === "reports") return "reports";
+      const named = raw.trim().toLowerCase();
+      if (named === "reports" || named === "visual") return named;
       const word = parseBooleanWord(raw);
       return word === null ? raw : word ? "true" : "false";
     },
     toEnv: (value) => value,
-  } as SettingSpec<"reports" | "true" | "false">,
+  } as SettingSpec<"reports" | "visual" | "true" | "false">,
   "quality_gate.html_layout": booleanSetting("quality_gate.html_layout",
     "Renders HTML deliverables in a headless browser at 360, 390, 768 and 1440px and sends back a page that scrolls sideways or hides its heading under a fixed navigation. Needs a Chromium-family browser and puppeteer-core in the shared store; without them the check is skipped.",
     { default: true, env: "NIRVANA_HTML_LAYOUT", fromEnv: (raw) => parseBooleanWord(raw) ?? raw }),

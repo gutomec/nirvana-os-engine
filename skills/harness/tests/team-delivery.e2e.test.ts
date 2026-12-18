@@ -175,12 +175,13 @@ function run(fx: ReturnType<typeof fixture>, args: string[], outputs: string) {
 }
 
 describe("a team member hands a squad's capability to the engine", () => {
-  test("the chain of a direct dispatch: program check, correction, gate, seal, one trace; no recursion; the same cost", () => {
+  test("the chain of a direct dispatch: program check, correction, seal, one trace; no recursion; the same cost", () => {
     const fx = fixture();
     const outputs = path.join(fx.project, "finance", "ledger");
     const args = memberCommand(fx.instructions, {
       "<squad>:<capability id>": "ledger:finance.close.execute",
       "<the part, in the request's words>": "Close October's books and state the total.",
+      "<the project folder's name>": "20261128-close",
       "<project folder>/<your area>/<squad>": outputs,
     });
     expect(args).toContain("--exec");
@@ -191,9 +192,9 @@ describe("a team member hands a squad's capability to the engine", () => {
     expect(member.pid).toBeTruthy();
     const memberCalls = calls(fx.capture);
 
-    // 1. The squad's program check ran, failed on 90, the worker corrected, the gate passed, the files are sealed.
+    // 1. The squad's program check ran, failed on 90, the worker corrected, the files are sealed. A part is not judged alone.
     const status = JSON.parse(fs.readFileSync(path.join(outputs, "_STATUS.json"), "utf8"));
-    expect(status.state).toBe("delivered");
+    expect(status).toMatchObject({ state: "delivered", gate: "skipped", part_of: "20261128-close" });
     expect(status.checks).toEqual([{ id: "totals_match", state: "pass", blocking: true }]);
     expect(status.sealed).toBe(true);
     expect(fs.readFileSync(path.join(outputs, "total.txt"), "utf8")).toBe("100");
@@ -204,7 +205,7 @@ describe("a team member hands a squad's capability to the engine", () => {
     const logs = auditFiles(fx.root).filter((f) => eventsOf(f).some((e) => e.trace_id === member.pid));
     expect(logs.length).toBe(1);
     const chain = eventsOf(logs[0]).filter((e) => e.trace_id === member.pid).map((e) => e.event);
-    for (const name of ["dispatch_squad", "x_program_checks", "gate_passed", "x_delivery_sealed", "delivered"]) expect(chain, name).toContain(name);
+    for (const name of ["dispatch_squad", "x_program_checks", "x_part_ready", "x_delivery_sealed", "delivered"]) expect(chain, name).toContain(name);
     const traces = new Set(eventsOf(logs[0]).filter((e) => e.event === "dispatch_squad").map((e) => e.trace_id));
     expect([...traces]).toEqual([member.pid]);
 

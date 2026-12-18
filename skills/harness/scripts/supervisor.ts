@@ -692,6 +692,8 @@ function baseDeliveryArgs(h: LedgerHandle, row: RunRow, brief: string, outputsRo
     projectRoot: metaStr(meta, "project_root") ?? outputsRoot,
     workingDir: reviseCwdFor(meta),
     config: lazyConfig().loadHarnessConfig(),
+    // A part of a larger work stays one: the work is judged once, whole.
+    ...(metaStr(meta, "part_of") ? { partOf: metaStr(meta, "part_of") } : {}),
     ledger: { handle: h, runId: row.run_id },
     audit: (event, payload) => emitAudit(event, payload, row),
   };

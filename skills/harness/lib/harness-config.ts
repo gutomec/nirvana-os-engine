@@ -52,19 +52,25 @@ export type DenseRoutingMode = "off" | "fallback";
  *                                nothing is dispatched at all. */
 export type RouterFailurePolicy = "agent-x-only" | "fail";
 
-/** Where the LLM judge runs: nowhere, on text deliverables, or on every gateable file. */
-export type JudgeScope = "off" | "reports" | "all";
+/** How the LLM judge looks at the work: not at all, reading the text
+ *  deliverables, looking at what a person sees, or both on every gateable file. */
+export type JudgeScope = "off" | "reports" | "visual" | "all";
+
+/** The words a run or a person uses for it (`--look`), and the setting's value for each. */
+export const LOOKS = { text: "reports", visual: "visual", full: "true" } as const;
+export type Look = keyof typeof LOOKS;
+export const isLook = (value: unknown): value is Look => typeof value === "string" && Object.hasOwn(LOOKS, value);
 
 /** `quality_gate.judge_enabled` as a scope. `true`/`false` keep their meaning. */
 export function judgeScope(value: unknown): JudgeScope {
   if (value === true || value === "true") return "all";
-  if (value === "reports") return "reports";
+  if (value === "reports" || value === "visual") return value;
   return "off";
 }
 
 export interface QualityGateConfig {
-  /** "reports" | "true" | "false" from the settings; a boolean when code builds the config. */
-  judge_enabled: boolean | "reports" | "true" | "false";
+  /** "reports" | "visual" | "true" | "false" from the settings; a boolean when code builds the config. */
+  judge_enabled: boolean | "reports" | "visual" | "true" | "false";
   max_revisions: number;
   escalate_after: number;
   rubric_fallback: string;

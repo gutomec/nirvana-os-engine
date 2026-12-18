@@ -119,6 +119,8 @@ describe("multi-target dispatch adapters", () => {
     expect(flag(captured, "--project")).toBe(setup.projectId);
     expect(isAbsolute(flag(captured, "--outputs-root")!)).toBeTrue();
     expect(flag(captured, "--outputs-root")).toBe(join(setup.workspaceRoot, "businesses", "business-a", "outputs"));
+    // The plan is one work: no node of it is judged alone.
+    expect(flag(captured, "--part-of")).toBe("trace-multi");
     expect(flag(captured, "--runtime")).toBe("codex");
     expect(captured.argv).not.toContain("--max-budget");
     expect(captured.argv.some((item) => item.startsWith("--execution-mode") || item.startsWith("--gauntlet-intensity"))).toBeFalse();

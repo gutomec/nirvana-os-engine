@@ -174,7 +174,7 @@ Codex has granular hooks (feature `hooks`, stable, on).
 
 **Blocking:** `PreToolUse` denies with `hookSpecificOutput.permissionDecision: "deny"` or exit 2; `UserPromptSubmit` blocks with `decision: "block"` or exit 2; `PostToolUse` cannot undo a call, only replace its result with feedback; `async` handlers never block.
 
-**What Nirvana installs:** `PreToolUse` and `PostToolUse` groups in `~/.codex/hooks.json`, matcher `Bash|apply_patch`, async command handlers running `audit-emit-from-hook.ts`, with the trust records written by `skills/_shared/lib/codex-hooks.ts`. MCP tool calls are not matched today.
+**What Nirvana installs:** `PreToolUse` and `PostToolUse` groups in `~/.codex/hooks.json`, matcher `Bash|apply_patch`, async command handlers running `audit-emit-from-hook.ts`, and a `SessionStart` group running `gemini-session-start.ts --session codex`, which tells the session when to use Nirvana where `AGENTS.md` says another mode than the one in force (`orchestrator.mode`); the trust records of all three are written by `skills/_shared/lib/codex-hooks.ts`. MCP tool calls are not matched today.
 
 ---
 

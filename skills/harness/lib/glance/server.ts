@@ -48,6 +48,7 @@ import { paths, invalidatePathsCache, overridePath } from "../../../_shared/lib/
 import { readEnvFile, writeEnvFile, setVar, deleteVar, getVar, toMap } from "../../../_shared/lib/env-file.ts";
 import { CONFIG_SCHEMA, getField, isEditableKey, maskSecret } from "./config-schema.ts";
 import { manifestChoice } from "../../../_shared/lib/project-root.js";
+import { followSettingChange } from "../../../_shared/lib/project-contract.ts";
 import {
   SETTINGS_SCHEMA, SettingsError, engineConfigPath, globalConfigPath, projectConfigPath,
   requireSpec, resolveAllSettings, resolveSetting, setSetting, settingInfo, unsetSetting,
@@ -759,6 +760,7 @@ export async function startServer(opts: ServerOptions) {
             try {
               const options = { ...settingsResolveOptions(), scope, audit: settingsAudit };
               const change = req.method === "PUT" ? setSetting(key, body.value, options) : unsetSetting(key, options);
+              followSettingChange(change);
               return json({ ...change, effective: settingValueView(resolveSetting(key, settingsResolveOptions())) });
             } catch (error) { return settingsProblem(error); }
           });

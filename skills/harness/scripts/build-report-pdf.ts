@@ -214,7 +214,7 @@ function render(): { ok: boolean; engine: string; error?: string } {
   // Chrome fallback.
   const chrome = findChrome();
   if (chrome) {
-    const r = spawnSync(chrome, ["--headless=new", "--disable-gpu", "--no-pdf-header-footer", `--print-to-pdf=${path.resolve(outputPdf)}`, tmpHtml], { windowsHide: true, encoding: "utf8" });
+    const r = spawnSync(chrome, ["--headless=new", "--use-mock-keychain", "--password-store=basic", "--disable-gpu", "--no-pdf-header-footer", `--print-to-pdf=${path.resolve(outputPdf)}`, tmpHtml], { windowsHide: true, encoding: "utf8" });
     if (r.status === 0 && fs.existsSync(outputPdf)) return { ok: true, engine: "chrome" };
     return { ok: false, engine: "chrome", error: r.stderr || "chrome print failed" };
   }

@@ -17,6 +17,7 @@ import { compileMember, loadTeam, sharedRules, teamFileOf, type TeamLibrary } fr
 import { deliveryFiles } from "../lib/team-cost.ts";
 import { askHermesBot, hermesResumesOneShot } from "../lib/hermes-bots.ts";
 import { fitField, ORCA_OFFER_LIMITS, orcaOffer, orcaTeamStatus, shellArg, syncOrcaTeam } from "../lib/orca-team.ts";
+import { openPart, workFolder, writeJson } from "../../harness/lib/work-record.ts";
 import { writeFakeCli } from "../../harness/tests/helpers/fake-cli.ts";
 
 const SKILLS = path.resolve(import.meta.dir, "..", "..");
@@ -195,7 +196,7 @@ describe("the team instructions", () => {
   test("the orchestrator's last step is nrv team finish", () => {
     const { spec } = team("rules");
     const boss = compileMember(spec, spec.members[0], { host: "hermes", lib });
-    expect(boss).toContain("7. **Finish.**");
+    expect(boss).toContain("8. **Finish.**");
     expect(boss).toContain("nrv team finish --team rules <project folder>");
     expect(compileMember(spec, spec.members[1], { host: "hermes", lib })).not.toContain("nrv team finish");
   });
@@ -276,6 +277,26 @@ describe("nrv team finish", () => {
     expect(missing.stderr).not.toContain("landing.md");
     expect(callLog().filter((c) => c.argv[0] === "send")).toEqual([]);
     expect(fs.existsSync(path.join(folder, "_COST.json"))).toBe(false);
+  });
+
+  test("the parts its squads delivered are judged together before it is delivered", async () => {
+    const { spec, dir } = team("finish-judged");
+    const folder = path.join(spec.output_root, "20261218-brand");
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, "copy.md"), "copy\n");
+    fs.writeFileSync(path.join(folder, "delivery.md"), "# Delivery\n- `copy.md`\n");
+    const project = path.join(root, "judged-project");
+    fs.mkdirSync(path.join(project, ".nirvana"), { recursive: true });
+    fs.writeFileSync(path.join(project, ".nirvana", "project.yaml"), "name: judged\n");
+    const judgment = workFolder("20261218-brand", project);
+    const finish = () => teamCli(["finish", folder, "--dir", dir], project);
+    openPart(judgment, { project: "p", run_id: null, outputs_root: folder, project_root: folder, workers: [{ kind: "squad", slug: "copy", dir: folder, session_file: null }], brief: "Write the copy." });
+    const early = await finish();
+    expect(early.status).toBe(1);
+    expect(early.stderr).toContain(`nrv work judge 20261218-brand --request-file ${path.join(folder, "brief.md")}`);
+    writeJson(path.join(judgment, "work.json"), { last: { state: "delivered", gate: "pass", at: new Date().toISOString() } });
+    const r = await finish();
+    expect(r.status, r.stdout + r.stderr).toBe(0);
   });
 
   test("a complete delivery: cost written, desktop notice, hermes send and the OpenBot routine", async () => {

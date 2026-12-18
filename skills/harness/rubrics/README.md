@@ -42,10 +42,13 @@ Whether the deliverable does what the brief asked, and whether what is in it is 
 
 ## When the judge runs
 
-`quality_gate.judge_enabled` has three values:
+Once, at the end of the whole work. A run that is one part of a larger work (`--part-of <work>`, a node of a multi-target plan, or a run started inside another) gets only the automatic checks; `nrv work judge <work>` then reads every part together (`lib/work-judge.ts`), with the instructions of `lib/judge.ts` and none of these rubrics, and sends each problem to the session that made it.
 
-- `reports` (default, and the `balanced` and `max` profiles): the judge evaluates the text deliverables (`.md`, `.txt`, `.html`) against the brief; code, images and data stay on the heuristic rubrics.
-- `true`: the judge evaluates every file the gate covers.
+`quality_gate.judge_enabled` says how it looks, and `--look text|visual|full` says it for one work:
+
+- `reports` (default, and the `balanced` profile): the judge reads the text deliverables (`.md`, `.txt`, `.html`) against the brief; code, images and data stay on the heuristic rubrics.
+- `visual`: it looks at what a person sees: pages, pictured on a computer and on a phone (`lib/page-shots.ts`), pictures, PDFs, slides and documents. Text files are not read.
+- `true` (the `max` profile): it reads and looks at every file the gate covers.
 - `false` (the `economy` profile): offline heuristics only.
 
 The judge's runtime (`judge.ts` `resolveJudgePreferredRuntime`), skipping one that is not installed: `NIRVANA_AGENT_RUNTIME`; the run's runtime when `review.runtime` is `same` (the delivery pipeline hands it to the gate as `NIRVANA_RUNTIME`); a runtime the brief names, or a `USE_*` rule; then the session's runtime, `execution.default_runtime` and the run's runtime, in that order, moved by a `NOT_USE_*` rule that matches the brief; and with none of them, the first CLI on PATH. A judge call only answers: no tool on claude, the read-only sandbox on codex, plan mode on agy.
@@ -56,7 +59,7 @@ The file's extension picks the rubric family first (code, image, text, or text a
 
 `secret-leak` and the extension's validity rubric (`json-valid`, `html-valid`, `yaml-valid`, `pdf-valid`, `brief-fidelity` for images) run on every file whichever mode judges it: a judge verdict never replaces them. The delivery pipeline counts a failure among them, or a `high` critique item from the judge, as serious: it gets up to three correction rounds beyond `quality_gate.max_revisions` and is withheld if it stays. Any other failure ships with `_QA-RESERVATIONS.md` once the corrections are spent.
 
-1. To change the mode: `nrv config set quality_gate.judge_enabled <reports|true|false>`.
+1. To change the mode: `nrv config set quality_gate.judge_enabled <reports|visual|true|false>`.
 2. The delivery pipeline (`lib/delivery-pipeline.ts`) calls the gate with the run's brief.
 3. Run `bun test skills/harness/tests/` to confirm 100%.
 4. Monitor the audit log for the new events:

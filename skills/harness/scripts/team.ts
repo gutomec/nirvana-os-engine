@@ -36,6 +36,8 @@ import { runOpenBotRoutine } from "../../_shared/lib/openbot-call.ts";
 import { orcaBotAt } from "../../_shared/lib/orca-bots.ts";
 import { orcaTeamStatus, readOrcaOffers, recordOrcaOffers, releaseOrcaTeam, syncOrcaTeam } from "../../_shared/lib/orca-team.ts";
 import { showNotice } from "../lib/finish-notice.ts";
+import { findWork, judgedSince } from "../lib/work-record.ts";
+import { resolveProjectRoot } from "../../_shared/lib/project-root.js";
 
 const USAGE = [
   "usage: nrv team <command> [--team <slug> | --dir <folder>]",
@@ -380,6 +382,15 @@ async function finish(project: string | undefined): Promise<void> {
     for (const f of absent) console.error(`  - missing: ${f}`);
     console.error("Write them, or correct their paths in delivery.md, then run this again.");
     process.exit(EXIT.FAILURES);
+  }
+  // The squads' parts of the project are judged together, once, before it is delivered.
+  const work = path.basename(folder);
+  const judgment = findWork(work, resolveProjectRoot());
+  if (judgment && !judgedSince(judgment)) {
+    fail([
+      `team finish: the parts the squads delivered were not judged yet. Nothing was sent.`,
+      `Run \`nrv work judge ${work} --request-file ${path.join(folder, "brief.md")}\`, then this again.`,
+    ].join("\n"));
   }
   const { c, file } = writeTeamCost(spec, folder);
   const text = [

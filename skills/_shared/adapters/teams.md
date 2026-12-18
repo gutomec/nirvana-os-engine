@@ -119,13 +119,17 @@ A part of the work that is a capability of an installed squad is handed to the
 engine, and the member does not do it again:
 
 ```
-nrv dispatch --squad=<squad>:<capability id> "<the part>" --exec --outputs-root <project folder>/<area>/<squad>
+nrv dispatch --squad=<squad>:<capability id> "<the part>" --exec --part-of <the project folder's name> --outputs-root <project folder>/<area>/<squad>
 ```
 
 That run is the same as a direct dispatch of the part: the explicit capability
 skips the router, the squad's program checks run and their findings go back to
-its worker, the gate decides, the files are sealed (`_SEAL.json`) and the
-whole chain is one audit trace, named by the project id the command prints. The
+its worker, the files are sealed (`_SEAL.json`) and the whole chain is one audit
+trace, named by the project id the command prints. `--part-of` makes it a part of
+the project's work, so no judge looks at it alone: once every part has ended, the
+orchestrator runs `nrv work judge <the project folder's name> --request-file
+<project folder>/brief.md`, which judges all the squads' parts together and sends
+each problem to the session that made it. The
 member reads `_STATUS.json` in that folder and answers with the folder, the
 state and the project id; the orchestrator lists each such part in
 `delivery.md`. A correction is `nrv revise <project id>`.
@@ -305,7 +309,8 @@ own folder, `nrv team sync` picks Orca without `--host`.
 The orchestrator's last step, written in its instructions since 0.18.10, is
 `nrv team finish --team <slug> <project folder>`. It refuses, exit 1, when
 `delivery.md` is missing, lists no file, or lists a file that does not exist,
-and names each missing one; nothing is sent then. Otherwise it runs the cost of
+and names each missing one, and when the squads' parts of the project were not
+judged together yet (§3a); nothing is sent then. Otherwise it runs the cost of
 §4c (`_COST.json`, `x_team_cost`) and tells the person:
 
 - a desktop notification, through the same path as a dispatch's finish notice

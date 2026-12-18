@@ -46,7 +46,7 @@ function settingProblems(text: string, criteria: Criterion[]): string[] {
   if (resolveSetting("execution.visual_checks").value) return [];
   const out = criteria
     .filter((c) => VISUAL_EVIDENCE.test(c.description))
-    .map((c) => `"Done when" ${c.id} asks for visual evidence, but execution.visual_checks is off: workers take no screenshots and drive no GUI, so the gate cannot pass it. Drop it, or turn the setting on (nrv config set execution.visual_checks true --project) if the user asked for visual review.`);
+    .map((c) => `"Done when" ${c.id} asks for visual evidence, but execution.visual_checks is off: workers take no screenshots and drive no GUI, so the gate cannot pass it. Drop it. If the user asked for the work to be looked at, pass --look visual (or full) to the dispatch, or to nrv work judge when the work has several parts: the judge looks at it once, at the end.`);
   if (/visual_checks/.test(text)) out.push("The brief mentions execution.visual_checks: a brief does not change settings. Remove the mention; if the user asked, change the setting with nrv config set.");
   return out;
 }

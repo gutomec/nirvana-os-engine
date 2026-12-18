@@ -337,7 +337,9 @@ Read ${instructionFile} before producing anything: it names the upstream summari
     else if (adapterInput.target.kind === "squad") command.push("--squad", adapterInput.target.id);
     else command.push("--agent-x");
     command.push("--brief-file", briefFile, "--exec", "--project", input.projectId,
-      "--run-id", nodeRunId(input.projectId, adapterInput.nodeId, adapterInput.attempt), "--outputs-root", outputsDir);
+      "--run-id", nodeRunId(input.projectId, adapterInput.nodeId, adapterInput.attempt), "--outputs-root", outputsDir,
+      // One plan is one work: its nodes are judged together, at the end (multi-target.ts).
+      "--part-of", input.projectId);
     if (input.runtime) command.push("--runtime", input.runtime);
     const budgets = [adapterInput.mode === "gauntlet" ? adapterInput.grantedCostUsd : NaN, input.budgetUsd?.[adapterInput.nodeId] ?? NaN]
       .filter((value) => Number.isFinite(value) && value > 0);
