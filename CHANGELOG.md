@@ -19,7 +19,7 @@ Every skill the work needs reaches the agent that does it, whole and by path, on
 - **A revision can bring a new skill.** "Now add a voice-over" weighs the catalog again for that change. `nrv revise` takes `--skill`, `--skills` and `--no-auto-skills`, and the MCP `revise` tool takes `skills`. A correction of the judge only brings back what was there.
 - **The reviewer knows the skills.** It is told which ones the work followed, so it does not ask to undo what they direct. The quality judge still holds the delivery to the request alone.
 - **Which skills were opened.** `x_run_skills_used` in the audit lists the skills the agent opened and the ones it did not, on any runtime; where the disk does not keep the time of a reading, it says so.
-- **On macOS, a click on a notice opens the work's folder.** The notices belonged to Script Editor, so a click opened that program. They now come from a small app called Nirvana, built on the machine with what every Mac has, in `~/.nirvana/state/notice`. macOS asks once whether Nirvana may show notices; until the answer, the first five also come the old way. Later, the choice is in System Settings → Notifications.
+- **On macOS, a click on a notice opens the work's folder.** The notices belonged to Script Editor, so a click opened that program. They now come from a small app called Nirvana, built on the machine with what every Mac has, in `~/.nirvana/state/notice`. macOS asks once whether Nirvana may show notices; the first notice also comes the old way, so it is not lost while you answer. Later, the choice is in System Settings → Notifications.
 
 ## 0.19.41 — 2026-12-18
 

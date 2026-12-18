@@ -4,8 +4,9 @@
 // program. This one belongs to Nirvana, and a click opens the folder of the work in Finder. The app is built on the
 // machine, once, with what every Mac has (osacompile, sips, plutil, codesign), in the engine's own state folder.
 //
-// macOS asks the person once whether Nirvana may show notices. Until the answer, the first ones also go the old way,
-// so none is lost; after a few, silence is taken for a no.
+// macOS asks the person once whether Nirvana may show notices, so the first one also goes the old way: none is lost
+// while they read the question. Whether a notice was really shown cannot be asked here: macOS 27 says no of the ones
+// on the screen too (`presented`), and the newer API answers on another thread, which ends a script's app.
 //
 // Run as a program: `bun mac-notice.ts <title> <body> [folder]`. The text reaches the app as arguments, never as script.
 
@@ -18,7 +19,7 @@ import { fileURLToPath } from "node:url";
 
 const SELF = fileURLToPath(import.meta.url);
 const ICON = path.join(path.dirname(SELF), "..", "assets", "notice-icon.png");
-export const NOTICE_BUNDLE_ID = "sh.squads.nirvana.notice";
+export const NOTICE_BUNDLE_ID = "sh.squads.nirvana.notices";
 
 /** The old way: the text is read from argv. */
 const OSASCRIPT = ["on run argv", "display notification (item 2 of argv) with title (item 1 of argv)", "end run"];
@@ -26,7 +27,6 @@ export const osascriptArgs = (title: string, body: string): string[] => [...OSAS
 
 /** The app. A click starts it again, with no arguments, and macOS hands it the notice that was clicked. */
 export const NOTICE_APP_SOURCE = `ObjC.import("AppKit");
-const FIRST_NOTICES = 5;
 const center = $.NSUserNotificationCenter.defaultUserNotificationCenter;
 const kept = $.NSUserDefaults.standardUserDefaults;
 const wait = seconds => $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(seconds));
@@ -54,21 +54,10 @@ function run() {
   notice.informativeText = body;
   if (folder) notice.userInfo = $({ folder: folder });
   center.deliverNotification(notice);
-  for (let i = 0; i < 6 && !shown(title); i++) wait(0.5);
-  if (shown(title)) { kept.setBoolForKey(true, "shown"); return; }
-  const tries = Number(kept.integerForKey("unseen"));
-  if (kept.boolForKey("shown") || tries >= FIRST_NOTICES) return;
-  kept.setIntegerForKey(tries + 1, "unseen");
-  center.removeDeliveredNotification(notice);
+  wait(1);
+  if (kept.boolForKey("asked")) return;
+  kept.setBoolForKey(true, "asked");
   $.NSTask.launchedTaskWithLaunchPathArguments("/usr/bin/osascript", $(${JSON.stringify(OSASCRIPT.flatMap(line => ["-e", line]))}.concat([title, body])));
-}
-function shown(title) {
-  const all = center.deliveredNotifications;
-  for (let i = 0; i < all.count; i++) {
-    const one = all.objectAtIndex(i);
-    if (ObjC.unwrap(one.title) === title && one.presented) return true;
-  }
-  return false;
 }
 `;
 
@@ -84,7 +73,7 @@ export function ensureNoticeApp(dir: string): string | null {
   const app = path.join(dir, "Nirvana.app");
   const stampFile = path.join(dir, "built-from");
   const icon = fs.existsSync(ICON) ? fs.readFileSync(ICON) : null;
-  const stamp = createHash("sha256").update(NOTICE_APP_SOURCE).update(icon ?? "").digest("hex");
+  const stamp = createHash("sha256").update(NOTICE_BUNDLE_ID).update(NOTICE_APP_SOURCE).update(icon ?? "").digest("hex");
   try { if (fs.existsSync(app) && fs.readFileSync(stampFile, "utf8") === stamp) return app; } catch { /* built again below */ }
   let work: string | null = null;
   try {
