@@ -14,9 +14,10 @@ you installed there is still loaded for each worker, and the skills a run needs 
 2. **A run picks its skills.** See the order below.
 3. **The worker reads them by path.** The chosen skills are copied, checked against their digest, to
    `~/.nirvana/state/run-skills/<project>/`, outside the project and outside every runtime's configuration. The
-   worker's directive lists each `SKILL.md` and tells it to follow them as if installed. The copies are removed when
-   the dispatch ends; the pins stay in `~/.nirvana/state/run-skills/<project>.json` and in the audit
-   (`x_run_skills`), and `nrv revise` brings the same skills back.
+   worker's directive gives the path of each `SKILL.md` with its description whole, never its content, and tells the
+   runtime to treat them as skills of its own. Nothing is cut and none is left for later: every skill chosen goes. The
+   copies are removed when the dispatch ends; the pins stay in `~/.nirvana/state/run-skills/<project>.json` and in the
+   audit (`x_run_skills`), and `nrv revise` brings the same skills back.
 
 ## Which skills a run brings
 
@@ -26,12 +27,18 @@ In this order of authority:
 |---|---|---|
 | The request | `nrv dispatch … --skill <spec>` (repeatable), the `skills` argument of the MCP `dispatch` tool | Always wins. A name the catalog does not have is looked up on skills.sh by that exact name, added to the catalog (imported and triaged, `added_by.via` = `run import`) and used from there. |
 | The target | `skills:` in `squad.yaml`, in `business.yaml`, or in a seat's front matter (`employees/*.md`) | Catalog ids or sources. A pack can reference third-party skills this way without copying them. A name the catalog lacks is left out with a note and **never** looked up on skills.sh: anyone can publish a skill under the name a pack declares. |
-| The engine | `skills.select`, `skills.source`, `skills.trust` | One answer-only model call over the catalog's cards, only when there is something to pick from. |
+| The engine | `skills.select`, `skills.source`, `skills.trust` | One answer-only model call over the catalog's cards, the request and what the squad or business says it does, all whole, only when there is something to pick from. It picks every skill the work needs, with no ceiling on how many (0.19.42). |
 
 A `<spec>` is a catalog id, `owner/repo[/path]` on GitHub, `owner/repo#name`, a GitHub tree URL, a git URL or a local
 folder. Any git source can end in `@<sha>` (the full 40-character commit), as in `owner/repo/path@<sha>#name`: it is
 fetched at exactly that commit (`git init` + `git fetch --depth 1 <url> <sha>`) and gives the same files every time.
 A skill brought from a source for one run is never kept in the catalog; `nrv skill add` keeps one.
+
+### Skills that point to each other
+
+A set of skills is often written as one: `../video-core/rules.md`, in the files of `video`, is a path to another skill.
+One that is chosen brings the ones of the catalog its files point to that way, and those bring theirs, so every path
+leads somewhere (0.19.42). The triage holds for each: one that the policy does not take is left out with a note.
 
 ### Findings to review
 
@@ -45,10 +52,21 @@ A skill from a source whose triage is `review` comes in only when someone chose 
 
 ### Revisions
 
+A revision brings back the skills the run had. A person's change may need one it did not ("now add a voice-over"): the
+engine weighs the catalog again for the change, with `skills.select`, and what it picks stays with the run (0.19.42).
+`--skill <spec>` names one, and `--no-auto-skills` skips the pick. A correction of the judge, and the resume of an
+interrupted run, only bring back what was there.
+
 `nrv revise` fetches a source skill at the commit the run read (recorded as `commit` in its pin) and compares the
 digest with the run's. A source that no longer gives the same files (a folder that changed, a commit that is gone) is
 left out with a note; pin a commit to keep it fixed. A catalog skill that changed comes in its current copy, with a note;
 one quarantined since the run is left out.
+
+### The reviewer
+
+The second review of a business's delivery is told which skills the work followed, and that what they direct is a choice
+of the work, not something to undo; the brief wins over a skill where they disagree (0.19.42). The quality judge is not
+told: it holds the delivery to the request alone.
 
 ### The run's skill report
 
@@ -56,8 +74,8 @@ Each run records every skill it weighed in `considered`, loaded or left out, wit
 
 | `reason` | Loaded | Meaning |
 |---|---|---|
-| `requested`, `declared`, `picked`, `restored` | yes | The request named it, the target declares it, the engine's pick chose it, a revision brought it back. |
-| `cap` | no | The engine's pick chose it past the slots `skills.select` gives (2 for `fill`, N for `top:N`). |
+| `requested`, `declared`, `picked`, `companion`, `restored` | yes | The request named it, the target declares it, the engine's pick chose it, another skill of the run points to it (`detail` says which), a revision brought it back. |
+| `cap` | no | A second one from skills.sh: the engine brings one per run from there. |
 | `low_fit` | no | Offered to the engine's pick and not chosen. |
 | `triage` | no | Quarantined, or findings to review that the policy does not take. |
 | `not_found` | no | Neither in the catalog nor (for a request) on skills.sh. |
@@ -67,16 +85,21 @@ Each run records every skill it weighed in `considered`, loaded or left out, wit
 Each entry is `{id, from, loaded, reason, detail?}`, with `from` one of `request`, `declared`, `catalog`, `registry`,
 `revision`.
 
+When the run ends, `x_run_skills_used` says which of its skills the worker opened: `{known, opened, not_opened}`, lists of
+ids. It is read from the time each run's own copy of `SKILL.md` was last read, so it holds on every runtime; a disk that
+does not keep that time gives `known: false` (0.19.42).
+
 ## Settings
 
 | Key | Values | Default |
 |---|---|---|
-| `skills.select` | `declared` (only listed ones), `fill` (plus up to two for what they leave uncovered), `top:N` (the N best, 1 to 5), `off` (none, except what the request names) | `fill` |
+| `skills.select` | `auto` (the listed ones, plus every one the work needs), `declared` (only listed ones), `off` (none, except what the request names) | `auto` |
 | `skills.source` | `declared` (the engine picks nothing), `catalog`, `registry` (the catalog, then skills.sh) | `catalog` |
 | `skills.trust` | `ok` (the engine picks only skills with no triage finding), `review` (findings to look at are accepted) | `ok` |
 
-The profiles set them: `economy` = declared / declared, `balanced` = fill / catalog, `max` = top:3 / registry. For one
-run, `--skills=<mode>` overrides `skills.select` and `--no-auto-skills` equals `--skills=declared`.
+The profiles set them: `economy` = declared / declared, `balanced` = auto / catalog, `max` = auto / registry. For one
+run, `--skills=<mode>` overrides `skills.select` and `--no-auto-skills` equals `--skills=declared`. Until 0.19.41 the pick
+had a ceiling, `fill` (two) or `top:N`: a setting or a flag that still says so is read as `auto`.
 
 A quarantined skill (an instruction to ignore other instructions, to hide something from the user, or to send
 credentials over the network) is never used until the person reads what was found (`nrv skill show <id>`) and releases
@@ -134,6 +157,7 @@ writes when `skills.source` is `registry`. The request itself never does. Import
 | `nrv skill remove <id> [--json]` | Take it out of the catalog |
 | `nrv skill search "<keywords>" [--json]` | The catalog, then skills.sh |
 | `nrv dispatch … --skill <spec> [--skills <mode>] [--no-auto-skills]` | A run with these skills |
+| `nrv revise … --skill <spec> [--skills <mode>] [--no-auto-skills]` | A revision with these skills, besides the ones the run had |
 
 ## For host apps and agents
 
@@ -155,8 +179,8 @@ Everything above is reachable without a terminal.
   `nrv config explain <key>`.
 - **MCP.** The `nirvana` server (`nrv mcp`) has `skill_search` (keywords, `registry: true` to add skills.sh),
   `skill_get` (copies one skill to `~/.nirvana/state/session-skills/<id>/` and returns its path and `SKILL.md`, for a
-  session to follow without installing it), and `dispatch` takes `skills` (a list of specs) and `skills_mode`.
+  session to follow without installing it), and `dispatch` takes `skills` (a list of specs) and `skills_mode`; `revise` takes `skills`.
 - **Audit.** `x_run_skills` in the run's trace: `select`, `source`, `trust`, `skills` (each with `id`, `version`,
   `digest`, `catalog` (`atlas`, `nirvana`, `run`), `source`, `triage`, `chosen_by` (`request`, `declared`, `auto`),
   and `commit` for a git source), `considered` (every skill weighed, see the report above), `left_out` (the ones of
-  `considered` not loaded), `notes` and `cost_usd` of the engine's pick. Nirvana Desktop reads it for a run's skills.
+  `considered` not loaded), `notes` and `cost_usd` of the engine's pick; a revision writes its own, with `revision: true`. Nirvana Desktop reads it for a run's skills.

@@ -395,8 +395,12 @@ export const SETTINGS = {
     { default: 0, type: nonNegativeInt, expects: "integer >= 0 (tokens); 0 = no ceiling" }),
 
   "skills.select": enumSetting("skills.select",
-    "Which Agent Skills a dispatch brings besides the ones the request names: declared = only those its business or squad lists; fill = those, plus up to two from the catalog for the parts of the work none of them covers; top:N = the N best for the work, listed or not; off = none (a skill the request names still comes).",
-    ["declared", "fill", "top:1", "top:2", "top:3", "top:4", "top:5", "off"], { default: "fill", env: "NIRVANA_SKILLS_SELECT" }),
+    "Which Agent Skills a dispatch brings besides the ones the request names: auto = those its business or squad lists, plus every one Nirvana finds the work needs, however many; declared = only the listed ones; off = none (a skill the request names still comes).",
+    ["auto", "declared", "off"], {
+      default: "auto", env: "NIRVANA_SKILLS_SELECT",
+      retired: Object.fromEntries(["fill", "top:1", "top:2", "top:3", "top:4", "top:5"].map(old =>
+        [old, { to: "auto" as const, why: "the pick has no ceiling: every skill the work needs comes" }])),
+    }),
   "skills.source": enumSetting("skills.source",
     "Where a skill the engine picks on its own may come from: declared = nowhere, only the listed ones; catalog = your skill catalog; registry = the catalog, and skills.sh when nothing there fits (a few keywords are sent to skills.sh). A skill the request names is looked up on skills.sh whenever the catalog does not have it.",
     ["declared", "catalog", "registry"], { default: "catalog", env: "NIRVANA_SKILLS_SOURCE" }),
@@ -435,7 +439,7 @@ export const SETTINGS = {
     }),
 
   "notify.on_finish": booleanSetting("notify.on_finish",
-    "Shows a desktop notification when `nrv dispatch` or `nrv revise` ends, naming the project, the final state and the deliverables folder; false turns it off.",
+    "Shows a desktop notification when `nrv dispatch` or `nrv revise` ends, naming the project, the final state and the deliverables folder, which a click opens on macOS; false turns it off.",
     { default: true, env: "NIRVANA_NOTIFY_ON_FINISH" }),
   // What a project sees and how its agents reach Nirvana: the project's own
   // choice is in its manifest, the one for every other project in the global

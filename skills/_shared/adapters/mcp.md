@@ -51,7 +51,7 @@ That answer is not an error: the agent calls `job_wait` again with the same
 | Tool | Does | Same as |
 |---|---|---|
 | `find` | The shortlist of businesses and squads (with capability ids) that fit a request. Read only. | `nrv find "<request>"` |
-| `dispatch` | `target` squad (`slug` = `<squad>:<capability id>` or `<squad>`), business (`slug` = the business) or auto (no slug); `request` verbatim; optional `outputs_root`; optional `skills` (Agent Skills for the run: catalog ids or sources) and `skills_mode` (`declared`, `fill`, `top:N`, `off`); optional `part_of`, the name of the larger work it is one part of, and `look` (`text`, `visual`, `full`), how the judge checks it. Returns the `job_id` at once. A request that starts with `-` goes in a brief file next to the job's log, unchanged. | `nrv dispatch … --exec --detach` |
+| `dispatch` | `target` squad (`slug` = `<squad>:<capability id>` or `<squad>`), business (`slug` = the business) or auto (no slug); `request` verbatim; optional `outputs_root`; optional `skills` (Agent Skills for the run: catalog ids or sources) and `skills_mode` (`auto`, `declared`, `off`); optional `part_of`, the name of the larger work it is one part of, and `look` (`text`, `visual`, `full`), how the judge checks it. Returns the `job_id` at once. A request that starts with `-` goes in a brief file next to the job's log, unchanged. | `nrv dispatch … --exec --detach` |
 | `skill_search` | Agent Skills in the person's catalog that match `keywords`; `registry: true` adds skills.sh (only the keywords leave the machine). Installs nothing. | `nrv skill search "<keywords>"` |
 | `skill_get` | Copies one skill (`id`: catalog id or source), checked against its digest, to `~/.nirvana/state/session-skills/<id>/` and returns its path and its `SKILL.md`, so the calling session follows it without installing it. Refuses a quarantined skill. | `nrv skill show <id>` |
 | `job_status` | Where a job is, without waiting. | `nrv job status <id>` |
@@ -59,7 +59,7 @@ That answer is not an error: the agent calls `job_wait` again with the same
 | `job_cancel` | End the job's process tree (`taskkill /T` on Windows) and close its run in the ledger. | `nrv job cancel <id>` |
 | `job_tell` | Tell a running job a change (`message`, and `brief` rewritten whole when what is delivered or its Done when changes). The worker reads it at its next step, in its own session, on Claude Code, Codex and Antigravity; the answer says whether it reaches the work before the end. The gate judges by the brief as it stands. | `nrv job tell <id> "<change>" [--brief-file <f>]` |
 | `job_list` | The newest jobs (`limit`, `status`). | `nrv job list` |
-| `revise` | `project` and `change`; a revision as a background job. | `nrv revise <project> "<change>"` |
+| `revise` | `project` and `change`, and `seat` when the change is about what one member of the run did; a revision as a background job. | `nrv revise <project> "<change>"` |
 | `work_judge` | Judge every part of a `work` together, once, when the last has ended (`request` verbatim, `look`, `drop`); each problem goes to the session that made it. A background job. | `nrv work judge <work> --request-file <f> --detach` |
 | `team_cost` | A team's project cost (`team` slug or `dir`, optional `project`); writes `_COST.json`. | `nrv team cost` |
 | `lessons_list` | The lessons revised runs proposed for the seats that worked (`status`: pending by default, accepted, rejected, all; optional `entity`). Read only. | `nrv lessons list --json` |

@@ -266,9 +266,10 @@ describe("the prompt", () => {
   test("the worker plans its seats and says which one it works as (nrv seat)", () => {
     const prompt = buildSoloPrompt({ ...baseArgs(), briefFile: "/b/brief.md" }, seats(), [], {});
     const section = prompt.slice(prompt.indexOf("## Seats"), prompt.indexOf("- `al-ceo`"));
-    expect(section).toContain("run `nrv seat plan <slug> ...` with them in the order you expect, before you work as the first");
-    expect(section).toContain("Each time you start working as a seat, open its file and run `nrv seat <slug>`");
-    expect(section).toContain("to return to a seat later, run `nrv seat <slug>` again");
+    expect(section).toContain("run `nrv seat plan <slug> ...` with the seats this request needs, in the order you expect");
+    expect(section).toContain('Before you write anything as a seat, open its file and run `nrv seat <slug> --did "<what the one before did>" --now "<what this one does>"`');
+    expect(section).toContain("again each time you return to one");
+    expect(section).toContain("a file counts for the seat at work when it is written");
   });
 
   test("with \"Done when\" items, the worker is told the exact _CLAIMS.json and their ids", () => {
@@ -287,7 +288,8 @@ describe("the prompt", () => {
 
   test("small: the prompt stays well under the ~10k-token seat prompts it replaces", () => {
     const prompt = buildSoloPrompt({ ...baseArgs(), briefFile: "/b/brief.md" }, seats(), [], {});
-    expect(prompt.length).toBeLessThan(4900);
+    // 0.19.42: 400 more characters, for what each seat did and does now, which the person follows live.
+    expect(prompt.length).toBeLessThan(5_200);
   });
 
   test("no squad picked: the prompt says how to find one without dispatching", () => {

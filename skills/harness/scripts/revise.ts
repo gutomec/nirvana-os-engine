@@ -40,6 +40,7 @@
 //   nrv revise <project_id> "<change request>"
 //   nrv revise --last [<business|squad|agent-x>] "<change>"   the newest run (of that worker)
 //   nrv revise <project_id> "<change>" --zip --max-budget=10 --timeout=20 --runtime=<rt>
+//   nrv revise <project_id> "<change>" --seat=<member>        to the member of the run's _TEAM.json whose work it is about
 //
 // Exit codes (SAME TABLE as dispatch.ts — BREAKING, see CHANGELOG):
 //   0 = revised + DELIVERED (gate pass, or with reservations for findings
@@ -87,6 +88,7 @@ import type { DispatchRole } from "../../_shared/lib/dispatch-depth.ts";
 import { loadHarnessConfig } from "../lib/harness-config.ts";
 import { harnessLogsDir } from "../../_shared/lib/log-paths.ts";
 import { scopeGuard } from "../../_shared/lib/scope-guard.ts";
+import { isRunFolder, readRoster, seatInstructions, startSeat } from "../../_shared/lib/run-seat.ts";
 import { stamp } from "../../_shared/lib/audit-provenance.ts";
 import { briefWorkDirs, workElsewhereRule } from "../../_shared/lib/brief-work-dirs.ts";
 import { briefWithRequest, doneWhenCriteria } from "../lib/work-brief.ts";
@@ -97,7 +99,7 @@ import { notifyFinish } from "../lib/finish-notice.ts";
 import { createJob, finishJob, JOB_ID_RE, noteJob, openJobStore, stateFromExit } from "../../_shared/lib/job-store.ts";
 import { JOB_ID_ENV } from "../lib/job-launch.ts";
 import { RUN_MODELS_ENV } from "../../_shared/lib/system-model.ts";
-import { removeCopiesOnExit, restoreRunSkills } from "../lib/run-skills.ts";
+import { closeSkillsOnExit, planRunSkills, restoreRunSkills, skillsPolicy, toPin } from "../lib/run-skills.ts";
 import { proposeLessons } from "../lib/seat-lessons.ts";
 import { seatsThatWorked } from "../../businesses/scripts/verify-deliverable.ts";
 
@@ -138,7 +140,7 @@ function arg(name: string): string | undefined {
 
 const SKILLS = process.env.NIRVANA_SKILLS_DIR || (fs.existsSync(path.join(os.homedir(), ".nirvana", "skills")) ? path.join(os.homedir(), ".nirvana", "skills") : path.join(os.homedir(), ".claude", "skills"));
 // Skip space-form value-flag values so they aren't mistaken for positionals.
-const VALUE_FLAGS = new Set(["--max-budget", "--timeout", "--runtime"]);
+const VALUE_FLAGS = new Set(["--max-budget", "--timeout", "--runtime", "--skill", "--skills", "--seat"]);
 const positional: string[] = [];
 {
   const argv = process.argv.slice(2);
@@ -175,7 +177,7 @@ if (wantLast && !lastPick && change) {
   process.exit(4);
 }
 if (!projectId || !change) {
-  console.error('Usage: nrv revise <project_id> "<change>" [--zip] [--max-budget=<usd>] [--timeout=<min>] [--runtime=<rt>] [--safe]');
+  console.error('Usage: nrv revise <project_id> "<change>" [--zip] [--max-budget=<usd>] [--timeout=<min>] [--runtime=<rt>] [--seat=<member>] [--skill <spec>] [--no-auto-skills] [--safe]');
   console.error('       nrv revise --last [<business|squad|agent-x>] "<change>"');
   process.exit(4);   // EXIT.INVALID_ARGS — 2 now means WITHHELD (see the table above)
 }
@@ -291,6 +293,15 @@ const metaStr = (key: string): string | null => {
   const v = meta[key] ?? session[key];
   return typeof v === "string" && v ? v : null;
 };
+// `--seat <member>`: the change is asked of one member of the run, the one whose work it is about. One session
+// plays them all, so it goes to that session, which starts the revision as that member, signed and measured as such.
+const seatFlag = arg("--seat");
+const roster = isRunFolder(session.workspace) ? readRoster(session.workspace) : null;
+const seat = seatFlag ? roster?.find(m => m.id === seatFlag) ?? null : null;
+if (seatFlag && !seat) {
+  console.error(c("red", roster ? `✗ --seat: '${seatFlag}' is not a member of this run; its members: ${roster.map(m => m.id).join(", ")}.` : `✗ --seat: the run '${projectId}' keeps no list of its members. Ask for the change without it.`));
+  process.exit(4);
+}
 // The runtime that owns the session: the conversation can be resumed only
 // there. The ledger's runtime is the fallback for a session that never named one.
 const sessionRuntime = ((session.runtime as string) || ledger?.row?.runtime || "") as Runtime;
@@ -468,8 +479,28 @@ const solo = role === "solo";
 // The user's USE_* rules, as the dispatch handed them to the worker.
 // With them, what kept failing this entity's gate in its recent runs.
 // The run's skills come back at the same paths: the dispatch removed its copies when it ended.
-const revisionSkills = await restoreRunSkills(projectId!, { cwd: projectRoot || process.cwd() });
-if (revisionSkills.skills.length) removeCopiesOnExit(projectId!);
+// A person's change may need one the run did not have ("now add a voice-over"): the engine weighs the catalog again for
+// the change, and what it picks stays with the run. A correction of the judge, or a resume, only brings back what was there.
+let revisionSkills = await restoreRunSkills(projectId!, { cwd: projectRoot || process.cwd() });
+{
+  const requested = process.argv.flatMap((a, i, all) => (a.startsWith("--skill=") ? a.slice(8).split(",") : a === "--skill" && all[i + 1] ? all[i + 1]!.split(",") : [])).map(v => v.trim()).filter(Boolean);
+  let policy = skillsPolicy(null, projectRoot);
+  try { policy = skillsPolicy(process.argv.includes("--no-auto-skills") ? "declared" : arg("--skills") ?? null, projectRoot); } catch (e) { console.error(c("yellow", `⚠ ${(e as Error).message}; the revision goes on with the configured skills`)); }
+  if (!correcting && process.env.NRV_IN_SWEEP !== "1") {
+    revisionSkills = await planRunSkills({
+      projectId: projectId!, brief: change, requested, declared: [], already: revisionSkills, policy, runtime: rt,
+      cwd: projectRoot || process.cwd(), ...(maxBudget ? { maxBudgetUsd: Number(maxBudget) } : {}),
+    });
+  }
+  if (revisionSkills.skills.length || revisionSkills.considered.length) {
+    const ids = { trace_id: projectId, project_id: projectId, revision: true };
+    appendAudit({
+      event: "x_run_skills", ...ids, select: policy.select, source: policy.source, trust: policy.trust, skills: revisionSkills.skills.map(toPin),
+      considered: revisionSkills.considered, left_out: revisionSkills.considered.filter(k => !k.loaded), notes: revisionSkills.notes, cost_usd: revisionSkills.costUsd,
+    }, projectRoot);
+    closeSkillsOnExit(projectId!, revisionSkills.skills, used => appendAudit({ event: "x_run_skills_used", ...ids, ...used }, projectRoot));
+  }
+}
 for (const note of revisionSkills.notes) console.error(c("yellow", `⚠ skill: ${note}`));
 const rulesDirective = formatRulesForDirective(loadRuntimeRules(resolveCascadeRoot(projectRoot || process.cwd()))) + openBotSpecialistsDirective()
   + (kind === "business" || kind === "squad" ? await recurringFindingsDirective(kind, slug, { cwd: projectRoot || process.cwd() }) : "")
@@ -493,12 +524,14 @@ const criteria = doneWhenCriteria(brief ?? "");
 // a stale reading of the second.
 const sinceApproval = sealChangeLines(oroot);
 if (sinceApproval.length) appendAudit({ event: "x_revise_after_changes", trace_id: projectId, project_id: projectId, lines: sinceApproval.length - 1 }, projectRoot);
+const memberWord = kind === "squad" ? "agent" : "seat";
 const revisePrompt = [
   "REVISION INSTRUCTION (same session: you have the full context of what you produced):",
   "",
   change,
   "",
   ...(sinceApproval.length ? [...sinceApproval, ""] : []),
+  ...(seat ? [`The change is about what ${seat.name} (${seat.id}) did: work as that ${memberWord} again, by its file. It is already marked as the one at work; \`nrv seat ${seat.id} --now "<what you do now>"\` says it better, and \`nrv seat done --did "<what changed>"\` ends it, each in one short sentence in the language of the request. Another ${memberWord} comes in only when the change needs one.`, ""] : []),
   `Rewrite or update the deliverables in the places the brief names. ${workElsewhereRule(oroot, workDirs)}`,
   solo
     ? `Then update ${path.join(oroot, "_SUMMARY.md")} and ${path.join(oroot, "_CLAIMS.json")} so they describe the revised delivery; each claim's evidence names a file that exists under ${oroot}${workDirs.length ? ` or under ${workDirs.join(", ")}` : ""}, never a file under _work/ or _review/ (run state does not count as proof).${criteria.length ? ` _CLAIMS.json is ${claimsContract(criteria, [oroot, ...workDirs])}` : ""}`
@@ -531,6 +564,8 @@ function freshPrompt(reason: string): string {
     ...fileLines(snapshotFiles(watched, watchOpts), oroot),
     ...(lastSummary ? ["", `What the run's summary said of that work (${summaryFile}):`, "", lastSummary] : []),
     ...(capped ? ["", `The quality gate's findings on that work (${findingsFile}):`, "", capped] : []),
+    // The one who did the work was told how to say who works; this session was not.
+    ...(roster && !seat ? ["", seatInstructions(memberWord)] : []),
     "",
     "The change requested:",
     "",
@@ -548,29 +583,34 @@ function auditFresh(reason: string): void {
 }
 if (freshReason) auditFresh(freshReason);
 
-const runRevision = (resume: string | undefined, prompt: string) => runWithCascade({
-  runtime: rt,
-  prompt,
-  cwd: projectRoot,
-  // A squad's own tree, granted again as the run granted it: its resource map
-  // names files under it, and claude-code and agy refuse an ungranted path.
-  addDirs: [projDir, oroot, ...workDirs, ...squadDirs()],
-  // The folder the session was started in (absent on runs from before runs
-  // had one): claude resumes a session only from its own folder.
-  workspace: session.workspace || undefined,
-  // The same squad packages and Python the run had, on the revision's child only.
-  env: squadRunEnv(envSquads()),
-  sessionId: resume,
-  appendSystemPrompt: solo ? soloDirective(rulesDirective) : AUTONOMOUS_DIRECTIVE + rulesDirective,
-  dispatchRole: role,
-  pinned,
-  maxBudgetUsd: maxBudget ? parseFloat(maxBudget) : undefined,
-  timeoutMs: timeoutMin ? parseInt(timeoutMin, 10) * 60 * 1000 : undefined,
-  yolo,
-  label: `revise ${projectId}`,
-  brief: brief ?? change, projectRoot, outputsRoot: oroot, taskHint: `revise ${projectId}`, projectId,
-  ...(ledgerRun ? { ledger: { runId: ledgerRun.runId, watchDir: oroot } } : {}),
-});
+/** What the member at work does, as the person reads it until the worker says it: the first line of the change. */
+const asked = change.split("\n").map(line => line.trim()).find(Boolean) ?? change;
+const runRevision = (resume: string | undefined, prompt: string) => {
+  if (seat) startSeat(session.workspace, seat.id, new Date(), { now: asked.length > 160 ? `${asked.slice(0, 157).trimEnd()}...` : asked });
+  return runWithCascade({
+    runtime: rt,
+    prompt,
+    cwd: projectRoot,
+    // A squad's own tree, granted again as the run granted it: its resource map
+    // names files under it, and claude-code and agy refuse an ungranted path.
+    addDirs: [projDir, oroot, ...workDirs, ...squadDirs()],
+    // The folder the session was started in (absent on runs from before runs
+    // had one): claude resumes a session only from its own folder.
+    workspace: session.workspace || undefined,
+    // The same squad packages and Python the run had, on the revision's child only.
+    env: squadRunEnv(envSquads()),
+    sessionId: resume,
+    appendSystemPrompt: solo ? soloDirective(rulesDirective) : AUTONOMOUS_DIRECTIVE + rulesDirective,
+    dispatchRole: role,
+    pinned,
+    maxBudgetUsd: maxBudget ? parseFloat(maxBudget) : undefined,
+    timeoutMs: timeoutMin ? parseInt(timeoutMin, 10) * 60 * 1000 : undefined,
+    yolo,
+    label: `revise ${projectId}`,
+    brief: brief ?? change, projectRoot, outputsRoot: oroot, taskHint: `revise ${projectId}`, projectId,
+    ...(ledgerRun ? { ledger: { runId: ledgerRun.runId, watchDir: oroot } } : {}),
+  });
+};
 /** Why a resumed revision runs once more, in a fresh seeded session, or null.
  *  Only the signs that the conversation itself is what failed: the runtime no
  *  longer knows it, it is past what the runtime will carry, or the resume

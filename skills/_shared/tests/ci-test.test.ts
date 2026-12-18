@@ -69,13 +69,15 @@ describe("the step", () => {
     expect(r.summary).toBe("");
   }, 30_000);
 
-  test("a failure the report cannot place is never retried", () => {
+  test("a file that cannot load fails the step, retried only where the report names it", () => {
     const r = run({
       "load.test.ts": `throw new Error("cannot load");\n`,
       "bad.test.ts": `${HEAD}test("b", () => expect(1).toBe(2));\n`,
     });
     expect(r.status).not.toBe(0);
-    expect(r.out).toContain("not retrying what cannot be named");
-    expect(r.out).not.toContain("second run of");
+    expect(r.summary).toBe("");
+    // Bun 1.5 names the file in its report, and 1.4 left it out: named, it has its second run like any other.
+    if (r.out.includes("second run of")) expect(r.out).toMatch(/second run of 2 file\(s\)[^]*load\.test\.ts[^]*the failure is real/);
+    else expect(r.out).toContain("not retrying what cannot be named");
   }, 30_000);
 });

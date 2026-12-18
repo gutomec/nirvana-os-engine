@@ -88,7 +88,8 @@ import { MULTI_TARGET_NODE_ID_ENV } from "../lib/gauntlet/multi-target-dispatch-
 import { describeSettingSource, resolveSetting, settingsEnvForChild } from "../../_shared/lib/settings.ts";
 import { cleanModelId, RUN_MODELS_ENV, runModelsRecord } from "../../_shared/lib/system-model.ts";
 import { planRouteWithFallback, resolveDispatchPlan, runAgentX, type DispatchPlan } from "../lib/dispatch-cascade.ts";
-import { manifestSkills, planRunSkills, removeCopiesOnExit, seatSkills, skillsPolicy, toPin } from "../lib/run-skills.ts";
+import { skillWhat, type MaterializedSkill } from "../../_shared/lib/skill-catalog.ts";
+import { closeSkillsOnExit, manifestSkills, manifestWork, planRunSkills, seatSkills, skillsPolicy, toPin } from "../lib/run-skills.ts";
 import { runSquadHeadless } from "../lib/squad-exec.ts";
 import { partsToPlan } from "../lib/auto-parts-plan.ts";
 import { engineGate } from "./multi-target.ts";
@@ -631,7 +632,7 @@ function printUsage(write: (line: string) => void): void {
     "    --skill <spec>          an Agent Skill for this run, repeatable: a catalog id, owner/repo[/path], owner/repo#name",
     "                            or a folder; a name the catalog lacks is looked up on skills.sh. Read by path, never",
     "                            installed in the runtime, which keeps the person's own tools, MCP servers and skills",
-    "    --skills=<mode>         the engine's own pick for this run: declared | fill | top:N | off (skills.select)",
+    "    --skills=<mode>         the engine's own pick for this run: auto | declared | off (skills.select)",
     "    --no-auto-skills        only the skills the request names and the target lists (same as --skills=declared)",
     "    -h, --help              this text",
     "",
@@ -1338,7 +1339,8 @@ const rulesDirective = formatRulesForDirective(runtimeRules) + openBotSpecialist
  * own pick by `skills.select` (or `--skills`, or `--no-auto-skills`). They are copied outside the project and outside
  * every runtime, read by path, and recorded in the audit; "" when the run has none.
  */
-async function runSkillsDirective(projectId: string, declared: string[], runtime: string, projectRoot: string | undefined): Promise<string> {
+let workSkills: MaterializedSkill[] = [];   // what this run's worker follows; its reviewer is told
+async function runSkillsDirective(projectId: string, declared: string[], worker: string, runtime: string, projectRoot: string | undefined): Promise<string> {
   let policy;
   try {
     policy = skillsPolicy(process.argv.includes("--no-auto-skills") ? "declared" : arg("--skills") ?? null, projectRoot);
@@ -1347,11 +1349,12 @@ async function runSkillsDirective(projectId: string, declared: string[], runtime
     policy = skillsPolicy(null, projectRoot);
   }
   const plan = await planRunSkills({
-    projectId, brief: brief ?? "", requested: argAll("--skill"), declared, policy, runtime: runtime as never,
+    projectId, brief: brief ?? "", worker, requested: argAll("--skill"), declared, policy, runtime: runtime as never,
     cwd: projectRoot, maxBudgetUsd: effectiveBudgetUsd(),
   });
   if (!plan.skills.length && !plan.notes.length && !plan.considered.length) return "";
-  removeCopiesOnExit(projectId);
+  workSkills = plan.skills;
+  closeSkillsOnExit(projectId, plan.skills, used => emit("x_run_skills_used", { trace_id: projectId, project_id: projectId, ...used }));
   emit("x_run_skills", {
     trace_id: projectId, project_id: projectId, select: policy.select, source: policy.source, trust: policy.trust,
     skills: plan.skills.map(toPin), considered: plan.considered, left_out: plan.considered.filter(k => !k.loaded),
@@ -2202,11 +2205,6 @@ if (pendingCascade?.kind === "squad-only") {
     printScaffoldNextStep(pid, `The brief is at ${path.join(scaffoldRoot, "brief.md")}.`);
     process.exit(3);
   }
-  if (wantExec) {
-    // One set of skills for the run: the ones each squad of the route lists, then the engine's pick.
-    const skillsText = await runSkillsDirective(pid, squads.flatMap(sq => manifestSkills(squadCapabilityRecord(sq, "").squadDir, "squad.yaml")), rt, projectRoot);
-    if (skillsText) for (const sq of squads) squadRules.set(sq, (squadRules.get(sq) ?? rulesDirective) + skillsText);
-  }
 
   const oroot = outputsRoot || path.join(scaffoldRoot, "deliverables");
   setRunBudgetRoot(oroot);
@@ -2222,6 +2220,12 @@ if (pendingCascade?.kind === "squad-only") {
     audit: emit, auditContext: { trace_id: pid, project_id: pid },
   }).capabilityId;
   const capabilityById = new Map(squads.map(sq => [sq, capabilityFor(sq)]));
+  if (wantExec) {
+    // One set of skills for the run: the ones each squad of the route lists, then the engine's pick.
+    const skillsText = await runSkillsDirective(pid, squads.flatMap(sq => manifestSkills(squadCapabilityRecord(sq, "").squadDir, "squad.yaml")),
+      squads.map(sq => manifestWork(squadCapabilityRecord(sq, "").squadDir, "squad.yaml", capabilityById.get(sq))).filter(Boolean).join("\n"), rt, projectRoot);
+    if (skillsText) for (const sq of squads) squadRules.set(sq, (squadRules.get(sq) ?? rulesDirective) + skillsText);
+  }
   // Each squad of the route runs in its own environment (squad-env.ts),
   // prepared here, on demand: milliseconds when nothing changed, an install
   // when its declared packages did. A failure is printed and handed to that
@@ -2498,7 +2502,7 @@ if (pendingCascade?.kind === "agent-x") {
     process.exit(3);
   }
   // The generalist has no specialist behind it: here the engine's own pick matters most.
-  const skillsText = wantExec ? await runSkillsDirective(pid, [], rt, PROJECT_ROOT) : "";
+  const skillsText = wantExec ? await runSkillsDirective(pid, [], "", rt, PROJECT_ROOT) : "";
 
   const oroot = outputsRoot || path.join(scaffoldRoot, "deliverables");
   setRunBudgetRoot(oroot);
@@ -2739,7 +2743,7 @@ let squadEnvProblems: Record<string, string[]> = {};
 // up front ("" until the audit shows a pattern).
 const workerRulesDirective = rulesDirective + await recurringFindingsDirective("business", slug, { cwd: projectRoot })
   // The skills the business and its seats list, then the engine's pick.
-  + (wantExec && !scaffoldOnly ? await runSkillsDirective(pid, [...manifestSkills(bizDir, "business.yaml"), ...seatSkills(bizDir)], runtimeDecision.runtime, projectRoot) : "");
+  + (wantExec && !scaffoldOnly ? await runSkillsDirective(pid, [...manifestSkills(bizDir, "business.yaml"), ...seatSkills(bizDir)], manifestWork(bizDir, "business.yaml"), runtimeDecision.runtime, projectRoot) : "");
 /** The solo worker's inputs for one outputs root; the run, the scaffold and the gauntlet producer share them. */
 const soloArgs = (oroot: string, briefFileForRun?: string) => ({
   slug, bizDir, brief, ...(briefFileForRun ? { briefFile: briefFileForRun } : {}),
@@ -2983,7 +2987,7 @@ if (wantExec) {
     // delivery, corrections in the worker's own session, then the normal
     // delivery pipeline below (verify → gate → deliver) as for any run.
     const review = runSoloReviewStage({
-      maxBudgetUsd: effectiveBudgetUsd(), rulesDirective,
+      maxBudgetUsd: effectiveBudgetUsd(), rulesDirective, skills: workSkills.map(s => ({ id: s.id, what: skillWhat(s.path) })),
       ...(ledgerRunId ? { ledger: { runId: ledgerRunId, watchDir: oroot } } : {}),
       business: slug, bizDir, briefFile: sr.briefFile, outputsRoot: oroot, projectRoot,
       worker: { runtime: sr.finalRuntime, sessionId: sr.sessionId, launch: sr.launch },

@@ -6,6 +6,26 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.42 — 2026-12-18
+
+Every skill the work needs reaches the agent that does it, whole and by path, on any runtime. The engine used to cut the list short, and a revision could only use what the first run had.
+
+- **No ceiling on the skills of a run.** `skills.select` is now `auto` (the listed ones, plus every one the work needs), `declared` or `off`. `fill` (two) and `top:N` are gone; a setting or a flag that still says so is read as `auto`.
+- **Nothing is cut.** The pick reads each skill's description and the request whole (it stopped at 300 and at 6,000 characters), and the agent gets each description whole (it stopped at 240), with the path of its `SKILL.md` and never its content.
+- **Told to use them as its own.** The agent is told that these are the skills for this work, to be treated as the ones installed in its runtime and used the way it always uses skills.
+- **The pick is no longer lost on Codex.** Codex returns its event stream after its answer, and the engine read the choice from the wrong end of it: a run on Codex went without any skill the engine had picked, and said none fitted. An answer that cannot be read is now said so, never taken for a choice of none.
+- **The pick knows who does the work.** It read only the request, so a squad with a method of its own could get skills made for another one. It now also reads what the squad (with the capability asked) or the business says it does and how, and takes the best skill for each part instead of several that cover the same one.
+- **Skills that point to each other come together.** One whose files name another by path (`../video-core/rules.md`) brings it, so no path leads nowhere. The triage still holds for each.
+- **A revision can bring a new skill.** "Now add a voice-over" weighs the catalog again for that change. `nrv revise` takes `--skill`, `--skills` and `--no-auto-skills`, and the MCP `revise` tool takes `skills`. A correction of the judge only brings back what was there.
+- **The reviewer knows the skills.** It is told which ones the work followed, so it does not ask to undo what they direct. The quality judge still holds the delivery to the request alone.
+- **Which skills were opened.** `x_run_skills_used` in the audit lists the skills the agent opened and the ones it did not, on any runtime; where the disk does not keep the time of a reading, it says so.
+- **On macOS, a click on a notice opens the work's folder.** The notices belonged to Script Editor, so a click opened that program. They now come from a small app called Nirvana, built on the machine with what every Mac has, in `~/.nirvana/state/notice`. It stays open, unseen, while one of its notices is still in Notification Center, because macOS gives a click only to an app that is open, and ends on its own after that, or after 12 hours. macOS asks once whether Nirvana may show notices; the first notice also comes the old way, so it is not lost while you answer. Later, the choice is in System Settings → Notifications.
+- **What each member did, measured.** A file was credited by what the worker declared at the end, and could land on a member who was not at work when it was written. The run folder is now listed at the start and at the end of each turn, and what is new or different in between is what that turn did: `_STEPS.jsonl`, one line per turn, with every file. A delivery sent elsewhere with `--outputs-root` is listed too, and a tool's own temporary file counts for nobody. `agent.finished` names the first ones.
+- **In one sentence, while it works.** `nrv seat <slug> --now "…"` says what a member does now, and `--did "…"` what the one before did. Every business and squad worker is told to say both, in the language of the request.
+- **A change asked of one member.** `nrv revise <project> "<change>" --seat <member>`, and `seat` in the MCP `revise` tool: the change goes to the same session, which starts as that member, so the run shows who is correcting what and which files that turn changed. A member the run does not have is refused, with the ones it has. A revision in a fresh session is now told how to say who works.
+- **A message to running work is not its delivery.** What `nrv job tell` leaves in the run folder (`_MESSAGES/`) was counted as a file of whoever was at work, and could go into an export. It is run state now, like the questions.
+- **The final check says who corrects what.** Its events carry each problem found, with the part and the file, who it went back to, and which files changed after the correction.
+
 ## 0.19.41 — 2026-12-18
 
 The judge acts once, on the finished work, and can look at it. A request done in several dispatches used to be judged piece by piece, by a judge that never saw the pieces together; each is now a part of one work, judged whole when the last one is ready.

@@ -727,18 +727,79 @@ export function materializeSourceSkill(
   }
 }
 
-/** The lines the worker reads about its skills. */
+/** What a skill says it is for, whole and on one line; "" when it does not say. */
+export function skillWhat(dir: string): string {
+  try { return String(readFrontmatter(fs.readFileSync(path.join(dir, "SKILL.md"), "utf8")).description ?? "").replace(/\s+/g, " ").trim(); } catch { return ""; }
+}
+
+/**
+ * The lines the worker reads about its skills. Nirvana chose them for this work, so every one goes, by path, with its
+ * description whole: the runtime opens each the way it opens a skill of its own.
+ */
 export function skillsDirective(skills: MaterializedSkill[]): string {
   if (!skills.length) return "";
   const lines = skills.map(s => {
-    const what = (() => { try { return String(readFrontmatter(fs.readFileSync(path.join(s.path, "SKILL.md"), "utf8")).description ?? ""); } catch { return ""; } })();
+    const what = skillWhat(s.path);
     const runtime = s.needs_runtime ? " It ships hooks or a plugin, which are not loaded: use its instructions and files only." : "";
-    return `- ${s.id}: ${path.join(s.path, "SKILL.md")}${what ? `. ${what.replace(/\s+/g, " ").slice(0, 240)}` : ""}${runtime}`;
+    return `- ${s.id}: ${path.join(s.path, "SKILL.md")}${what ? `. ${what}` : ""}${runtime}`;
   });
   return [
-    "SKILLS FOR THIS RUN. These Agent Skills are not installed in your runtime; they were copied for this run. Before the part of the work each one covers, read its SKILL.md and follow it as if it were installed. Paths inside a skill are relative to its own folder. If you lose track of a skill after your context is summarized, read its SKILL.md again. Your own tools, MCP servers and skills stay available to you as usual.",
+    "SKILLS FOR THIS WORK. These are the skills for you to use in this work; they were chosen for it. Treat them as skills, the same as the ones installed in your runtime, and use them the way you always use skills: before the part of the work each one covers, open its SKILL.md at the path below, read it whole and follow it, with the files it points to. Paths inside a skill are relative to its own folder. One you already read in this conversation needs no second reading while you still have its text. Your own tools, MCP servers and skills stay available to you as usual.",
     ...lines,
   ].join("\n");
+}
+
+const POINTER_FILE = /\.(md|mdx|txt|html?|[cm]?[jt]sx?|json|ya?ml|py|sh)$/i;
+
+/** The other skills a skill's own files point to by path (`../<id>/…`), among `known`: without them beside it, those paths lead nowhere. */
+export function pointedSkills(skill: { id: string; path: string }, known: (id: string) => boolean): string[] {
+  const home = path.dirname(skill.path);
+  const out = new Set<string>();
+  const visit = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) { visit(file); continue; }
+      if (!entry.isFile() || !POINTER_FILE.test(entry.name)) continue;
+      for (const m of fs.readFileSync(file, "utf8").matchAll(/((?:\.\.\/)+)([a-z0-9][a-z0-9-]*)(?=\/)/g)) {
+        const id = m[2]!;
+        if (id === skill.id || out.has(id) || !known(id)) continue;
+        // Written from the file's own folder, or from the skill's: both are in use.
+        if ([dir, skill.path].some(from => path.resolve(from, m[1]!) === home)) out.add(id);
+      }
+    }
+  };
+  try { visit(skill.path); } catch { /* a skill that cannot be read points to none */ }
+  return [...out];
+}
+
+// ── which skills were opened ────────────────────────────────────────────
+// The copies belong to one run, so the time a SKILL.md was last read says whether the worker opened it, on any
+// runtime. A disk that does not keep that time is found out with a file of our own, and the answer is then null.
+
+const LONG_AGO_MS = 40 * 86_400_000;
+const setUnread = (file: string) => fs.utimesSync(file, new Date(Date.now() - LONG_AGO_MS), fs.statSync(file).mtime);
+const wasRead = (file: string) => fs.statSync(file).atimeMs > Date.now() - LONG_AGO_MS / 2;
+
+/** Starts the count for a run: from here on, a SKILL.md that is read shows it. */
+export function markSkillsUnread(skills: Pick<MaterializedSkill, "path">[]): void {
+  for (const s of skills) { try { setUnread(path.join(s.path, "SKILL.md")); } catch { /* counted as unknown */ } }
+}
+
+/** The ids whose SKILL.md was read since `markSkillsUnread`; null where the disk does not say. */
+export function openedSkills(skills: Pick<MaterializedSkill, "id" | "path">[], skillsRoot: string): string[] | null {
+  const probe = path.join(skillsRoot, ".read-probe");
+  try {
+    fs.writeFileSync(probe, "probe\n", "utf8");
+    setUnread(probe);
+    if (wasRead(probe)) return null;
+    fs.readFileSync(probe);
+    if (!wasRead(probe)) return null;
+    return skills.filter(s => wasRead(path.join(s.path, "SKILL.md"))).map(s => s.id);
+  } catch {
+    return null;
+  } finally {
+    fs.rmSync(probe, { force: true });
+  }
 }
 
 /** Takes a run's copies away; the record of which skills it used stays in the audit and in skills.json. */

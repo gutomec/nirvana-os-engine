@@ -81,7 +81,7 @@ beforeAll(() => {
     HOME: home, USERPROFILE: home, NIRVANA_HOME: home, NIRVANA_SKILLS_DIR: SKILLS, NIRVANA_PROJECT_ROOT: projectRoot,
     NIRVANA_HOST_RUNTIME: "claude-code", NIRVANA_AGENT_RUNTIME: "claude-code", NIRVANA_RUN_LEDGER_DB: path.join(root, "ledger.sqlite"), NIRVANA_STATE_DB: path.join(root, "state.db"),
     HARNESS_LOGS_DIR: path.join(root, "logs"), NIRVANA_NO_UPDATE_CHECK: "1", NIRVANA_SCOPE_QUIET: "1", NRV_PREFLIGHT: "0",
-    NIRVANA_JUDGE_ENABLED: "reports", NIRVANA_HTML_LAYOUT: "0", NRV_HOST_ANCESTRY: "0", NIRVANA_FINISH_NOTICE: "0", FAKE_CAPTURE_DIR: capture,
+    NIRVANA_JUDGE_ENABLED: "reports", NIRVANA_HTML_LAYOUT: "0", NRV_HOST_ANCESTRY: "0", FAKE_CAPTURE_DIR: capture,
     PATH: [bin, env.PATH ?? ""].join(path.delimiter),
   });
 });
@@ -148,7 +148,14 @@ describe("a work of two parts", () => {
     expect(whole.parts.map((p: { outputs_root: string }) => fs.existsSync(path.join(p.outputs_root, "_STATUS.json")))).toEqual([true, true]);
     // Whoever follows it reads each phase.
     const told = readRunEvents(path.join(projectRoot, "outputs", "brand", "judgment")).events;
-    expect(told.map((e) => e.type === "phase.started" ? e.data!.phase : e.type)).toEqual(["run.started", "gate", "revision", "phase.finished", "gate", "gate.verdict", "phase.finished", "run.finished"]);
+    expect(told.map((e) => e.type === "phase.started" ? e.data!.phase : e.type)).toEqual(["run.started", "gate", "note", "revision", "phase.finished", "gate", "note", "gate.verdict", "phase.finished", "run.finished"]);
+    // What was found, who corrects it and what changed.
+    const [found, corrected] = told.filter((e) => e.type === "note").map((e) => e.data!);
+    const issue = { id: "P1", part: "page--agent-x", file: "page.md", severity: "high", issue: "The page calls the brand Acmee; the identity says Acme." };
+    expect(found).toMatchObject({ kind: "judged", round: 0, fixed: [], problems: [issue] });
+    expect(corrected).toMatchObject({ kind: "judged", round: 1, fixed: ["P1"], problems: [] });
+    expect(told.find((e) => e.data?.phase === "revision" && e.type === "phase.started")!.data).toMatchObject({ round: 1, serious: 1, corrections: [{ part: "page--agent-x", problems: ["P1"] }] });
+    expect(told.find((e) => e.data?.phase === "revision" && e.type === "phase.finished")!.data).toMatchObject({ round: 1, ok: true, changed: [{ part: "page--agent-x", file: "page.md" }] });
     expect(told.find((e) => e.type === "gate.verdict")!.data).toMatchObject({ passed: true, revisions: 1 });
   }, spawnBudgetMs(5));
 

@@ -6,6 +6,26 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.42 — 2026-12-18
+
+Toda skill de que o trabalho precisa chega ao agente que o faz, inteira e pelo caminho, em qualquer runtime. O engine encurtava a lista, e uma revisão só podia usar o que a primeira execução tinha.
+
+- **Sem teto para as skills de uma execução.** `skills.select` agora é `auto` (as listadas, mais todas de que o trabalho precisa), `declared` ou `off`. `fill` (duas) e `top:N` saíram; uma configuração ou uma opção que ainda diga isso é lida como `auto`.
+- **Nada é cortado.** A escolha lê inteiros a descrição de cada skill e o pedido (parava em 300 e em 6.000 caracteres), e o agente recebe cada descrição inteira (parava em 240), com o caminho do `SKILL.md` e nunca o conteúdo.
+- **Orientado a usá-las como suas.** O agente é avisado de que essas são as skills deste trabalho, para tratar como as instaladas no runtime dele e usar do jeito que sempre usa skills.
+- **A escolha não se perde mais no Codex.** O Codex devolve o fluxo de eventos depois da resposta, e o engine lia a escolha pela ponta errada: uma execução no Codex ia sem nenhuma skill que o engine tinha escolhido, e dizia que nenhuma servia. Uma resposta que não dá para ler agora é dita assim, nunca tomada por uma escolha de nenhuma.
+- **A escolha sabe quem faz o trabalho.** Ela lia só o pedido, e um squad com método próprio podia receber skills feitas para outro. Agora lê também o que o squad (com a capacidade pedida) ou a empresa diz que faz e como, e leva a melhor skill para cada parte, em vez de várias que cobrem a mesma.
+- **Skills que apontam umas para as outras vêm juntas.** Uma cujos arquivos citam outra pelo caminho (`../video-core/rules.md`) traz essa também, e nenhum caminho fica sem destino. A triagem continua valendo para cada uma.
+- **Uma revisão pode trazer uma skill nova.** "Agora coloque uma narração" pesa o catálogo de novo para essa mudança. `nrv revise` aceita `--skill`, `--skills` e `--no-auto-skills`, e a ferramenta MCP `revise` aceita `skills`. Uma correção do juiz só traz de volta o que havia.
+- **O revisor conhece as skills.** Ele sabe quais o trabalho seguiu, para não pedir que se desfaça o que elas orientam. O juiz de qualidade continua cobrando só o pedido.
+- **Quais skills foram abertas.** `x_run_skills_used`, na auditoria, lista as skills que o agente abriu e as que não abriu, em qualquer runtime; onde o disco não guarda a hora de uma leitura, ele diz isso.
+- **No macOS, o clique no aviso abre a pasta do trabalho.** Os avisos pertenciam ao Editor de Scripts, e o clique abria esse programa. Agora vêm de um pequeno aplicativo chamado Nirvana, criado na própria máquina com o que todo Mac tem, em `~/.nirvana/state/notice`. Ele fica aberto, sem aparecer, enquanto houver aviso dele na Central de Notificações, porque o macOS só entrega o clique a um aplicativo aberto, e fecha sozinho depois disso, ou após 12 horas. O macOS pergunta uma vez se o Nirvana pode mostrar avisos; o primeiro aviso também sai do jeito antigo, para não se perder enquanto você responde. Depois, a escolha fica em Ajustes do Sistema → Notificações.
+- **O que cada membro fez, medido.** O crédito de um arquivo vinha do que o agente declarava no fim, e podia cair em quem não estava trabalhando quando ele foi gravado. A pasta do trabalho agora é listada no começo e no fim de cada vez, e o que é novo ou diferente entre as duas é o que aquela vez fez: `_STEPS.jsonl`, uma linha por vez, com todos os arquivos. Uma entrega mandada para outra pasta com `--outputs-root` também é listada, e um arquivo temporário de uma ferramenta não conta para ninguém. O `agent.finished` traz os primeiros.
+- **Em uma frase, enquanto trabalha.** `nrv seat <slug> --now "…"` diz o que um membro faz agora, e `--did "…"` o que o anterior fez. Todo agente de empresa e de squad é orientado a dizer as duas, no idioma do pedido.
+- **Uma mudança pedida a um membro.** `nrv revise <projeto> "<mudança>" --seat <membro>`, e `seat` na ferramenta MCP `revise`: a mudança vai para a mesma sessão, que começa como esse membro, e a execução mostra quem corrige o quê e quais arquivos essa vez mudou. Um membro que a execução não tem é recusado, com a lista dos que ela tem. Uma revisão em sessão nova agora é orientada a dizer quem trabalha.
+- **Um recado para o trabalho em andamento não é entrega.** O que o `nrv job tell` deixa na pasta da execução (`_MESSAGES/`) contava como arquivo de quem estava trabalhando, e podia ir numa exportação. Agora é estado da execução, como as perguntas.
+- **A conferência final diz quem corrige o quê.** Os eventos trazem cada problema encontrado, com a parte e o arquivo, para quem ele voltou e quais arquivos mudaram depois da correção.
+
 ## 0.19.41 — 2026-12-18
 
 O juiz atua uma vez só, no trabalho pronto, e pode olhar para ele. Um pedido feito em vários despachos era julgado pedaço por pedaço, por um juiz que nunca via os pedaços juntos; agora cada um é uma parte de um trabalho só, julgado inteiro quando a última fica pronta.

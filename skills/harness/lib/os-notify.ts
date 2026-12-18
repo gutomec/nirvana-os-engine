@@ -10,10 +10,12 @@
 
 import { spawn } from "node:child_process";
 import { orcaNotify } from "../../_shared/lib/orca.ts";
+import { macNoticeCommand } from "./mac-notice.ts";
 
-/** Opt out for tests, CI, and anyone who does not want the popups. */
-function suppressed(): boolean {
-  return Boolean(process.env.NIRVANA_NO_DESKTOP_NOTIFY || process.env.CI);
+/** Opt out for tests, CI, and anyone who does not want the popups. `bun test` sets NODE_ENV=test, and what a test
+ *  spawns inherits it: a test never shows a popup on the developer's screen, whether or not it remembered the variable. */
+export function suppressed(env: NodeJS.ProcessEnv = process.env): boolean {
+  return Boolean(env.NIRVANA_NO_DESKTOP_NOTIFY || env.CI || env.NODE_ENV === "test");
 }
 
 function fire(cmd: string, args: string[]): void {
@@ -24,15 +26,22 @@ function fire(cmd: string, args: string[]): void {
   } catch { /* best-effort */ }
 }
 
+/** Where a run delivers, as its ledger row says; undefined when it does not say. */
+export function outputsRootOf(row: { meta?: Record<string, unknown> | null }): string | undefined {
+  const root = row.meta?.outputs_root;
+  return typeof root === "string" && root ? root : undefined;
+}
+
 /**
  * Show `message` under `title` on the user's desktop, when the platform offers a
- * way. macOS uses osascript; Linux uses notify-send when installed; Windows uses
- * a PowerShell balloon (no external module, works on a default install).
+ * way. macOS uses Nirvana's own small app (mac-notice.ts), where a click opens
+ * `folder`; Linux uses notify-send when installed; Windows uses a PowerShell
+ * balloon (no external module, works on a default install).
  *
  * Returns nothing on purpose: no caller should branch on whether a popup
  * appeared, and none should wait for it.
  */
-export function notifyDesktop(title: string, message: string): void {
+export function notifyDesktop(title: string, message: string, folder?: string): void {
   if (suppressed()) return;
   const text = message.replace(/\s+/g, " ").trim().slice(0, 240);
   if (!text) return;
@@ -41,7 +50,8 @@ export function notifyDesktop(title: string, message: string): void {
   try { orcaNotify(title, text); } catch { /* never block the popup */ }
 
   if (process.platform === "darwin") {
-    fire("osascript", ["-e", `display notification ${JSON.stringify(text)} with title ${JSON.stringify(title)}`]);
+    const notice = macNoticeCommand(title, text, folder);
+    fire(notice.cmd, notice.args);
     return;
   }
   if (process.platform === "linux") {

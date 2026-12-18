@@ -400,7 +400,7 @@ async function finish(project: string | undefined): Promise<void> {
     `Cost: ${usd(c.total_usd)} (hosts ${usd(c.sources.hermes + c.sources.openbot)}, engine ${usd(c.sources.engine)}), an estimate at list prices`,
   ].join("\n");
   const sent: Array<{ via: string; ok: boolean; note: string }> = [];
-  const desktop = showNotice(`Nirvana-OS: ${spec.display_name} delivered`, `${folder} · ${usd(c.total_usd)}`);
+  const desktop = showNotice(`Nirvana-OS: ${spec.display_name} delivered`, `${folder} · ${usd(c.total_usd)}`, folder);
   sent.push({ via: "desktop", ok: desktop === "shown", note: desktop === "shown" ? "shown" : desktop === "off" ? "off (notify.on_finish is false, or this is a test or nested run)" : "no notifier on this system" });
   if (spec.notify.hermes) {
     const r = hermesBinary() ? sendHermesMessage(spec.notify.hermes, text) : { ok: false, message: "the hermes command is not installed" };

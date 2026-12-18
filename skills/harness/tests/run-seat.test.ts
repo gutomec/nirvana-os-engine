@@ -13,6 +13,7 @@ import * as path from "node:path";
 import { readRunEvents, runEventsFromAudit, type RunEvent } from "../../_shared/lib/run-events.ts";
 import { currentSeat, endSeat, planTeam, readRoster, SEAT_FILE, startSeat, TEAM_FILE, writeTeam } from "../../_shared/lib/run-seat.ts";
 import { isRunStateFile } from "../../_shared/lib/run-plumbing.ts";
+import { isTemporary, readSteps, STEP_FILES_FILE, STEPS_FILE } from "../../_shared/lib/run-steps.ts";
 import { creditSoloRun, participationFile, runBusinessSolo, SEAT_FILES_CREDITED, type BusinessSoloArgs } from "../lib/business-solo.ts";
 import { runSquadHeadless } from "../lib/squad-exec.ts";
 import { runHeadless } from "../../_shared/lib/host-agent-driver.ts";
@@ -123,6 +124,125 @@ describe("the roster and the member at work", () => {
   test("the roster and the member at work are run state, never a deliverable", () => {
     expect(isRunStateFile(TEAM_FILE)).toBe(true);
     expect(isRunStateFile(path.join("deliverables", SEAT_FILE))).toBe(true);
+    expect(isRunStateFile(STEPS_FILE)).toBe(true);
+    expect(isRunStateFile(STEP_FILES_FILE)).toBe(true);
+  });
+});
+
+describe("what each turn changed", () => {
+  const paths = (run: string) => readSteps(run).map((s) => [s.seat, s.files.map((f) => `${f.change} ${f.path}`)]);
+
+  test("a file counts for the member at work when it was written, whatever is declared later", () => {
+    const run = temp("nrv-steps-");
+    writeTeam(run, TEAM);
+    write(path.join(run, "deliverables", "before.md"), "there before anyone");
+    startSeat(run, "al-ceo", new Date(), { now: "Reading the request." });
+    write(path.join(run, "deliverables", "plan.md"), "plan");
+    startSeat(run, "al-copy", new Date(), { did: "Chose three parts.", now: "Writing the page." });
+    write(path.join(run, "deliverables", "page.md"), "page");
+    write(path.join(run, "deliverables", "plan.md"), "plan, with a date");
+    startSeat(run, "al-ceo", new Date(), { did: "Wrote the page." });
+    fs.renameSync(path.join(run, "deliverables", "page.md"), path.join(run, "deliverables", "home.md"));
+    endSeat(run, new Date(), { did: "Renamed the page." });
+    expect(paths(run)).toEqual([
+      ["al-ceo", ["new deliverables/plan.md"]],
+      ["al-copy", ["new deliverables/page.md", "changed deliverables/plan.md"]],
+      ["al-ceo", ["new deliverables/home.md"]],
+    ]);
+    expect(readSteps(run).map((s) => [s.name, s.did, s.total])).toEqual([
+      ["Chief executive", "Chose three parts.", 1], ["Copy chief", "Wrote the page.", 2], ["Chief executive", "Renamed the page.", 1],
+    ]);
+    const told = events(run).filter((e) => e.type === "agent.started" || e.type === "agent.finished").map((e) => e.data);
+    expect(told).toEqual([
+      { seat: true, now: "Reading the request." },
+      { ok: true, did: "Chose three parts.", files: ["deliverables/plan.md"], files_total: 1 },
+      { seat: true, now: "Writing the page." },
+      { ok: true, did: "Wrote the page.", files: ["deliverables/page.md", "deliverables/plan.md"], files_total: 2 },
+      { seat: true },
+      { ok: true, did: "Renamed the page.", files: ["deliverables/home.md"], files_total: 1 },
+    ]);
+  });
+
+  test("a file copied in with its old date counts too; what the engine and the programs write does not", () => {
+    const run = temp("nrv-steps-");
+    const library = temp("nrv-steps-lib-");
+    write(path.join(library, "logo.svg"), "<svg/>");
+    fs.utimesSync(path.join(library, "logo.svg"), new Date("2020-01-01"), new Date("2020-01-01"));
+    writeTeam(run, TEAM);
+    startSeat(run, "al-copy");
+    fs.copyFileSync(path.join(library, "logo.svg"), path.join(run, "logo.svg"));
+    fs.utimesSync(path.join(run, "logo.svg"), new Date("2020-01-01"), new Date("2020-01-01"));
+    write(path.join(run, "_SUMMARY.md"), "summary");
+    write(path.join(run, "cards", "x.md"), "card");
+    write(path.join(run, "node_modules", "a", "index.js"), "x");
+    write(path.join(run, ".venv", "lib.py"), "x");
+    write(path.join(run, "deliverables", "_work", "draft.png"), "x");
+    endSeat(run);
+    const [step] = readSteps(run);
+    expect(step!.files).toEqual([
+      { path: "logo.svg", size: 6, change: "new" },
+      { path: "deliverables/_work/draft.png", size: 1, change: "new", draft: true },
+    ]);
+    // The event names what is delivered; the draft is only counted.
+    expect(events(run).at(-1)!.data).toEqual({ ok: true, files: ["logo.svg"], files_total: 2 });
+  });
+
+  test("a file written outside the run folder counts by the member's own write calls", () => {
+    const run = temp("nrv-steps-");
+    const project = temp("nrv-steps-app-");
+    const file = path.join(project, "src", "app.ts");
+    writeTeam(run, TEAM);
+    startSeat(run, "al-copy");
+    write(file, "export {};");
+    const hook = spawnSync(process.execPath, [HOOK, "pre", "claude-code"], {
+      input: JSON.stringify({ session_id: "s1", tool_name: "Write", tool_input: { file_path: file } }), encoding: "utf8",
+      env: cleanEnv({ NIRVANA_RUN_WORKSPACE: run, NIRVANA_HOST_RUNTIME: "claude-code", HARNESS_LOGS_DIR: path.join(run, ".harness-logs") }),
+    });
+    expect(hook.status).toBe(0);
+    endSeat(run);
+    expect(readSteps(run)[0]!.files.map((f) => path.resolve(f.path))).toEqual([path.resolve(run, path.relative(run, file))]);
+  });
+
+  test("a delivery sent outside the run folder is measured too, whoever wrote it and with what", () => {
+    const run = temp("nrv-steps-");
+    const out = temp("nrv-steps-out-");
+    const at = (name: string) => path.join(out, name).split(path.sep).join("/");
+    writeTeam(run, TEAM, out);
+    startSeat(run, "al-ceo");
+    write(path.join(out, "guide.md"), "# Guide, first draft\n");
+    write(path.join(out, "_SUMMARY.md"), "What was done.\n");
+    startSeat(run, "al-copy");
+    write(path.join(out, "guide.md"), "# Guide\n");
+    write(path.join(run, "notes.md"), "Seen.\n");
+    endSeat(run);
+    expect(readSteps(run).map((s) => s.files.map((f) => [f.path, f.change]))).toEqual([[[at("guide.md"), "new"]], [[at("guide.md"), "changed"], ["notes.md", "new"]]]);
+    // In its own folder, the roster keeps no place.
+    writeTeam(run, TEAM, path.join(run, "deliverables"));
+    expect(JSON.parse(fs.readFileSync(path.join(run, TEAM_FILE), "utf8"))).not.toHaveProperty("outputs");
+  });
+
+  test("a tool's own temporary file is nobody's work, unless the run lives in the temporary folder", () => {
+    const temporary = path.resolve("/somewhere/tmp");
+    expect(isTemporary(path.join(temporary, "x", "s.css"), path.resolve("/home/ana/run"), [temporary])).toBe(true);
+    expect(isTemporary(path.resolve("/home/ana/app/s.css"), path.resolve("/home/ana/run"), [temporary])).toBe(false);
+    expect(isTemporary(path.join(temporary, "x", "s.css"), path.join(temporary, "run"), [temporary])).toBe(false);
+  });
+
+  test("the member at work may say again what it does now, and the turn goes on", () => {
+    const run = temp("nrv-steps-");
+    writeTeam(run, TEAM);
+    startSeat(run, "al-copy", new Date(), { now: "Writing the first page." });
+    expect(startSeat(run, "al-copy", new Date(), { now: "Writing the second page." })).toMatchObject({ ok: true, changed: false });
+    expect(currentSeat(run)).toMatchObject({ id: "al-copy", now: "Writing the second page." });
+    expect(events(run).at(-1)).toMatchObject({ type: "note", actor: { kind: "employee", id: "al-copy" }, data: { kind: "seat_now", now: "Writing the second page." } });
+    expect(readSteps(run)).toEqual([]);
+  });
+
+  test("a run with no steps has none, and a broken line is skipped", () => {
+    const run = temp("nrv-steps-");
+    expect(readSteps(run)).toEqual([]);
+    fs.writeFileSync(path.join(run, STEPS_FILE), '{"seat":"a","name":"A","from":"","to":"","files":[],"total":0}\n{"seat":"b","na');
+    expect(readSteps(run).map((s) => s.seat)).toEqual(["a"]);
   });
 });
 
@@ -142,6 +262,17 @@ describe("nrv seat", () => {
       ["team.planned", "codex"], ["agent.started", "al-ceo"], ["agent.finished", "al-ceo"], ["agent.started", "al-copy"], ["agent.finished", "al-copy"],
     ]);
     expect(fs.existsSync(path.join(run, SEAT_FILE))).toBe(false);
+  });
+
+  test("--now and --did carry the two sentences, in either spelling; one left empty is a usage error", () => {
+    const run = temp("nrv-seat-cli-");
+    writeTeam(run, TEAM);
+    const env = { NIRVANA_RUN_WORKSPACE: run };
+    expect(seat(["al-ceo", "--now", "Lendo o pedido."], env).status).toBe(0);
+    expect(seat(["al-copy", "--did=Escolheu três partes.", "--now=Escrevendo a página."], env).status).toBe(0);
+    expect(seat(["done", "--did", "Escreveu a página: 5 seções."], env).status).toBe(0);
+    expect(events(run).map((e) => e.data?.now ?? e.data?.did)).toEqual(["Lendo o pedido.", "Escolheu três partes.", "Escrevendo a página.", "Escreveu a página: 5 seções."]);
+    expect(seat(["al-ceo", "--now"], env).status).toBe(4);
   });
 
   test("an unknown slug exits 2 with one line naming the known ones", () => {
@@ -241,7 +372,8 @@ describe("the workers", () => {
     expect(teamAtStart).toEqual(TEAM);
     const seats = prompt.slice(prompt.indexOf("## Seats"));
     expect(seats).toContain("run `nrv seat plan <slug> ...`");
-    expect(seats).toContain("open its file and run `nrv seat <slug>`");
+    expect(seats).toContain('open its file and run `nrv seat <slug> --did "<what the one before did>" --now "<what this one does>"`');
+    expect(seats).toContain('`nrv seat done --did "..."`');
     expect(currentSeat(runFolder)).toBeNull();
     expect(shape(runFolder)).toEqual([["agent.started", "al-copy"], ["agent.finished", "al-copy"]]);
     expect(emitted.find((e) => e.event === "x_seat_credited")).toMatchObject({ employee: "al-copy", files: ["deliverables/copy.md"] });
@@ -275,7 +407,7 @@ describe("the workers", () => {
     const section = prompt.slice(prompt.indexOf("## WORKING AS YOUR AGENTS"));
     expect(section).toContain("`lead`, `plain`, `writer`");
     expect(section).toContain("run `nrv seat plan <slug> ...`");
-    expect(section).toContain("open its file and run `nrv seat <slug>`");
+    expect(section).toContain('open its file and run `nrv seat <slug> --did "<what the one before did>" --now "<what this one does>"`');
     expect(currentSeat(runFolder)).toBeNull();
     expect(shape(runFolder)).toEqual([["agent.started", "writer"], ["agent.finished", "writer"]]);
   });

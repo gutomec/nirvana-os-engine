@@ -105,7 +105,7 @@ import * as path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { notifyDesktop } from "../lib/os-notify.ts";
+import { notifyDesktop, outputsRootOf } from "../lib/os-notify.ts";
 import { resolveRunRuntime } from "../lib/runtime-rules.ts";
 import { runFolderOf } from "../../_shared/lib/run-workspace.ts";
 import type { DispatchRole } from "../../_shared/lib/dispatch-depth.ts";
@@ -340,11 +340,11 @@ export function renderEscalationNotice(row: RunRow, message: string, verdict?: S
 
 function defaultNotify(row: RunRow, message: string, verdict?: SalvageVerdict | null): void {
   console.error(renderEscalationNotice(row, message, verdict));
-  notifyDesktop("Nirvana-OS supervisor", `Run ${row.run_id} needs attention: ${message}${salvageOneLiner(verdict)}`);
+  notifyDesktop("Nirvana-OS supervisor", `Run ${row.run_id} needs attention: ${message}${salvageOneLiner(verdict)}`, outputsRootOf(row));
 }
 
 function defaultPing(row: RunRow, elapsedMin: number): void {
-  notifyDesktop("Nirvana-OS", `${row.target_kind ?? "run"}/${row.target_slug ?? row.run_id}: running for ${elapsedMin} min (${row.state})`);
+  notifyDesktop("Nirvana-OS", `${row.target_kind ?? "run"}/${row.target_slug ?? row.run_id}: running for ${elapsedMin} min (${row.state})`, outputsRootOf(row));
 }
 
 /** Move a run to `running` regardless of which active state it crashed in.

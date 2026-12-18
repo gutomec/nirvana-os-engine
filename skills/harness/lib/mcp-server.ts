@@ -26,12 +26,16 @@ import { getJob, JOB_ID_RE, jobOutcome, listJobs, newJobId, openJobStore, refres
 import { dispatchCallerRefusal } from "../../_shared/lib/dispatch-caller.ts";
 import { isLook } from "./harness-config.ts";
 import { WORK_NAME_RE } from "./work-record.ts";
+
+/** The ways the engine picks skills; `fill` and `top:N`, from before 0.19.42, still mean auto. */
+const SKILLS_MODE_RE = /^(auto|declared|off|fill|top:[1-5])$/;
 import { isSafeId } from "../../_shared/lib/run-id.ts";
 import { loadTeam, scopeLibrary, teamFileOf, teamHomeDir, TEAM_SLUG_RE } from "../../_shared/lib/team.ts";
 import { teamProjectFolder, writeTeamCost } from "../../_shared/lib/team-cost.ts";
 import { endJob, jobLogFile, jobLogTail, startDetachedJob } from "./job-launch.ts";
 import { APPROVAL_TIMEOUT_MIN, approvalsSkipped, approvalState, askApproval, askToolUse, botCaller, claimStart, grantedForCall, grantForCall, toolUseState, withoutBotEnv, type BotCaller } from "./bot-approval.ts";
 import { appendRunEvent } from "../../_shared/lib/run-events.ts";
+import { SEAT_SLUG } from "../../_shared/lib/run-seat.ts";
 import { RunMessageRefusal, sendRunMessage } from "../../_shared/lib/run-messages.ts";
 import { messageDelivery, runtimeOfJob } from "../../_shared/lib/run-message-delivery.ts";
 import { connectorLabel, connectorOfTool, connectorToolPrefix } from "../../_shared/lib/bot-connectors.ts";
@@ -109,8 +113,8 @@ export const TOOLS: ToolDef[] = [
         outputs_root: { type: "string", description: "Optional folder where the deliverables go (relative to the server's folder or absolute). Without it the engine picks the project's outputs folder." },
         part_of: { type: "string", pattern: WORK_NAME_RE.source, description: "The name of the larger work this dispatch is one part of, the same on each of its dispatches, like 20261001-acme-brand. Nothing judges the part alone: call `work_judge` with this name when the last part has ended." },
         look: lookProp,
-        skills: { type: "array", items: { type: "string", minLength: 1 }, maxItems: 10, description: "Optional Agent Skills for this run: catalog ids (`skill_search` lists them), owner/repo[/path], owner/repo#name or a folder. The worker reads them by path; nothing is installed in its runtime." },
-        skills_mode: { type: "string", pattern: "^(declared|fill|off|top:[1-5])$", description: "Optional: the engine's own skill pick for this run (declared, fill, top:N, off). Without it, the skills.select setting." },
+        skills: { type: "array", items: { type: "string", minLength: 1 }, description: "Optional Agent Skills for this run: catalog ids (`skill_search` lists them), owner/repo[/path], owner/repo#name or a folder. The worker reads them by path; nothing is installed in its runtime." },
+        skills_mode: { type: "string", pattern: SKILLS_MODE_RE.source, description: "Optional: the engine's own skill pick for this run: auto (every skill the work needs), declared (only the listed ones) or off. Without it, the skills.select setting." },
       },
       required: ["target", "request"], additionalProperties: false,
     },
@@ -196,6 +200,8 @@ export const TOOLS: ToolDef[] = [
       properties: {
         project: { type: "string", minLength: 1, description: "The project id of the delivery (job_status shows it)." },
         change: { type: "string", minLength: 1, description: "The change, in the person's words." },
+        seat: { type: "string", minLength: 1, description: "Only when the change is about what one member of the run did: its id in the run's `_TEAM.json`. The change starts as that member, and the run says so." },
+        skills: { type: "array", items: { type: "string", minLength: 1 }, description: "Optional Agent Skills this change needs besides the ones the delivery was made with, which come back on their own: as in `dispatch`." },
       },
       required: ["project", "change"], additionalProperties: false,
     },
@@ -537,7 +543,7 @@ async function toolDispatch(args: Record<string, unknown>, ctx: CallContext): Pr
   const specs = Array.isArray(args.skills) ? args.skills.map(v => String(v).trim()).filter(Boolean) : [];
   if (specs.some(v => v.startsWith("-") || v.includes(","))) return toolError("a skill is a catalog id or a source; it must not start with \"-\" or hold a comma.");
   const mode = typeof args.skills_mode === "string" && args.skills_mode.trim() ? args.skills_mode.trim() : "";
-  if (mode && !/^(declared|fill|off|top:[1-5])$/.test(mode)) return toolError("skills_mode is declared, fill, top:N (1 to 5) or off.");
+  if (mode && !SKILLS_MODE_RE.test(mode)) return toolError("skills_mode is auto, declared or off.");
   const skillFlags = [...specs.map(v => `--skill=${v}`), ...(mode ? [`--skills=${mode}`] : [])];
   const partOf = typeof args.part_of === "string" ? args.part_of.trim() : "";
   if (partOf && !WORK_NAME_RE.test(partOf)) return toolError("part_of is the name of the work: letters, digits, '.', '_' and '-'.");
@@ -596,7 +602,11 @@ async function toolRevise(args: Record<string, unknown>, ctx: CallContext): Prom
   if (!isSafeId(project)) return toolError(`project must be a project id (letters, digits, '.', '_', '-'), as job_status shows it (got "${project}").`);
   if (!change.trim()) return toolError("change is empty: say what to change, in the person's words.");
   if (change.startsWith("--")) return toolError("change must not start with \"--\" (it would be read as a flag): start it with a word.");
-  return startJob("revise", path.join(SCRIPTS, "revise.ts"), [project, change], ctx, `revision of ${project}`, change);
+  const specs = Array.isArray(args.skills) ? args.skills.map(v => String(v).trim()).filter(Boolean) : [];
+  if (specs.some(v => v.startsWith("-") || v.includes(","))) return toolError("a skill is a catalog id or a source; it must not start with \"-\" or hold a comma.");
+  const seat = typeof args.seat === "string" ? args.seat.trim() : "";
+  if (seat && !SEAT_SLUG.test(seat)) return toolError(`seat must be a member's id as the run's _TEAM.json has it (got "${seat}").`);
+  return startJob("revise", path.join(SCRIPTS, "revise.ts"), [project, change, ...(seat ? [`--seat=${seat}`] : []), ...specs.map(v => `--skill=${v}`)], ctx, `revision of ${project}`, change);
 }
 
 async function toolWorkJudge(args: Record<string, unknown>, ctx: CallContext): Promise<ToolResult> {

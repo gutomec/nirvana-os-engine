@@ -11,8 +11,8 @@
 // A file that fails twice fails the job, as before.
 //
 // Only failures the JUnit report attributes to a file are retried. A failure
-// it cannot place (a file that throws while loading, an error between tests)
-// fails the job at once: retrying what we cannot name would hide it.
+// it cannot place (an error between tests, or, before Bun 1.5, a file that throws
+// while loading) fails the job at once: retrying what we cannot name would hide it.
 //
 // Usage: bun scripts/ci-test.ts <bun test arguments...>
 //   bun scripts/ci-test.ts skills --timeout=30000 --shard=2/3 --timings=scripts/test-durations.json
