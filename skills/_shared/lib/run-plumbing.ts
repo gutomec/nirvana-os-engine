@@ -63,9 +63,9 @@ export const RUN_STATE_FILES: ReadonlySet<string> = new Set([
   "_STEPS.jsonl", "_STEP-FILES.json",
 ]);
 
-/** The worker's scratch folder, the reviewer's folder and the questions the
- *  run asked the person: everything under them is run state, at any depth. */
-const RUN_STATE_DIRS: ReadonlySet<string> = new Set(["_work", "_review", "_QUESTIONS"]);
+/** The worker's scratch folder, the reviewer's folder, the questions the run
+ *  asked the person and the messages sent to it while it worked: everything under them is run state, at any depth. */
+const RUN_STATE_DIRS: ReadonlySet<string> = new Set(["_work", "_review", "_QUESTIONS", "_MESSAGES"]);
 
 /**
  * True when `relPath` (relative to an outputs root, a run folder or an archive

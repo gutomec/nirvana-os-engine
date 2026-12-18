@@ -68,6 +68,7 @@ describe("what counts as run state (isRunStateFile)", () => {
     }
     // A directory, spelled with a trailing separator, prunes the whole folder.
     expect(isRunStateFile("_work/")).toBe(true);
+    expect(isRunStateFile("_MESSAGES/m-1.json")).toBe(true);
     expect(isRunStateFile("deliverables/")).toBe(false);
   });
 
