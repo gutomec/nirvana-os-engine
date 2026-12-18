@@ -6,6 +6,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { finishNoticeCommand, finishNoticeEnabled } from "../lib/finish-notice.ts";
+import { suppressed } from "../lib/os-notify.ts";
 import { ensureNoticeApp, NOTICE_APP_SOURCE, NOTICE_BUNDLE_ID, osascriptArgs } from "../lib/mac-notice.ts";
 
 const TITLE = 'Nirvana-OS: 20261113-site"; rm -rf $HOME delivered';
@@ -94,6 +95,11 @@ describe("finishNoticeEnabled", () => {
   });
   test("off under a test run, whose spawned dispatches may carry no NIRVANA_ variable", () => {
     expect(finishNoticeEnabled({ ...layers, NODE_ENV: "test" })).toBe(false);
+  });
+  test("the other notices stay off under a test run too, with no variable of their own", () => {
+    expect(suppressed({ NODE_ENV: "test" })).toBe(true);
+    expect(suppressed({ NIRVANA_NO_DESKTOP_NOTIFY: "1" })).toBe(true);
+    expect(suppressed({})).toBe(false);
   });
   test("the test preload switches it off for the suite", () => {
     expect(process.env.NIRVANA_NOTIFY_ON_FINISH).toBe("off");

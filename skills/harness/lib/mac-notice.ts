@@ -56,7 +56,7 @@ function run() {
   center.deliverNotification(notice);
   for (let i = 0; i < 6 && !shown(title); i++) wait(0.5);
   if (shown(title)) { kept.setBoolForKey(true, "shown"); return; }
-  const tries = kept.integerForKey("unseen");
+  const tries = Number(kept.integerForKey("unseen"));
   if (kept.boolForKey("shown") || tries >= FIRST_NOTICES) return;
   kept.setIntegerForKey(tries + 1, "unseen");
   center.removeDeliveredNotification(notice);

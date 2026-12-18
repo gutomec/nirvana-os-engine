@@ -12,9 +12,10 @@ import { spawn } from "node:child_process";
 import { orcaNotify } from "../../_shared/lib/orca.ts";
 import { macNoticeCommand } from "./mac-notice.ts";
 
-/** Opt out for tests, CI, and anyone who does not want the popups. */
-function suppressed(): boolean {
-  return Boolean(process.env.NIRVANA_NO_DESKTOP_NOTIFY || process.env.CI);
+/** Opt out for tests, CI, and anyone who does not want the popups. `bun test` sets NODE_ENV=test, and what a test
+ *  spawns inherits it: a test never shows a popup on the developer's screen, whether or not it remembered the variable. */
+export function suppressed(env: NodeJS.ProcessEnv = process.env): boolean {
+  return Boolean(env.NIRVANA_NO_DESKTOP_NOTIFY || env.CI || env.NODE_ENV === "test");
 }
 
 function fire(cmd: string, args: string[]): void {
