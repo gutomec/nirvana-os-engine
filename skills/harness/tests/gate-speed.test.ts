@@ -129,7 +129,7 @@ describe("files of checks and evidence are not judged", () => {
     write("site", { "deliverables/page.md": `# Page\n\n${body}`, "deliverables/qa/home.png": picture(1), "deliverables/qa/log.txt": body });
     deliver("site", "Write the page.");
     expect(judgedFiles()).toEqual(["page.md"]);
-    const support = calls().filter((c) => c.files.some((f) => f.includes("/qa/")));
+    const support = calls().filter((c) => c.files.some((f) => path.basename(path.dirname(f)) === "qa"));
     expect(support.map((c) => c.flags.find((f) => f.startsWith("--rubrics="))).sort()).toEqual(["--rubrics=brief-fidelity", "--rubrics=secret-leak"]);
   }, spawnBudgetMs(6));
 
