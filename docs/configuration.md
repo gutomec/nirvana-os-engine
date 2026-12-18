@@ -57,6 +57,14 @@ Pinning them here overrides that for every run on this machine, including
 runtimes where the value means nothing. Set them when you have a reason, not as
 setup. Since 0.19.36 only the `economy` profile sets an effort (`medium`).
 
+Two keys turn on Nirvana's own tools for every worker, since 0.19.38:
+`tools.browser` (the web browser, `nrv browser`) and `tools.computer` (the
+desktop apps, `nrv computer`). Both are `false`: a worker uses the browser and
+computer use of the runtime it runs on. `NIRVANA_TOOLS_BROWSER=1` and
+`NIRVANA_TOOLS_COMPUTER=1` turn them on for one run, as a host app does for the
+work started where the person turned them on. Each tool installs itself on its
+first use. Which browser a run uses is never asked: see `nrv browser status`.
+
 Inside a project, `set` and `unset` default to `--project`; outside one, to
 `--global`. `--global` is always explicit about which file it means.
 

@@ -1,0 +1,158 @@
+#!/usr/bin/env bun
+// nrv browser | nrv computer | nrv tools — the browser and the computer every
+// worker has (skills/_shared/lib/agent-tools.ts).
+//
+//   nrv browser connect          attach this session to the best browser here, with no question
+//   nrv browser status           which browser that would be, and why
+//   nrv browser <command> ...    one of Playwright CLI's commands, in this session
+//   nrv computer setup           the window where the person gives Open Computer Use its permissions
+//   nrv computer status          whether those permissions are given (no window)
+//   nrv computer <command> ...   one of Open Computer Use's commands (call, list-apps, snapshot, ...)
+//   nrv tools [status] [--json]  both tools: version, browser, permissions
+//   nrv tools install [browser|computer] [--installed]
+//                                put them in ~/.nirvana/node_modules at the pinned versions (both by
+//                                default; --installed: only those already there, as nrv update does)
+//
+// The session is PLAYWRIGHT_CLI_SESSION, which dispatch sets for each run, else
+// "nirvana". A tool that is not there yet is installed on its first use, and
+// only that one: nothing installs them otherwise.
+import { spawnSync } from "node:child_process";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import {
+  AGENT_TOOLS, type AgentToolKind, browserEnv, browserTarget, toolEntry, toolSkill, toolsToInstall, toolVersion,
+} from "../../_shared/lib/agent-tools.ts";
+import { depsEnv, depsManifest, depsStore, ensureDepsHome } from "../../_shared/lib/deps-home.ts";
+
+const [group, ...rest] = process.argv.slice(2);
+const json = rest.includes("--json");
+
+/** The program that starts a tool's script: Node when it is here (both need 18 or later), else the Bun running this. */
+function runner(): string {
+  return Bun.which("node") ?? process.execPath;
+}
+
+/** Installs these tools where missing or at another version; true when they are all there after. */
+function install(kinds: AgentToolKind[], quiet = false): boolean {
+  const specs = toolsToInstall(depsStore(), kinds);
+  if (!specs.length) return true;
+  ensureDepsHome();
+  const root = path.dirname(depsStore());
+  if (!fs.existsSync(depsManifest())) fs.writeFileSync(depsManifest(), JSON.stringify({ name: "nirvana-deps", private: true, dependencies: {} }, null, 2) + "\n", "utf8");
+  if (!quiet) console.error(`nrv: installing ${specs.join(", ")} into ${depsStore()} ...`);
+  // `bun add --cwd` merges into the store's manifest and keeps the other packages (deps-home.ts).
+  const bun = process.env.NIRVANA_BUN || process.execPath;
+  const done = spawnSync(bun, ["add", "--cwd", root, ...specs], { encoding: "utf8", env: depsEnv(), windowsHide: true });
+  if (done.status !== 0 && toolsToInstall(depsStore(), kinds).length) {
+    console.error(`nrv: the install failed: ${(done.stderr || done.stdout || done.error?.message || "").trim().slice(0, 400)}`);
+    return false;
+  }
+  return toolsToInstall(depsStore(), kinds).length === 0;
+}
+
+/** Runs a tool's own command with these arguments and settings, passing its output and exit code through. */
+function run(kind: AgentToolKind, args: string[], env: Record<string, string> = {}): never {
+  let entry = toolEntry(kind);
+  if (!entry) {
+    if (!install([kind])) process.exit(4);
+    entry = toolEntry(kind);
+  }
+  if (!entry) {
+    console.error(`nrv: ${AGENT_TOOLS[kind].pkg} is not installed; run \`nrv tools install\``);
+    process.exit(4);
+  }
+  const done = spawnSync(runner(), [entry, ...args], { stdio: "inherit", env: { ...process.env, ...env }, windowsHide: true });
+  process.exit(done.status ?? 1);
+}
+
+/** What the computer tool says of its permissions, without opening a window; null where it cannot say (not macOS, not installed). */
+function permissions(): { allGranted: boolean; missingPermissions?: string[] } | null {
+  if (process.platform !== "darwin") return null;
+  const entry = toolEntry("computer");
+  if (!entry) return null;
+  const done = spawnSync(runner(), [entry, "doctor", "--json"], { encoding: "utf8", timeout: 30_000, windowsHide: true });
+  try {
+    return JSON.parse(done.stdout);
+  } catch {
+    return null;
+  }
+}
+
+const session = process.env.PLAYWRIGHT_CLI_SESSION || "nirvana";
+
+async function main(): Promise<void> {
+  if (group === "browser") {
+    const sub = rest[0] ?? "status";
+    if (sub === "status") {
+      const target = await browserTarget();
+      if (json) console.log(JSON.stringify({ session, target }, null, 2));
+      else console.log(target.kind === "none" ? `browser: none — ${target.why}` : `browser: ${target.label}\nsession: ${session}`);
+      process.exit(0);
+    }
+    if (sub === "connect") {
+      const target = await browserTarget();
+      if (target.kind === "none") {
+        console.error(`nrv: ${target.why}`);
+        process.exit(3);
+      }
+      console.error(`nrv: connecting session "${session}" to ${target.label}`);
+      run("browser", [`-s=${session}`, ...target.args], { ...browserEnv(session), ...target.env });
+    }
+    run("browser", [`-s=${session}`, ...rest], browserEnv(session));
+  }
+
+  if (group === "computer") {
+    const sub = rest[0] ?? "status";
+    if (sub === "status") {
+      if (!toolEntry("computer") && !install(["computer"])) process.exit(4);
+      const state = permissions();
+      if (json) console.log(JSON.stringify(state ?? { allGranted: true, note: "permissions are macOS's alone" }));
+      else console.log(state === null ? "computer: ready (no permission to give on this system)" : state.allGranted ? "computer: ready" : `computer: missing ${state.missingPermissions?.join(" and ")}; run \`nrv computer setup\``);
+      process.exit(0);
+    }
+    // The onboarding window of Open Computer Use: the person allows it there, once.
+    if (sub === "setup") run("computer", ["doctor"]);
+    run("computer", rest);
+  }
+
+  if (group === "tools") {
+    const sub = rest.find((a) => !a.startsWith("-")) ?? "status";
+    if (sub === "install") {
+      const named = rest.filter((a): a is AgentToolKind => a in AGENT_TOOLS);
+      const asked = named.length ? named : (Object.keys(AGENT_TOOLS) as AgentToolKind[]);
+      // nrv update brings up to date what the person already uses, and installs nothing new.
+      const kinds = rest.includes("--installed") ? asked.filter((k) => toolVersion(k) !== null) : asked;
+      if (!kinds.length) {
+        console.log("tools: none installed; each installs itself on its first use");
+        process.exit(0);
+      }
+      const ok = install(kinds);
+      console.log(ok ? `tools: ${kinds.map((k) => `${AGENT_TOOLS[k].pkg} ${toolVersion(k)}`).join(", ")}` : "tools: the install failed");
+      process.exit(ok ? 0 : 4);
+    }
+    if (sub === "status") {
+      const target = toolEntry("browser") ? await browserTarget() : null;
+      const state = permissions();
+      const report = {
+        browser: { package: AGENT_TOOLS.browser.pkg, pinned: AGENT_TOOLS.browser.version, installed: toolVersion("browser"), guide: toolSkill("browser"), target },
+        computer: { package: AGENT_TOOLS.computer.pkg, pinned: AGENT_TOOLS.computer.version, installed: toolVersion("computer"), guide: toolSkill("computer"), permissions: state },
+      };
+      if (json) console.log(JSON.stringify(report, null, 2));
+      else {
+        for (const kind of ["browser", "computer"] as const) {
+          const r = report[kind];
+          console.log(`${kind}: ${r.package} ${r.installed ?? "not installed"}${r.installed && r.installed !== r.pinned ? ` (pinned ${r.pinned}: nrv tools install)` : ""}`);
+        }
+        if (target) console.log(`  browser used: ${target.kind === "none" ? `none — ${target.why}` : target.label}`);
+        if (state) console.log(`  computer permissions: ${state.allGranted ? "given" : `missing ${state.missingPermissions?.join(" and ")} (nrv computer setup)`}`);
+        if (!report.browser.installed || !report.computer.installed) console.log("  each installs itself on its first use; nrv tools install puts them in ~/.nirvana/node_modules now");
+      }
+      process.exit(0);
+    }
+  }
+
+  console.error("usage: nrv browser [connect|status|<playwright-cli command>] | nrv computer [setup|status|<open-computer-use command>] | nrv tools [status|install [browser|computer] [--installed]] [--json]");
+  process.exit(2);
+}
+
+void main();

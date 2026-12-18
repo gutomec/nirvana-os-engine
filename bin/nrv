@@ -159,6 +159,9 @@ case "$cmd" in
     exec "$BUN_BIN" "$SKILLS/harness/scripts/intake.ts" "$@" ;;
   media)
     exec "$BUN_BIN" "$SKILLS/harness/scripts/media.ts" "$@" ;;
+  browser|computer|tools)
+    # The browser and the computer every worker has (harness/scripts/agent-tools.ts), as nrv.ts does.
+    exec "$BUN_BIN" "$SKILLS/harness/scripts/agent-tools.ts" "$cmd" "$@" ;;
   watch|tail)
     exec "$BUN_BIN" "$SKILLS/harness/scripts/watch.ts" "$@" ;;
   watch-fs|fswatch)

@@ -52,7 +52,7 @@ O engine vem sem conteúdo. Você cria empresas, squads e clones pedindo ao seu 
 
 ## Instalação
 
-Este README descreve a 0.19.37, a release **estável** atual, que o comando do topo desta página instala. Node não é necessário. Se faltar o [Bun](https://bun.sh), qualquer um dos dois instaladores o coloca na sua pasta de usuário (`~/.bun`), sem sudo e sem administrador, e continua.
+Este README descreve a 0.19.38, a release **estável** atual, que o comando do topo desta página instala. Node não é necessário. Se faltar o [Bun](https://bun.sh), qualquer um dos dois instaladores o coloca na sua pasta de usuário (`~/.bun`), sem sudo e sem administrador, e continua.
 
 Antes de rodar:
 
@@ -69,7 +69,7 @@ O que ele muda na sua máquina:
 - hooks de auditoria no Claude Code, no Antigravity e no Codex;
 - as pastas de conteúdo vazias `~/squads`, `~/businesses` e `~/businesses/_library/dna`.
 
-Rodar de novo é seguro. **Feche o terminal e abra um novo** para que o `nrv` entre no PATH, e confira com `nrv --version`; ele mostra `0.19.37`. Depois peça ao seu agente: *"Confira se o Nirvana-OS está instalado corretamente."* Ele roda `nrv doctor`. Saída 1 significa só avisos; saída 2 lista o que falhou.
+Rodar de novo é seguro. **Feche o terminal e abra um novo** para que o `nrv` entre no PATH, e confira com `nrv --version`; ele mostra `0.19.38`. Depois peça ao seu agente: *"Confira se o Nirvana-OS está instalado corretamente."* Ele roda `nrv doctor`. Saída 1 significa só avisos; saída 2 lista o que falhou.
 
 Pelo `curl | bash` o instalador não faz perguntas. Para escolher um perfil de desempenho já na instalação, passe-o adiante: troque o `bash` do fim por `bash -s -- --profile=balanced`. Você também pode defini-lo depois, pedindo ao seu agente (veja [Configurações](#configurações)).
 
@@ -178,7 +178,7 @@ Sempre tem novidade na loja: promoções relâmpago aparecem com frequência, e 
 
 Peça ao seu agente para atualizar o Nirvana-OS, ou rode `nrv update`. Ele faz backup de `~/.nirvana/skills` antes e mantém as suas configurações e o seu conteúdo. `nrv update --check` diz qual release instalaria, sem mudar nada.
 
-Uma atualização nunca leva o engine para uma release mais antiga. Um engine estável só vai para uma estável mais nova, então um engine 0.14 vai para a 0.19.37. Um beta vai para a release maior mais nova, beta ou estável, então um beta vira a estável que vem depois dele. Depois de atualizar o engine, o `nrv update` também confere cada pack instalado que tem licença e avisa quando há versão nova.
+Uma atualização nunca leva o engine para uma release mais antiga. Um engine estável só vai para uma estável mais nova, então um engine 0.14 vai para a 0.19.38. Um beta vai para a release maior mais nova, beta ou estável, então um beta vira a estável que vem depois dele. Depois de atualizar o engine, o `nrv update` também confere cada pack instalado que tem licença e avisa quando há versão nova.
 
 ## Betas
 
@@ -249,6 +249,7 @@ Para agentes e usuários avançados. `nrv help` lista tudo; `nrv <comando> --hel
 | `nrv validate <squad\|business\|clone> <slug> [--fix]` | Portão de admissão de uma entidade |
 | `nrv team candidates\|init\|sync\|status\|remove\|flow` | Um time de agentes montado da sua biblioteca, no OpenBot, no Bot Mode do Hermes ou no Claude Code |
 | `nrv bot list\|ask\|status` | Entrega uma parte do trabalho a um agente que você mantém no OpenBot ou a um Bot do Hermes |
+| `nrv browser` / `nrv computer` / `nrv tools status` | O navegador e os apps do computador do Nirvana para os trabalhos (Playwright CLI, Open Computer Use), desligados até `tools.browser` ou `tools.computer` os ligar e instalados no primeiro uso; nunca pergunta qual navegador. `nrv computer setup` dá ao computador as permissões do macOS uma vez |
 | `nrv glance` | Cockpit web (`--read-only` só para navegar) |
 | `nrv uninstall --engine` | Remove o engine e mantém o seu conteúdo |
 
@@ -278,4 +279,4 @@ Autor: **Luiz Gustavo Vieira Rodrigues (gutomec / Prospecteezy)**. Sem coautores
 
 Licença: MIT. O engine é open source: você pode usar, alterar, distribuir e vender, mantendo o aviso de copyright. As releases até a 0.19.18 foram publicadas sob a Nirvana-OS Sustainable Use License (SUL) v1.0. Os packs vendidos na squads.sh têm licença própria, e o nome Nirvana-OS é coberto pelo [TRADEMARK.md](./TRADEMARK.md). Leia o [LICENSE](./LICENSE) para o texto completo.
 
-Status: beta (0.x, atualmente 0.19.37). O engine funciona hoje e instala em minutos. Espere a superfície continuar mudando até o 1.0.
+Status: beta (0.x, atualmente 0.19.38). O engine funciona hoje e instala em minutos. Espere a superfície continuar mudando até o 1.0.

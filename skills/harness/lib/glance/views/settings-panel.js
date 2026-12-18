@@ -20,6 +20,7 @@ export const GROUP_LABELS = Object.freeze({
   routing: 'Routing', supervisor: 'Supervisor', updates: 'Updates', notify: 'Notifications', orchestrator: 'Orchestrator', budget: 'Budget',
   baselines: 'Cost baselines', quality_gate: 'Quality gate', delivery: 'Delivery', verify: 'Admission gate',
   audit: 'Audit', host: 'Host (Orca)', briefing: 'Briefing', review: 'Review', bots: 'Bots', decision: 'Decision models', skills: 'Skills',
+  tools: 'Browser and computer use',
 });
 
 export const SOURCE_LABELS = Object.freeze({
