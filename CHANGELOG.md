@@ -6,6 +6,12 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.37 — 2026-12-17
+
+`nrv doctor --judge` checks the quality judge on macOS and Linux too.
+
+- **`nrv doctor --judge` on the installed command.** 0.19.36 routed `--judge` only in `nrv.ts`, which Windows runs; the bash wrapper that macOS and Linux run (`bin/nrv`) sent every `nrv doctor` to the plain doctor, so there the check never ran and a host app asking for it got the system doctor's report. The wrapper now sends `--judge`, in any place among the arguments, to `harness/scripts/judge-check.ts`, as `nrv.ts` does. A test runs both commands. The check after `nrv update` called the script directly and was not affected.
+
 ## 0.19.36 — 2026-12-17
 
 A worker runs at the effort the person uses, and the quality judge can be checked on each runtime in one command. The `balanced` profile pinned `high` and `max` pinned `xhigh` on every run, so a Codex set to `xhigh` worked at `high` through Nirvana-OS, below what the same person got by using Codex directly.
