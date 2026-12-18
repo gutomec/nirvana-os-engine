@@ -4,13 +4,16 @@
 // member came from what the worker declared at the end (participation.json), and
 // a file could be credited to a member who was not the one at work when it was
 // written. Here the run folder is listed when a turn starts and again when it
-// ends: what is new or different in between is what that turn did.
+// ends: what is new or different in between is what that turn did. A delivery
+// sent elsewhere (`--outputs-root`) is listed with it, by its full paths: the
+// roster says where it goes (run-seat.ts, `outputs`).
 //
 //   _STEP-FILES.json   the listing at the start of the turn: {"<path>":"<size>-<mtime>"}
 //   _STEPS.jsonl       one line per finished turn, with every file it changed
 //
 // Like the events, nothing here ever fails a run.
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import { readRunEvents } from "./run-events.ts";
 import { isRunPlumbingDir, isRunStateFile } from "./run-plumbing.ts";
@@ -51,13 +54,35 @@ export interface StepRecord {
 
 type Listing = Record<string, string>;
 
+const slashed = (file: string) => file.split(path.sep).join("/");
+/** True when `file` is `dir` or under it. */
+export const within = (dir: string, file: string) => {
+  const rel = path.relative(dir, file);
+  return !rel.startsWith("..") && !path.isAbsolute(rel);
+};
+
+/** Where the run delivers, when that is not in its folder: the roster says it. */
+function outputsElsewhere(runFolder: string): string | null {
+  try {
+    const { outputs } = JSON.parse(fs.readFileSync(path.join(runFolder, "_TEAM.json"), "utf8"));
+    return typeof outputs === "string" && path.isAbsolute(outputs) && !within(runFolder, outputs) ? outputs : null;
+  } catch { return null; }
+}
+
+const real = (dir: string) => { try { return fs.realpathSync(dir); } catch { return dir; } };
+const tempDirs = () => [...new Set([os.tmpdir(), "/tmp"].flatMap((dir) => [path.resolve(dir), real(dir)]))];
+/** A file in the system's temporary folder is a tool's own, unless the run itself lives there. */
+export function isTemporary(file: string, runFolder: string, dirs: string[] = tempDirs()): boolean {
+  return dirs.some((dir) => within(dir, file) && !within(dir, runFolder));
+}
+
 const isDraft = (rel: string) => rel.split("/").slice(0, -1).includes("_work");
 
-/** Every file of the work under the run folder, and how it stands. */
+/** Every file of the work under the run folder and where it delivers, and how it stands. */
 function listRun(runFolder: string): { files: Listing; partial: boolean } {
   const files: Listing = {};
   let count = 0;
-  const walk = (dir: string, rel: string): boolean => {
+  const walk = (dir: string, rel: string, root = ""): boolean => {
     let entries: fs.Dirent[];
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return true; }
     for (const entry of entries) {
@@ -65,21 +90,23 @@ function listRun(runFolder: string): { files: Listing; partial: boolean } {
       if (entry.isDirectory()) {
         if (NOISE_DIRS.has(entry.name) || isRunPlumbingDir(entry.name)) continue;
         if (entry.name !== "_work" && !isDraft(`${below}/x`) && isRunStateFile(`${below}/`)) continue;
-        if (!walk(path.join(dir, entry.name), below)) return false;
+        if (!walk(path.join(dir, entry.name), below, root)) return false;
       } else if (entry.isFile()) {
         if (isDraft(below) ? isRunStateFile(entry.name) : isRunStateFile(below)) continue;
         if (entry.name.endsWith(".tmp") || entry.name === ".DS_Store") continue;
         if (count >= STEP_WALK_CAP) return false;
         try {
           const stat = fs.statSync(path.join(dir, entry.name));
-          files[below] = `${stat.size}-${Math.round(stat.mtimeMs)}`;
+          files[root + below] = `${stat.size}-${Math.round(stat.mtimeMs)}`;
           count++;
         } catch { /* gone between the two */ }
       }
     }
     return true;
   };
-  return { partial: !walk(runFolder, ""), files };
+  const elsewhere = outputsElsewhere(runFolder);
+  const whole = walk(runFolder, "") && (elsewhere === null || walk(elsewhere, "", `${slashed(elsewhere)}/`));
+  return { partial: !whole, files };
 }
 
 /** The listing the next turn is compared with. */
@@ -93,16 +120,16 @@ export function markStepStart(runFolder: string, listed: Listing = listRun(runFo
 /** Files outside the run folder that this member's own write calls named: a worker at home in a project writes there. */
 function writtenOutside(runFolder: string, seat: string, from: string): StepFile[] {
   const seen = new Map<string, StepFile>();
+  const elsewhere = outputsElsewhere(runFolder);
   for (const event of readRunEvents(runFolder).events) {
     const data = event.data;
     if (event.type !== "activity" || event.ts < from || data?.seat !== seat) continue;
     if (!WRITE_TOOLS.has(String(data.tool)) || typeof data.detail !== "string" || data.detail.length >= 200) continue;
     const file = path.resolve(runFolder, data.detail);
-    const rel = path.relative(runFolder, file);
-    if (!rel.startsWith("..") && !path.isAbsolute(rel)) continue;
+    if (within(runFolder, file) || (elsewhere && within(elsewhere, file)) || isTemporary(file, runFolder)) continue;
     try {
       const stat = fs.statSync(file);
-      if (stat.isFile()) seen.set(file, { path: file.split(path.sep).join("/"), size: stat.size, change: stat.birthtimeMs >= Date.parse(from) ? "new" : "changed" });
+      if (stat.isFile()) seen.set(file, { path: slashed(file), size: stat.size, change: stat.birthtimeMs >= Date.parse(from) ? "new" : "changed" });
     } catch { /* written and taken away */ }
   }
   return [...seen.values()];

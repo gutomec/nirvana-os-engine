@@ -651,7 +651,7 @@ export function runSquadHeadless(args: SquadExecArgs): SquadExecResult {
 
   // Who is on the team, for whoever follows the run; the worker names the agent it works as.
   const workspace = runFolderOf(args.projectDir, args.projectRoot) ?? undefined;
-  if (workspace) writeTeam(workspace, squadRoster(squadDir));
+  if (workspace) writeTeam(workspace, squadRoster(squadDir), outDir);
 
   const cascadeImpl = args.runWithCascadeImpl ?? runWithCascade;
   const cascadeArgs: Parameters<typeof runWithCascade>[0] = {

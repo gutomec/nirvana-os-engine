@@ -6,7 +6,8 @@
 // to the worker alone. Three things in the run folder say it:
 //
 //   _TEAM.json     the roster, written by the engine when the worker starts:
-//                  {"members":[{"id","name"}]}
+//                  {"members":[{"id","name"}]}, and "outputs" when the run
+//                  delivers outside its own folder (run-steps.ts lists it too)
 //   _SEAT.json     the member the worker works as now: {"id","name","since"},
 //                  and "now", what it is doing in one sentence, when the
 //                  worker said it; absent while it works as none
@@ -22,7 +23,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { appendRunEvent } from "./run-events.ts";
-import { finishStep, markStepStart } from "./run-steps.ts";
+import { finishStep, markStepStart, within } from "./run-steps.ts";
 
 export const TEAM_FILE = "_TEAM.json";
 export const SEAT_FILE = "_SEAT.json";
@@ -84,10 +85,11 @@ function member(entry: any): TeamMember | null {
  * an earlier worker left current is finished first, so it never signs the new
  * one's work.
  */
-export function writeTeam(runFolder: string, members: TeamMember[]): boolean {
+export function writeTeam(runFolder: string, members: TeamMember[], outputs?: string): boolean {
   if (!isRunFolder(runFolder)) return false;
   endSeat(runFolder);
-  return writeJson(path.join(runFolder, TEAM_FILE), { members: members.map((m) => ({ id: m.id, name: m.name || m.id })) });
+  const elsewhere = outputs && !within(runFolder, path.resolve(outputs)) ? path.resolve(outputs) : undefined;
+  return writeJson(path.join(runFolder, TEAM_FILE), { members: members.map((m) => ({ id: m.id, name: m.name || m.id })), ...(elsewhere ? { outputs: elsewhere } : {}) });
 }
 
 /** The run's roster, or null when it has none (or none that parses). */

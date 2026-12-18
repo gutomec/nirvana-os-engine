@@ -767,7 +767,7 @@ export function prepareBusinessSolo(args: BusinessSoloArgs): PreparedSolo {
   if (userWordsDir) dirs.push(userWordsDir);
   const workspace = runFolderOf(args.projectDir, args.projectRoot) ?? undefined;
   // Who is on the team, for whoever follows the run; the worker names the seat it works as.
-  if (workspace) writeTeam(workspace, seatRoster(seats));
+  if (workspace) writeTeam(workspace, seatRoster(seats), args.outputsRoot);
   // The packages and Python of the carded squads, reached through variables on
   // the worker's run (squad-env.ts squadRunEnv).
   const env = squadRunEnv(Object.keys(squadCards));

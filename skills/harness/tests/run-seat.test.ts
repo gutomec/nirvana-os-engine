@@ -13,7 +13,7 @@ import * as path from "node:path";
 import { readRunEvents, runEventsFromAudit, type RunEvent } from "../../_shared/lib/run-events.ts";
 import { currentSeat, endSeat, planTeam, readRoster, SEAT_FILE, startSeat, TEAM_FILE, writeTeam } from "../../_shared/lib/run-seat.ts";
 import { isRunStateFile } from "../../_shared/lib/run-plumbing.ts";
-import { readSteps, STEP_FILES_FILE, STEPS_FILE } from "../../_shared/lib/run-steps.ts";
+import { isTemporary, readSteps, STEP_FILES_FILE, STEPS_FILE } from "../../_shared/lib/run-steps.ts";
 import { creditSoloRun, participationFile, runBusinessSolo, SEAT_FILES_CREDITED, type BusinessSoloArgs } from "../lib/business-solo.ts";
 import { runSquadHeadless } from "../lib/squad-exec.ts";
 import { runHeadless } from "../../_shared/lib/host-agent-driver.ts";
@@ -201,6 +201,31 @@ describe("what each turn changed", () => {
     expect(hook.status).toBe(0);
     endSeat(run);
     expect(readSteps(run)[0]!.files.map((f) => path.resolve(f.path))).toEqual([path.resolve(run, path.relative(run, file))]);
+  });
+
+  test("a delivery sent outside the run folder is measured too, whoever wrote it and with what", () => {
+    const run = temp("nrv-steps-");
+    const out = temp("nrv-steps-out-");
+    const at = (name: string) => path.join(out, name).split(path.sep).join("/");
+    writeTeam(run, TEAM, out);
+    startSeat(run, "al-ceo");
+    write(path.join(out, "guide.md"), "# Guide, first draft\n");
+    write(path.join(out, "_SUMMARY.md"), "What was done.\n");
+    startSeat(run, "al-copy");
+    write(path.join(out, "guide.md"), "# Guide\n");
+    write(path.join(run, "notes.md"), "Seen.\n");
+    endSeat(run);
+    expect(readSteps(run).map((s) => s.files.map((f) => [f.path, f.change]))).toEqual([[[at("guide.md"), "new"]], [[at("guide.md"), "changed"], ["notes.md", "new"]]]);
+    // In its own folder, the roster keeps no place.
+    writeTeam(run, TEAM, path.join(run, "deliverables"));
+    expect(JSON.parse(fs.readFileSync(path.join(run, TEAM_FILE), "utf8"))).not.toHaveProperty("outputs");
+  });
+
+  test("a tool's own temporary file is nobody's work, unless the run lives in the temporary folder", () => {
+    const temporary = path.resolve("/somewhere/tmp");
+    expect(isTemporary(path.join(temporary, "x", "s.css"), path.resolve("/home/ana/run"), [temporary])).toBe(true);
+    expect(isTemporary(path.resolve("/home/ana/app/s.css"), path.resolve("/home/ana/run"), [temporary])).toBe(false);
+    expect(isTemporary(path.join(temporary, "x", "s.css"), path.join(temporary, "run"), [temporary])).toBe(false);
   });
 
   test("the member at work may say again what it does now, and the turn goes on", () => {
