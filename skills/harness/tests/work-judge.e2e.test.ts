@@ -69,7 +69,8 @@ beforeAll(() => {
   capture = path.join(root, "capture");
   fs.mkdirSync(path.join(projectRoot, ".nirvana"), { recursive: true });
   fs.mkdirSync(path.join(capture, "answers"), { recursive: true });
-  fs.mkdirSync(home, { recursive: true });
+  // On Windows a Chrome whose person has no AppData folder never starts.
+  fs.mkdirSync(path.join(home, "AppData", "Local"), { recursive: true });
   const bin = path.join(root, "bin");
   writeFakeCli(bin, "claude", FAKE_CLAUDE);
   for (const [key, value] of Object.entries(process.env)) {

@@ -82,6 +82,8 @@ async function openBrowser(executable: string): Promise<Browser> {
   const child = spawn(executable, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", "--mute-audio", "--disable-extensions",
     // The pages need no saved password: the person's keychain is never asked for, nor its window shown.
     "--use-mock-keychain", "--password-store=basic",
+    // Nothing is fetched for the browser itself: its component updates leave folders of their own in the system's temporary one.
+    "--disable-component-update", "--disable-background-networking",
     // A container has no user namespace for the sandbox; the pages are the run's own files.
     ...(process.platform === "linux" ? ["--no-sandbox", "--disable-dev-shm-usage"] : []), "about:blank"], { stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
   const gone = new Promise<void>((resolve) => { child.once("exit", () => resolve()); child.once("error", () => resolve()); });
