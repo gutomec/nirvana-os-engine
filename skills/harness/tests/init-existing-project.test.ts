@@ -234,6 +234,22 @@ describe("on-demand mode leaves the project's behavior alone", () => {
   }, INIT_TIMEOUT_MS);
 });
 
+describe("lines the user wrote right after a contract are the user's", () => {
+  for (const [version, end] of [["v1", "The block is removable by the user or by `nrv uninstall`."], ["v3", "Replace an existing managed block, never append a second; never touch the\nuser's own lines."]]) {
+    test(`a ${version} invocation contract ends at its own last line, in either mode`, () => {
+      const old = `# Mine\n\n<!-- nirvana-os:invocation-contract:${version} -->\n# Project guidelines\n\nOLD-LINE-MUST-GO\n\n${end}\n\nUSER-LINE-AFTER\n`;
+      const dir = project(`after-${version}`, { "AGENTS.md": old, "CLAUDE.md": old });
+      for (const args of [ALWAYS, "--orchestrators=on-demand", ALWAYS]) {
+        runInitWith(dir, args);
+        const c = fs.readFileSync(path.join(dir, "CLAUDE.md"), "utf8");
+        expect(c).toContain("USER-LINE-AFTER");
+        expect(c).not.toContain("OLD-LINE-MUST-GO");
+        expect(c.match(/nirvana-os:(invocation|on-demand)-contract/g)!.length).toBe(1);
+      }
+    }, INIT_TIMEOUT_MS * 3);
+  }
+});
+
 describe("the scope lives in .nirvana/project.yaml", () => {
   const manifest = (dir: string) => JSON.parse(fs.readFileSync(path.join(dir, ".nirvana", "project.yaml"), "utf8"));
 

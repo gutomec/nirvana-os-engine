@@ -363,11 +363,15 @@ if (which("openclaw")) {
 // hook nobody trusted, silently, so `codex exec` would audit nothing while the
 // file looked wired. `nrv setup` writes both; this line checks both.
 if (which("codex")) {
-  const entries = codexHookTrustEntries(codexHooksPath(), codexConfigPath(), "audit-emit-from-hook.ts");
+  const ours = (token: string) => codexHookTrustEntries(codexHooksPath(), codexConfigPath(), token);
+  const audit = ours("audit-emit-from-hook.ts");
+  const context = ours("gemini-session-start.ts");
+  const entries = [...audit, ...context];
   const untrusted = entries.filter((e) => !e.trusted);
-  if (entries.length === 0) add("codex: audit hooks", "WARN", `not wired in ${codexHooksPath().replace(HOME, "~")} — run: nrv setup`);
+  if (audit.length === 0) add("codex: audit hooks", "WARN", `not wired in ${codexHooksPath().replace(HOME, "~")} — run: nrv setup`);
   else if (untrusted.length) add("codex: audit hooks", "WARN", `${untrusted.length}/${entries.length} present but not trusted — a headless run skips them; run: nrv setup`);
-  else add("codex: audit hooks", "PASS", `${entries.length} hook(s) wired and trusted (PreToolUse/PostToolUse: Bash|apply_patch)`);
+  else if (context.length === 0) add("codex: audit hooks", "WARN", "the session hook is missing, so Codex may not follow when to use Nirvana (orchestrator.mode) — run: nrv setup");
+  else add("codex: audit hooks", "PASS", `${entries.length} hook(s) wired and trusted (PreToolUse/PostToolUse: Bash|apply_patch; SessionStart)`);
 }
 
 // SECTION 1a-quinquies: ANTIGRAVITY CONTEXT HOOK — agy reads named hooks from

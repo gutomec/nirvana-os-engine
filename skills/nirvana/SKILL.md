@@ -407,9 +407,11 @@ user's words.
   ceiling, review, the judge and routing together; a key the user sets
   explicitly beats it. Change one key only when the user asked for that
   behaviour ("no review", "no AI judge").
-- **When it takes effect.** A setting applies from the next dispatch. A new
-  orchestration mode rewrites `AGENTS.md`, `CLAUDE.md` and `GEMINI.md`: tell the
-  user to open a new session for it to take hold.
+- **When it takes effect.** A setting applies from the next dispatch. A
+  project's own orchestration mode rewrites `AGENTS.md`, `CLAUDE.md` and
+  `GEMINI.md`; one for every project changes no file, and Claude Code, Codex and
+  Antigravity are told it as a session starts. Tell the user to open a new
+  session for it to take hold.
 - Never edit `config.yaml` or `project.yaml` by hand, and never change a
   setting the user did not ask for.
 

@@ -208,12 +208,16 @@ describe("nrv install — Codex: hooks.json AND the trust record, symmetric on u
     expect(ours.hooks[0].command).toContain("audit-emit-from-hook.ts");
     expect(ours.hooks[0].command).toContain(" pre codex");
     expect(hooks.hooks.PostToolUse[0].hooks[0].command).toContain(" post codex");
+    const session = hooks.hooks.SessionStart[0];
+    expect(session.hooks[0].command).toContain('gemini-session-start.ts" --session codex');
+    expect(session.hooks[0].async).toBeUndefined(); // the model has to read its answer
 
     const state = readCodexHookState(join(codexDir, "config.toml"));
     const preKey = `${join(codexDir, "hooks.json")}:pre_tool_use:1:0`;
     const postKey = `${join(codexDir, "hooks.json")}:post_tool_use:0:0`;
     expect(state.get(preKey)?.trusted_hash).toBe(codexHookHash("PreToolUse", "Bash|apply_patch", ours.hooks[0]));
     expect(state.get(postKey)?.trusted_hash).toBe(codexHookHash("PostToolUse", "Bash|apply_patch", hooks.hooks.PostToolUse[0].hooks[0]));
+    expect(state.get(`${join(codexDir, "hooks.json")}:session_start:0:0`)?.trusted_hash).toBe(codexHookHash("SessionStart", undefined, session.hooks[0]));
     expect(readFileSync(join(codexDir, "config.toml"), "utf8").startsWith(configBefore.trimEnd())).toBe(true);
 
     const check = run(["--check"], root);
@@ -225,6 +229,7 @@ describe("nrv install — Codex: hooks.json AND the trust record, symmetric on u
     expect(after.hooks.PreToolUse.length).toBe(1);
     expect(after.hooks.PreToolUse[0].hooks[0].command).toBe("echo mine");
     expect(after.hooks.PostToolUse).toBeUndefined();
+    expect(after.hooks.SessionStart).toBeUndefined();
     expect(readCodexHookState(join(codexDir, "config.toml")).size).toBe(0);
     expect(readFileSync(join(codexDir, "config.toml"), "utf8").trim()).toBe(configBefore.trim());
   }, 60_000);
@@ -262,6 +267,7 @@ describe("nrv install — existing JSON settings are preserved", () => {
       expect(readFileSync(fileOf(root, parts), "utf8")).toBe(raw);
       const doc = JSON.parse(raw);
       if (name === "Antigravity") { expect(Object.keys(doc)).toEqual(["nirvana-os"]); continue; }
+      expect(doc.hooks.SessionStart[0].hooks[0].command).toContain('gemini-session-start.ts" --session claude-code');
       for (const groups of Object.values(doc.hooks) as any[]) {
         expect(groups.flatMap((group: any) => group.hooks)).toHaveLength(1);
       }

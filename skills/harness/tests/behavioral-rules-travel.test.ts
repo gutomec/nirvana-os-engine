@@ -41,7 +41,7 @@ describe("no runtime is left out", () => {
   test("every adapter's contract file is one nrv init writes", () => {
     // If an adapter ever declares a file `nrv init` does not create, a project
     // on that runtime would silently get no contract at all.
-    const init = fs.readFileSync(path.join(ROOT, "skills/_shared/scripts/init-project.ts"), "utf8");
+    const init = fs.readFileSync(path.join(ROOT, "skills/_shared/lib/project-contract.ts"), "utf8");
     const written = new Set((init.match(/"(AGENTS|CLAUDE|GEMINI|QWEN)\.md"/g) || []).map((s) => s.replace(/"/g, "")));
     const missing: string[] = [];
     for (const f of fs.readdirSync(ADAPTERS)) {
