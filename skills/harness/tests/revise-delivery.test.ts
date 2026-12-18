@@ -395,6 +395,36 @@ describe("nrv revise continues the ORIGINAL worker", () => {
     expect(c.prompt).toContain('in order (d1; blocking: d1): `[{"id": "d1", "files": ["<path>"]');
   }, 30_000);
 
+  test("--seat: the same session starts as the member the change is about, and its turn is signed and measured", () => {
+    const run = (seat: string) => {
+      let folder = "";
+      const c = runRevise({ "note.md": PASSING_MD }, {
+        args: ["{pid}", "Shorten the report\n\nIt is too long for the board.", `--seat=${seat}`],
+        writes: { "note.md": `${PASSING_MD}\n\nShorter now.` },
+        setup: (pid, home) => {
+          folder = path.join(home, "outputs", pid);
+          const file = path.join(folder, "businesses", "biz", "session.json");
+          fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, "utf8")), workspace: folder }));
+          fs.writeFileSync(path.join(folder, "_TEAM.json"), JSON.stringify({ members: [{ id: "writer", name: "Writer" }, { id: "editor", name: "Editor" }] }));
+        },
+      });
+      const lines = (name: string) => (fs.existsSync(path.join(folder, name)) ? fs.readFileSync(path.join(folder, name), "utf8").trim().split("\n").map(l => JSON.parse(l)) : []);
+      return { c, events: lines("_EVENTS.jsonl"), steps: lines("_STEPS.jsonl") };
+    };
+    const ok = run("writer");
+    expect(ok.c.status, ok.c.stdout).toBe(0);
+    expect(ok.c.prompt).toContain("--resume");
+    expect(ok.c.prompt).toContain("The change is about what Writer (writer) did: work as that seat again");
+    expect(ok.events.find(e => e.type === "agent.started")).toMatchObject({ actor: { kind: "employee", id: "writer", name: "Writer" }, data: { seat: true, now: "Shorten the report" } });
+    expect(ok.steps[0]).toMatchObject({ seat: "writer" });
+    expect(ok.steps[0].files.map((f: any) => f.path)).toContain("businesses/biz/deliverables/note.md");
+    // A member the run does not have is refused before anything runs.
+    const bad = run("nobody");
+    expect(bad.c.status).toBe(4);
+    expect(bad.c.stdout).toContain("its members: writer, editor");
+    expect(bad.c.runtimeCalls).toBe(0);
+  }, 60_000);
+
   test("a closed revision proposes one lesson per seat that worked, pending until accepted", () => {
     const lessonsDir = path.join(TMP, `lessons-${caseSeq}`);
     const c = runRevise({ "note.md": PASSING_MD }, {

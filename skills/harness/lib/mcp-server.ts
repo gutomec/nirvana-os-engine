@@ -35,6 +35,7 @@ import { teamProjectFolder, writeTeamCost } from "../../_shared/lib/team-cost.ts
 import { endJob, jobLogFile, jobLogTail, startDetachedJob } from "./job-launch.ts";
 import { APPROVAL_TIMEOUT_MIN, approvalsSkipped, approvalState, askApproval, askToolUse, botCaller, claimStart, grantedForCall, grantForCall, toolUseState, withoutBotEnv, type BotCaller } from "./bot-approval.ts";
 import { appendRunEvent } from "../../_shared/lib/run-events.ts";
+import { SEAT_SLUG } from "../../_shared/lib/run-seat.ts";
 import { RunMessageRefusal, sendRunMessage } from "../../_shared/lib/run-messages.ts";
 import { messageDelivery, runtimeOfJob } from "../../_shared/lib/run-message-delivery.ts";
 import { connectorLabel, connectorOfTool, connectorToolPrefix } from "../../_shared/lib/bot-connectors.ts";
@@ -199,6 +200,7 @@ export const TOOLS: ToolDef[] = [
       properties: {
         project: { type: "string", minLength: 1, description: "The project id of the delivery (job_status shows it)." },
         change: { type: "string", minLength: 1, description: "The change, in the person's words." },
+        seat: { type: "string", minLength: 1, description: "Only when the change is about what one member of the run did: its id in the run's `_TEAM.json`. The change starts as that member, and the run says so." },
         skills: { type: "array", items: { type: "string", minLength: 1 }, description: "Optional Agent Skills this change needs besides the ones the delivery was made with, which come back on their own: as in `dispatch`." },
       },
       required: ["project", "change"], additionalProperties: false,
@@ -602,7 +604,9 @@ async function toolRevise(args: Record<string, unknown>, ctx: CallContext): Prom
   if (change.startsWith("--")) return toolError("change must not start with \"--\" (it would be read as a flag): start it with a word.");
   const specs = Array.isArray(args.skills) ? args.skills.map(v => String(v).trim()).filter(Boolean) : [];
   if (specs.some(v => v.startsWith("-") || v.includes(","))) return toolError("a skill is a catalog id or a source; it must not start with \"-\" or hold a comma.");
-  return startJob("revise", path.join(SCRIPTS, "revise.ts"), [project, change, ...specs.map(v => `--skill=${v}`)], ctx, `revision of ${project}`, change);
+  const seat = typeof args.seat === "string" ? args.seat.trim() : "";
+  if (seat && !SEAT_SLUG.test(seat)) return toolError(`seat must be a member's id as the run's _TEAM.json has it (got "${seat}").`);
+  return startJob("revise", path.join(SCRIPTS, "revise.ts"), [project, change, ...(seat ? [`--seat=${seat}`] : []), ...specs.map(v => `--skill=${v}`)], ctx, `revision of ${project}`, change);
 }
 
 async function toolWorkJudge(args: Record<string, unknown>, ctx: CallContext): Promise<ToolResult> {
