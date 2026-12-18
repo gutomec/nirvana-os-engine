@@ -1,6 +1,7 @@
 import { randomUUID, createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { writeManifestChoice } from "../../../_shared/lib/project-root.js";
 
 export const PROJECT_SCHEMA_VERSION = "nirvana.project/v1alpha1";
 export const PROJECT_MANIFEST = path.join(".nirvana", "project.yaml");
@@ -29,8 +30,12 @@ export interface Project {
   created_at: string;
   lifecycle: "active" | "archived";
   workspace: { workspace_id: string; relative_root: "."; kind: "local" };
-  scope: ProjectScope;
-  orchestration_mode: OrchestrationMode;
+  /** The project's own choices. Absent, the project follows every project's
+   *  (`library.scope`, `orchestrator.mode`). `chosen` names the ones the person
+   *  made: a manifest written before 0.19.40 holds both defaults unasked. */
+  scope?: ProjectScope;
+  orchestration_mode?: OrchestrationMode;
+  chosen?: Array<"scope" | "orchestration_mode">;
   blueprint?: ProjectBlueprint;
 }
 
@@ -106,27 +111,22 @@ export class ProjectService {
     return { kind: "directory", plan: this.planAdoption({ projectRoot: root }) };
   }
 
-  /** Change the project's scope. The manifest is the one place a project's
-   *  scope is configured; scope.ts and paths.js read it from there. */
-  setScope(projectRoot: string, scope: ProjectScope): Project {
-    const root = canonicalRoot(projectRoot);
-    const file = manifestPath(root);
-    const next: Project = { ...this.read(root), scope };
-    const temporary = `${file}.${process.pid}.tmp`;
-    fs.writeFileSync(temporary, `${JSON.stringify(next, null, 2)}\n`, "utf8");
-    fs.renameSync(temporary, file);
-    return next;
+  /** The project's own scope; `null` takes it back, and the project follows
+   *  every project's. The manifest is the one place a project's own choice is
+   *  kept; scope.ts, paths.js and settings.ts read it from there. */
+  setScope(projectRoot: string, scope: ProjectScope | null): Project {
+    return this.choose(projectRoot, "scope", scope);
   }
 
-  /** Change how agents in the project reach Nirvana (`always` / `on-demand`). */
-  setOrchestrationMode(projectRoot: string, mode: OrchestrationMode): Project {
+  /** How agents in the project reach Nirvana (`always` / `on-demand`); `null` follows every project's. */
+  setOrchestrationMode(projectRoot: string, mode: OrchestrationMode | null): Project {
+    return this.choose(projectRoot, "orchestration_mode", mode);
+  }
+
+  private choose(projectRoot: string, key: "scope" | "orchestration_mode", value: string | null): Project {
     const root = canonicalRoot(projectRoot);
-    const file = manifestPath(root);
-    const next: Project = { ...this.read(root), orchestration_mode: mode };
-    const temporary = `${file}.${process.pid}.tmp`;
-    fs.writeFileSync(temporary, `${JSON.stringify(next, null, 2)}\n`, "utf8");
-    fs.renameSync(temporary, file);
-    return next;
+    this.read(root); // refuses a manifest of another format before it is written
+    return writeManifestChoice(root, key, value) as Project;
   }
 
   /** Record the blueprint the project was born from, or its new version. */
@@ -160,8 +160,11 @@ export class ProjectService {
       display_name: input.displayName || path.basename(plan.project_root),
       created_at: new Date().toISOString(), lifecycle: "active",
       workspace: { workspace_id: `wsp_${randomUUID()}`, relative_root: ".", kind: "local" },
-      scope: input.scope || "global", orchestration_mode: input.orchestrationMode || "on-demand",
+      ...(input.scope ? { scope: input.scope } : {}),
+      ...(input.orchestrationMode ? { orchestration_mode: input.orchestrationMode } : {}),
     };
+    const chosen = [...(input.scope ? ["scope" as const] : []), ...(input.orchestrationMode ? ["orchestration_mode" as const] : [])];
+    if (chosen.length) project.chosen = chosen;
     const temporary = `${plan.manifest_path}.${process.pid}.tmp`;
     // JSON is a strict YAML 1.2 subset. Keeping the manifest JSON-shaped avoids
     // making project creation depend on an installed package while retaining

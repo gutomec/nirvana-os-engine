@@ -65,6 +65,24 @@ computer use of the runtime it runs on. `NIRVANA_TOOLS_BROWSER=1` and
 work started where the person turned them on. Each tool installs itself on its
 first use. Which browser a run uses is never asked: see `nrv browser status`.
 
+`delivery.check` (`true`) is the one switch for everything that checks a
+delivery before it reaches you: the second review, the verification, the
+quality gate with its judge, and the corrections they ask for. With it off,
+what the worker returned goes out as it is and the run says it was not checked;
+only the value of a secret this machine holds still withholds it. Like every
+key here it holds in all projects (`--global`) or in one (`--project`), and the
+project's own value wins.
+
+`library.scope` (`global`, `project` or `merge`) is which library a project
+sees, and `orchestrator.mode` (`on-demand` or `always`) is when the agents in
+it use Nirvana. Since 0.19.40 both can be chosen for every project
+(`--global`). A project's own choice wins over that one, as everywhere, and is
+kept in its `.nirvana/project.yaml`, where `nrv init --scope` and
+`nrv init --orchestrators` also write it. A project that never chose follows
+every project's, the ones made before 0.19.40 included. `AGENTS.md`,
+`CLAUDE.md` and `GEMINI.md` carry the mode that was in force when `nrv init`
+wrote them: run `nrv init .` in a project to bring them to the new one.
+
 Inside a project, `set` and `unset` default to `--project`; outside one, to
 `--global`. `--global` is always explicit about which file it means.
 

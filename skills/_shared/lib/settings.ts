@@ -21,6 +21,10 @@
  * file), and a key outside its allowed scopes is
  * skipped in that layer.
  *
+ * Two keys (`manifest` in their spec) have their project layer in the project's
+ * manifest, `.nirvana/project.yaml`, where `nrv init` and every reader keep
+ * them; their global layer is the global file, like any other key.
+ *
  * Writes edit one `section.name` line at a time, keeping every other byte of
  * the file (comments included), and land atomically (temp file + rename).
  *
@@ -34,7 +38,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import YAML from "yaml";
-import { isProjectRoot, pinnedProjectRoot } from "./project-root.js";
+import { isProjectRoot, manifestChoice, pinnedProjectRoot, writeManifestChoice } from "./project-root.js";
 import { profileValue } from "./profiles.ts";
 import {
   coerceText, getSettingSpec, retiredValue, SETTINGS_SCHEMA, validateSettingValue,
@@ -104,6 +108,11 @@ export function hostFilesDir(env: SettingsEnv = process.env): string {
 
 export function projectConfigPath(projectRoot: string): string {
   return path.join(projectRoot, ".nirvana", "config.yaml");
+}
+
+/** The project's manifest, where the project layer of a `manifest` key lives. */
+function projectManifestPath(projectRoot: string): string {
+  return path.join(projectRoot, ".nirvana", "project.yaml");
 }
 
 function skillsRoot(env: SettingsEnv): string {
@@ -327,6 +336,12 @@ function resolveSpecLayers(spec: SettingSpec, layers: Layers, retired: RetiredHi
       const preset = fromProfile();
       if (preset) return preset;
     }
+    if (layer.source === "project" && spec.manifest) {
+      const projectRoot = path.dirname(path.dirname(layer.path));
+      const own = manifestChoice(projectRoot, spec.manifest) as string | null;
+      if (own) return { key: spec.key, value: own, source: "project", path: projectManifestPath(projectRoot) };
+      continue;
+    }
     const value = layerValue(layer, spec, retired);
     if (value !== undefined) return { key: spec.key, value, source: layer.source, path: layer.path };
   }
@@ -539,6 +554,18 @@ export function editSettingInFile(file: string, key: string, value: SettingValue
   return { path: file, from, to: value, changed: true };
 }
 
+/** Sets or takes back (`null`) the project's own choice of a `manifest` key. */
+function editManifestChoice(projectRoot: string, key: "scope" | "orchestration_mode", value: SettingValue | null): FileEdit {
+  const file = projectManifestPath(projectRoot);
+  const from = manifestChoice(projectRoot, key) as string | null;
+  if (from === value) return { path: file, from, to: value, changed: false };
+  try { writeManifestChoice(projectRoot, key, value as string | null); }
+  catch (error) {
+    throw new SettingsError("invalid_file", `${file}: not changed (${(error as Error).message.split("\n")[0]})`, { path: file });
+  }
+  return { path: file, from, to: value, changed: true };
+}
+
 export type SettingsAudit = (event: string, payload: Record<string, unknown>) => void;
 
 export interface ChangeOptions extends ResolveOptions {
@@ -559,6 +586,15 @@ export function defaultWriteScope(opts: ResolveOptions = {}): { scope: SettingSc
   const env = opts.env ?? process.env;
   const projectRoot = opts.projectRoot === undefined ? discoverProjectRoot(env, opts.cwd) : opts.projectRoot;
   return { scope: projectRoot ? "project" : "global", projectRoot };
+}
+
+/** Writes `value` (`null` removes it) where the key's layer of `opts.scope` lives. */
+function change(spec: SettingSpec, value: SettingValue | null, opts: ChangeOptions): FileEdit {
+  const file = targetFile(spec, opts);
+  refuseWhenPinned(spec, opts);
+  return spec.manifest && opts.scope === "project"
+    ? editManifestChoice(path.dirname(path.dirname(file)), spec.manifest, value)
+    : editSettingInFile(file, spec.key, value, opts.scope);
 }
 
 function targetFile(spec: SettingSpec, opts: ChangeOptions): string {
@@ -591,19 +627,15 @@ export function setSetting(key: string, input: unknown, opts: ChangeOptions): Se
   const candidate = typeof input === "string" && spec.kind !== "string" ? coerceText(spec, input) : input;
   const checked = validateSettingValue(spec, candidate);
   if (!checked.ok) throw new SettingsError("invalid_value", checked.message, { key });
-  const file = targetFile(spec, opts);
-  refuseWhenPinned(spec, opts);
-  const edit = editSettingInFile(file, key, checked.value, opts.scope);
-  if (edit.changed) opts.audit?.("x_settings_changed", { key, scope: opts.scope, path: file, from: edit.from, to: edit.to });
+  const edit = change(spec, checked.value, opts);
+  if (edit.changed) opts.audit?.("x_settings_changed", { key, scope: opts.scope, path: edit.path, from: edit.from, to: edit.to });
   return { key, scope: opts.scope, ...edit };
 }
 
 /** Removes the key from the file of `scope`; the next layer down takes over. */
 export function unsetSetting(key: string, opts: ChangeOptions): SettingChange {
   const spec = requireSpec(key);
-  const file = targetFile(spec, opts);
-  refuseWhenPinned(spec, opts);
-  const edit = editSettingInFile(file, key, null, opts.scope);
-  if (edit.changed) opts.audit?.("x_settings_changed", { key, scope: opts.scope, path: file, from: edit.from, to: null });
+  const edit = change(spec, null, opts);
+  if (edit.changed) opts.audit?.("x_settings_changed", { key, scope: opts.scope, path: edit.path, from: edit.from, to: null });
   return { key, scope: opts.scope, ...edit };
 }

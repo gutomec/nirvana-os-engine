@@ -75,6 +75,8 @@ export interface QualityGateConfig {
 export interface HarnessConfig {
   routing: { dense: DenseRoutingMode; on_router_failure: RouterFailurePolicy };
   quality_gate: QualityGateConfig;
+  /** `delivery.check`: false delivers what the worker returned, unchecked. Absent reads as true. */
+  delivery?: { check: boolean };
   /** The engine-default file (or the explicit file); null when it does not exist. */
   config_path: string | null;
 }
@@ -109,6 +111,7 @@ export function loadHarnessConfig(explicitPath?: string): HarnessConfig {
       rubric_fallback: values["quality_gate.rubric_fallback"] as string,
       default_judge_model: values["quality_gate.default_judge_model"] as string,
     },
+    delivery: { check: values["delivery.check"] as boolean },
     config_path: explicitPath ? (fs.existsSync(explicitPath) ? explicitPath : null) : engineConfigPath(),
   };
 }

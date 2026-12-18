@@ -265,34 +265,116 @@ function outputsBaseDir(projectRoot, env) {
   return projectRoot ? path.join(projectRoot, 'outputs') : path.join(globalStoreDir(env), 'outputs');
 }
 
-const SCOPE_MODES = ['global', 'project', 'merge'];
+/** What a project's manifest holds a choice of, the values each takes and its
+ *  default, and the setting (settings-schema.ts) that holds the choice for
+ *  every project without one of its own. */
+const MANIFEST_CHOICES = {
+  scope: { values: ['global', 'project', 'merge'], fallback: 'global', setting: ['library', 'scope'] },
+  orchestration_mode: { values: ['on-demand', 'always'], fallback: 'on-demand', setting: ['orchestrator', 'mode'] },
+};
+const SCOPE_MODES = MANIFEST_CHOICES.scope.values;
 
-/** The scope a project declares in its manifest (`scope` in
- *  .nirvana/project.yaml), or null when there is no manifest or no valid
- *  value. The manifest is written as JSON (a YAML 1.2 subset); a hand-edited
- *  YAML `scope:` line is read too. This is where a project's scope lives: the
- *  `.env` held it before the manifest existed and is only a fallback now. */
-function manifestScope(projectRoot) {
-  if (!projectRoot) return null;
+const manifestFile = (projectRoot) => path.join(projectRoot, '.nirvana', 'project.yaml');
+
+/** One key of the manifest, and whether the person chose it there.
+ *
+ *  Every manifest written before 0.19.40 holds the default of both keys
+ *  whether or not anyone asked for it, so the default alone is no choice: it
+ *  is one when `chosen` names the key. Any other value only got there because
+ *  someone asked. The manifest is written as JSON (a YAML 1.2 subset); a
+ *  hand-edited YAML line is read too. */
+function manifestEntry(projectRoot, key) {
+  const none = { value: null, chosen: false };
+  if (!projectRoot) return none;
   let text;
-  try { text = fs.readFileSync(path.join(projectRoot, '.nirvana', 'project.yaml'), 'utf8'); } catch { return null; }
+  try { text = fs.readFileSync(manifestFile(projectRoot), 'utf8'); } catch { return none; }
+  const spec = MANIFEST_CHOICES[key];
   let value = null;
-  try { value = JSON.parse(text).scope; }
-  catch { const m = /^\s*scope:\s*["']?([a-z]+)/m.exec(text); value = m ? m[1] : null; }
-  return SCOPE_MODES.includes(value) ? value : null;
+  let marked = false;
+  try {
+    const data = JSON.parse(text);
+    value = data[key];
+    marked = Array.isArray(data.chosen) && data.chosen.includes(key);
+  } catch {
+    const line = new RegExp(`^\\s*${key}:\\s*["']?([a-z-]+)`, 'm').exec(text);
+    value = line ? line[1] : null;
+    marked = new RegExp(`^chosen:.*\\b${key}\\b`, 'm').test(text);
+  }
+  if (!spec.values.includes(value)) return none;
+  return { value, chosen: marked || value !== spec.fallback };
+}
+
+/** The scope a project's manifest holds, chosen or not, or null when there is
+ *  no manifest or no valid value. */
+function manifestScope(projectRoot) {
+  return manifestEntry(projectRoot, 'scope').value;
+}
+
+/** What the person chose for this project alone (`scope` or
+ *  `orchestration_mode`), or null when it follows every project's. */
+function manifestChoice(projectRoot, key) {
+  const entry = manifestEntry(projectRoot, key);
+  return entry.chosen ? entry.value : null;
+}
+
+/** Writes the project's own choice, or takes it back (`null`): the project
+ *  then follows every project's. The rest of the manifest stays as it is.
+ *  Throws when the manifest is missing or is not the JSON the engine writes. */
+function writeManifestChoice(projectRoot, key, value) {
+  const file = manifestFile(projectRoot);
+  const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const chosen = (Array.isArray(data.chosen) ? data.chosen : []).filter((name) => name !== key);
+  if (value === null) delete data[key];
+  else { data[key] = value; chosen.push(key); }
+  if (chosen.length) data.chosen = chosen; else delete data.chosen;
+  const temporary = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(temporary, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
+  fs.renameSync(temporary, file);
+  return data;
+}
+
+/** The choice for every project, from the global config.yaml, or null. This
+ *  file is read by `.js` modules, which cannot load settings.ts: the same file
+ *  and the same key, with a parity test (project-choices.test.ts). A file that
+ *  does not parse is settings.ts's to report; here it holds no choice. */
+function everyProjectChoice(key, env) {
+  const { values, setting: [section, name] } = MANIFEST_CHOICES[key];
+  const e = env || process.env;
+  let text;
+  try { text = fs.readFileSync(path.join(e.NIRVANA_HOME || os.homedir(), '.nirvana', 'config.yaml'), 'utf8'); } catch { return null; }
+  // Nothing to parse in the common case: this runs on every command, and before every model call of one runtime.
+  if (!new RegExp(`^${section}\\s*:`, 'm').test(text)) return null;
+  try {
+    const block = (require('yaml').parse(text) || {})[section];
+    const value = block && typeof block === 'object' ? block[name] : null;
+    return values.includes(value) ? value : null;
+  } catch { return null; }
 }
 
 /** The scope in force for a project, one precedence for every reader:
  *  an explicit NIRVANA_SCOPE in the environment (a spawner pinning it, a CI
- *  run) > the project's manifest > a legacy NIRVANA_SCOPE line in the
- *  project's .env (projects created before the manifest) > global. */
+ *  run) > the project's own choice, in its manifest > a legacy NIRVANA_SCOPE
+ *  line in the .env of a project whose manifest holds no scope (the default
+ *  there is no choice either) > the choice for every project (`library.scope`
+ *  in the global config.yaml) > global.
+ *  Outside any project that last choice says nothing: there is no library of a
+ *  project to see. */
 function resolveScopeMode(projectRoot, env, dotenv) {
   const fromEnv = String((env || process.env).NIRVANA_SCOPE || '').toLowerCase();
   if (SCOPE_MODES.includes(fromEnv)) return fromEnv;
-  const fromManifest = manifestScope(projectRoot);
-  if (fromManifest) return fromManifest;
-  const fromDotenv = String((dotenv || {}).NIRVANA_SCOPE || '').toLowerCase();
-  return SCOPE_MODES.includes(fromDotenv) ? fromDotenv : 'global';
+  const entry = manifestEntry(projectRoot, 'scope');
+  if (entry.chosen) return entry.value;
+  const fromDotenv = entry.value ? '' : String((dotenv || {}).NIRVANA_SCOPE || '').toLowerCase();
+  if (SCOPE_MODES.includes(fromDotenv) && fromDotenv !== MANIFEST_CHOICES.scope.fallback) return fromDotenv;
+  return (projectRoot && everyProjectChoice('scope', env)) || MANIFEST_CHOICES.scope.fallback;
+}
+
+/** How agents reach Nirvana in a project: its own choice > the one for every
+ *  project (`orchestrator.mode`) > on-demand. Outside any project, on-demand. */
+function resolveOrchestrationMode(projectRoot, env) {
+  const { fallback } = MANIFEST_CHOICES.orchestration_mode;
+  if (!projectRoot) return fallback;
+  return manifestChoice(projectRoot, 'orchestration_mode') || everyProjectChoice('orchestration_mode', env) || fallback;
 }
 
 module.exports = {
@@ -305,7 +387,10 @@ module.exports = {
   globalStoreDir,
   outputsBaseDir,
   manifestScope,
+  manifestChoice,
+  writeManifestChoice,
   resolveScopeMode,
+  resolveOrchestrationMode,
   canonical,
   sameDir,
   isUnder,

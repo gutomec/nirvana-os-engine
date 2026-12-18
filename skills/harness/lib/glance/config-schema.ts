@@ -59,7 +59,7 @@ export const CONFIG_SCHEMA: ConfigGroup[] = [
         key: "NIRVANA_SCOPE",
         type: "enum",
         label: "Scope mode",
-        description: "Stored in .nirvana/project.yaml. global → ~/squads + ~/businesses · project → only .nirvana/* · merge → both, project overrides",
+        description: "The project's own is stored in .nirvana/project.yaml, every project's in the global config.yaml. global → ~/squads + ~/businesses · project → only .nirvana/* · merge → both, project overrides",
         options: ["global", "project", "merge"],
         default: "global",
         recommendedScope: "project",

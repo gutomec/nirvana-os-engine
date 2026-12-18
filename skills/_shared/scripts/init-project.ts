@@ -34,7 +34,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
 import { parseArgs, EXIT, log, paths } from "../lib/bun-helpers.ts";
-import { ProjectService } from "../../harness/lib/control-plane/project-service.ts";
+import { ProjectService, type Project } from "../../harness/lib/control-plane/project-service.ts";
 import { globalStoreDir, isInvalidProjectRoot } from "../lib/project-root.js";
 import { openclawAgentFor, openclawBindCommand } from "../lib/openclaw.ts";
 import { detectOrca, orcaHostActive, orcaRegisterProject, orcaSetWorkspace, orcaStatus, resolveOrcaExecutable } from "../lib/orca.ts";
@@ -137,6 +137,9 @@ function readLegacyEnvScope(target: string): "global" | "project" | "merge" | nu
   catch { return null; }
 }
 
+/** A scope the .env really chose: the default there came with the file. */
+const chosenInEnv = (scope: ReturnType<typeof readLegacyEnvScope>) => (scope === "global" ? null : scope);
+
 /** Like readLegacyEnvScope, and removes the line: the manifest holds the scope from now on. */
 function takeLegacyEnvScope(target: string): "global" | "project" | "merge" | null {
   const value = readLegacyEnvScope(target);
@@ -237,6 +240,9 @@ USAGE
                                    when the request names it, asks for a business, squad or
                                    mind-clone, or asks for another runtime
   bun init-project.ts <target_dir> --orchestrators=always     Nirvana is the default orchestrator for every artifact
+                                   Without --scope or --orchestrators the project follows what you
+                                   chose for every project: nrv config set library.scope <mode> --global,
+                                   nrv config set orchestrator.mode <mode> --global
   bun init-project.ts <target_dir> --with-skills      symlink .agents/skills → ~/.nirvana/skills
   bun init-project.ts <target_dir> --copy             embed a snapshot of all skills (portable)
   bun init-project.ts <target_dir> --link             re-run skill linking (no-op without --with-skills)
@@ -330,7 +336,7 @@ async function main() {
     const projectService = new ProjectService();
     // The manifest outranks a legacy .env scope, so the one in force is carried
     // into it; the .env itself stays untouched, as adoption promises.
-    const legacyScope = readLegacyEnvScope(dir);
+    const legacyScope = chosenInEnv(readLegacyEnvScope(dir));
     const plan = projectService.planAdoption({ projectRoot: dir, ...(legacyScope ? { scope: legacyScope } : {}) });
     const project = projectService.adopt({ projectRoot: dir, ...(legacyScope ? { scope: legacyScope } : {}) }, plan.plan_hash);
     log.ok(plan.creates.length
@@ -386,9 +392,9 @@ async function main() {
   const withSkills = !!flags["with-skills"] || useCopy;
   const scope = (flags["scope"] as string) || null;
   const force = !!flags.force;
-  let orchestrators = (flags["orchestrators"] as string) || null;
-  if (orchestrators && orchestrators !== "always" && orchestrators !== "on-demand") {
-    log.fail(`--orchestrators must be "always" or "on-demand" (got "${orchestrators}")`);
+  const askedMode = (flags["orchestrators"] as string) || null;
+  if (askedMode && askedMode !== "always" && askedMode !== "on-demand") {
+    log.fail(`--orchestrators must be "always" or "on-demand" (got "${askedMode}")`);
     process.exit(EXIT.INVALID_ARGS);
   }
 
@@ -413,6 +419,13 @@ async function main() {
 
   log.info(`Initializing Nirvana project at: ${target}`);
   ensureDir(target);
+  // The project's own choices: what this command asks for, else what was
+  // chosen in it before. With none, it follows every project's.
+  let existing: Project | undefined;
+  try { existing = new ProjectService().inspect(target).project; } catch { /* another format: refused below, where it is written */ }
+  const ownMode = (askedMode ?? (existing?.chosen?.includes("orchestration_mode") ? existing.orchestration_mode : null) ?? null) as "always" | "on-demand" | null;
+  const everyMode = resolveSetting("orchestrator.mode", { projectRoot: null }).value;
+  const orchestrators = ownMode ?? everyMode;
 
   if (!linkOnly) {
     copyFile(path.join(TEMPLATE_DIR, ".env.example"), path.join(target, ".env.example"), true);
@@ -502,7 +515,8 @@ async function main() {
       for (const m of olderMarkers) if (refreshManagedBlock(dst, label, [m], currentMarker, templatePath, blockEnd(m))) return;
     };
 
-    // How Nirvana behaves in THIS project:
+    // How Nirvana behaves in THIS project (--orchestrators, else the project's
+    // own choice, else orchestrator.mode, the one for every project):
     //
     //   on-demand (default) → the agent works as it would without Nirvana and
     //               reaches for it only when the request names Nirvana, asks
@@ -511,10 +525,9 @@ async function main() {
     //   always    → Nirvana is the default orchestrator: every concrete
     //               artifact is dispatched (the full contract)
     //
-    // Re-running init switches a project to the mode it is given, so a project
-    // that got "always" from the old default becomes on-demand unless
-    // --orchestrators=always is passed.
-    if (!orchestrators) orchestrators = "on-demand";
+    // Re-running init switches a project to the mode it is given. A project
+    // that got "always" from the old default, which nobody chose there
+    // (`ownMode`), follows the one for every project again.
     if (orchestrators === "on-demand") {
       // Structure and global skills stay available; instruction files carry ONE
       // short marked note (the on-demand contract). A full invocation contract
@@ -674,22 +687,24 @@ async function main() {
     // in force moves into the manifest (an explicit --scope wins) and the line
     // leaves the .env, so the scope lives in one place.
     const legacyScope = takeLegacyEnvScope(target);
-    const wanted = (scope || legacyScope) as "global" | "project" | "merge" | null;
+    const wanted = (scope || chosenInEnv(legacyScope)) as "global" | "project" | "merge" | null;
     let project = projectService.create({
       projectRoot: target,
-      scope: wanted || "global",
-      orchestrationMode: orchestrators as "always" | "on-demand",
+      ...(wanted ? { scope: wanted } : {}),
+      ...(ownMode ? { orchestrationMode: ownMode } : {}),
     });
-    if (wanted && project.scope !== wanted) project = projectService.setScope(target, wanted);
-    if (project.orchestration_mode !== orchestrators) {
-      const was = project.orchestration_mode;
-      project = projectService.setOrchestrationMode(target, orchestrators as "always" | "on-demand");
+    if (wanted && !(project.scope === wanted && project.chosen?.includes("scope"))) project = projectService.setScope(target, wanted);
+    const was = project.orchestration_mode ?? orchestrators;
+    if (ownMode && !(was === ownMode && project.chosen?.includes("orchestration_mode"))) project = projectService.setOrchestrationMode(target, ownMode);
+    // "always" left by the old default, with nobody's choice behind it.
+    else if (!ownMode && project.orchestration_mode === "always") project = projectService.setOrchestrationMode(target, null);
+    if (was !== orchestrators) {
       log.ok(`orchestration: ${was} → ${orchestrators}` + (orchestrators === "on-demand"
         ? " (agents work as usual and use Nirvana only when the request asks for it; --orchestrators=always restores the old default)"
         : " (Nirvana is the default orchestrator here)"));
     }
     if (legacyScope) log.ok(`moved NIRVANA_SCOPE=${legacyScope} from .env into .nirvana/project.yaml`);
-    log.ok(`project manifest: ${path.join(target, ".nirvana", "project.yaml")} (${project.project_id}, scope ${project.scope})`);
+    log.ok(`project manifest: ${path.join(target, ".nirvana", "project.yaml")} (${project.project_id}, scope ${project.scope ?? `${resolveSetting("library.scope", { projectRoot: null }).value}, as every project`})`);
   }
 
   // Per-agent symlinks (or copies) — only when withSkills is on.

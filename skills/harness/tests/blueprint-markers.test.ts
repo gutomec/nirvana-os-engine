@@ -108,7 +108,7 @@ describe("each side replaces only its own block", () => {
       expect(text.indexOf("invocation-contract:v4")).toBeLessThan(text.indexOf(OPEN));
     }
     // And back to on-demand: the full contract becomes the note, the block stays.
-    expect(sb.init(dir).status).toBe(0);
+    expect(sb.init(dir, "--orchestrators=on-demand").status).toBe(0);
     for (const f of FILES) {
       const text = read(dir, f);
       expect(count(text, ON_DEMAND)).toBe(1);

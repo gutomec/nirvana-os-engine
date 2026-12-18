@@ -57,6 +57,12 @@ export interface SettingSpec<T extends SettingValue = SettingValue> {
    * with `why`.
    */
   retired?: Record<string, { to: T | null; why: string }>;
+  /**
+   * The project's own value lives in its manifest (`.nirvana/project.yaml`)
+   * under this name, not in its config.yaml: the manifest held it before there
+   * was a value for every project, and every reader goes there.
+   */
+  manifest?: "scope" | "orchestration_mode";
 }
 
 const TRUE_WORDS = new Set(["1", "true", "on", "yes"]);
@@ -148,6 +154,7 @@ function numberSetting(key: string, description: string, opts: Common & {
 function enumSetting<const O extends readonly [string, ...string[]]>(key: string, description: string, options: O, opts: Common & {
   default: O[number]; toEnv?: (value: O[number]) => string | null;
   retired?: Record<string, { to: O[number] | null; why: string }>;
+  manifest?: SettingSpec["manifest"];
 }): SettingSpec<O[number]> {
   return {
     key, kind: "enum", type: z.enum(options), default: opts.default, options,
@@ -156,6 +163,7 @@ function enumSetting<const O extends readonly [string, ...string[]]>(key: string
     ...(opts.fromEnv ? { fromEnv: opts.fromEnv } : {}),
     toEnv: opts.toEnv ?? ((value) => value),
     ...(opts.retired ? { retired: opts.retired } : {}),
+    ...(opts.manifest ? { manifest: opts.manifest } : {}),
   };
 }
 
@@ -211,6 +219,9 @@ export const SETTINGS = {
     "Where the judge's contract comes from: brief = brief-conformance only (today's default); capability = brief-conformance plus the declared acceptance[].",
     ["brief", "capability"], { default: "brief", env: "NIRVANA_GAUNTLET_REQUIREMENTS_SOURCE" }),
 
+  "delivery.check": booleanSetting("delivery.check",
+    "Checks a delivery before it reaches the person: the second review, the verification, the quality gate with its judge, and the corrections they ask for. false = what the worker returned goes out as it is; only the value of a secret this machine holds still withholds it.",
+    { default: true, env: "NIRVANA_DELIVERY_CHECK" }),
   "delivery.produces_to_rubric": booleanSetting("delivery.produces_to_rubric",
     "Passes the target's produces[] to the quality gate's rubric selector, so a research report is judged by the research rubric; a produces entry with no rubric falls back to inference by file extension. false = the judge uses only the rubric inferred from the extension.",
     { default: true, env: "NIRVANA_PRODUCES_TO_RUBRIC" }),
@@ -426,6 +437,18 @@ export const SETTINGS = {
   "notify.on_finish": booleanSetting("notify.on_finish",
     "Shows a desktop notification when `nrv dispatch` or `nrv revise` ends, naming the project, the final state and the deliverables folder; false turns it off.",
     { default: true, env: "NIRVANA_NOTIFY_ON_FINISH" }),
+  // What a project sees and how its agents reach Nirvana: the project's own
+  // choice is in its manifest, the one for every other project in the global
+  // config.yaml. Never pinned into a child: it may work in another project.
+  "library.scope": enumSetting("library.scope",
+    "Which library a project sees: global (default) = the businesses, squads and mind-clones of the user's library; project = only those in the project's own .nirvana folder; merge = both, the project's winning over one of the same name. A project's own choice is kept in its .nirvana/project.yaml (also `nrv init --scope`); a project with none follows the global one.",
+    ["global", "project", "merge"], {
+      default: "global", env: "NIRVANA_SCOPE", manifest: "scope", toEnv: () => null,
+      fromEnv: (raw) => (["global", "project", "merge"].includes(raw.toLowerCase()) ? raw.toLowerCase() : null),
+    }),
+  "orchestrator.mode": enumSetting("orchestrator.mode",
+    "When the agents working in a project use Nirvana: on-demand (default) = only when the request names Nirvana, or one of the user's businesses, squads or mind-clones; always = every concrete deliverable goes through it. A project's own choice is kept in its .nirvana/project.yaml (also `nrv init --orchestrators`); a project with none follows the global one. AGENTS.md, CLAUDE.md and GEMINI.md are written for the mode in force when `nrv init` runs.",
+    ["on-demand", "always"], { default: "on-demand", manifest: "orchestration_mode" }),
   "orchestrator.decisions": enumSetting("orchestrator.decisions",
     "Who settles an open point of a request: ask (default) = the orchestrator may ask the user what a professional default does not settle; auto = it asks nothing, decides every open point itself and reports each decision with its reason. Meant to be set per project.",
     ["ask", "auto"], { default: "ask", env: "NIRVANA_ORCHESTRATOR_DECISIONS" }),

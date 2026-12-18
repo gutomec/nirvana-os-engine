@@ -353,8 +353,9 @@ Defaults: `~/squads`, `~/businesses`, `~/businesses/_library/dna`. To relocate
 them, set `NIRVANA_HOME`, `SQUADS_DIR`, `BUSINESSES_DIR` or `DNA_LIBRARY` in the
 project `.env`, the only file read for paths besides the real environment.
 Whether a project sees the global library, its own `.nirvana/` one, or both is
-its scope (`global`, `project`, `merge`): `scope` in `.nirvana/project.yaml`,
-set with `nrv init --scope=<mode>`.
+its scope (`global`, `project`, `merge`): its own, in `.nirvana/project.yaml`,
+set with `nrv init --scope=<mode>`, or else the one for every project
+(`nrv config set library.scope <mode> --global`).
 
 ## 7. Update and remove
 
@@ -385,8 +386,12 @@ user's words.
 | "what does this setting do?" | `nrv config explain <key>` |
 | "go back to the default" | `nrv config unset <key> --global` |
 | "in this project, use Nirvana only when I ask" / "orchestrate everything in this project" | `nrv init . --orchestrators=on-demand` / `--orchestrators=always` |
+| "orchestrate everything in every project" / "only when I ask, everywhere" | `nrv config set orchestrator.mode always --global` / `on-demand` |
 | "this project with its own businesses only" / "its own and the global ones" / "the whole library" | `nrv init . --scope=project` / `merge` / `global` |
+| "every project sees its own businesses and the global ones" | `nrv config set library.scope merge --global` (`project`, `global`) |
+| "this project goes back to what every project does" | `nrv config unset library.scope --project`, `nrv config unset orchestrator.mode --project` |
 | "decide everything for me in this project" / "you can ask me again" | `nrv config set orchestrator.decisions auto --project` / `ask` |
+| "deliver without checking" / "check deliveries again" | `nrv config set delivery.check false --global` / `true` |
 | "cap each run at $5" | `nrv config set budget.default_max_cost_usd 5 --global` |
 | "I want all my bots to always use Nirvana" / "my bots use Nirvana only when I ask" | `nrv config set bots.use always --global` / `on-demand` (the default) |
 | "which brief template are you using?" / "which templates do I have?" | `nrv brief templates` (the active one has `*`, with its origin) |

@@ -16,6 +16,8 @@ import { spawnSync } from "node:child_process";
 const ROOT = path.resolve(import.meta.dir, "..", "..", "..");
 const INIT = path.join(ROOT, "skills/_shared/scripts/init-project.ts");
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-init-existing-"));
+/** Where the settings for every project live: never the ones of this computer. */
+const HOME = path.join(TMP, "home");
 
 /** A cold CI runner spawns Bun and does registry work per call: the five tests
  *  take 684ms together locally and blew the 5s default on Windows. The budget
@@ -27,7 +29,7 @@ const INIT_TIMEOUT_MS = 60_000;
 function runInit(dir: string, ...args: string[]) {
   return spawnSync(process.execPath, [INIT, ".", ...args], {
     cwd: dir, encoding: "utf8",
-    env: { ...process.env, NIRVANA_SKILLS_DIR: path.join(ROOT, "skills") },
+    env: { ...process.env, NIRVANA_SKILLS_DIR: path.join(ROOT, "skills"), NIRVANA_HOME: HOME },
   });
 }
 
@@ -99,7 +101,7 @@ describe("a project that already has a contract file", () => {
 function runInitWith(dir: string, ...args: string[]) {
   return spawnSync(process.execPath, [INIT, ".", ...args], {
     cwd: dir, encoding: "utf8",
-    env: { ...process.env, NIRVANA_SKILLS_DIR: path.join(ROOT, "skills") },
+    env: { ...process.env, NIRVANA_SKILLS_DIR: path.join(ROOT, "skills"), NIRVANA_HOME: HOME },
   });
 }
 
@@ -140,22 +142,49 @@ describe("on-demand mode leaves the project's behavior alone", () => {
     expect(`${r.stderr}`).toContain('"always" or "on-demand"');
   }, INIT_TIMEOUT_MS);
 
-  test("without a flag a new project is on-demand, in its files and its manifest", () => {
+  test("without a flag a new project is on-demand in its files, and its manifest holds no choice of its own", () => {
     const dir = project("od-default", { "CLAUDE.md": "# Mine\n" });
     runInit(dir);
     const claude = fs.readFileSync(path.join(dir, "CLAUDE.md"), "utf8");
     expect(claude).toContain("nirvana-os:on-demand-contract:v4");
     expect(claude).not.toContain("nirvana-os:invocation-contract:v4");
     const manifest = JSON.parse(fs.readFileSync(path.join(dir, ".nirvana", "project.yaml"), "utf8"));
-    expect(manifest.orchestration_mode).toBe("on-demand");
+    expect(manifest.orchestration_mode).toBeUndefined();
+    expect(manifest.scope).toBeUndefined();
+    expect(manifest.chosen).toBeUndefined();
   }, INIT_TIMEOUT_MS);
+
+  test("without a flag a project follows the choice for every project, until it has its own", () => {
+    const home = path.join(TMP, "home-always");
+    fs.mkdirSync(path.join(home, ".nirvana"), { recursive: true });
+    fs.writeFileSync(path.join(home, ".nirvana", "config.yaml"), 'library:\n  scope: "merge"\norchestrator:\n  mode: "always"\n');
+    const dir = project("od-every");
+    const init = (...args: string[]) => spawnSync(process.execPath, [INIT, ".", ...args], {
+      cwd: dir, encoding: "utf8", env: { ...process.env, NIRVANA_SKILLS_DIR: path.join(ROOT, "skills"), NIRVANA_HOME: home },
+    });
+    const manifest = () => JSON.parse(fs.readFileSync(path.join(dir, ".nirvana", "project.yaml"), "utf8"));
+    const claude = () => fs.readFileSync(path.join(dir, "CLAUDE.md"), "utf8");
+    expect(`${init().stdout}`).toContain("scope merge, as every project");
+    expect(claude()).toContain("nirvana-os:invocation-contract:v4");
+    expect(manifest().orchestration_mode).toBeUndefined();
+    init("--orchestrators=on-demand", "--scope=global");
+    expect(claude()).toContain("nirvana-os:on-demand-contract:v4");
+    expect(manifest()).toMatchObject({ scope: "global", orchestration_mode: "on-demand", chosen: ["scope", "orchestration_mode"] });
+    // Its own choice stays on a rerun.
+    init();
+    expect(claude()).toContain("nirvana-os:on-demand-contract:v4");
+    expect(manifest().orchestration_mode).toBe("on-demand");
+  }, INIT_TIMEOUT_MS * 2);
 
   test("a project switches between modes in place, and the user's lines survive both ways", () => {
     const dir = project("od-switch", { "CLAUDE.md": "# Mine\nKEEP-ABOVE\n" });
     const manifest = () => JSON.parse(fs.readFileSync(path.join(dir, ".nirvana", "project.yaml"), "utf8"));
     runInit(dir, ALWAYS);
     expect(manifest().orchestration_mode).toBe("always");
-    // a rerun without a flag brings an "always" project to the default
+    // an "always" the old default left, with nobody's choice behind it, goes
+    // back to every project's on a rerun without a flag
+    const { chosen: _, ...older } = manifest();
+    fs.writeFileSync(path.join(dir, ".nirvana", "project.yaml"), JSON.stringify(older));
     const r = runInit(dir);
     expect(`${r.stdout}`).toContain("orchestration: always → on-demand");
     let c = fs.readFileSync(path.join(dir, "CLAUDE.md"), "utf8");
@@ -163,7 +192,7 @@ describe("on-demand mode leaves the project's behavior alone", () => {
     expect(c).toContain("nirvana-os:on-demand-contract:v4");
     expect(c).not.toContain("nirvana-os:invocation-contract:v4");
     expect(c.match(/nirvana-os:on-demand-contract/g)!.length).toBe(1);
-    expect(manifest().orchestration_mode).toBe("on-demand");
+    expect(manifest().orchestration_mode).toBeUndefined();
     // and back
     runInit(dir, ALWAYS);
     c = fs.readFileSync(path.join(dir, "CLAUDE.md"), "utf8");
@@ -219,7 +248,7 @@ describe("the scope lives in .nirvana/project.yaml", () => {
   test("--scope on an existing project changes its manifest", () => {
     const dir = project("scope-change");
     runInit(dir);
-    expect(manifest(dir).scope).toBe("global");
+    expect(manifest(dir).scope).toBeUndefined();
     runInitWith(dir, "--scope=merge");
     expect(manifest(dir).scope).toBe("merge");
   }, INIT_TIMEOUT_MS);

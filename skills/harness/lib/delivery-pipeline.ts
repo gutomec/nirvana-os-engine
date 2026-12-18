@@ -88,6 +88,7 @@ import { detectKind } from "../../_shared/lib/surface.ts";
 import { GATEABLE_EXTS, rubricsForExt } from "../scripts/quality-gate.ts";
 import { spawnAllSync } from "./spawn-parallel.ts";
 import { harnessLogsDir } from "../../_shared/lib/log-paths.ts";
+import { defaultDotenvFiles, knownSecrets, scanText } from "../../_shared/lib/secret-scan.ts";
 import { resolveSetting } from "../../_shared/lib/settings.ts";
 import { judgeScope, type HarnessConfig } from "./harness-config.ts";
 import * as runLedger from "./run-ledger.ts";
@@ -449,6 +450,24 @@ export function byteIdenticalCopies(files: string[]): Map<string, string> {
     }
   }
   return copies;
+}
+
+/** What an unchecked delivery (delivery.check off) is still looked at for: the
+ *  value of a secret this machine holds, in the files the gate looks for one. */
+function leakRun(files: string[], projectRoot: string): GateRun {
+  const known = knownSecrets({ env: process.env, dotenvFiles: defaultDotenvFiles({ cwd: process.cwd(), projectRoot }) });
+  const fails: GateFail[] = [];
+  for (const file of files) {
+    if (!rubricsForExt(path.extname(file)).includes("secret-leak")) continue;
+    let content: string;
+    try { content = fs.readFileSync(file, "utf8"); } catch { continue; }
+    const names = [...new Set(scanText(content, known).flatMap(f => (f.kind === "known" ? [f.name] : [])))];
+    if (!names.length) continue;
+    const reasoning = `The file contains the value of a secret this machine holds: ${names.join(", ")}.`;
+    const fixes = names.map(n => `Remove the value of ${n} from the file (refer to it by name, or leave it out).`);
+    fails.push({ file, fixes, failedRubrics: ["secret-leak"], material: false, findings: [{ rubric: "secret-leak", reasoning, fixes, serious: true }] });
+  }
+  return { pass: fails.length === 0, fails, modes: {} };
 }
 
 /** Judge sessions that run side by side. Each is one answer-only call of the runtime. */
@@ -851,7 +870,7 @@ export interface DeliveryArgs {
   /** Post-gate hook, called ONLY when delivery will proceed. dispatch.ts hangs
    * the PDF/HTML/zip steps here. A throw is reported, never fatal: the
    * publication is not the deliverable. */
-  afterGate?: (ctx: { gateOutcome: GateOutcome | "fail-forced" | "fail-accepted"; produced: string[] }) => { zipPath?: string | null } | void;
+  afterGate?: (ctx: { gateOutcome: DeliveryResult["gateOutcome"]; produced: string[] }) => { zipPath?: string | null } | void;
   /** Called whenever a revision run rotates the session id. */
   onSession?: (sessionId: string) => void;
   /** A revision's own account of the deliverables it changed (revise.ts),
@@ -871,7 +890,8 @@ export interface DeliveryResult {
   /** True for `delivered` and `delivered_with_reservations`. */
   delivered: boolean;
   state: DeliveryState;
-  gateOutcome: GateOutcome | "fail-forced" | "fail-accepted";
+  /** `skipped`: delivery.check is off, so nothing judged the delivery. */
+  gateOutcome: GateOutcome | "fail-forced" | "fail-accepted" | "skipped";
   produced: string[];
   gatedFiles: string[];
   revisionsUsed: number;
@@ -1104,9 +1124,12 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
     try { return Number(resolveSetting("quality_gate.max_revisions").value); }
     catch { return 2; }
   })();
-  const maxRevisions = args.maxRevisions
+  // delivery.check off: no verification, no judge and no correction. What the
+  // worker returned goes out, unless it carries a secret.
+  const checked = args.config.delivery?.check !== false;
+  const maxRevisions = !checked ? 0 : args.maxRevisions
     ?? (Number.isFinite(envCap) && envCap >= 0 ? envCap : (Number.isFinite(settingCap) && settingCap >= 0 ? settingCap : 2));
-  const seriousExtra = args.seriousExtraRounds ?? (maxRevisions > 0 ? SERIOUS_EXTRA_ROUNDS : 0);
+  const seriousExtra = !checked ? 0 : args.seriousExtraRounds ?? (maxRevisions > 0 ? SERIOUS_EXTRA_ROUNDS : 0);
   const led = args.ledger ?? null;
   const mark = (state: runLedger.RunState, extra?: runLedger.MarkStateExtra) => {
     if (!led) return;
@@ -1278,13 +1301,13 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
   });
 
   // ── Step: verify ───────────────────────────────────────────────────────
-  args.phaseStarted?.("verify");
+  if (checked) args.phaseStarted?.("verify");
   mark("verifying");
   workerEnded();
   renew(GATE_LEASE_SEC);
   let manifestVerified = false;
 
-  const promisedSource: "manifest" | "acceptance" | null = args.slug ? (args.manifest ? "manifest" : args.acceptancePromisesPaths ? "acceptance" : null) : null;
+  const promisedSource: "manifest" | "acceptance" | null = checked && args.slug ? (args.manifest ? "manifest" : args.acceptancePromisesPaths ? "acceptance" : null) : null;
   if (promisedSource) {
     // Promised-paths path: verify-deliverable.ts owns the disk-truth check and its
     // exit code is honored (0 pass · 1 fail · 2 indeterminate → fall back to
@@ -1364,7 +1387,10 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
     mark("failed", { error: onlyState ? "verify: only run state, no deliverable" : "verify: no non-stub deliverable" });
     return finish({ exitCode: 1, state: "failed", gateOutcome: "indeterminate" });
   }
-  if (!manifestVerified) {
+  if (!checked) {
+    log(`  not checked: delivery.check is off, so ${produced.length} file(s) go out as they came`);
+    emit("x_delivery_unchecked", { trace_id: args.pid, project_id: args.pid, business_slug: args.slug, files: produced.length, reason: "delivery.check is off" });
+  } else if (!manifestVerified) {
     log(`  verify: ${produced.length} file(s) delivered`);
     emit("verify_passed", { trace_id: args.pid, project_id: args.pid, business_slug: args.slug, files: produced.length });
   }
@@ -1377,8 +1403,8 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
   // without a runtime the gate stays on the heuristics, and secret-leak and
   // the validity rubrics run either way.
   const scope = judgeScope(args.config.quality_gate.judge_enabled);
-  const judgeMode = scope !== "off" && runtimeAvailable(args.runtime);
-  args.phaseStarted?.("gate", { judge: judgeMode });
+  const judgeMode = checked && scope !== "off" && runtimeAvailable(args.runtime);
+  if (checked) args.phaseStarted?.("gate", { judge: judgeMode });
   // The judge grades against the brief (JudgeInput.brief). It lives in the
   // run's workspace, beside HANDOFF.json, never among the deliverables.
   let briefFile: string | undefined;
@@ -1401,13 +1427,14 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
     shouldStop: stopped,
     ...(judgeMode && scope === "reports" ? { judgeExts: REPORT_EXTS } : {}),
   };
-  if (!judgeMode) log(`  gate mode: offline heuristics${scope === "off" ? " (quality_gate.judge_enabled=false)" : ` (no ${args.runtime} runtime for the judge)`}`);
+  if (!checked) { /* said above: nothing is judged */ }
+  else if (!judgeMode) log(`  gate mode: offline heuristics${scope === "off" ? " (quality_gate.judge_enabled=false)" : ` (no ${args.runtime} runtime for the judge)`}`);
   else if (scope === "reports") log(`  gate mode: LLM judge on text deliverables (${[...REPORT_EXTS].join(", ")}); heuristics for the rest`);
   else log("  gate mode: LLM judge on every gateable file");
 
   gatedFiles = gateableFiles(args.outputsRoot, namedInBrief);
 
-  if (gatedFiles.length === 0) {
+  if (checked && gatedFiles.length === 0) {
     // Zero gateable files: nothing was judged, so claiming gate_passed OR
     // delivered would be fiction. Fail-closed policy (Phase 4): withhold,
     // exit 3, human decides. Ledger reaches a TERMINAL state (withheld with
@@ -1427,6 +1454,11 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
   interface Evaluation { files: string[]; run: GateRun; claims: ClaimProblem[]; checks: CheckResult[]; serious: string[]; seriousFindings: SeriousFinding[]; pass: boolean }
   const evaluate = (): Evaluation => {
     const files = gateableFiles(args.outputsRoot, namedInBrief);
+    if (!checked) {
+      const run = leakRun(files, args.projectRoot);
+      const seriousFindings = seriousFindingsOf(run, args.outputsRoot);
+      return { files, run, claims: [], checks: [], serious: seriousFindings.map(f => f.text), seriousFindings, pass: run.pass };
+    }
     // The programs first: they cost nothing and their answer is exact. While
     // one of them fails, the judge is not asked: its opinion of a deliverable
     // that is about to be rewritten is paid for and thrown away.
@@ -1466,11 +1498,12 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
 
   if (stopped()) return finishStopped("quality gate");
   let ev = evaluate();
-  gateRan = true;
+  // Unchecked, only a leaked secret leaves a verdict and a finding behind.
+  gateRan = checked || !ev.pass;
   if (ev.run.stopped) return finishStopped("quality gate");
-  appendGateFindings(args.outputsRoot, `## Gate run · ${args.pid} · ${new Date().toISOString()}\n`);
+  if (gateRan) appendGateFindings(args.outputsRoot, `## Gate run · ${args.pid} · ${new Date().toISOString()}\n`);
   if (ev.run.judgeQuota) return judgeQuotaWait(ev.run);
-  recordRound(ev);
+  if (gateRan) recordRound(ev);
   // The serious findings the round before the last correction carried.
   let previousSerious: SeriousFinding[] | null = null;
   // Ids of the program checks that passed in some earlier round of this delivery.
@@ -1615,7 +1648,7 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
 
   notAssessedFiles = Object.entries(ev.run.notAssessed ?? {}).map(([f, reason]) => ({ file: path.relative(args.outputsRoot, f).replace(/\\/g, "/") || path.basename(f), reason }));
   noVerdictFiles = judgeNoVerdictFiles(ev.run, args.outputsRoot);
-  const gateOutcome = decideGateOutcome(ev.files, ev.pass, notAssessedFiles.length);
+  const gateOutcome = !checked && ev.pass ? "skipped" : decideGateOutcome(ev.files, ev.pass, notAssessedFiles.length);
   const mode = gateModeOf(ev.run);
   const judgedFiles = Object.values(ev.run.modes).filter(m => m === "judge").length;
   mark("gated", { metaPatch: { gate: gateOutcome, revisions: revUsed } });
@@ -1628,7 +1661,9 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
   const ceiling = args.completenessCeiling && !manifestVerified ? args.completenessCeiling : null;
   const ceilingWithholds = !!ceiling && (ceiling.mode ?? "withhold") === "withhold";
 
-  if (gateOutcome === "pass") {
+  if (gateOutcome === "skipped") {
+    // Nothing judged it: neither gate_passed nor gate_failed.
+  } else if (gateOutcome === "pass") {
     log(`  gate PASS (${ev.files.length} file(s)${revUsed ? `, after ${revUsed} revision(s)` : ""}, ${mode} mode)`);
     emit("gate_passed", { trace_id: args.pid, project_id: args.pid, business_slug: args.slug, files: ev.files.length, revisions: revUsed, mode, judged_files: judgedFiles });
   } else if (gateOutcome === "not_assessed") {
@@ -1747,7 +1782,7 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
     "",
   ].join("\n");
 
-  if ((gateOutcome === "pass" || gateOutcome === "not_assessed") && serious.length === 0) {
+  if ((gateOutcome === "pass" || gateOutcome === "not_assessed" || gateOutcome === "skipped") && serious.length === 0) {
     if (ceiling && ceilingWithholds) return withholdByCeiling(ceiling.reason, gateOutcome);
     const blocks = [...(gateOutcome === "not_assessed" ? [notAssessedBlock()] : []), ...(ceiling ? [incompleteBlock(ceiling.reason)] : [])];
     return deliver(gateOutcome, blocks, ceiling?.reason ?? null);
