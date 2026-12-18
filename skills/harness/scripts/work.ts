@@ -21,6 +21,7 @@ import * as path from "node:path";
 import { createRequire } from "node:module";
 import { inBuildOutput, isDependencyNoise } from "../../_shared/lib/deliverable-noise.ts";
 import { resolveProjectRoot } from "../../_shared/lib/project-root.js";
+import { appendRunEvent, type RunEventType } from "../../_shared/lib/run-events.ts";
 import { isRunStateFile } from "../../_shared/lib/run-plumbing.ts";
 import { openJobStore } from "../../_shared/lib/job-store.ts";
 import { briefNamedFiles, GATE_FINDINGS_FILE, listWorkFiles, MATERIAL_DEFECT, QUOTA_WAIT_EXIT, STATUS_FILE, writeDeliveryStatus, type DeliveryStatus } from "../lib/delivery-pipeline.ts";
@@ -118,7 +119,9 @@ if (argv.includes("--detach")) {
   console.error(`  started in the background (pid ${started.job.pid}); its output: ${started.job.log_file}\n  Wait for it: nrv job wait ${started.job.id} (exit 124 means still running: run it again)`);
   process.exit(0);
 }
-adoptJob(["work", ...argv], () => folder);
+const job = adoptJob(["work", ...argv], () => folder, folder);
+/** The judgment's own account of itself, for whoever follows it (run-events.ts). */
+const tell = (type: RunEventType, data: Record<string, unknown>) => appendRunEvent(folder, { type, data, job });
 
 // One judgment of a work at a time: two would send the same problem twice.
 const lock = path.join(folder, "judging.pid");
@@ -206,6 +209,10 @@ function finish(notAssessed: Array<{ file: WorkFile; reason: string }>, judged: 
     }
   }
   const whole = outcomeOf(state.open, notAssessed.length, judged);
+  if (whole.gate === "skipped") tell("phase.finished", { phase: "gate", outcome: "skipped" });
+  else tell("gate.verdict", { passed: whole.gate === "pass", ...(whole.gate === "not_assessed" ? { not_assessed: notAssessed.length } : {}), revisions: rounds, files: files.length, serious: serious(state.open).length, mode: "judge" });
+  tell("phase.finished", { phase: "delivery", outcome: whole.state });
+  tell("run.finished", { state: whole.state, exit_code: whole.exit });
   state.last = { state: whole.state, gate: whole.gate, at: new Date().toISOString() };
   save();
   writeDeliveryStatus(folder, { state: whole.state, gate: whole.gate, serious: serious(state.open).map(said), reservations: null, exit_code: whole.exit });
@@ -229,6 +236,7 @@ function finish(notAssessed: Array<{ file: WorkFile; reason: string }>, judged: 
 
 function stopForQuota(resetAt: string | null, hint: string): never {
   save();
+  tell("run.finished", { state: "quota_wait", exit_code: QUOTA_WAIT_EXIT });
   writeDeliveryStatus(folder, { state: "quota_wait", gate: "skipped", serious: [], reservations: null, exit_code: QUOTA_WAIT_EXIT, ...(resetAt ? { quota_reset_at: resetAt } : {}), quota_hint: hint });
   console.error(`⏸ The quota is spent (${hint})${resetAt ? `, back at ${new Date(resetAt).toLocaleString()}` : ""}. Nothing is lost: nrv work judge ${work} goes on from here.`);
   notifyFinish(work, "quota_wait", folder);
@@ -268,6 +276,7 @@ const workerOf = (part: WorkPart, p: Problem): number => {
 };
 
 let files = workFiles(parts, scope);
+tell("run.started", { target: { kind: "work", slug: work }, parts: parts.map((p) => ({ id: p.id, label: p.label, project: p.project })), look: scope });
 if (scope === "off") finish([], false, 0);
 
 // The runtime of the last part, for review.runtime `same`.
@@ -289,6 +298,7 @@ if (!now.length && !state.open.length && !files.some((f) => f.judged)) console.l
 for (;;) {
   const before = serious(state.open).map((p) => p.id);
   if (now.length) {
+    tell("phase.started", { phase: "gate", judge: true, files: now.length });
     const verdict = await judgeWork({ request: state.request, parts, files, now, open: state.open, scope, shotsDir: path.join(folder, "pictures") }, { nextId });
     if (!verdict.ok) {
       if (verdict.quota) stopForQuota(verdict.quota.resetAt, verdict.quota.hint);
@@ -316,6 +326,7 @@ for (;;) {
     .filter((t) => t.problems.length);
   if (!turns.length) break;
   round++;
+  tell("phase.started", { phase: "revision", round, limit, serious: bad.length });
   const codes: number[] = [];
   const queue = [...turns];
   console.log(`  correction ${round}: ${turns.map((t) => `${t.problems.length} for ${t.part.label}`).join(", ")}`);
@@ -327,6 +338,7 @@ for (;;) {
     }
   }));
   if (codes.length && codes.every((c) => c === QUOTA_WAIT_EXIT)) stopForQuota(null, "the workers' runtime");
+  tell("phase.finished", { phase: "revision", round, ok: codes.some((c) => c === 0) });
   files = workFiles(parts, scope);
   const touched = new Set(turns.map((t) => t.part.id));
   // What changed, and the files with an open problem in a part that worked on it.

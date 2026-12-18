@@ -80,6 +80,8 @@ const within = <T>(work: Promise<T>, ms: number, what: string): Promise<T> => {
 async function openBrowser(executable: string): Promise<Browser> {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-shots-profile-"));
   const child = spawn(executable, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", "--mute-audio", "--disable-extensions",
+    // The pages need no saved password: the person's keychain is never asked for, nor its window shown.
+    "--use-mock-keychain", "--password-store=basic",
     // A container has no user namespace for the sandbox; the pages are the run's own files.
     ...(process.platform === "linux" ? ["--no-sandbox", "--disable-dev-shm-usage"] : []), "about:blank"], { stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
   const gone = new Promise<void>((resolve) => { child.once("exit", () => resolve()); child.once("error", () => resolve()); });

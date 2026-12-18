@@ -71,13 +71,14 @@ export function startDetachedJob(db: Database, init: DetachedJobInit): { ok: tru
 /** This process as the job its starter recorded (JOB_ID_ENV), when there is one:
  *  the row says it runs, and how it ended on the way out. `outputs` is asked
  *  for then: the folder whose `_STATUS.json` says the state. */
-export function adoptJob(command: string[], outputs: () => string | null): void {
+export function adoptJob(command: string[], outputs: () => string | null, runDir?: string): string | null {
   const id = process.env[JOB_ID_ENV];
   delete process.env[JOB_ID_ENV];
-  if (!id || !JOB_ID_RE.test(id)) return;
+  if (!id || !JOB_ID_RE.test(id)) return null;
   try {
     const db = openJobStore();
     createJob(db, { id, command, cwd: process.cwd(), pid: process.pid, detached: true });
+    if (runDir) noteJob(db, id, { run_dir: runDir });
     process.on("exit", (code) => {
       const dir = outputs();
       let state: string | null = null;
@@ -85,6 +86,7 @@ export function adoptJob(command: string[], outputs: () => string | null): void 
       try { finishJob(db, id, { exit_code: code ?? 0, state: state ?? stateFromExit(code ?? 0), outputs_dir: dir }); } catch { /* the job then reads as lost */ }
     });
   } catch { /* no job store: the work runs, unrecorded */ }
+  return id;
 }
 
 /** End a running job: its processes (TERM, then KILL for the ones left), and

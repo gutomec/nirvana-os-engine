@@ -1637,7 +1637,6 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
           ? [`Each blocking criterion needs an entry in _CLAIMS.json whose files exist under ${path.resolve(args.outputsRoot)}${workDirs.length ? ` or under ${workDirs.join(", ")}` : ""}. _CLAIMS.json is ${claimsContract(criteria, [path.resolve(args.outputsRoot), ...workDirs])}`]
           : []),
         ...(solo ? ["Then update _SUMMARY.md and _CLAIMS.json wherever what they say changed."] : []),
-        "Hyphen rule (the most common failure): use '-' only for compound words; never to join clauses or as a dash. Replace it with a comma, a colon or a period.",
         scopeGuard(),
         "Do not print a summary: deliver the corrected files.",
       ].join("\n");

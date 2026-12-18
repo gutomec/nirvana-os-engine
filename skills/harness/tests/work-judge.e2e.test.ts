@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { readRunEvents } from "../../_shared/lib/run-events.ts";
 import { findChrome } from "../../_shared/lib/find-chrome.ts";
 import { writeFakeCli } from "./helpers/fake-cli.ts";
 import { makeTempRoot, removeDir } from "./helpers/temp-dirs.ts";
@@ -140,6 +141,10 @@ describe("a work of two parts", () => {
 
     expect(status("identity")).toMatchObject({ state: "delivered", gate: "pass", judged_with: "brand" });
     expect(status("page")).toMatchObject({ state: "delivered", gate: "pass", judged_with: "brand", serious: [] });
+    // Whoever follows it reads each phase.
+    const told = readRunEvents(path.join(projectRoot, "outputs", "brand", "judgment")).events;
+    expect(told.map((e) => e.type === "phase.started" ? e.data!.phase : e.type)).toEqual(["run.started", "gate", "revision", "phase.finished", "gate", "gate.verdict", "phase.finished", "run.finished"]);
+    expect(told.find((e) => e.type === "gate.verdict")!.data).toMatchObject({ passed: true, revisions: 1 });
   }, spawnBudgetMs(5));
 
   test("asked again with nothing changed, no judge is called", () => {
