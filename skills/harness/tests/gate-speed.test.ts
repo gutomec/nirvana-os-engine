@@ -12,6 +12,7 @@ import * as path from "node:path";
 import { JUDGE_PARALLEL_SESSIONS, runDelivery, runGateOnce, type ApprovedFiles, type DeliveryArgs } from "../lib/delivery-pipeline.ts";
 import { isSupportingFile } from "../../_shared/lib/deliverable-noise.ts";
 import { loadHarnessConfig } from "../lib/harness-config.ts";
+import { writeFakeCli } from "./helpers/fake-cli.ts";
 import { spawnBudgetMs } from "./helpers/test-budgets.ts";
 
 const R = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "gate-speed-")));
@@ -38,6 +39,9 @@ const v = verdict(files[0]);
 console.log(JSON.stringify(v));
 process.exit(v.status === "PASS" ? 0 : 1);
 `, "utf8");
+
+const STANDIN_BIN = path.join(R, "bin");
+writeFakeCli(STANDIN_BIN, "claude", "process.exit(0);");
 
 afterEach(() => { fs.rmSync(LOG, { force: true }); });
 afterAll(() => { fs.rmSync(R, { recursive: true, force: true }); });
@@ -114,7 +118,10 @@ describe("files of checks and evidence are not judged", () => {
       audit: () => {}, gateScript: FAKE_GATE, log: () => {}, warn: () => {},
       runHeadlessImpl: (() => { throw new Error("no revision in this test"); }) as any,
     };
-    runDelivery(args);
+    // The judge counts as available when its runtime is on PATH: a stand-in, so no machine needs the real one.
+    const savedPath = process.env.PATH;
+    process.env.PATH = `${STANDIN_BIN}${path.delimiter}${savedPath}`;
+    try { runDelivery(args); } finally { process.env.PATH = savedPath; }
   }
   const body = "Enough text to count as a deliverable. ".repeat(10);
 
