@@ -52,7 +52,7 @@ El motor viene sin contenido. Creas empresas, squads y clones pidiéndoselo a tu
 
 ## Instalación
 
-Este README describe la 0.19.37, la release **estable** actual, que instala el comando de una línea del principio de esta página. No hace falta Node. Si falta [Bun](https://bun.sh), cualquiera de los dos instaladores lo pone en tu carpeta de usuario (`~/.bun`) sin sudo ni permisos de administrador y sigue adelante.
+Este README describe la 0.19.38, la release **estable** actual, que instala el comando de una línea del principio de esta página. No hace falta Node. Si falta [Bun](https://bun.sh), cualquiera de los dos instaladores lo pone en tu carpeta de usuario (`~/.bun`) sin sudo ni permisos de administrador y sigue adelante.
 
 Antes de ejecutarlo:
 
@@ -69,7 +69,7 @@ Lo que cambia en tu máquina:
 - hooks de auditoría en Claude Code, Antigravity y Codex;
 - las carpetas de contenido vacías `~/squads`, `~/businesses` y `~/businesses/_library/dna`.
 
-Volver a ejecutarlo es seguro. **Cierra la terminal y abre una nueva** para que `nrv` esté en tu PATH, y compruébalo con `nrv --version`; muestra `0.19.37`. Después pídele a tu agente: *"Comprueba que Nirvana-OS está bien instalado."* Ejecuta `nrv doctor`. La salida 1 significa solo avisos; la salida 2 lista lo que falló.
+Volver a ejecutarlo es seguro. **Cierra la terminal y abre una nueva** para que `nrv` esté en tu PATH, y compruébalo con `nrv --version`; muestra `0.19.38`. Después pídele a tu agente: *"Comprueba que Nirvana-OS está bien instalado."* Ejecuta `nrv doctor`. La salida 1 significa solo avisos; la salida 2 lista lo que falló.
 
 Con `curl | bash` el instalador no hace preguntas. Para elegir un perfil de rendimiento al instalar, pásalo así: cambia el `bash` final por `bash -s -- --profile=balanced`. También puedes fijarlo más tarde pidiéndoselo a tu agente (ver [Configuración](#configuración)).
 
@@ -178,7 +178,7 @@ Siempre hay algo nuevo en la tienda: las ofertas relámpago aparecen a menudo, y
 
 Pídele a tu agente que actualice Nirvana-OS, o ejecuta `nrv update`. Primero hace una copia de `~/.nirvana/skills` y conserva tu configuración y tu contenido. `nrv update --check` dice qué release instalaría sin cambiar nada.
 
-Una actualización nunca lleva el motor a una release más antigua. Un motor estable solo pasa a una estable más nueva, así que un motor 0.14 pasa a la 0.19.37. Una beta pasa a la release mayor más nueva, beta o estable, así que una beta se convierte en la estable que sale después de ella. Después de actualizar el motor, `nrv update` también revisa cada pack instalado que tiene licencia y avisa cuando hay una versión nueva.
+Una actualización nunca lleva el motor a una release más antigua. Un motor estable solo pasa a una estable más nueva, así que un motor 0.14 pasa a la 0.19.38. Una beta pasa a la release mayor más nueva, beta o estable, así que una beta se convierte en la estable que sale después de ella. Después de actualizar el motor, `nrv update` también revisa cada pack instalado que tiene licencia y avisa cuando hay una versión nueva.
 
 ## Betas
 
@@ -249,6 +249,7 @@ Para agentes y usuarios avanzados. `nrv help` lo lista todo; `nrv <command> --he
 | `nrv validate <squad\|business\|clone> <slug> [--fix]` | Puerta de admisión de una entidad |
 | `nrv team candidates\|init\|sync\|status\|remove\|flow` | Un equipo de agentes armado desde tu biblioteca, en OpenBot, el Bot Mode de Hermes o Claude Code |
 | `nrv bot list\|ask\|status` | Entrega una parte del trabajo a un agente que tienes en OpenBot o a un Bot de Hermes |
+| `nrv browser` / `nrv computer` / `nrv tools status` | El navegador y las apps de la computadora que tiene todo trabajo (Playwright CLI, Open Computer Use); nunca pregunta qué navegador. `nrv computer setup` da a la computadora sus permisos de macOS una vez |
 | `nrv glance` | Cockpit web (`--read-only` para solo explorar) |
 | `nrv uninstall --engine` | Elimina el motor y conserva tu contenido |
 
@@ -278,4 +279,4 @@ Autor: **Luiz Gustavo Vieira Rodrigues (gutomec / Prospecteezy)**. Sin coautores
 
 Licencia: MIT. El motor es open source: puedes usarlo, modificarlo, distribuirlo y venderlo, manteniendo el aviso de copyright. Las releases hasta la 0.19.18 se publicaron bajo la Nirvana-OS Sustainable Use License (SUL) v1.0. Los packs que se venden en squads.sh tienen su propia licencia, y el nombre Nirvana-OS está cubierto por [TRADEMARK.md](./TRADEMARK.md). Lee [LICENSE](./LICENSE) para el texto completo.
 
-Estado: beta (0.x, actualmente 0.19.37). El motor funciona hoy y se instala en minutos. Espera que la superficie siga moviéndose hasta la 1.0.
+Estado: beta (0.x, actualmente 0.19.38). El motor funciona hoy y se instala en minutos. Espera que la superficie siga moviéndose hasta la 1.0.
