@@ -14,10 +14,12 @@ Every skill the work needs reaches the agent that does it, whole and by path, on
 - **Nothing is cut.** The pick reads each skill's description and the request whole (it stopped at 300 and at 6,000 characters), and the agent gets each description whole (it stopped at 240), with the path of its `SKILL.md` and never its content.
 - **Told to use them as its own.** The agent is told that these are the skills for this work, to be treated as the ones installed in its runtime and used the way it always uses skills.
 - **The pick is no longer lost on Codex.** Codex returns its event stream after its answer, and the engine read the choice from the wrong end of it: a run on Codex went without any skill the engine had picked, and said none fitted. An answer that cannot be read is now said so, never taken for a choice of none.
+- **The pick knows who does the work.** It read only the request, so a squad with a method of its own could get skills made for another one. It now also reads what the squad (with the capability asked) or the business says it does and how, and takes the best skill for each part instead of several that cover the same one.
 - **Skills that point to each other come together.** One whose files name another by path (`../video-core/rules.md`) brings it, so no path leads nowhere. The triage still holds for each.
 - **A revision can bring a new skill.** "Now add a voice-over" weighs the catalog again for that change. `nrv revise` takes `--skill`, `--skills` and `--no-auto-skills`, and the MCP `revise` tool takes `skills`. A correction of the judge only brings back what was there.
 - **The reviewer knows the skills.** It is told which ones the work followed, so it does not ask to undo what they direct. The quality judge still holds the delivery to the request alone.
 - **Which skills were opened.** `x_run_skills_used` in the audit lists the skills the agent opened and the ones it did not, on any runtime; where the disk does not keep the time of a reading, it says so.
+- **On macOS, a click on a notice opens the work's folder.** The notices belonged to Script Editor, so a click opened that program. They now come from a small app called Nirvana, built on the machine with what every Mac has, in `~/.nirvana/state/notice`. macOS asks once whether Nirvana may show notices; until the answer, the first five also come the old way. Later, the choice is in System Settings → Notifications.
 
 ## 0.19.41 — 2026-12-18
 

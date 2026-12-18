@@ -71,6 +71,17 @@ export function manifestSkills(dir: string | null, file: "squad.yaml" | "busines
   try { return declaredSkills((YAML.parse(fs.readFileSync(path.join(dir, file), "utf8")) ?? {}).skills); } catch { return []; }
 }
 
+/** Who a squad or a business is, for the engine's pick: what its manifest says it does and how, and the capability asked of a squad. */
+export function manifestWork(dir: string | null, file: "squad.yaml" | "business.yaml", capabilityId?: string): string {
+  if (!dir) return "";
+  try {
+    const m = (YAML.parse(fs.readFileSync(path.join(dir, file), "utf8")) ?? {}) as { name?: unknown; description?: unknown; capabilities?: { id?: unknown; description?: unknown }[] };
+    const capability = capabilityId && Array.isArray(m.capabilities) ? m.capabilities.find(k => k?.id === capabilityId) : undefined;
+    const said = [m.description, capability?.description].filter((t): t is string => typeof t === "string" && !!t.trim()).map(t => t.replace(/\s+/g, " ").trim());
+    return said.length ? `${typeof m.name === "string" ? m.name : path.basename(dir)}: ${said.join(" ")}` : "";
+  } catch { return ""; }
+}
+
 /** The `skills:` each seat of a business lists in its front matter (employees/*.md). */
 export function seatSkills(bizDir: string | null): string[] {
   if (!bizDir) return [];
@@ -125,6 +136,8 @@ export interface PlanArgs {
   projectId: string;
   /** The request, for the engine's own pick. */
   brief: string;
+  /** Who does it and how it works (`manifestWork`): a team's own method needs skills the request does not name. */
+  worker?: string;
   requested: string[];
   declared: string[];
   /** A revision: the skills the run already has, which stay; `brief` is then the change, and the pick looks for what it needs besides them. */
@@ -149,11 +162,13 @@ function choose(args: PlanArgs, candidates: CatalogSkill[], chosen: string[]): {
   const system = [
     "You pick Agent Skills for a piece of work. A skill is a set of instructions and files an agent follows; it helps only when its deliverable matches a part of the work.",
     "From the CATALOG in the message, pick every skill the work needs, as many as that is. Pick one only when it covers a real part of this work that no skill already chosen covers: resembling the subject is not enough, and picking none is a good answer when nothing fits.",
+    args.worker ? "WHO DOES IT says what that team makes and how: pick what its way of working on this request needs too. When more than one skill covers the same part, pick the best for this work, not all of them." : "When more than one skill covers the same part, pick the best for this work, not all of them.",
     registry ? "When nothing in the catalog fits and a public skill would clearly help, give 1 to 4 generic English keywords for a search on skills.sh (never names, places or details of the request); otherwise null." : "",
     'Answer with JSON only: {"skills": ["<id>", ...], "registry_keywords": <string or null>}.',
   ].filter(Boolean).join("\n");
   // The catalog goes in the message, not in the system text: some runtimes take the latter on the command line, which has a limit.
   const prompt = [`CATALOG\n${cards || "(empty)"}`, ...(chosen.length ? [`ALREADY CHOSEN: ${chosen.join(", ")}`] : []),
+    ...(args.worker ? [`WHO DOES IT\n${args.worker}`] : []),
     `${args.already ? "THE CHANGE ASKED OF WORK ALREADY DONE" : "THE WORK"}\n${args.brief}`].join("\n\n");
   const runner = args.runHeadlessImpl ?? runHeadless;
   const res = runner({

@@ -314,8 +314,8 @@ judged together yet (§3a); nothing is sent then. Otherwise it runs the cost of
 §4c (`_COST.json`, `x_team_cost`) and tells the person:
 
 - a desktop notification, through the same path as a dispatch's finish notice
-  (`osascript` on macOS, `notify-send` on Linux, a PowerShell notice on
-  Windows; off when `notify.on_finish` is false);
+  (Nirvana's own notice on macOS, where a click opens the folder, `notify-send`
+  on Linux, a PowerShell notice on Windows; off when `notify.on_finish` is false);
 - `hermes send --to <target>` when `notify.hermes` names one, with the text on
   stdin, so no shell reads it; it needs no model and no running gateway;
 - a run of the OpenBot routine `notify.openbot` names, through the Local

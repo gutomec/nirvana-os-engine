@@ -439,7 +439,7 @@ export const SETTINGS = {
     }),
 
   "notify.on_finish": booleanSetting("notify.on_finish",
-    "Shows a desktop notification when `nrv dispatch` or `nrv revise` ends, naming the project, the final state and the deliverables folder; false turns it off.",
+    "Shows a desktop notification when `nrv dispatch` or `nrv revise` ends, naming the project, the final state and the deliverables folder, which a click opens on macOS; false turns it off.",
     { default: true, env: "NIRVANA_NOTIFY_ON_FINISH" }),
   // What a project sees and how its agents reach Nirvana: the project's own
   // choice is in its manifest, the one for every other project in the global

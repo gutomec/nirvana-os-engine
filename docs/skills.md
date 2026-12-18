@@ -27,7 +27,7 @@ In this order of authority:
 |---|---|---|
 | The request | `nrv dispatch … --skill <spec>` (repeatable), the `skills` argument of the MCP `dispatch` tool | Always wins. A name the catalog does not have is looked up on skills.sh by that exact name, added to the catalog (imported and triaged, `added_by.via` = `run import`) and used from there. |
 | The target | `skills:` in `squad.yaml`, in `business.yaml`, or in a seat's front matter (`employees/*.md`) | Catalog ids or sources. A pack can reference third-party skills this way without copying them. A name the catalog lacks is left out with a note and **never** looked up on skills.sh: anyone can publish a skill under the name a pack declares. |
-| The engine | `skills.select`, `skills.source`, `skills.trust` | One answer-only model call over the catalog's cards and the request, both whole, only when there is something to pick from. It picks every skill the work needs, with no ceiling on how many (0.19.42). |
+| The engine | `skills.select`, `skills.source`, `skills.trust` | One answer-only model call over the catalog's cards, the request and what the squad or business says it does, all whole, only when there is something to pick from. It picks every skill the work needs, with no ceiling on how many (0.19.42). |
 
 A `<spec>` is a catalog id, `owner/repo[/path]` on GitHub, `owner/repo#name`, a GitHub tree URL, a git URL or a local
 folder. Any git source can end in `@<sha>` (the full 40-character commit), as in `owner/repo/path@<sha>#name`: it is

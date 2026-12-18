@@ -10,7 +10,7 @@ import { PROFILE_PRESETS } from "../../_shared/lib/profiles.ts";
 import { retiredValue, getSettingSpec } from "../../_shared/lib/settings-schema.ts";
 import { buildSoloReviewPrompt } from "../lib/solo-review.ts";
 import {
-  declaredSkills, enginePicks, manifestSkills, parseSelect, pinnedSpec, planRunSkills, readRunPins, restoreRunSkills, runSkillsRoot, seatSkills, skillsUsed,
+  declaredSkills, enginePicks, manifestSkills, manifestWork, parseSelect, pinnedSpec, planRunSkills, readRunPins, restoreRunSkills, runSkillsRoot, seatSkills, skillsUsed,
   type SkillsPolicy,
 } from "../lib/run-skills.ts";
 
@@ -199,6 +199,24 @@ describe("nothing is cut", () => {
     expect(plan.directive).toContain("END-OF-DESCRIPTION");
     // By path, never by content.
     expect(plan.directive).not.toContain("SECRET-BODY");
+  });
+});
+
+describe("who does the work", () => {
+  test("what a squad says it does, with the capability asked, reaches the pick beside the request", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-work-"));
+    try {
+      fs.writeFileSync(path.join(dir, "squad.yaml"), "name: film-squad\ndescription: >\n  Makes films\n  from data.\ncapabilities:\n  - id: film.cut\n    description: Cuts a clip per question.\n  - id: film.write\n    description: Writes the script.\n");
+      const worker = manifestWork(dir, "squad.yaml", "film.cut");
+      expect(worker).toBe("film-squad: Makes films from data. Cuts a clip per question.");
+      expect(manifestWork(dir, "squad.yaml")).toBe("film-squad: Makes films from data.");
+      expect(manifestWork(path.join(dir, "none"), "squad.yaml")).toBe("");
+      let prompt = "";
+      await planRunSkills({ ...base, worker, requested: [], declared: [], policy: policy("auto"), catalogImpl: () => catalog, env,
+        runHeadlessImpl: ((o: { prompt: string }) => { prompt = o.prompt; return { ok: true, result: '{"skills":[]}', costUsd: 0 }; }) as never });
+      expect(prompt).toContain(`WHO DOES IT\n${worker}`);
+      expect(prompt.indexOf("WHO DOES IT")).toBeLessThan(prompt.indexOf("THE WORK"));
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
 });
 

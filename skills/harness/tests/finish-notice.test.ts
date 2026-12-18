@@ -1,17 +1,29 @@
 // finish-notice.test.ts — the command each platform runs for the end-of-run
 // notice, and when the notice stays off. Nothing here spawns it.
 import { describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
 import { finishNoticeCommand, finishNoticeEnabled } from "../lib/finish-notice.ts";
+import { ensureNoticeApp, NOTICE_APP_SOURCE, NOTICE_BUNDLE_ID, osascriptArgs } from "../lib/mac-notice.ts";
 
 const TITLE = 'Nirvana-OS: 20261113-site"; rm -rf $HOME delivered';
 const BODY = "C:\\Users\\Ana Souza\\outputs\\20261113-site\\deliverables";
 
 describe("finishNoticeCommand", () => {
-  test("macOS: osascript reads the title and the body from argv, never from the script", () => {
-    const command = finishNoticeCommand("darwin", TITLE, BODY)!;
-    expect(command.cmd).toBe("osascript");
-    expect(command.args.slice(-2)).toEqual([TITLE, BODY]);
-    const script = command.args.slice(0, -2);
+  test("macOS: Nirvana's own app gets the title, the body and the folder a click opens, all as arguments", () => {
+    const command = finishNoticeCommand("darwin", TITLE, BODY, "/work/deliverables")!;
+    expect(command.cmd).toBe(process.execPath);
+    expect(path.basename(command.args[0])).toBe("mac-notice.ts");
+    expect(command.args.slice(1)).toEqual([TITLE, BODY, "/work/deliverables"]);
+    expect(finishNoticeCommand("darwin", TITLE, BODY)!.args.slice(1)).toEqual([TITLE, BODY]);
+  });
+
+  test("macOS: the old way reads the title and the body from argv, never from the script", () => {
+    const args = osascriptArgs(TITLE, BODY);
+    expect(args.slice(-2)).toEqual([TITLE, BODY]);
+    const script = args.slice(0, -2);
     expect(script.filter((arg) => arg === "-e").length).toBe(3);
     expect(script.join(" ")).not.toContain("rm -rf");
     expect(script).toContain("display notification (item 2 of argv) with title (item 1 of argv)");
@@ -42,6 +54,31 @@ describe("finishNoticeCommand", () => {
     expect(command.args[1]).toBe("a b c");
     expect(command.args[2].length).toBe(240);
   });
+});
+
+describe("the notice app of macOS", () => {
+  test("a click shows the folder in Finder and never opens it as a document or a program", () => {
+    expect(NOTICE_APP_SOURCE).toContain("selectFileInFileViewerRootedAtPath");
+    expect(NOTICE_APP_SOURCE).not.toMatch(/openURL|openFile|launchApplication/);
+  });
+
+  test.skipIf(process.platform !== "darwin")("is built once, signed, under Nirvana's own name, and built again only when it changes", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-notice-"));
+    try {
+      const app = ensureNoticeApp(dir)!;
+      expect(app).toBe(path.join(dir, "Nirvana.app"));
+      const plist = JSON.parse(spawnSync("/usr/bin/plutil", ["-convert", "json", "-o", "-", path.join(app, "Contents", "Info.plist")], { encoding: "utf8" }).stdout);
+      expect(plist).toMatchObject({ CFBundleIdentifier: NOTICE_BUNDLE_ID, CFBundleName: "Nirvana", LSUIElement: true });
+      expect(spawnSync("/usr/bin/codesign", ["--verify", "--strict", app]).status).toBe(0);
+      expect(fs.readdirSync(dir).sort()).toEqual(["Nirvana.app", "built-from"]);
+      const made = fs.statSync(app).ino;
+      expect(ensureNoticeApp(dir)).toBe(app);
+      expect(fs.statSync(app).ino).toBe(made);
+      fs.writeFileSync(path.join(dir, "built-from"), "another version");
+      ensureNoticeApp(dir);
+      expect(fs.statSync(app).ino).not.toBe(made);
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  }, 30_000);
 });
 
 describe("finishNoticeEnabled", () => {

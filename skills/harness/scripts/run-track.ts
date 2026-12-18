@@ -60,7 +60,7 @@ import {
   killProcessTree, processStartedAt, workerPidAlive, dispatcherAlive, runProcesses, quotaWaitOf,
   AGENTIC_LEASE_SEC, type RunState, type RunRow,
 } from "../lib/run-ledger.ts";
-import { notifyDesktop } from "../lib/os-notify.ts";
+import { notifyDesktop, outputsRootOf } from "../lib/os-notify.ts";
 import { leaseLongExpired, stallNextSteps, STALLED_EXIT } from "../lib/stall-guard.ts";
 import { closeOrcaWorker, orcaWorkerOf } from "../../_shared/lib/orca.ts";
 
@@ -311,7 +311,7 @@ try {
     // watching this terminal, so the END of the work has to travel to them.
     const label = { delivered: "delivered", withheld: "WITHHELD by the gate", failed: "FAILED" }[state] ?? state;
     const why = flag("error") ? ` — ${flag("error")}` : "";
-    notifyDesktop("Nirvana-OS", `${before.target_kind ?? "run"}/${before.target_slug ?? runId}: ${label}${why}`);
+    notifyDesktop("Nirvana-OS", `${before.target_kind ?? "run"}/${before.target_slug ?? runId}: ${label}${why}`, outputsRootOf(before));
     process.stdout.write(`${runId} → ${state}\n`);
     process.exit(0);
   }

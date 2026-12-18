@@ -14,10 +14,12 @@ Toda skill de que o trabalho precisa chega ao agente que o faz, inteira e pelo c
 - **Nada é cortado.** A escolha lê inteiros a descrição de cada skill e o pedido (parava em 300 e em 6.000 caracteres), e o agente recebe cada descrição inteira (parava em 240), com o caminho do `SKILL.md` e nunca o conteúdo.
 - **Orientado a usá-las como suas.** O agente é avisado de que essas são as skills deste trabalho, para tratar como as instaladas no runtime dele e usar do jeito que sempre usa skills.
 - **A escolha não se perde mais no Codex.** O Codex devolve o fluxo de eventos depois da resposta, e o engine lia a escolha pela ponta errada: uma execução no Codex ia sem nenhuma skill que o engine tinha escolhido, e dizia que nenhuma servia. Uma resposta que não dá para ler agora é dita assim, nunca tomada por uma escolha de nenhuma.
+- **A escolha sabe quem faz o trabalho.** Ela lia só o pedido, e um squad com método próprio podia receber skills feitas para outro. Agora lê também o que o squad (com a capacidade pedida) ou a empresa diz que faz e como, e leva a melhor skill para cada parte, em vez de várias que cobrem a mesma.
 - **Skills que apontam umas para as outras vêm juntas.** Uma cujos arquivos citam outra pelo caminho (`../video-core/rules.md`) traz essa também, e nenhum caminho fica sem destino. A triagem continua valendo para cada uma.
 - **Uma revisão pode trazer uma skill nova.** "Agora coloque uma narração" pesa o catálogo de novo para essa mudança. `nrv revise` aceita `--skill`, `--skills` e `--no-auto-skills`, e a ferramenta MCP `revise` aceita `skills`. Uma correção do juiz só traz de volta o que havia.
 - **O revisor conhece as skills.** Ele sabe quais o trabalho seguiu, para não pedir que se desfaça o que elas orientam. O juiz de qualidade continua cobrando só o pedido.
 - **Quais skills foram abertas.** `x_run_skills_used`, na auditoria, lista as skills que o agente abriu e as que não abriu, em qualquer runtime; onde o disco não guarda a hora de uma leitura, ele diz isso.
+- **No macOS, o clique no aviso abre a pasta do trabalho.** Os avisos pertenciam ao Editor de Scripts, e o clique abria esse programa. Agora vêm de um pequeno aplicativo chamado Nirvana, criado na própria máquina com o que todo Mac tem, em `~/.nirvana/state/notice`. O macOS pergunta uma vez se o Nirvana pode mostrar avisos; até a resposta, os cinco primeiros também saem do jeito antigo. Depois, a escolha fica em Ajustes do Sistema → Notificações.
 
 ## 0.19.41 — 2026-12-18
 
