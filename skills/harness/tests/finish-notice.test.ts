@@ -63,13 +63,43 @@ describe("the notice app of macOS", () => {
     expect(NOTICE_APP_SOURCE).not.toMatch(/openURL|openFile|launchApplication/);
   });
 
+  test("it ends on its own: once none of its notices is left, and after 12 hours in any case", () => {
+    const idleAt = (minutes: number, left: number) => {
+      const said = { ended: false, opened: [] as string[] };
+      // `count` is text, as macOS's script language gives a 64-bit number.
+      const notice = { userInfo: { folder: "/work" }, actualDeliveryDate: { compare: () => 0 } };
+      const center = { deliveredNotifications: Object.assign(Array.from({ length: left }, () => notice), { count: String(left) }), removeDeliveredNotification: () => {} };
+      const $ = Object.assign(() => null, {
+        NSUserDefaults: { standardUserDefaults: {} }, NirvanaNotice: { alloc: { init: {} } },
+        NSUserNotificationCenter: { defaultUserNotificationCenter: center },
+        NSWorkspace: { sharedWorkspace: { selectFileInFileViewerRootedAtPath: () => { said.opened.push("folder"); } } },
+        NSProcessInfo: { processInfo: { processIdentifier: 1, arguments: ["applet"] } },
+        NSBundle: { mainBundle: { bundleIdentifier: "x" } }, NSRunningApplication: { runningApplicationsWithBundleIdentifier: () => [] },
+        NSApplication: { sharedApplication: { terminate: () => { said.ended = true; } } },
+      });
+      const ObjC = { import: () => {}, registerSubclass: () => {}, unwrap: (x: unknown) => x, deepUnwrap: (x: unknown) => x };
+      let now = 0;
+      const { run, idle } = new Function("ObjC", "$", "Date", `${NOTICE_APP_SOURCE}; return { run, idle };`)(ObjC, $, { now: () => now });
+      run();
+      now = minutes * 60_000;
+      idle();
+      return said;
+    };
+    expect(idleAt(0.01, 0)).toEqual({ ended: false, opened: [] });
+    expect(idleAt(1, 0)).toEqual({ ended: true, opened: [] });
+    // Started by a click on a notice of an app that had closed: the newest one's folder, once.
+    expect(idleAt(0.1, 2)).toEqual({ ended: false, opened: ["folder"] });
+    expect(idleAt(60, 2).ended).toBe(false);
+    expect(idleAt(13 * 60, 2).ended).toBe(true);
+  });
+
   test.skipIf(process.platform !== "darwin")("is built once, signed, under Nirvana's own name, and built again only when it changes", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-notice-"));
     try {
       const app = ensureNoticeApp(dir)!;
       expect(app).toBe(path.join(dir, "Nirvana.app"));
       const plist = JSON.parse(spawnSync("/usr/bin/plutil", ["-convert", "json", "-o", "-", path.join(app, "Contents", "Info.plist")], { encoding: "utf8" }).stdout);
-      expect(plist).toMatchObject({ CFBundleIdentifier: NOTICE_BUNDLE_ID, CFBundleName: "Nirvana", LSUIElement: true });
+      expect(plist).toMatchObject({ CFBundleIdentifier: NOTICE_BUNDLE_ID, CFBundleName: "Nirvana", LSUIElement: true, OSAAppletStayOpen: true });
       expect(spawnSync("/usr/bin/codesign", ["--verify", "--strict", app]).status).toBe(0);
       expect(fs.readdirSync(dir).sort()).toEqual(["Nirvana.app", "built-from"]);
       const made = fs.statSync(app).ino;

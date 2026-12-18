@@ -25,39 +25,54 @@ export const NOTICE_BUNDLE_ID = "sh.squads.nirvana.notices";
 const OSASCRIPT = ["on run argv", "display notification (item 2 of argv) with title (item 1 of argv)", "end run"];
 export const osascriptArgs = (title: string, body: string): string[] => [...OSASCRIPT.flatMap(line => ["-e", line]), title, body];
 
-/** The app. A click starts it again, with no arguments, and macOS hands it the notice that was clicked. */
+/** The app. macOS hands a click to an app that is already open; the click that has to start the app never reaches its
+ *  script. So the app stays, unseen, while one of its notices is still in Notification Center (12 hours at most), one
+ *  at a time, and a start with no notice to show is a click on an app that had closed: it opens the newest one's folder. */
 export const NOTICE_APP_SOURCE = `ObjC.import("AppKit");
-const center = $.NSUserNotificationCenter.defaultUserNotificationCenter;
 const kept = $.NSUserDefaults.standardUserDefaults;
-const wait = seconds => $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(seconds));
+const startedAt = Date.now();
+let late = false;
+const open = notice => {
+  const info = ObjC.deepUnwrap(notice.userInfo) || {};
+  if (info.folder) $.NSWorkspace.sharedWorkspace.selectFileInFileViewerRootedAtPath($(), $(info.folder));
+  center.removeDeliveredNotification(notice);
+};
 ObjC.registerSubclass({
   name: "NirvanaNotice",
   protocols: ["NSUserNotificationCenterDelegate"],
   methods: {
-    "userNotificationCenter:didActivateNotification:": { types: ["void", ["id", "id"]], implementation: (c, notice) => {
-      const info = ObjC.deepUnwrap(notice.userInfo) || {};
-      if (info.folder) $.NSWorkspace.sharedWorkspace.selectFileInFileViewerRootedAtPath($(), $(info.folder));
-      c.removeDeliveredNotification(notice);
-    } },
+    "userNotificationCenter:didActivateNotification:": { types: ["void", ["id", "id"]], implementation: (c, notice) => { late = false; open(notice); } },
     "userNotificationCenter:shouldPresentNotification:": { types: ["bool", ["id", "id"]], implementation: () => true },
   },
 });
 const delegate = $.NirvanaNotice.alloc.init;
+const center = $.NSUserNotificationCenter.defaultUserNotificationCenter;
+center.delegate = delegate;
+const inCenter = () => ObjC.unwrap(center.deliveredNotifications).sort((a, b) => a.actualDeliveryDate.compare(b.actualDeliveryDate));
 function run() {
-  center.delegate = delegate;
+  const me = $.NSProcessInfo.processInfo.processIdentifier;
+  for (const other of ObjC.unwrap($.NSRunningApplication.runningApplicationsWithBundleIdentifier($.NSBundle.mainBundle.bundleIdentifier))) {
+    if (other.processIdentifier !== me) other.terminate;
+  }
   const args = ObjC.deepUnwrap($.NSProcessInfo.processInfo.arguments);
   const at = args.indexOf("--notice");
-  if (at < 0) { wait(2); return; }
+  if (at < 0) { late = true; return; }
   const [title, body, folder] = args.slice(at + 1);
   const notice = $.NSUserNotification.alloc.init;
   notice.title = title;
   notice.informativeText = body;
   if (folder) notice.userInfo = $({ folder: folder });
   center.deliverNotification(notice);
-  wait(1);
   if (kept.boolForKey("asked")) return;
   kept.setBoolForKey(true, "asked");
   $.NSTask.launchedTaskWithLaunchPathArguments("/usr/bin/osascript", $(${JSON.stringify(OSASCRIPT.flatMap(line => ["-e", line]))}.concat([title, body])));
+}
+function idle() {
+  const age = Date.now() - startedAt;
+  if (age < 2000) return 2;
+  if (late) { late = false; const all = inCenter(); if (all.length) open(all[all.length - 1]); }
+  if (age > 12 * 3600000 || (age > 20000 && !Number(center.deliveredNotifications.count))) $.NSApplication.sharedApplication.terminate($());
+  return 10;
 }
 `;
 
@@ -83,7 +98,7 @@ export function ensureNoticeApp(dir: string): string | null {
     const source = path.join(work, "notice.js");
     const plist = path.join(made, "Contents", "Info.plist");
     fs.writeFileSync(source, NOTICE_APP_SOURCE, "utf8");
-    if (!run("/usr/bin/osacompile", ["-l", "JavaScript", "-o", made, source])) return null;
+    if (!run("/usr/bin/osacompile", ["-l", "JavaScript", "-s", "-o", made, source])) return null;
     for (const [key, type, value] of [["CFBundleIdentifier", "-string", NOTICE_BUNDLE_ID], ["CFBundleName", "-string", "Nirvana"], ["LSUIElement", "-bool", "true"]] as const) {
       if (!run("/usr/bin/plutil", ["-replace", key, type, value, plist])) return null;
     }
