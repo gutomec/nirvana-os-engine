@@ -240,7 +240,16 @@ case "$cmd" in
     # nrv deps [status|scan|adopt|link|install|env] — the single dependency home
     exec "$BUN_BIN" "$SKILLS/_shared/scripts/deps.ts" "$@" ;;
   doctor|capability-doctor)
-    # nrv doctor [--system|--capability]
+    # nrv doctor [--system|--capability|--judge]
+    # --judge anywhere: one short call to the quality judge on each runtime
+    # (harness/scripts/judge-check.ts), with the other arguments, as nrv.ts does.
+    for arg in "$@"; do
+      if [ "$arg" = "--judge" ]; then
+        rest=()
+        for arg in "$@"; do [ "$arg" = "--judge" ] || rest+=("$arg"); done
+        exec "$BUN_BIN" "$SKILLS/harness/scripts/judge-check.ts" ${rest[@]+"${rest[@]}"}
+      fi
+    done
     case "${1:-system}" in
       --capability|capability) shift; exec "$BUN_BIN" "$SKILLS/_shared/scripts/capability-doctor.ts" "$@" ;;
       --system|system|"") exec "$BUN_BIN" "$SKILLS/harness/scripts/doctor-system.ts" "$@" ;;

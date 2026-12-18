@@ -161,6 +161,25 @@ describe("nrv doctor --judge", () => {
     expect(out.skipped).toEqual(["claude-code"]);
   }, 60_000);
 
+  // The installed command is the bash wrapper on macOS and Linux and nrv.ts on
+  // Windows: 0.19.36 routed --judge only in nrv.ts, so on macOS `nrv doctor
+  // --judge` ran the plain doctor. Both are run here, --judge in any place.
+  test("nrv doctor --judge reaches the check through both installed commands", () => {
+    const home = temp("nrv-judge-cli-");
+    fs.mkdirSync(path.join(home, ".nirvana"), { recursive: true });
+    fs.writeFileSync(path.join(home, ".nirvana", "config.yaml"), "quality_gate:\n  judge_enabled: false\n");
+    const skills = path.join(import.meta.dir, "..", "..");
+    const env = { ...envOf(home, "", {}), NIRVANA_SKILLS_DIR: skills };
+    const viaTs = spawnSync(process.execPath, [path.join(skills, "harness", "scripts", "nrv.ts"), "doctor", "--json", "--judge"], { env, encoding: "utf8", timeout: 60_000 });
+    expect(JSON.parse(viaTs.stdout).judge).toBe("off");
+    if (process.platform === "win32") return;
+    for (const args of [["doctor", "--judge", "--json"], ["doctor", "--json", "--judge", "--if-changed"]]) {
+      const viaBash = spawnSync("bash", [path.join(skills, "..", "bin", "nrv"), ...args], { env, encoding: "utf8", timeout: 60_000 });
+      expect(viaBash.status).toBe(0);
+      expect(JSON.parse(viaBash.stdout).judge).toBe("off");
+    }
+  }, 60_000);
+
   test("with the judge off in the settings there is nothing to check, and nothing is called", () => {
     const home = temp("nrv-judge-cli-");
     fs.mkdirSync(path.join(home, ".nirvana"), { recursive: true });
