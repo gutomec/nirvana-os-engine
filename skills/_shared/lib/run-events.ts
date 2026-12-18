@@ -163,6 +163,8 @@ export function runEventsFromAudit(event: string, payload: Record<string, any>):
       return [{ type: "phase.finished", data: { phase: "verify", ok: true, files: payload.files } }];
     case "verify_failed":
       return [{ type: "phase.finished", data: { phase: "verify", ok: false, reason: payload.reason } }];
+    case "x_delivery_unchecked":
+      return ["verify", "gate"].map((phase) => ({ type: "phase.finished" as const, data: { phase, outcome: "skipped", reason: payload.reason } }));
     case "revision_auto":
       return [{ type: "phase.finished", data: { phase: "revision", round: payload.attempt, ok: payload.ok } }];
     case "gate_passed":

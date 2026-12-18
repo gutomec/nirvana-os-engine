@@ -387,6 +387,7 @@ user's words.
 | "in this project, use Nirvana only when I ask" / "orchestrate everything in this project" | `nrv init . --orchestrators=on-demand` / `--orchestrators=always` |
 | "this project with its own businesses only" / "its own and the global ones" / "the whole library" | `nrv init . --scope=project` / `merge` / `global` |
 | "decide everything for me in this project" / "you can ask me again" | `nrv config set orchestrator.decisions auto --project` / `ask` |
+| "deliver without checking" / "check deliveries again" | `nrv config set delivery.check false --global` / `true` |
 | "cap each run at $5" | `nrv config set budget.default_max_cost_usd 5 --global` |
 | "I want all my bots to always use Nirvana" / "my bots use Nirvana only when I ask" | `nrv config set bots.use always --global` / `on-demand` (the default) |
 | "which brief template are you using?" / "which templates do I have?" | `nrv brief templates` (the active one has `*`, with its origin) |

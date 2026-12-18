@@ -6,6 +6,12 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## Unreleased
+
+One switch for everything that checks a delivery.
+
+- **`delivery.check`.** With it off, a delivery goes out as the worker returned it: no second review, verification, judge or correction. It is on by default, and set for all projects (`--global`) or for one (`--project`, which wins). The value of a secret this machine holds still withholds a delivery, a run that left no file still fails, and a run cut short is still for a person to decide. `_STATUS.json` says `gate: "skipped"`, the run's events say verification and quality were skipped, and the summary says the delivery was not checked. `--review` still asks for a review on one run.
+
 ## 0.19.39 — 2026-12-18
 
 The quality judge judges whether the delivery is what was asked and whether it works, never its form, and a finished delivery no longer waits long for it. Its rubrics used to score a form of their own: a hook in the first three seconds, captions and a call to action were 45 of a video's 100 points and doing what the brief asked was 20, so work faithful to the request was sent back until every delivery looked the same.

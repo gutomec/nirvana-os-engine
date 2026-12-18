@@ -2040,7 +2040,7 @@ function printDeliverySummary(res: DeliveryResult, pid: string, oroot: string, z
     console.log(c("yellow", `⏸ Waiting on quota (exit ${res.exitCode}): ${res.quotaWait.step === "judge" ? "the judge" : res.quotaWait.step === "correction" ? "a correction" : "the worker"} met a spent quota (${res.quotaWait.hint}). Nothing was judged as final and nothing was delivered.`));
     console.log(c("dim", `  Resets: ${Number.isFinite(at.getTime()) ? at.toLocaleString() : res.quotaWait.resetAt}${res.quotaWait.named ? "" : " (estimated: the runtime named no time)"}. The supervisor resumes the run at or after it; the files stay on disk.`));
   } else if (status.state === "delivered") {
-    console.log(c("green", "✓ Autopilot complete: delivered."));
+    console.log(c("green", `✓ Autopilot complete: delivered${res.gateOutcome === "skipped" ? ", not checked (delivery.check is off)" : ""}.`));
   } else if (status.state === "delivered_with_reservations") {
     console.log(c("yellow", `⚠ Delivered with reservations${res.gateOutcome === "not_assessed" ? " (the judge could not assess every file: not approved)" : ""}: ${status.reservations ?? "see _SUMMARY.md"}`));
   } else if (status.state === "withheld") {
@@ -2932,7 +2932,8 @@ if (wantExec) {
       policy: resolveSetting("review.policy").value as ReviewPolicy,
       runtimePref: resolveSetting("review.runtime").value as "other" | "same",
       maxRounds: Number(resolveSetting("review.max_rounds").value),
-      userAsked: reviewAsked, userDeclined: reviewDeclined, yolo,
+      // delivery.check off: no review either, unless this run asks for one (--review).
+      userAsked: reviewAsked, userDeclined: reviewDeclined || (harnessConfig.delivery?.check === false && !reviewAsked), yolo,
       timeoutMs: timeoutMin ? parseInt(timeoutMin, 10) * 60 * 1000 : undefined,
       emit: (event, payload) => emit(event, { trace_id: pid, project_id: pid, ...payload }),
       log: message => console.log(c("dim", message)),

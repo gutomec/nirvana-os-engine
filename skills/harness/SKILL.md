@@ -273,7 +273,9 @@ are; there is no reset.
 Read `<outputs>/_STATUS.json` first (`state`, `gate`, `serious`,
 `reservations`, `own_calls`), then `<outputs>/_SUMMARY.md`, and
 `_QA-RESERVATIONS.md` when it exists. `gate` is `pass`, `not_assessed`, `fail`
-or `skipped`. `not_assessed` means the judge was asked and gave no verdict on
+or `skipped`. `skipped` on a delivered run means the user keeps
+`delivery.check` off: no review, verification or judge ran, so say it was
+delivered without being checked and never call it approved. `not_assessed` means the judge was asked and gave no verdict on
 some file (its call failed, or its answer was not the schema) while the
 heuristic rubrics passed it: the delivery goes out with reservations,
 `not_assessed[]` names each file and why, and it is never reported as approved.

@@ -65,6 +65,14 @@ computer use of the runtime it runs on. `NIRVANA_TOOLS_BROWSER=1` and
 work started where the person turned them on. Each tool installs itself on its
 first use. Which browser a run uses is never asked: see `nrv browser status`.
 
+`delivery.check` (`true`) is the one switch for everything that checks a
+delivery before it reaches you: the second review, the verification, the
+quality gate with its judge, and the corrections they ask for. With it off,
+what the worker returned goes out as it is and the run says it was not checked;
+only the value of a secret this machine holds still withholds it. Like every
+key here it holds in all projects (`--global`) or in one (`--project`), and the
+project's own value wins.
+
 Inside a project, `set` and `unset` default to `--project`; outside one, to
 `--global`. `--global` is always explicit about which file it means.
 

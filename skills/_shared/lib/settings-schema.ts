@@ -211,6 +211,9 @@ export const SETTINGS = {
     "Where the judge's contract comes from: brief = brief-conformance only (today's default); capability = brief-conformance plus the declared acceptance[].",
     ["brief", "capability"], { default: "brief", env: "NIRVANA_GAUNTLET_REQUIREMENTS_SOURCE" }),
 
+  "delivery.check": booleanSetting("delivery.check",
+    "Checks a delivery before it reaches the person: the second review, the verification, the quality gate with its judge, and the corrections they ask for. false = what the worker returned goes out as it is; only the value of a secret this machine holds still withholds it.",
+    { default: true, env: "NIRVANA_DELIVERY_CHECK" }),
   "delivery.produces_to_rubric": booleanSetting("delivery.produces_to_rubric",
     "Passes the target's produces[] to the quality gate's rubric selector, so a research report is judged by the research rubric; a produces entry with no rubric falls back to inference by file extension. false = the judge uses only the rubric inferred from the extension.",
     { default: true, env: "NIRVANA_PRODUCES_TO_RUBRIC" }),
