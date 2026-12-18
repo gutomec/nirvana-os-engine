@@ -201,6 +201,17 @@ function checkJudgeAfterUpdate(): void {
   spawnSync(process.execPath, [script, "--if-changed"], { windowsHide: true, stdio: "inherit" });
 }
 
+/** The browser and the computer every worker has (agent-tools.ts), at the versions the engine just
+ *  installed pins: installed or brought up to date here, so a worker does not wait for the download.
+ *  Runs the script of the engine just installed; an engine without it (before 0.19.38) is left alone. */
+function updateAgentTools(): void {
+  const script = path.join(SKILLS_ROOT, "harness", "scripts", "agent-tools.ts");
+  if (!fs.existsSync(script)) return;
+  console.log("");
+  console.log(c("lime", "▶") + c("bold", " Browser and computer"));
+  spawnSync(process.execPath, [script, "tools", "install"], { windowsHide: true, stdio: "inherit" });
+}
+
 /** What to run if the update made things worse. Printed by both paths. */
 function rollbackHint(backupDir: string | null): void {
   if (!backupDir) return;
@@ -287,6 +298,7 @@ async function updateFromRelease(): Promise<never> {
     pruneOldBackups(backupDir);
     emitUpdated({ path: "release", source: ENGINE_TARBALL || source, from_version: installed, to_version: releaseVersion(root), backup: backupDir });
     checkInstalledPacks();
+    updateAgentTools();
     checkJudgeAfterUpdate();
   } else {
     console.error(c("red", "✗ installer failed (exit code " + r.status + ")"));
@@ -509,7 +521,10 @@ console.log("  " + c("yellow", "nrv doctor") + c("dim", "         # verify every
 console.log("  " + c("yellow", "nrv tui") + c("dim", "            # live cockpit"));
 console.log("");
 checkInstalledPacks();
-if (currentHead !== git("rev-parse", "--short", "HEAD").stdout) checkJudgeAfterUpdate();
+if (currentHead !== git("rev-parse", "--short", "HEAD").stdout) {
+  updateAgentTools();
+  checkJudgeAfterUpdate();
+}
 console.log("");
 rollbackHint(backupDir);
 

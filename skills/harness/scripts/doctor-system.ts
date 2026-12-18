@@ -35,6 +35,7 @@ import { detectCurrentHost, resolveRunRuntime } from "../lib/runtime-rules.ts";
 import { resolvePinnedEffort, resolveSystemModel } from "../../_shared/lib/system-model.ts";
 import { classifySkillsLitter } from "../lib/skills-litter.ts";
 import { readRecord as readJudgeRecord } from "../lib/judge-check.ts";
+import { AGENT_TOOLS, toolEntry, toolVersion } from "../../_shared/lib/agent-tools.ts";
 import { openclawAgentsOnProjects } from "../../_shared/lib/openclaw.ts";
 import { detectOrca, orcaHooksStatus, orcaHostActive, orcaJson, orcaStatus, resolveOrcaExecutable } from "../../_shared/lib/orca.ts";
 import { botUsesNirvana, orcaAutoSetup } from "../../_shared/lib/orca-bots.ts";
@@ -226,6 +227,25 @@ add(
     else if (check.status === "quota") add(`judge: ${check.runtime}`, "PASS", `out of quota at the last check (${when}); not a fault`);
     else add(`judge: ${check.runtime}`, "WARN", `${check.status.replace(/_/g, " ")}: ${check.reason} (${when}). A run whose judge is here is decided by offline rules that do not read the brief; \`nrv doctor --judge\` checks again.`);
   }
+}
+
+// SECTION 1a-sexies: THE BROWSER AND THE COMPUTER every worker has
+// (_shared/lib/agent-tools.ts). Missing is a warning: a worker that needs a
+// page or an app then has nothing to do it with. Which browser a run uses is
+// `nrv browser status`; it is not probed here, where nothing may connect.
+for (const kind of ["browser", "computer"] as const) {
+  const tool = AGENT_TOOLS[kind];
+  const version = toolVersion(kind);
+  if (!version) add(`tools: ${kind}`, "WARN", `${tool.pkg} is not installed; \`nrv tools install\` puts it in ~/.nirvana/node_modules (it also installs itself on first use).`);
+  else if (version !== tool.version) add(`tools: ${kind}`, "WARN", `${tool.pkg} ${version}, pinned ${tool.version}: \`nrv tools install\`.`);
+  else add(`tools: ${kind}`, "PASS", `${tool.pkg} ${version}, through \`nrv ${kind}\``);
+}
+if (process.platform === "darwin" && toolEntry("computer")) {
+  const done = spawnSync(process.execPath, [toolEntry("computer")!, "doctor", "--json"], { encoding: "utf8", timeout: 15_000 });
+  let state: { allGranted?: boolean; missingPermissions?: string[] } | null = null;
+  try { state = JSON.parse(done.stdout); } catch { /* no answer */ }
+  if (state) add("tools: computer permissions", state.allGranted ? "PASS" : "WARN",
+    state.allGranted ? "Accessibility and Screen Recording given to Open Computer Use" : `missing ${state.missingPermissions?.join(" and ")}: \`nrv computer setup\` opens the window where they are given, once.`);
 }
 
 // SECTION 1a-ter: CLAWS ON PROJECTS — OpenClaw works in an agent's workspace,

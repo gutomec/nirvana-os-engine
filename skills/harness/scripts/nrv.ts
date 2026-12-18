@@ -59,6 +59,8 @@ switch (cmd) {
   case "evidence": runScript(join(H, "evidence.ts"), rest);
   case "intake": runScript(join(H, "intake.ts"), rest);
   case "media": runScript(join(H, "media.ts"), rest);
+  // The browser and the computer every worker has (agent-tools.ts), as bin/nrv does.
+  case "browser": case "computer": case "tools": runScript(join(H, "agent-tools.ts"), [cmd, ...rest]);
   case "watch": case "tail": runScript(join(H, "watch.ts"), rest);
   case "watch-fs": case "fswatch": runScript(join(H, "watch-fs.ts"), rest);
   case "index": runScript(join(H, "index.ts"), rest);

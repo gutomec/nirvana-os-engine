@@ -393,6 +393,13 @@ export const SETTINGS = {
     "The triage a skill the engine picks on its own must have: ok = no finding; review = findings to look at are accepted. A quarantined skill is never used unless released in the catalog; a skill the request names or a squad lists may have findings to look at.",
     ["ok", "review"], { default: "ok", env: "NIRVANA_SKILLS_TRUST" }),
 
+  "tools.browser": booleanSetting("tools.browser",
+    "Every worker can use a web browser: Playwright CLI through `nrv browser`, attached with no question to the Chrome the person has open when it lets programs in, else to a Chrome profile kept for Nirvana. false = workers are not told of it.",
+    { default: true, env: "NIRVANA_TOOLS_BROWSER" }),
+  "tools.computer": booleanSetting("tools.computer",
+    "Every worker can use the person's desktop apps: Open Computer Use through `nrv computer` (macOS 14+, Windows, Linux), with Accessibility and Screen Recording given once to its own app. false = workers are not told of it.",
+    { default: true, env: "NIRVANA_TOOLS_COMPUTER" }),
+
   "host.orca": enumSetting("host.orca",
     "Orca host: auto = only inside an Orca terminal; on = whenever the app responds; off = never call Orca.",
     ["auto", "on", "off"], { default: "auto", env: "NIRVANA_ORCA_HOST" }),

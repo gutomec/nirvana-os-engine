@@ -61,6 +61,7 @@ import { openMausBotAutoSetup } from "../../_shared/lib/openmausbot.ts";
 import { openBotAutoSetup } from "../../_shared/lib/openbot.ts";
 import { openBotSpecialistsDirective } from "../../_shared/lib/openbot-call.ts";
 import { hostServicesDirective } from "../../_shared/lib/host-services.ts";
+import { agentToolsDirective } from "../../_shared/lib/agent-tools.ts";
 import { recurringFindingsDirective } from "../lib/entity-performance.ts";
 import { ProjectService } from "../lib/control-plane/project-service.ts";
 import { nestedOutputsBase, runFolderOf } from "../../_shared/lib/run-workspace.ts";
@@ -1303,7 +1304,11 @@ if (runtimeAutoRequested) {
 // there is none), so a worker can hand one a part of the work with `nrv bot ask`,
 // and the outside services the app that started this work lends it ("" when it
 // lends none), which a worker uses with `nrv service`.
-const rulesDirective = formatRulesForDirective(runtimeRules) + openBotSpecialistsDirective() + await hostServicesDirective() + askPersonDirective();
+// The browser and the computer every worker has (agent-tools.ts): each run's browser commands go to a
+// session of its own, which a dispatch inside it keeps.
+if (!process.env.PLAYWRIGHT_CLI_SESSION) process.env.PLAYWRIGHT_CLI_SESSION = `nrv-${projectId || "run"}-${Date.now().toString(36)}`;
+const rulesDirective = formatRulesForDirective(runtimeRules) + openBotSpecialistsDirective() + await hostServicesDirective() + askPersonDirective()
+  + agentToolsDirective({ browser: resolveSetting("tools.browser").value === true, computer: resolveSetting("tools.computer").value === true });
 
 /**
  * The Agent Skills of this dispatch (0.19.23): the ones `--skill` names, the ones the target lists, and the engine's
