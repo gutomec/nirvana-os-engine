@@ -87,7 +87,12 @@ async function openBrowser(executable: string): Promise<Browser> {
     await Promise.race([gone, new Promise((r) => setTimeout(r, 3_000))]);
     if (child.exitCode === null) child.kill("SIGKILL");
     await Promise.race([gone, new Promise((r) => setTimeout(r, 1_000))]);
-    try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* the system clears its temporary folder */ }
+    // Its child processes write in the profile until they end, a moment after it.
+    for (let attempt = 0; attempt < 20; attempt++) {
+      try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* still held */ }
+      await new Promise((r) => setTimeout(r, 50));
+      if (!fs.existsSync(profile)) return;
+    }
   };
   try {
     const address = await within(new Promise<string>((resolve, reject) => {

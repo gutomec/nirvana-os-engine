@@ -197,7 +197,7 @@ describe("a squad's capability goes through the engine", () => {
     expect(t).toContain("- `ledger:finance.close.execute`: Close the month");
     expect(t).not.toContain("ghost");
     expect(t).toContain("nrv dispatch --squad=<squad>:<capability id>");
-    expect(t).toContain("--exec --outputs-root <project folder>/<your area>/<squad>");
+    expect(t).toContain("--exec --part-of <the project folder's name> --outputs-root <project folder>/<your area>/<squad>");
     expect(t).toContain("Never `--business`, `--auto` or `--agent-x`");
     expect(t).toContain("nrv revise <project id>");
   });

@@ -6,6 +6,16 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.41 — 2026-12-18
+
+O juiz atua uma vez só, no trabalho pronto, e pode olhar para ele. Um pedido feito em vários despachos era julgado pedaço por pedaço, por um juiz que nunca via os pedaços juntos; agora cada um é uma parte de um trabalho só, julgado inteiro quando a última fica pronta.
+
+- **Partes de um trabalho.** `nrv dispatch … --part-of <trabalho>`: a execução passa pelas checagens automáticas (um segredo vazado, um arquivo quebrado, um arquivo prometido que falta), sem juiz e sem segunda revisão, e o `_STATUS.json` dela diz o trabalho em `part_of`. Todo nó de um plano multi-target é uma parte, e também o squad que o membro de uma equipe despacha. Uma execução iniciada dentro de outra também não é julgada sozinha.
+- **`nrv work judge <trabalho>`.** Quando todas as partes terminam, um juiz lê todas juntas, contra o que a pessoa pediu (`--request-file`) e o que foi pedido a cada parte. Cada problema volta para a sessão que fez o arquivo, em paralelo, e só o que mudou, com o que ainda estava aberto, é julgado de novo. Ele recusa enquanto falta uma parte (`--drop <parte>` deixa uma de fora), aceita `--detach` e termina com os códigos de um despacho. Chamado de novo depois de um `nrv revise`, julga o que mudou. O `nrv multi-target run` faz isso no fim do plano, o `nrv team finish` cobra, e o servidor MCP tem a ferramenta `work_judge`.
+- **Como o juiz olha.** `quality_gate.judge_enabled` tem um valor novo, `visual`: ele olha as páginas, fotografadas no tamanho de um computador e de um celular com o navegador da própria máquina e sem janela, e as imagens, PDFs, slides e documentos. `reports` continua lendo o texto, e `true` agora faz os dois, páginas incluídas. `--look text|visual|full` escolhe para um trabalho só, acima das configurações. As fotos chegam ao juiz por caminho e ficam fora da entrega.
+- **O trabalhador não fotografa o próprio trabalho em nenhum perfil.** O `max` pedia isso a todos; olhar agora é do juiz, uma vez, no fim. `execution.visual_checks` ainda liga essas fotos.
+- **Correções com vários squads.** Um problema ia para o último squad da execução, fosse quem fosse que tinha feito o arquivo. Agora vai para aquele em cuja pasta o arquivo está, na sessão dele.
+
 ## 0.19.40 — 2026-12-18
 
 Um botão só para tudo o que confere uma entrega, e duas escolhas que eram só de cada projeto agora podem ser feitas uma vez para todos.

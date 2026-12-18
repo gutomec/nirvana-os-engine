@@ -100,6 +100,14 @@ export function readParts(folder: string): WorkPart[] {
   return names.flatMap((n) => readPart(folder, n.slice(0, -5)) ?? []).sort((a, b) => a.opened_at.localeCompare(b.opened_at) || a.id.localeCompare(b.id));
 }
 
+/** Whether the work was judged after its last part was dispatched. */
+export function judgedSince(folder: string): boolean {
+  const parts = readParts(folder).filter((p) => !p.dropped);
+  let at = "";
+  try { at = JSON.parse(fs.readFileSync(path.join(folder, "work.json"), "utf8")).last?.at ?? ""; } catch { /* never judged */ }
+  return parts.every((p) => p.opened_at <= at);
+}
+
 export function patchPart(folder: string, id: string, patch: Partial<WorkPart>): void {
   const part = readPart(folder, id);
   if (part) writeJson(partFile(folder, id), { ...part, ...patch });

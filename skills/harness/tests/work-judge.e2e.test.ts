@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { findChrome } from "../../_shared/lib/find-chrome.ts";
 import { writeFakeCli } from "./helpers/fake-cli.ts";
 import { makeTempRoot, removeDir } from "./helpers/temp-dirs.ts";
 import { spawnBudgetMs } from "./helpers/test-budgets.ts";
@@ -40,12 +41,18 @@ if (judging) {
   result = fs.readFileSync(path.join(queue, next), "utf8");
   fs.rmSync(path.join(queue, next));
   session = "sess-judge";
+} else if (said.includes("You are the quality judge")) {
+  result = fs.readFileSync(path.join(capture, "verdict.json"), "utf8");
 } else if (resumed) {
   const file = fs.readFileSync(path.join(capture, resumed), "utf8");
   fs.writeFileSync(file, fs.readFileSync(file, "utf8").replaceAll("Acmee", "Acme"));
 } else {
-  fs.mkdirSync(process.env.FAKE_OUT, { recursive: true });
-  const file = path.join(process.env.FAKE_OUT, process.env.FAKE_FILE);
+  // A node of a plan: its folder is in its prompt, and it writes one file named after it.
+  const node = process.env.FAKE_OUT ? null : /([^\s"'${"`"}]+[\\/](?:agents|deliverables)[\\/]([a-z-]+)[\\/]outputs)/.exec(said);
+  const out = process.env.FAKE_OUT ?? node[1], name = process.env.FAKE_FILE ?? node[2] + ".md";
+  if (node) session = "sess-" + node[2];
+  fs.mkdirSync(out, { recursive: true });
+  const file = path.join(out, name);
   fs.writeFileSync(file, process.env.FAKE_TEXT);
   fs.writeFileSync(path.join(capture, session), file);
 }
@@ -161,4 +168,55 @@ describe("a work of two parts", () => {
     expect(r.code).toBe(4);
     expect(r.out).toContain("nrv work judge brand --look visual");
   }, spawnBudgetMs(1));
+});
+
+describe("a plan of several targets", () => {
+  test("no node is judged; after the last one the whole is, once, and a problem goes back to its node", () => {
+    const planFile = path.join(projectRoot, ".nirvana", "plans", "launch.json");
+    fs.mkdirSync(path.dirname(planFile), { recursive: true });
+    fs.writeFileSync(planFile, JSON.stringify({
+      schemaVersion: "nirvana.multi-target-plan/v1alpha1", brief: "Launch the brand Acme: the copy, then the kit.",
+      briefs: { "role-copy": "Write the launch copy.", "final-kit": "Assemble the launch kit from the copy." },
+      graph: {
+        nodes: [{ id: "brief-main", type: "brief" }, { id: "role-copy", type: "agent" }, { id: "final-kit", type: "deliverable" }],
+        edges: [{ id: "a", source: "brief-main", target: "role-copy", type: "briefs" }, { id: "b", source: "role-copy", target: "final-kit", type: "yields" }],
+      },
+      policy: { scope: "critical-targets", intensity: "light", synthesisNodeId: "final-kit", limits: { maxCostUsd: 10 }, targets: { "role-copy": { mode: "standard" } } },
+    }));
+    const before = calls().length;
+    answer(1, { problems: [{ part: "A", file: "F1", severity: "high", issue: "The copy says Acmee.", suggested_fix: "Write Acme." }], fixed: [] });
+    answer(2, { problems: [], fixed: ["P1"] });
+    const r = run("multi-target", ["run", planFile], { FAKE_TEXT: `# Launch\n\nAcmee is here. ${filler}` });
+    expect(r.code, r.out).toBe(0);
+    expect(calls().slice(before).map((c) => (c.judging ? "judge" : c.resumed ?? "new"))).toEqual(["new", "new", "judge", "sess-role-copy", "judge"]);
+    expect(calls()[before + 2].said).toContain("Launch the brand Acme: the copy, then the kit.");
+    expect(r.out).toContain("Multi-target plan delivered");
+    // Run again, the plan is already delivered: nothing runs and nothing is paid twice.
+    const after = calls().length;
+    expect(run("multi-target", ["run", planFile]).code).toBe(0);
+    expect(calls().length).toBe(after);
+  }, spawnBudgetMs(8));
+});
+
+// A page whose paragraph a script hides: only who looks sees it.
+const PAGE = `<!doctype html><html><head><title>Acme</title></head><body><main><h1>Acme</h1><p>${filler}</p></main></body></html>`;
+
+describe.skipIf(!findChrome())("a work of one dispatch, looked at", () => {
+  test("--look visual pictures the page, hands the pictures by path, and leaves none among the deliverables", () => {
+    const before = calls().length;
+    // The judge of one dispatch answers by the rubric of the file, not in the words of a whole work.
+    fs.writeFileSync(path.join(capture, "verdict.json"), JSON.stringify({ verdict: "pass", total_score: 96, criteria_scores: [], critique: [], confidence: 0.9 }));
+    const out = outDir("landing");
+    const r = run("dispatch", ["--agent-x", "Write the landing page in index.html", "--exec", "--project", "landing", "--outputs-root", out, "--no-auto-skills", "--look", "visual"],
+      { FAKE_OUT: out, FAKE_FILE: "index.html", FAKE_TEXT: PAGE, NIRVANA_JUDGE_ENABLED: "false" });
+    expect(r.code, r.out).toBe(0);
+    const judging = calls().slice(before).filter((c) => /\.png/.test(c.said));
+    expect(judging).toHaveLength(1);
+    expect(status("landing")).toMatchObject({ state: "delivered", gate: "pass" });
+    const pictures = [...judging[0].said.matchAll(/(\/|[A-Z]:\\)\S+-(desktop|phone)-1\.png/g)].map((m) => m[2]);
+    expect(new Set(pictures)).toEqual(new Set(["desktop", "phone"]));
+    expect(judging[0].said).not.toContain("data:image");
+    expect(judging[0].said).not.toContain("<main>");
+    expect(fs.readdirSync(out, { recursive: true }).filter((f) => String(f).endsWith(".png"))).toEqual([]);
+  }, spawnBudgetMs(4));
 });
