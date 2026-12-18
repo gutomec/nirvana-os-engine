@@ -210,12 +210,14 @@ function finish(notAssessed: Array<{ file: WorkFile; reason: string }>, judged: 
   }
   const whole = outcomeOf(state.open, notAssessed.length, judged);
   if (whole.gate === "skipped") tell("phase.finished", { phase: "gate", outcome: "skipped" });
-  else tell("gate.verdict", { passed: whole.gate === "pass", ...(whole.gate === "not_assessed" ? { not_assessed: notAssessed.length } : {}), revisions: rounds, files: files.length, serious: serious(state.open).length, mode: "judge" });
+  else tell("gate.verdict", { passed: whole.gate === "pass", ...(whole.gate === "not_assessed" ? { verdict: whole.gate } : {}), revisions: rounds, files: files.length, serious: serious(state.open).length, mode: "judge" });
   tell("phase.finished", { phase: "delivery", outcome: whole.state });
   tell("run.finished", { state: whole.state, exit_code: whole.exit });
   state.last = { state: whole.state, gate: whole.gate, at: new Date().toISOString() };
   save();
-  writeDeliveryStatus(folder, { state: whole.state, gate: whole.gate, serious: serious(state.open).map(said), reservations: null, exit_code: whole.exit });
+  writeDeliveryStatus(folder, { state: whole.state, gate: whole.gate, serious: serious(state.open).map(said), reservations: null, exit_code: whole.exit,
+    ...(notAssessed.length ? { not_assessed: notAssessed.map((n) => ({ file: `${n.file.part.label}: ${n.file.label}`, reason: n.reason })) } : {}),
+    parts: parts.map((p) => ({ id: p.id, label: p.label, project: p.project, outputs_root: p.outputs_root })) });
   emit("x_work_judged", { parts: parts.map((p) => p.project), files: files.length, judged_files: files.filter((f) => f.judged).length, rounds, look: scope, state: whole.state, gate: whole.gate, open: state.open.length });
 
   console.log("");

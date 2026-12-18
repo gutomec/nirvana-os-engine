@@ -15,6 +15,8 @@ O juiz atua uma vez só, no trabalho pronto, e pode olhar para ele. Um pedido fe
 - **Como o juiz olha.** `quality_gate.judge_enabled` tem um valor novo, `visual`: ele olha as páginas, fotografadas no tamanho de um computador e de um celular com o navegador da própria máquina e sem janela, e as imagens, PDFs, slides e documentos. `reports` continua lendo o texto, e `true` agora faz os dois, páginas incluídas. `--look text|visual|full` escolhe para um trabalho só, acima das configurações. As fotos chegam ao juiz por caminho e ficam fora da entrega.
 - **O trabalhador não fotografa o próprio trabalho em nenhum perfil.** O `max` pedia isso a todos; olhar agora é do juiz, uma vez, no fim. `execution.visual_checks` ainda liga essas fotos.
 - **Correções com vários squads.** Um problema ia para o último squad da execução, fosse quem fosse que tinha feito o arquivo. Agora vai para aquele em cuja pasta o arquivo está, na sessão dele.
+- **Uma correção pede só o que foi encontrado.** Toda correção levava também uma regra de escrita do próprio engine, sobre hifens, que mudava texto em que ninguém tinha visto problema. Ela saiu.
+- **Acompanhado como uma execução.** O julgamento final escreve `_EVENTS.jsonl` na pasta dele, com cada julgamento, correção e veredito, e o `_STATUS.json` dele lista as partes em `parts`, com a pasta dos arquivos de cada uma.
 
 ## 0.19.40 — 2026-12-18
 

@@ -958,6 +958,8 @@ export interface DeliveryStatus {
   part_of?: string;
   /** The work whose one judgment gave this part its gate. */
   judged_with?: string;
+  /** The status of the judgment of a whole work: the parts it judged and where each one's files are. */
+  parts?: Array<{ id: string; label: string; project: string; outputs_root: string }>;
   /** Only on a run stopped under the pipeline (DeliveryResult.stopped). */
   stopped?: string;
   /** Only on a delivery waiting on quota: when it resets and which step met it. */

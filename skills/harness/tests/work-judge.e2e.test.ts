@@ -141,6 +141,10 @@ describe("a work of two parts", () => {
 
     expect(status("identity")).toMatchObject({ state: "delivered", gate: "pass", judged_with: "brand" });
     expect(status("page")).toMatchObject({ state: "delivered", gate: "pass", judged_with: "brand", serious: [] });
+    // The judgment says where each part's files are, for whoever shows the whole work.
+    const whole = JSON.parse(fs.readFileSync(path.join(projectRoot, "outputs", "brand", "judgment", "_STATUS.json"), "utf8"));
+    expect(whole).toMatchObject({ state: "delivered", gate: "pass" });
+    expect(whole.parts.map((p: { outputs_root: string }) => fs.existsSync(path.join(p.outputs_root, "_STATUS.json")))).toEqual([true, true]);
     // Whoever follows it reads each phase.
     const told = readRunEvents(path.join(projectRoot, "outputs", "brand", "judgment")).events;
     expect(told.map((e) => e.type === "phase.started" ? e.data!.phase : e.type)).toEqual(["run.started", "gate", "revision", "phase.finished", "gate", "gate.verdict", "phase.finished", "run.finished"]);

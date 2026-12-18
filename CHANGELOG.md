@@ -15,6 +15,8 @@ The judge acts once, on the finished work, and can look at it. A request done in
 - **How the judge looks.** `quality_gate.judge_enabled` has a new value, `visual`: it looks at pages, pictured on a computer and on a phone with the machine's own browser and no window, and at pictures, PDFs, slides and documents. `reports` still reads the text, and `true` now does both, pages included. `--look text|visual|full` chooses for one work, over the settings. The pictures reach the judge by path and stay out of the deliverables.
 - **The worker takes no screenshots of its own work in any profile.** `max` used to ask every worker for them; looking is now the judge's, once, at the end. `execution.visual_checks` still turns them on.
 - **Corrections with several squads.** A finding went to the last squad of the run, whoever made the file. It goes to the one whose folder holds the file, in its own session.
+- **A correction asks only for what was found.** Every correction also carried a writing rule of the engine's own, about hyphens, which changed text nobody had found wrong. It is gone.
+- **Followed like a run.** The final judgment writes `_EVENTS.jsonl` in its folder, with each judgment, correction and verdict, and its `_STATUS.json` lists the parts in `parts`, with where the files of each are.
 
 ## 0.19.40 — 2026-12-18
 

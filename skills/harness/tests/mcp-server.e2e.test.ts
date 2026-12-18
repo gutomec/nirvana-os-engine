@@ -247,6 +247,12 @@ describe("nrv mcp: dispatch as a job", () => {
     const done = await waitDone(client, j.structuredContent.job_id);
     expect(done.structuredContent.state).toBe("delivered");
     expect(JSON.parse(fs.readFileSync(path.join(outputs, "_STATUS.json"), "utf8"))).toMatchObject({ judged_with: "20261218-close" });
+    // A judge that gives no verdict ends at once, with reservations: the check was made, and is no failed start.
+    const judging = start(fx, { FAKE_CLAUDE_OUTPUTS_ROOT: outputs, NIRVANA_JUDGE_ENABLED: "true" });
+    const unread = await judging.call("work_judge", { work: "20261218-close" });
+    expect(unread.isError, text(unread)).toBeUndefined();
+    const told = await waitDone(judging, unread.structuredContent.job_id);
+    expect(told.structuredContent).toMatchObject({ state: "delivered_with_reservations", exit_code: 0 });
   }, 180_000);
 
   test("job_cancel ends a running job; notifications/cancelled drops a job_wait without an answer", async () => {
