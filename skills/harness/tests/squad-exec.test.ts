@@ -125,7 +125,7 @@ MANIFEST-MARKER: yes
 # Do it TASK-MARKER
 
 ## WORKING AS YOUR AGENTS
-Your agents, by slug (the stem of their file in \`agents/\`): \`lead\`. Once the brief is read and you know the agents this request needs, run \`nrv seat plan <slug> ...\` with them in the order you expect, before you work as the first. Each time you start working as an agent, open its file and run \`nrv seat <slug>\`; to return to an agent later, run \`nrv seat <slug>\` again.
+Your agents, by slug (the stem of their file in \`agents/\`): \`lead\`. Once the brief is read, run \`nrv seat plan <slug> ...\` with the agents this request needs, in the order you expect. Before you write anything as an agent, open its file and run \`nrv seat <slug> --did "<what the one before did>" --now "<what this one does>"\` (the first has no \`--did\`), and again each time you return to one: a file counts for the agent at work when it is written. After the last, \`nrv seat done --did "..."\`. The user follows these sentences live: one each, short, in the language of the request, with the result and what was found, no tool or file names.
 
 ## WHAT ELSE THIS SQUAD CARRIES
 Everything below exists in \`${squadDir}\` and is **not** in this prompt. Open what you need, when you need it, one level at a time. Nothing here is mandatory, and nothing here was summarized: the file on disk is the content. A name ending in \`/\` is a subdirectory, descend into it.

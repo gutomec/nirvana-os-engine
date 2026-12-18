@@ -20,6 +20,9 @@ Every skill the work needs reaches the agent that does it, whole and by path, on
 - **The reviewer knows the skills.** It is told which ones the work followed, so it does not ask to undo what they direct. The quality judge still holds the delivery to the request alone.
 - **Which skills were opened.** `x_run_skills_used` in the audit lists the skills the agent opened and the ones it did not, on any runtime; where the disk does not keep the time of a reading, it says so.
 - **On macOS, a click on a notice opens the work's folder.** The notices belonged to Script Editor, so a click opened that program. They now come from a small app called Nirvana, built on the machine with what every Mac has, in `~/.nirvana/state/notice`. It stays open, unseen, while one of its notices is still in Notification Center, because macOS gives a click only to an app that is open, and ends on its own after that, or after 12 hours. macOS asks once whether Nirvana may show notices; the first notice also comes the old way, so it is not lost while you answer. Later, the choice is in System Settings → Notifications.
+- **What each member did, measured.** A file was credited by what the worker declared at the end, and could land on a member who was not at work when it was written. The run folder is now listed at the start and at the end of each turn, and what is new or different in between is what that turn did: `_STEPS.jsonl`, one line per turn, with every file. `agent.finished` names the first ones.
+- **In one sentence, while it works.** `nrv seat <slug> --now "…"` says what a member does now, and `--did "…"` what the one before did. Every business and squad worker is told to say both, in the language of the request.
+- **The final check says who corrects what.** Its events carry each problem found, with the part and the file, who it went back to, and which files changed after the correction.
 
 ## 0.19.41 — 2026-12-18
 

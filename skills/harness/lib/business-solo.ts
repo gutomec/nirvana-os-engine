@@ -29,7 +29,7 @@ import { readEntityMemory } from "../../_shared/lib/entity-memory.ts";
 import { loadCloneRegistry, resolveClonePersona } from "../../_shared/lib/clone-resolver.ts";
 import { scopeGuard } from "../../_shared/lib/scope-guard.ts";
 import { runFolderOf } from "../../_shared/lib/run-workspace.ts";
-import { endSeat, writeTeam, type TeamMember } from "../../_shared/lib/run-seat.ts";
+import { endSeat, seatInstructions, writeTeam, type TeamMember } from "../../_shared/lib/run-seat.ts";
 import { writeSquadCards } from "../../_shared/lib/work-cards.ts";
 import { squadRunEnv } from "../../_shared/lib/squad-env.ts";
 import { findCloneForTask, type CloneHit } from "../../_shared/lib/clone-search.ts";
@@ -484,7 +484,7 @@ export function buildSoloPrompt(
 
   lines.push(
     "## Seats", "",
-    "Once the brief is read and you know the seats this request needs, run `nrv seat plan <slug> ...` with them in the order you expect, before you work as the first. Each time you start working as a seat, open its file and run `nrv seat <slug>`; to return to a seat later, run `nrv seat <slug>` again.",
+    seatInstructions("seat"),
     "",
   );
   for (const s of seats) {

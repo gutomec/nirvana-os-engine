@@ -20,6 +20,9 @@ Toda skill de que o trabalho precisa chega ao agente que o faz, inteira e pelo c
 - **O revisor conhece as skills.** Ele sabe quais o trabalho seguiu, para não pedir que se desfaça o que elas orientam. O juiz de qualidade continua cobrando só o pedido.
 - **Quais skills foram abertas.** `x_run_skills_used`, na auditoria, lista as skills que o agente abriu e as que não abriu, em qualquer runtime; onde o disco não guarda a hora de uma leitura, ele diz isso.
 - **No macOS, o clique no aviso abre a pasta do trabalho.** Os avisos pertenciam ao Editor de Scripts, e o clique abria esse programa. Agora vêm de um pequeno aplicativo chamado Nirvana, criado na própria máquina com o que todo Mac tem, em `~/.nirvana/state/notice`. Ele fica aberto, sem aparecer, enquanto houver aviso dele na Central de Notificações, porque o macOS só entrega o clique a um aplicativo aberto, e fecha sozinho depois disso, ou após 12 horas. O macOS pergunta uma vez se o Nirvana pode mostrar avisos; o primeiro aviso também sai do jeito antigo, para não se perder enquanto você responde. Depois, a escolha fica em Ajustes do Sistema → Notificações.
+- **O que cada membro fez, medido.** O crédito de um arquivo vinha do que o agente declarava no fim, e podia cair em quem não estava trabalhando quando ele foi gravado. A pasta do trabalho agora é listada no começo e no fim de cada vez, e o que é novo ou diferente entre as duas é o que aquela vez fez: `_STEPS.jsonl`, uma linha por vez, com todos os arquivos. O `agent.finished` traz os primeiros.
+- **Em uma frase, enquanto trabalha.** `nrv seat <slug> --now "…"` diz o que um membro faz agora, e `--did "…"` o que o anterior fez. Todo agente de empresa e de squad é orientado a dizer as duas, no idioma do pedido.
+- **A conferência final diz quem corrige o quê.** Os eventos trazem cada problema encontrado, com a parte e o arquivo, para quem ele voltou e quais arquivos mudaram depois da correção.
 
 ## 0.19.41 — 2026-12-18
 

@@ -149,6 +149,8 @@ const emit = (event: string, payload: Record<string, unknown>, part?: WorkPart) 
   } catch { /* the judgment stands without its audit line */ }
 };
 const partOf = new Map(parts.map((p) => [p.id, p]));
+/** A problem as the run's own account tells it: where, how serious, what. */
+const told = (p: Problem) => ({ id: p.id, ...(p.part ? { part: p.part } : {}), file: shortPath(p), severity: p.severity, issue: p.issue });
 const shortPath = (p: Problem) => { const part = p.part ? partOf.get(p.part) : null; return p.file && part ? path.relative(part.outputs_root, p.file).split(path.sep).join("/") : "a file that is missing"; };
 const said = (p: Problem) => `${p.part ? partOf.get(p.part)?.label ?? p.part : "no part named"} · ${shortPath(p)}: ${p.issue}`;
 const serious = (list: readonly Problem[]) => list.filter((p) => p.severity === "high");
@@ -310,6 +312,7 @@ for (;;) {
       break;
     }
     if (verdict.picturesMissing) console.error(`⚠ Pages judged without all their pictures: ${verdict.picturesMissing}.`);
+    tell("note", { kind: "judged", round, fixed: [...verdict.fixed], problems: verdict.problems.map(told) });
     const unseen = new Set(verdict.notAssessed.map((n) => n.file.file));
     notAssessed = [...notAssessed.filter((n) => !now.some((f) => f.file === n.file.file)), ...verdict.notAssessed];
     for (const f of now) if (!unseen.has(f.file)) judged[f.file] = f.hash;
@@ -328,9 +331,11 @@ for (;;) {
     .filter((t) => t.problems.length);
   if (!turns.length) break;
   round++;
-  tell("phase.started", { phase: "revision", round, limit, serious: bad.length });
+  tell("phase.started", { phase: "revision", round, limit, serious: bad.length,
+    corrections: turns.map((t) => ({ part: t.part.id, label: t.part.label, worker: t.part.workers[t.worker].slug, problems: t.problems.map((p) => p.id) })) });
   const codes: number[] = [];
   const queue = [...turns];
+  const hashes = new Map(files.map((f) => [f.file, f.hash]));
   console.log(`  correction ${round}: ${turns.map((t) => `${t.problems.length} for ${t.part.label}`).join(", ")}`);
   await Promise.all(Array.from({ length: Math.min(PARALLEL_CORRECTIONS, queue.length) }, async () => {
     for (let t = queue.shift(); t; t = queue.shift()) {
@@ -340,8 +345,9 @@ for (;;) {
     }
   }));
   if (codes.length && codes.every((c) => c === QUOTA_WAIT_EXIT)) stopForQuota(null, "the workers' runtime");
-  tell("phase.finished", { phase: "revision", round, ok: codes.some((c) => c === 0) });
   files = workFiles(parts, scope);
+  tell("phase.finished", { phase: "revision", round, ok: codes.some((c) => c === 0),
+    changed: files.filter((f) => hashes.get(f.file) !== f.hash).map((f) => ({ part: f.part.id, file: f.label })) });
   const touched = new Set(turns.map((t) => t.part.id));
   // What changed, and the files with an open problem in a part that worked on it.
   const changed = unjudged();

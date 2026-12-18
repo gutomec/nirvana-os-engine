@@ -13,7 +13,7 @@ import * as path from "node:path";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { type Runtime } from "./host-agent-driver.ts";
 import { runFolderOf } from "../../_shared/lib/run-workspace.ts";
-import { endSeat, writeTeam, type TeamMember } from "../../_shared/lib/run-seat.ts";
+import { endSeat, seatInstructions, writeTeam, type TeamMember } from "../../_shared/lib/run-seat.ts";
 import { LEGACY_CAPABILITY_ID } from "./capability-resolver.ts";
 import {
   normalizeWorkflow, readWorkflow, referencedComponents, resolveWorkflowRef, type CanonicalStep,
@@ -376,7 +376,7 @@ export function squadRoster(squadDir: string): TeamMember[] {
 function renderSeatBlock(roster: TeamMember[]): string {
   if (!roster.length) return "";
   return `## WORKING AS YOUR AGENTS
-Your agents, by slug (the stem of their file in \`agents/\`): ${roster.map((m) => `\`${m.id}\``).join(", ")}. Once the brief is read and you know the agents this request needs, run \`nrv seat plan <slug> ...\` with them in the order you expect, before you work as the first. Each time you start working as an agent, open its file and run \`nrv seat <slug>\`; to return to an agent later, run \`nrv seat <slug>\` again.`;
+Your agents, by slug (the stem of their file in \`agents/\`): ${roster.map((m) => `\`${m.id}\``).join(", ")}. ${seatInstructions("agent")}`;
 }
 
 /**
