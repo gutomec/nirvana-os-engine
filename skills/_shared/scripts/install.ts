@@ -347,7 +347,14 @@ function wireLocalBinOnPath(dry: boolean): string[] {
   const shell = process.env.SHELL || "";
   const targets: string[] = [];
   if (shell.includes("zsh")) targets.push(path.join(home, ".zshrc"));
-  else if (shell.includes("bash")) { targets.push(path.join(home, ".bashrc")); targets.push(path.join(home, ".bash_profile")); }
+  else if (shell.includes("bash")) {
+    targets.push(path.join(home, ".bashrc"));
+    // bash reads ~/.profile as it logs in only where there is no ~/.bash_profile. Making one would hide the
+    // ~/.profile a Linux system gives every user, which is what reads ~/.bashrc: every PATH, key and alias kept
+    // there would be gone from a login shell. One that is already there gets the line.
+    const bashProfile = path.join(home, ".bash_profile");
+    if (fs.existsSync(bashProfile)) targets.push(bashProfile);
+  }
   else if (shell.includes("fish")) targets.push(path.join(home, ".config", "fish", "config.fish"));
   else if (!shell) {
     // No SHELL at all (some sandboxes and agent harnesses): ~/.profile alone
@@ -370,6 +377,29 @@ function wireLocalBinOnPath(dry: boolean): string[] {
   }
   if (notes.some(n => /added|would add/.test(n))) notes.push("→ open a NEW terminal (or `source` your profile) for `nrv` to work.");
   return notes;
+}
+
+// Engines up to 0.19.43 made a ~/.bash_profile where there was none, and a login bash stopped reading
+// ~/.profile and the ~/.bashrc it loads. One that begins with the engine's block was made that way. Holding
+// nothing else, it goes; with lines another program added since, the block gives way to reading ~/.profile,
+// unless the file already reads ~/.profile or ~/.bashrc itself.
+function readProfileAgain(dry: boolean): string[] {
+  if (process.platform === "win32" || skipPathPersist()) return [];
+  const file = path.join(os.homedir(), ".bash_profile");
+  const block = '\n# nirvana-os: nrv on PATH\nexport PATH="$HOME/.local/bin:$PATH"\n';
+  try {
+    if (!fs.existsSync(file)) return [];
+    const cur = fs.readFileSync(file, "utf8");
+    if (!cur.startsWith(block)) return [];
+    const rest = cur.slice(block.length);
+    if (!rest.trim()) {
+      if (!dry) fs.rmSync(file);
+      return [`${dry ? "would remove" : "removed"} the ~/.bash_profile an earlier version made: it kept bash from reading ~/.profile and ~/.bashrc`];
+    }
+    if (/\.(profile|bashrc)\b/.test(rest)) return [];
+    if (!dry) fs.writeFileSync(file, `# bash reads this file in place of ~/.profile: read that one too.\n[ -f "$HOME/.profile" ] && . "$HOME/.profile"\n${rest}`, "utf8");
+    return [`~/.bash_profile ${dry ? "would read" : "reads"} ~/.profile again, and with it ~/.bashrc`];
+  } catch (e) { return [`could not update ~/.bash_profile: ${(e as Error).message}`]; }
 }
 
 // ─── Reverse of wireLocalBinOnPath ─────────────────────────────────────
@@ -689,8 +719,10 @@ inline, with no dispatch, no quality gate and no audit trail.
   console.log(`  ${bun.ok ? "✓" : "✗"} bun ${bun.ok ? `(${bun.path})` : "not found — install: https://bun.sh"}`);
   const pth = checkPath();
   console.log(`  ${pth.ok ? "✓" : "⚠"} PATH includes ~/.local/bin`);
-  if (!pth.ok && mode === "install" && !check) {
-    for (const n of wireLocalBinOnPath(dryRun)) console.log(`     ${n}`);
+  if (mode === "install" && !check) {
+    // On an update nrv is already on PATH, and the file an earlier version made is there all the same.
+    const mended = readProfileAgain(dryRun);
+    for (const n of [...mended, ...(!pth.ok || mended.length ? wireLocalBinOnPath(dryRun) : [])]) console.log(`     ${n}`);
   }
   if (mode === "uninstall" && !check) {
     for (const n of unwireLocalBinFromPath(dryRun)) console.log(`     ${n}`);
