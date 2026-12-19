@@ -36,7 +36,7 @@ import { randomUUID } from "node:crypto";
 import { contextWindowSetting, headlessClaudeEnv, inheritedEffort, LEDGER_DEFAULT_TIMEOUT_MS, SYNTHETIC_AGY_SID, type RunHeadlessOpts, type RunHeadlessResult, type Runtime } from "./host-agent-driver.ts"; // cycle is safe: used at call time only
 import { agyConversationFor, claudeTranscriptUsage, codexSessionFor, findClaudeTranscript } from "./session-capture.ts";
 import { estimateCostUsd } from "../../harness/lib/cost-estimator.ts";
-import { childDepth, DEPTH_ENV, ROLE_ENV } from "./dispatch-depth.ts";
+import { childDepth, DEPTH_ENV, ROLE_ENV, underBusiness, UNDER_BUSINESS_ENV } from "./dispatch-depth.ts";
 import { orcaJson, orcaFire, orcaWorkersActive, orcaWorkspaceSelector } from "./orca.ts";
 import { isEffortLevel, resolvePinnedEffort, resolveSystemModel } from "./system-model.ts";
 import { codexConfigPath } from "./codex-hooks.ts";
@@ -345,6 +345,7 @@ export function forwardedEnv(env: NodeJS.ProcessEnv = process.env, asRuntime?: s
 export function workerRoleEnv(opts: Pick<RunHeadlessOpts, "dispatchRole">, env: NodeJS.ProcessEnv = process.env): Record<string, string> {
   const out: Record<string, string> = { [DEPTH_ENV]: String(childDepth(env)) };
   if (opts.dispatchRole) out[ROLE_ENV] = opts.dispatchRole;
+  if (underBusiness(opts.dispatchRole)) out[UNDER_BUSINESS_ENV] = "1";
   return out;
 }
 

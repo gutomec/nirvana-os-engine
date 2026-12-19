@@ -219,7 +219,7 @@ The bypass flag is the default because a child without a TTY cannot answer a pro
 
 **`--bare`.** The CLI docs announce `--bare` as the future default for `-p`. It skips hooks, CLAUDE.md discovery, OAuth and keychain (API key or `apiKeyHelper` only), so it would break subscription auth and the `~/.nirvana` setup. The engine never passes it.
 
-**For businesses:** a business runs as ONE solo agent (`skills/harness/lib/business-solo.ts`) that plays the seats itself. It opens no subagent, no squad dispatch and no other business. Whether a reviewer checks the result is decided by `review.policy`.
+**For businesses:** a business runs as ONE solo agent (`skills/harness/lib/business-solo.ts`) that plays the seats itself. It opens no subagent, no squad dispatch and no other business; it may ask Codex for a piece of its work, within the work's quota. Whether a reviewer checks the result is decided by `review.policy`.
 
 **For squads (capabilities):** a capability with `invoke.type: agent` maps to `Agent`; with `type: workflow` or `type: task` it can run inline in the skill's scope.
 

@@ -139,12 +139,51 @@ const TOOL_LABEL: Record<string, string> = {
 const providerLine = (ps: Provider[]) => ps.length ? ps.map((p) => `${p.id} (${p.via}: ${p.detail})`).join("; ") : "none";
 const toolsLine = (tools: Record<string, boolean>) => Object.keys(tools).filter((k) => tools[k]).map((k) => TOOL_LABEL[k] ?? k).join(", ") || "none";
 
-/** The worker's `## Media available` section. */
-export function mediaSection(caps: MediaCapabilities): string {
+/** Which runtime reads each host configuration file (host-mcp.js), by the first word of its label. */
+const HOST_OF_LABEL: Record<string, string> = { "claude-code": "claude-code", codex: "codex", antigravity: "antigravity-cli", project: "claude-code" };
+
+export interface MediaReach {
+  /** The runtime the worker runs on. */
+  runtime: string;
+  /** The runtimes it may call for a piece of its work (runtime-calls.ts). */
+  callable: readonly string[];
+}
+
+/**
+ * What THIS worker reaches. An MCP server belongs to the runtimes that
+ * configure it: a worker on Claude Code was told it could make images with
+ * servers only Codex has, and had no way to them. A server of its own runtime is
+ * listed as it is; one of a runtime it may call is listed as that runtime, to be
+ * asked; any other is left out. Keys, programs and the browser session are the
+ * machine's, so they stay.
+ */
+export function mediaWithinReach(caps: MediaCapabilities, reach: MediaReach): { own: MediaCapabilities; through: Partial<Record<MediaKind, string[]>> } {
+  const own: MediaCapabilities = { image: [], video: [], tts: [], tools: caps.tools };
+  const through: Partial<Record<MediaKind, string[]>> = {};
+  for (const kind of MEDIA_KINDS) {
+    for (const p of caps[kind]) {
+      const hosts = p.via === "mcp" ? [...new Set(p.detail.split(", ").map((label) => HOST_OF_LABEL[label.split(" ")[0]]).filter(Boolean))] : [];
+      if (p.via !== "mcp" || hosts.includes(reach.runtime)) { own[kind].push(p); continue; }
+      for (const rt of hosts) if (reach.callable.includes(rt) && !through[kind]?.includes(rt)) (through[kind] ??= []).push(rt);
+    }
+  }
+  // Codex makes images with a tool of its own, with no server configured
+  // (`codex features list`: image_generation, stable, on).
+  if (reach.callable.includes("codex") && reach.runtime !== "codex" && !through.image?.includes("codex")) (through.image ??= []).push("codex");
+  return { own, through };
+}
+
+/** The worker's `## Media available` section. With `reach`, only what that worker can get to, and how. */
+export function mediaSection(caps: MediaCapabilities, reach?: MediaReach): string {
+  const { own, through } = reach ? mediaWithinReach(caps, reach) : { own: caps, through: {} as Partial<Record<MediaKind, string[]>> };
+  const line = (k: MediaKind) => {
+    const asked = (through[k] ?? []).map((rt) => `${rt} (ask it: nrv exec --runtime=${rt} --work --piece "<name>" --detach "<request>")`);
+    return own[k].length || !asked.length ? [providerLine(own[k]), ...asked].join("; ") : asked.join("; ");
+  };
   return [
     "## Media available",
-    ...MEDIA_KINDS.map((k) => `${k}: ${providerLine(caps[k])}`),
-    `tools: ${toolsLine(caps.tools)}`,
+    ...MEDIA_KINDS.map((k) => `${k}: ${line(k)}`),
+    `tools: ${toolsLine(own.tools)}`,
     "Use only what is listed here. When the user asked for media that is not listed, do not fake it (no placeholder or stand-in presented as the real thing): research how the user can enable it (web search), explain it in the delivery under \"What to enable\", and deliver the rest.",
   ].join("\n");
 }

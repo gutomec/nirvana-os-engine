@@ -48,6 +48,8 @@ The six of the standard brief are required (`Request (verbatim)`, `Decisions`,
 to say. Each top-level `Done when` bullet becomes a criterion (`d1`, `d2`, ...)
 that the review and the gate check; `nrv brief decide` appends to `Decisions`.
 `Request (verbatim)` may hold the path `nrv brief request <name>` printed.
+An optional `## Runtime calls` says which other runtime makes pieces of the
+work, for what and how many calls, corrections included: `codex, images, up to 25`.
 
 ## How to write it
 

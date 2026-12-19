@@ -10,6 +10,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as YAML from "yaml";
 import { ensureDir, paths, EXIT, parseArgs } from "../../_shared/lib/bun-helpers.ts";
+import { creationRefusal } from "../../_shared/lib/dispatch-depth.ts";
 import { resolveScope, writeDir } from "../../_shared/lib/scope.ts";
 import { verifyHook } from "../../_shared/lib/verify/index.ts";
 
@@ -84,8 +85,13 @@ if (!fs.existsSync(src) || !fs.statSync(src).isDirectory()) {
   process.exit(EXIT.INVALID_ARGS);
 }
 
-ensureDir(BUSINESSES_ROOT);
 const target = path.join(BUSINESSES_ROOT, slug);
+const refused = creationRefusal("business", target);
+if (refused) {
+  console.error(`ERROR: ${refused}`);
+  process.exit(EXIT.FAILURES);
+}
+ensureDir(BUSINESSES_ROOT);
 if (fs.existsSync(target) && !force) {
   console.error(`ERROR: ${target} already exists. Use --force to overwrite.`);
   process.exit(EXIT.FAILURES);

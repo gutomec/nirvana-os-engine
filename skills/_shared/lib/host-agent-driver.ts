@@ -62,7 +62,7 @@ import { resolveSetting } from "./settings.ts";
 import { childEnv } from "./orca.ts";
 import { childEnvFor, doNotTrack, type ChildEnvMode } from "./child-env.ts";
 import { gatewayArgs, gatewayEnv, gatewayRoute } from "./gateway.ts";
-import { childDepth, currentDepth, currentRole, DEFAULT_MAX_DEPTH, DEPTH_ENV, mayDispatch, refusalMessage, roleMayDispatch, roleRefusalMessage, ROLE_ENV, type DispatchRole } from "./dispatch-depth.ts";
+import { callsAreCounted, childDepth, currentDepth, currentRole, DEFAULT_MAX_DEPTH, DEPTH_ENV, mayDispatch, refusalMessage, underBusiness, UNDER_BUSINESS_ENV, roleMayDispatch, roleRefusalMessage, ROLE_ENV, type DispatchRole } from "./dispatch-depth.ts";
 import { runOrcaWorker } from "./orca-worker.ts";
 import { confineToWorkspace, FENCE_FILE_PREFIX, RUN_WORKSPACE_ENV } from "./run-workspace.ts";
 import { endSeat } from "./run-seat.ts";
@@ -1416,6 +1416,9 @@ export interface RunHeadlessOpts {
    *  employee may dispatch a squad, a squad may dispatch nothing. Absent means
    *  the target is unknown, and then only the empty-allowance roles refuse. */
   dispatchRole?: DispatchRole;
+  /** The call taken from the work's quota (harness/lib/runtime-calls.ts) that
+   *  this run is. A business or a squad opens another runtime only with one. */
+  workCall?: string;
   /** Optional model override. Passed as `--model <id>` (or equivalent) to the
    * underlying CLI. Honors model hints from LLM_CASCADE entries. If unset,
    * each CLI uses its own configured default. */
@@ -1794,6 +1797,7 @@ function driverSpawnSync(cmd: string, args: string[], options: SpawnSyncOptions 
   baseEnv[DEPTH_ENV] = String(childDepth());
   // And WHAT it is, so its own dispatches answer to the role rule.
   if (spawnAsRole) baseEnv[ROLE_ENV] = spawnAsRole;
+  if (underBusiness(spawnAsRole)) baseEnv[UNDER_BUSINESS_ENV] = "1";
   // And WHERE it runs, so what it dispatches belongs to its run.
   if (spawnInWorkspace) baseEnv[RUN_WORKSPACE_ENV] = spawnInWorkspace;
   if (spawnExtraEnv) Object.assign(baseEnv, spawnExtraEnv);
@@ -3301,6 +3305,16 @@ export function runHeadless(opts: RunHeadlessOpts): RunHeadlessResult {
     catch { /* audit is never the reason a refusal fails to happen */ }
     return { ok: false, runtime: opts.runtime, sessionId: null, result: "", costUsd: null, exitCode: null, stderr: error, durationMs: 0, error };
   }
+  // A business or a squad may call another runtime, and only a call the quota
+  // of its work has already counted: whatever else opens a raw runtime from
+  // inside a worker (a squad activation's fixer, a script) stays refused.
+  if (opts.dispatchRole === "exec" && callsAreCounted() && !opts.workCall) {
+    const error = "dispatch refused: a running work calls another runtime only through nrv exec --piece, which counts it. Produce the deliverable yourself with the tools you have.";
+    console.error(`[driver] ${error}`);
+    try { loadAudit()?.emit?.("x_dispatch_role_refused", { role: currentRole(), target: "exec", runtime: opts.runtime, reason: "uncounted" }); }
+    catch { /* audit is never the reason a refusal fails to happen */ }
+    return { ok: false, runtime: opts.runtime, sessionId: null, result: "", costUsd: null, exitCode: null, stderr: error, durationMs: 0, error };
+  }
   // Agents dispatching agents, bounded. The ceiling is read here because this
   // is the one funnel every dispatch of every runtime passes through, and a
   // refusal has to look like a failed run so callers already handle it.
@@ -3333,10 +3347,28 @@ export function runHeadless(opts: RunHeadlessOpts): RunHeadlessResult {
       );
     }
   }
+  // A worker that may call other runtimes carries its own id, so the calls it
+  // leaves running when it ends are ended with it.
+  const worker = opts.workspace && (opts.dispatchRole === "solo" || opts.dispatchRole === "squad") ? randomUUID() : null;
+  if (worker) opts = { ...opts, env: { ...(opts.env ?? {}), NIRVANA_WORKER_ID: worker } };
   // Ledgered runs get the heartbeat sidecar + the 7-day wall-clock backstop;
   // unledgered calls are byte-for-byte the historical behavior.
-  if (opts.ledger?.runId) return runWithLedgerHeartbeat(opts, dispatchToRunner);
-  return dispatchToRunner(opts);
+  try {
+    if (opts.ledger?.runId) return runWithLedgerHeartbeat(opts, dispatchToRunner);
+    return dispatchToRunner(opts);
+  } finally {
+    if (worker) endCallsOfWorker(worker);
+  }
+}
+
+/** End what a worker's calls still run when its own run is over. Lazy, like the
+ *  rest of the harness the driver reaches: without it there were no calls. */
+function endCallsOfWorker(worker: string): void {
+  try {
+    const { endRunningCalls } = require(path.join(import.meta.dir, "..", "..", "harness", "lib", "runtime-calls.ts")) as typeof import("../../harness/lib/runtime-calls.ts");
+    const ended = endRunningCalls({ worker }, "the worker that asked for it ended first");
+    if (ended) console.error(`[driver] ended ${ended} call(s) to another runtime the worker left running`);
+  } catch (e) { console.error(`[driver] the worker's calls to other runtimes could not be checked: ${(e as Error)?.message ?? e}`); }
 }
 
 function dispatchToRunner(opts: RunHeadlessOpts): RunHeadlessResult {

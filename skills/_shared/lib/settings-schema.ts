@@ -261,6 +261,21 @@ export const SETTINGS = {
   "execution.max_dispatch_depth": numberSetting("execution.max_dispatch_depth",
     "Maximum depth of a chain of agents dispatching agents; 0 = unlimited. The default 4 covers both topologies: in the terminal, business (1), seat (2) and the squad used by the seat (3); in Glance the maestro is itself a child, so everything moves down one level and the squad sits at 4.",
     { default: 4, type: nonNegativeInt, env: "NIRVANA_MAX_DISPATCH_DEPTH", expects: "integer >= 0" }),
+  // A business, or a squad dispatched on its own, may ask another runtime for a
+  // piece of its work (harness/lib/runtime-calls.ts). The limits are a number of
+  // calls and a time, not dollars: only claude-code applies a spend ceiling.
+  "execution.runtime_calls": numberSetting("execution.runtime_calls",
+    "Calls to another runtime a running business or squad may make in one work, corrections included, when its brief does not say how many. 0 = none unless the brief declares them.",
+    { default: 10, type: nonNegativeInt, env: "NIRVANA_RUNTIME_CALLS", expects: "integer >= 0" }),
+  "execution.runtime_calls_max": numberSetting("execution.runtime_calls_max",
+    "The most calls to another runtime a brief may declare for one work (its `Runtime calls` line). 0 = no work calls another runtime.",
+    { default: 40, type: nonNegativeInt, env: "NIRVANA_RUNTIME_CALLS_MAX", expects: "integer >= 0" }),
+  "execution.runtime_calls_parallel": numberSetting("execution.runtime_calls_parallel",
+    "Calls to another runtime one work may have running at the same time.",
+    { default: 3, type: z.number().int().min(1), env: "NIRVANA_RUNTIME_CALLS_PARALLEL", expects: "integer >= 1" }),
+  "execution.runtime_call_timeout_min": numberSetting("execution.runtime_call_timeout_min",
+    "Minutes one call to another runtime may take before it is ended.",
+    { default: 10, type: z.number().positive(), env: "NIRVANA_RUNTIME_CALL_TIMEOUT_MIN", expects: "number > 0 (minutes, fractions allowed)" }),
   // The profile is a layer of defaults (profiles.ts), resolved between the
   // user's files and the engine defaults; `none` keeps the engine defaults.
   "execution.profile": enumSetting("execution.profile",

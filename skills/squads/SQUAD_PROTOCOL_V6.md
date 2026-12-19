@@ -104,7 +104,7 @@ runtime_requirements:
 
 A squad runs in one of two ways. Neither involves a chain of seats, directors or seat subagents.
 
-1. **On its own.** The orchestrator dispatches it with `nrv dispatch --squad <slug>[:<capabilityId>] --exec` (`nrv run --squad` adds `--exec`). One agent plays the squad end to end (§32.2).
+1. **On its own.** The orchestrator dispatches it with `nrv dispatch --squad <slug>[:<capabilityId>] --exec` (`nrv run --squad` adds `--exec`). One agent plays the squad end to end (§32.2). It opens no squad and no business; like a business, it may ask another runtime for a piece of its work, within the quota of the work (`BUSINESS_PROTOCOL_V2.md` §14.7).
 2. **Inside a business.** A business runs as ONE agent. It uses a squad by reading its work card (`nrv cards squad <slug>`) and working as the squad's agents. A business never dispatches a squad (§32.3).
 
 ---
@@ -1056,7 +1056,7 @@ With a capability resolved, `buildSquadPrompt` assembles these sections:
 
 ### 32.3 A squad used by a business
 
-A business runs as ONE agent (`skills/harness/lib/business-solo.ts`). It reads the brief the orchestrator wrote, plays its own seats, and uses a squad by reading the squad's work card and working as its agents. It opens no subagent, dispatches no squad and calls no other business.
+A business runs as ONE agent (`skills/harness/lib/business-solo.ts`). It reads the brief the orchestrator wrote, plays its own seats, and uses a squad by reading the squad's work card and working as its agents. It opens no subagent, dispatches no squad and calls no other business; a piece it asks of another runtime is counted against its work (`BUSINESS_PROTOCOL_V2.md` §14.7).
 
 ```bash
 nrv cards squad <slug>        # skills/_shared/lib/work-cards.ts

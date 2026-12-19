@@ -18,6 +18,7 @@ import * as path from "node:path";
 import * as os from "node:os";
 import { resolveScope } from "./scope.ts";
 import { projectOwnsLibraryIndex } from "./paths.js";
+import { envPath } from "./env-path.js";
 import { parseDnaSchema, type LayerKey } from "./dna-schema-parser.ts";
 
 export type CloneDepth = "full" | "concise" | "fragments" | "reference";
@@ -59,6 +60,16 @@ export type ClonePersona = {
   full_bytes?: number;
 };
 
+/**
+ * Where the index of the person's own library lives: under NIRVANA_HOME, as the
+ * squads' and the businesses' do (paths.js). Read when called, so a process
+ * that points NIRVANA_HOME at another library never writes over the index of
+ * the one in the home folder.
+ */
+export function globalCloneRegistryPath(): string {
+  return path.join(envPath("NIRVANA_HOME") || os.homedir(), ".nirvana", ".mind-clones-registry.json");
+}
+
 export function cloneRegistryPath(opts: { cwd?: string } = {}): string {
   // Scope from the DISPATCH's project when given, not from process.cwd(): the
   // business dir already resolves per project_dir, and the
@@ -68,10 +79,9 @@ export function cloneRegistryPath(opts: { cwd?: string } = {}): string {
   // A project keeps its own registry only when it owns a library of its own
   // (paths.js projectOwnsLibraryIndex); in global scope it reads the global one.
   const scope = resolveScope(opts.cwd ? { cwd: opts.cwd } : {});
-  const dir = scope.projectRoot && projectOwnsLibraryIndex(scope.projectRoot, scope.mode)
-    ? path.join(scope.projectRoot, ".nirvana")
-    : path.join(os.homedir(), ".nirvana");
-  return path.join(dir, ".mind-clones-registry.json");
+  return scope.projectRoot && projectOwnsLibraryIndex(scope.projectRoot, scope.mode)
+    ? path.join(scope.projectRoot, ".nirvana", ".mind-clones-registry.json")
+    : globalCloneRegistryPath();
 }
 
 export function loadCloneRegistry(opts: { cwd?: string } = {}): Record<string, any> {

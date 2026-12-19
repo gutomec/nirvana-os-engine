@@ -9,7 +9,8 @@
 //
 //   Goal       ← "Your part"            Request ← "Request (verbatim)"
 //   Deliver    ← "Output"               Decisions, Inputs, Done when, Session,
-//                                       Suggested structure, Method, Explain back
+//                                       Suggested structure, Method, Explain back,
+//                                       Runtime calls
 //
 // The engine writes none of the content; it checks the labels a template
 // requires, reads "Done when" as criteria d1..dn, resolves a Request given by
@@ -24,7 +25,7 @@ import type { BriefAltitude } from "./brief-altitude.ts";
 export const BRIEF_SECTIONS = ["Request (verbatim)", "Decisions", "Your part", "Inputs", "Done when", "Output"] as const;
 
 /** Every label the engine reads, in its canonical name. */
-export const BRIEF_LABELS = ["Goal", "Request", "Decisions", "Inputs", "Suggested structure", "Method", "Deliver", "Explain back", "Done when", "Session"] as const;
+export const BRIEF_LABELS = ["Goal", "Request", "Decisions", "Inputs", "Suggested structure", "Method", "Deliver", "Explain back", "Done when", "Runtime calls", "Session"] as const;
 export type BriefLabel = (typeof BRIEF_LABELS)[number];
 
 /** The older names of a label: the six-section brief's headings. */

@@ -40,7 +40,9 @@ All six are required; `Decisions` and `Inputs` may say `None.`. Each top-level
 gate check; `nrv brief decide` appends to `Decisions`. `Request (verbatim)` may
 hold the path `nrv brief request <name>` printed instead of the pasted words.
 An optional `## Suggested structure` (sections, order, outline) above
-`## Done when` is a structure the worker may adapt, saying why.
+`## Done when` is a structure the worker may adapt, saying why. An optional
+`## Runtime calls` says which other runtime makes pieces of the work, for what
+and how many calls, corrections included: `codex, images, up to 25`.
 
 ## How to write it
 

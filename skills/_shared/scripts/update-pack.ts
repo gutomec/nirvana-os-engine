@@ -5,7 +5,7 @@
  *
  *   nrv update <slug>                 downloads the current version and re-applies (overlay)
  *   nrv update <slug> --keep-clones   …but leaves every mind-clone already on disk as it is
- *                                     (--keep-squads / --keep-businesses / --keep-blueprints likewise)
+ *                                     (--keep-squads / --keep-businesses / --keep-blueprints / --keep-chiefs likewise)
  *   nrv update <slug> --check         only compares the installed version with the server's
  *   nrv update <slug> --check --json  …and prints it as one line of JSON, for a host app:
  *                                     {slug, installed, latest, newer, license, error}
@@ -87,10 +87,10 @@ function extractZip(zip: string, dest: string): boolean {
 }
 
 // Finds the content folder inside the extracted tree: the one holding squads/
-// businesses/, mind-clones/ or blueprints/ (the starter-pack). Works both for a
+// businesses/, mind-clones/, blueprints/ or chiefs-of-staff/ (the starter-pack). Works both for a
 // full bundle and for a content-only pack.
 function findContentRoot(root: string): string | null {
-  const KINDS = ["squads", "businesses", "mind-clones", "blueprints"];
+  const KINDS = ["squads", "businesses", "mind-clones", "blueprints", "chiefs-of-staff"];
   const queue = [root];
   while (queue.length) {
     const dir = queue.shift()!;
@@ -208,7 +208,7 @@ async function main(): Promise<number> {
   }
   const content = findContentRoot(xdir);
   if (!content) {
-    console.log(`  ${RED}Content (squads/businesses/mind-clones/blueprints) not found in the downloaded pack.${RST}\n`);
+    console.log(`  ${RED}Content (squads/businesses/mind-clones/blueprints/chiefs-of-staff) not found in the downloaded pack.${RST}\n`);
     rmSync(tmp, { recursive: true, force: true });
     return 1;
   }
@@ -217,7 +217,7 @@ async function main(): Promise<number> {
   const ic = spawnSync(process.execPath, [
     join(SKILLS, "_shared", "scripts", "install-content.ts"),
     content, "--slug", slug, ...(version ? ["--version", version] : []),
-    // Pass-through: --keep-clones / --keep-squads / --keep-businesses / --keep-blueprints / --no-index.
+    // Pass-through: --keep-clones / --keep-squads / --keep-businesses / --keep-blueprints / --keep-chiefs / --no-index.
     ...args.filter((a) => a.startsWith("--keep") || a === "--no-index"),
   ], { windowsHide: true, stdio: "inherit" });
 

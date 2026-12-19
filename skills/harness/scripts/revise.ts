@@ -102,6 +102,7 @@ import { JOB_ID_ENV } from "../lib/job-launch.ts";
 import { RUN_MODELS_ENV } from "../../_shared/lib/system-model.ts";
 import { closeSkillsOnExit, planRunSkills, restoreRunSkills, skillsPolicy, toPin } from "../lib/run-skills.ts";
 import { proposeLessons } from "../lib/seat-lessons.ts";
+import { callTerms, declaredCalls, runtimeCallsDirective } from "../lib/runtime-calls.ts";
 import { seatsThatWorked } from "../../businesses/scripts/verify-deliverable.ts";
 
 const ANSI = { reset: "\x1b[0m", bold: "\x1b[1m", dim: "\x1b[2m", green: "\x1b[32m", red: "\x1b[31m", yellow: "\x1b[33m", cyan: "\x1b[36m", lime: "\x1b[38;5;154m" };
@@ -506,6 +507,13 @@ let revisionSkills = await restoreRunSkills(projectId!, { cwd: projectRoot || pr
 for (const note of revisionSkills.notes) console.error(c("yellow", `⚠ skill: ${note}`));
 const rulesDirective = formatRulesForDirective(loadRuntimeRules(resolveCascadeRoot(projectRoot || process.cwd()))) + openBotSpecialistsDirective()
   + (kind === "business" || kind === "squad" ? await recurringFindingsDirective(kind, slug, { cwd: projectRoot || process.cwd() }) : "")
+  // The run's own balance of calls to other runtimes: the engine opened it with
+  // the run, and a revision uses what is left. Only the person's change can
+  // declare more (a `Runtime calls` line in it); a correction never does.
+  + (kind === "business" || kind === "squad"
+    ? runtimeCallsDirective({ folder: session.workspace || scaffoldRoot, project: projectId!, role: kind === "squad" ? "squad" : "solo", target: slug, runtime: rt,
+      terms: callTerms(!correcting && declaredCalls(change) ? change : brief ?? "", rt) })
+    : "")
   + (revisionSkills.directive ? `\n\n${revisionSkills.directive}` : "");
 // The folders the brief places the work in: a revision works there too, and
 // is never told to move that work under the outputs root.

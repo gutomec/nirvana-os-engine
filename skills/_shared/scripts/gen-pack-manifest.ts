@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // gen-pack-manifest.ts — generates starter-pack/PACK-MANIFEST.json: the pack's provenance.
 //
-// Solves the problem: a loose business.yaml / squad.yaml / MANIFEST.yaml / blueprint.yaml does not carry
+// Solves the problem: a loose business.yaml / squad.yaml / MANIFEST.yaml / blueprint.yaml / chief.yaml does not carry
 // the version of the pack that delivered it. This single manifest maps pack_version → each
 // component and its own version. Runs at build/re-ship time (before zipping).
 //
@@ -75,6 +75,7 @@ const blueprints = existsSync(join(sp, "blueprints"))
     .map((d) => ({ slug: d.name, version: blueprintVersion(join(sp, "blueprints", d.name)) }))
     .sort((a, b) => a.slug.localeCompare(b.slug))
   : [];
+const chiefs_of_staff = scan("chiefs-of-staff", "chief.yaml");
 // projects.json is the list of projects born from a blueprint on the computer
 // that holds it, with their paths: install-content never takes it, and a pack
 // should not carry it either.
@@ -88,16 +89,17 @@ const manifest = {
   pack: "Nirvana-OS Genesis Circle",
   pack_version: version,
   generated_at: flags.now || new Date().toISOString(),
-  counts: { businesses: businesses.length, squads: squads.length, mind_clones: mind_clones.length, blueprints: blueprints.length },
+  counts: { businesses: businesses.length, squads: squads.length, mind_clones: mind_clones.length, blueprints: blueprints.length, chiefs_of_staff: chiefs_of_staff.length },
   businesses,
   squads,
   mind_clones,
   blueprints,
+  chiefs_of_staff,
 };
 
 const out = flags.out || join(sp, "PACK-MANIFEST.json");
 writeFileSync(out, JSON.stringify(manifest, null, 2) + "\n");
 console.log(`✓ ${out.replace(process.env.HOME || "", "~")}`);
 console.log(
-  `  pack ${version} — ${businesses.length} businesses, ${squads.length} squads, ${mind_clones.length} mind-clones, ${blueprints.length} blueprints`,
+  `  pack ${version} — ${businesses.length} businesses, ${squads.length} squads, ${mind_clones.length} mind-clones, ${blueprints.length} blueprints, ${chiefs_of_staff.length} chiefs of staff`,
 );

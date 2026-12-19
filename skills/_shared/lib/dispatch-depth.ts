@@ -23,6 +23,7 @@
 // The depth travels in `NIRVANA_DISPATCH_DEPTH`, which reaches every child for
 // free: the `NIRVANA_` prefix is kept by the child-env allowlist even in
 // `declared` mode, so the counter cannot be lost by a filtered spawn.
+import * as path from "node:path";
 
 /** Env var carrying the caller's own depth. Absent means depth 0, the operator. */
 export const DEPTH_ENV = "NIRVANA_DISPATCH_DEPTH";
@@ -53,8 +54,10 @@ const ALLOWED: Record<DispatchRole, readonly DispatchRole[]> = {
   // planner is how `nrv dispatch --auto` finds that squad.
   // Not a business: a seat that convenes another company is the runaway.
   employee: ["squad", "planner"],
-  // A squad EXECUTES. This is the rule with no exception.
-  squad: [],
+  // A squad EXECUTES: it opens no squad, no business, no seat. Its one call is
+  // a piece of its work asked of another runtime (`exec`), which opens nothing
+  // itself and is counted against the work's quota (harness/lib/runtime-calls.ts).
+  squad: ["exec"],
   // The generalist fallback is a worker too.
   "agent-x": [],
   // A decision step: the business director, a judge, a router. It answers with
@@ -62,15 +65,24 @@ const ALLOWED: Record<DispatchRole, readonly DispatchRole[]> = {
   // tools and full trust, so "it would not dispatch" is a hope, not a rule.
   planner: [],
   // `nrv exec`: a raw runtime call with no persona, no gate and no outputs
-  // root. It is an OPERATOR tool, and the empty allowance is how that is
-  // enforced rather than documented — every dispatched role refuses to open
-  // one, so a seat cannot shell out to it and get an unsupervised agent.
+  // root. The operator opens one freely, a business and a squad within the
+  // quota of their work, and no other role. What it opens has an empty
+  // allowance, which is why a call adds one agent and never a tree of them.
   exec: [],
   // A business is the whole company in one agent (business-solo.ts): it
-  // plays its seats itself and runs squads from their cards, so it opens
-  // nothing.
-  solo: [],
+  // plays its seats itself and runs squads from their cards. Like a squad, it
+  // may ask another runtime for a piece, and opens nothing else.
+  solo: ["exec"],
 };
+
+/** A role whose only door is a counted call to another runtime. */
+const onlyCalls = (role: DispatchRole): boolean => ALLOWED[role].every((r) => r === "exec");
+
+/** A worker whose calls to another runtime are counted against its work. */
+export function callsAreCounted(env: NodeJS.ProcessEnv = process.env): boolean {
+  const role = currentRole(env);
+  return role === "solo" || role === "squad";
+}
 
 /** The role of the process that is about to spawn; null = the operator. */
 export function currentRole(env: NodeJS.ProcessEnv = process.env): DispatchRole | null {
@@ -85,14 +97,42 @@ export function currentRole(env: NodeJS.ProcessEnv = process.env): DispatchRole 
  * allowlist may dispatch nothing, whether or not the target is known — which
  * is what makes "squads never dispatch" enforceable without the caller having
  * to declare what it is dispatching. When the target IS unknown and the role
- * has some allowance, the call passes and the depth ceiling bounds it.
+ * may dispatch some kind of work, the call passes and the depth ceiling bounds
+ * it; a role that may only call another runtime has to say that it is a call.
  */
 export function roleMayDispatch(target: DispatchRole | null, env: NodeJS.ProcessEnv = process.env): boolean {
   const role = currentRole(env);
   if (!role) return true;
-  const allowed = ALLOWED[role];
-  if (allowed.length === 0) return false;
-  return target === null ? true : allowed.includes(target);
+  return target === null ? !onlyCalls(role) : ALLOWED[role].includes(target);
+}
+
+/** Set on everything a business opens: a squad it hands a part to works for it, and answers to the same limits. */
+export const UNDER_BUSINESS_ENV = "NIRVANA_UNDER_BUSINESS";
+
+/** The mark a child opened as `role` carries, when it works for a business. */
+export function underBusiness(role: string | null | undefined, env: NodeJS.ProcessEnv = process.env): boolean {
+  return role === "business" || role === "solo" || role === "employee" || env[UNDER_BUSINESS_ENV] === "1";
+}
+
+/**
+ * Why this process may not add to the person's library or to their bots; null
+ * when it may. A team is made because the person asked for one and said yes: a
+ * business at work, whoever works for it, a runtime called for a piece and a
+ * decision step make none, or one request could leave behind teams nobody asked
+ * for. `target` is where it would be written: a squad that is what the work
+ * delivers goes in the work's own folder, and installing it is the person's.
+ * A squad the person called by name is not refused: making squads is what some
+ * of them are for.
+ */
+export function creationRefusal(what: string, target?: string, env: NodeJS.ProcessEnv = process.env): string | null {
+  const role = currentRole(env);
+  if (!role || !(role === "exec" || role === "planner" || underBusiness(role, env))) return null;
+  const work = env.NIRVANA_WORK_FOLDER;
+  if (target && work) {
+    const rel = path.relative(path.resolve(work), path.resolve(target));
+    if (rel && !rel.startsWith("..") && !path.isAbsolute(rel)) return null;
+  }
+  return `refused: this is a running ${role}, and work in progress makes no ${what} in the person's library. If the request needs one, say so in _SUMMARY.md: the person creates it`;
 }
 
 const article = (word: string) => (/^[aeiou]/i.test(word) ? "an" : "a");
@@ -101,7 +141,7 @@ const article = (word: string) => (/^[aeiou]/i.test(word) ? "an" : "a");
 export function roleRefusalMessage(target: DispatchRole | null, env: NodeJS.ProcessEnv = process.env): string {
   const role = currentRole(env);
   const what = target ? `a ${target}` : "anything";
-  if (role && ALLOWED[role].length === 0) {
+  if (role && onlyCalls(role)) {
     return `dispatch refused: ${article(role)} ${role} executes, it never dispatches.`
       + ` Produce the deliverable yourself with the tools you have.`;
   }

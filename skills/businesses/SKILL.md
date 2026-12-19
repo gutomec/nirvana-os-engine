@@ -52,8 +52,9 @@ plays the seats from their files, writes in a clone's voice only after loading
 that clone's persona (its seats' own voices, plus the clones the request asks
 for or, when it asks for none, up to three the library's search finds above its
 coverage gate), and uses a squad by reading its card
-(`nrv cards squad <slug>`) and working as its agents. It never dispatches: not a
-squad, not a seat, not another business.
+(`nrv cards squad <slug>`) and working as its agents. It opens no team: not a
+squad, not a seat, not another business. It may ask another runtime for a piece
+of its work, within the work's quota (`BUSINESS_PROTOCOL_V2.md` §14.7).
 
 A seat that carries no clone gets one for this request. The engine searches the
 library on the seat's role and the run's part, with the same score gate, and
