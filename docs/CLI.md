@@ -104,6 +104,7 @@ A brief's `Session: continue <project>` line is the same as `nrv dispatch --cont
 | `nrv route "<brief>"` | Route a brief and show the decision (HIGH / AMBIGUOUS / NO_MATCH). |
 | `nrv find "<query>"` | Dry-run capability discovery. |
 | `nrv search "<query>" [--kind=business\|squad\|mind-clone]` | Keyword + BM25 search across your libraries. |
+| `nrv link <squad\|business\|mind-clone> <slug>...` | In a project that sees only its own library, use items of the computer's by links: one copy, so every update reaches the project. A business brings the mind-clones and squads it works with (`--alone` leaves them out). `--remove` takes links out and never the item; nothing of the project's own is written over. Alone, it says what is linked; `--list --json` has every item and how it stands here. |
 | `nrv list-businesses` / `nrv list-squads` / `nrv list-clones` | List what's in your libraries (`--format=table\|json`). |
 | `nrv inspect-clone <slug> [--commands\|--dna]` | Inspect a single specialist. |
 

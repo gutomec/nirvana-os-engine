@@ -37,6 +37,7 @@ const YAML = require('yaml');
 // v4 capability inferrer (no external deps).
 const v4Inferrer = require(path.join(__dirname, 'v4-capability-inferrer'));
 const bodyIndex = require('../../_shared/lib/body-index.js');
+const { entryFolders } = require('../../_shared/lib/library-links.js');
 
 // Centralized path resolver — single source of truth for all path defaults.
 const PATHS = require(path.join(__dirname, '..', '..', '_shared', 'lib', 'paths.js'));
@@ -129,16 +130,7 @@ function isDir(p) {
 function findManifests(root) {
   if (!isDir(root)) return [];
   const out = [];
-  let entries;
-  try {
-    entries = fs.readdirSync(root, { withFileTypes: true });
-  } catch (e) {
-    return [];
-  }
-  for (const ent of entries) {
-    if (!ent.isDirectory()) continue;
-    if (ent.name.startsWith('.')) continue;
-    const dir = path.join(root, ent.name);
+  for (const { dir } of entryFolders(root)) {
     const manifest = path.join(dir, 'squad.yaml');
     if (fs.existsSync(manifest) && fs.statSync(manifest).isFile()) {
       out.push(manifest);

@@ -26,6 +26,7 @@ import { spawnSync } from "node:child_process";
 import { paths, EXIT, BUN_BIN } from "../../_shared/lib/bun-helpers.ts";
 import { resolveScope } from "../../_shared/lib/scope.ts";
 import { cloneRegistryPath } from "../../_shared/lib/clone-resolver.ts";
+import { entryFolders } from "../../_shared/lib/library-links.js";
 
 const args = process.argv.slice(2);
 const quiet = args.includes("--quiet") || args.includes("-q");
@@ -95,11 +96,7 @@ export function newestManifestMtime(roots: string[], manifestNames: string[], de
     try { const m = fs.statSync(p).mtimeMs; if (m > newest) newest = m; } catch { /* missing */ }
   };
   const walk = (dir: string, level: number) => {
-    let entries: fs.Dirent[];
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
-    for (const e of entries) {
-      if (!e.isDirectory() || e.name.startsWith(".")) continue;
-      const sub = path.join(dir, e.name);
+    for (const { dir: sub } of entryFolders(dir)) {
       consider(sub);
       for (const name of manifestNames) consider(path.join(sub, name));
       if (level < depth) walk(sub, level + 1);

@@ -22,6 +22,7 @@ import { RegistryBusinessesSchema } from "../../_shared/validators/validators.ts
 import { LIMITS } from "../../_shared/validators/limits.ts";
 import { paths, ensureDir } from "../../_shared/lib/bun-helpers.ts";
 import { writeFileAtomic } from "../../_shared/lib/atomic-write.js";
+import { entryFolders } from "../../_shared/lib/library-links.js";
 
 const DEFAULT_REGISTRY_PATH = paths.BUSINESSES_REGISTRY_PATH;
 const DEFAULT_ROOTS = [paths.BUSINESSES_DIR];
@@ -139,9 +140,8 @@ function scanRoots(roots: string[]): ScanItem[] {
   for (const root of roots) {
     const rootPath = expand(root);
     if (!fs.existsSync(rootPath) || !fs.statSync(rootPath).isDirectory()) continue;
-    for (const name of fs.readdirSync(rootPath).sort()) {
-      const child = path.join(rootPath, name);
-      if (!fs.statSync(child).isDirectory() || !isBusinessDir(child)) continue;
+    for (const { name, dir: child } of entryFolders(rootPath).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      if (!isBusinessDir(child)) continue;
       let biz;
       try {
         biz = loadBusiness(child);

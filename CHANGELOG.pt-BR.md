@@ -6,6 +6,17 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.46 — 2026-12-20
+
+Um projeto que usa só a própria biblioteca pode usar itens avulsos da biblioteca do computador, por links: uma cópia só, e toda atualização chega ao projeto.
+
+- **`nrv link squad brandcraft`**, e o mesmo para uma empresa ou um mind-clone, vários de uma vez ou com os tipos misturados (`nrv link squad:brandcraft mind-clone:ann`). Ele cria um link simbólico, ou uma junção no Windows, que não exige administrador. Um atalho feito pelo Finder ou pelo Explorador do Windows é um arquivo e nunca funcionou como link.
+- **Uma empresa traz o que ela usa:** os mind-clones dos seus cargos e os squads que ela cita. Um projeto que vê só a própria biblioteca não os encontraria. `--alone` deixa esses itens de fora.
+- **Nada é sobrescrito, e nada da biblioteca é removido.** Um item que o projeto já tem com aquele nome fica. `--remove` tira só links.
+- **Um item ligado é escolhido como qualquer outro.** Ele aparecia na lista e respondia quando chamado pelo nome, mas o índice passava por cima dele: um squad ligado ficava sem capacidades, então nenhum pedido o encontrava, e um mind-clone ligado não entrava no índice. Agora o link é resolvido onde a biblioteca é lida, e o item ligado trabalha com os mesmos caminhos, o mesmo acesso e a mesma memória que tem na biblioteca do computador.
+- **Um link que não leva a lugar nenhum é ignorado.** Uma empresa ligada cuja pasta sumiu parava o `nrv index`.
+- **`nrv link --list --json`** traz cada item da biblioteca e como ele está no projeto, para um app mostrar. Um trabalho em andamento não cria links.
+
 ## 0.19.45 — 2026-12-19
 
 Uma empresa, ou um squad despachado sozinho, pode pedir a outro runtime uma peça do próprio trabalho: um livro de marca escrito no Claude Code recebe as imagens do Codex. E um pack pode trazer chefes de gabinete.

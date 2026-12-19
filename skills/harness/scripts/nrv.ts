@@ -149,6 +149,7 @@ switch (cmd) {
   case "ask-person": runScript(join(H, "ask-person.ts"), rest);
   case "seat": runScript(join(H, "seat.ts"), rest);
   case "scaffold": runScript(join(S, "scaffold.ts"), rest);
+  case "link": runScript(join(S, "link.ts"), rest);
   case "schema": runScript(join(S, "schema.ts"), rest);
   case "exec": runScript(join(H, "exec.ts"), rest);
   case "muse-app": runScript(join(H, "muse-app.ts"), rest);

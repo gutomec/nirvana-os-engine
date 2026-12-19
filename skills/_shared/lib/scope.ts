@@ -28,6 +28,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { paths } from "./bun-helpers.ts";
 import { resolveProjectRoot as sharedResolveProjectRoot, outputsBaseDir, resolveScopeMode } from "./project-root.js";
+import { entryFolder } from "./library-links.js";
 
 export type ScopeMode = "global" | "project" | "merge";
 
@@ -45,6 +46,8 @@ interface SlugLocation {
   slug: string;
   dir: string;
   source: "project" | "global";
+  /** The link in the library folder, when the entry is one; `dir` is the folder it points at. */
+  link?: string;
   overridden?: boolean;
 }
 
@@ -226,10 +229,8 @@ export function enumerate(scope: ResolvedScope, kind: "squads" | "businesses" | 
 
     for (const name of fs.readdirSync(dir)) {
       if (name.startsWith(".") || name.startsWith("_")) continue;
-      const full = path.join(dir, name);
-      try {
-        if (!fs.statSync(full).isDirectory()) continue;
-      } catch { continue; }
+      const found = entryFolder(path.join(dir, name));
+      if (!found) continue;
 
       // Apply global include/exclude filters
       if (source === "global") {
@@ -238,9 +239,9 @@ export function enumerate(scope: ResolvedScope, kind: "squads" | "businesses" | 
       }
 
       if (seen.has(name)) {
-        overflow.push({ slug: name, dir: full, source, overridden: true });
+        overflow.push({ slug: name, ...found, source, overridden: true });
       } else {
-        seen.set(name, { slug: name, dir: full, source });
+        seen.set(name, { slug: name, ...found, source });
       }
     }
   });

@@ -23,6 +23,7 @@ import { writeFileAtomic } from "../lib/atomic-write.js";
 import { isInvalidProjectRoot } from "../lib/project-root.js";
 import { projectOwnsLibraryIndex } from "../lib/paths.js";
 import { globalCloneRegistryPath } from "../lib/clone-resolver.ts";
+import { entryFolders } from "../lib/library-links.js";
 
 const YAML = require("yaml");
 
@@ -143,15 +144,13 @@ function addClone(slug: string, dir: string, m: any, packCategory: string | null
 for (const root of roots) {
   if (!fs.existsSync(root)) continue;
   const catMap = loadCatMap(root);
-  const entries = fs.readdirSync(root, { withFileTypes: true })
-    .filter((e) => e.isDirectory() && !e.name.startsWith("."));
+  const entries = entryFolders(root);
 
   // Pass 1 — CANONICAL layout (flat): dna/<slug>/MANIFEST.yaml.
   const notClones: typeof entries = [];
   for (const entry of entries) {
-    const dir = path.join(root, entry.name);
-    const m = readManifest(dir);
-    if (m) addClone(entry.name, dir, m, catMap[entry.name] ?? null);
+    const m = readManifest(entry.dir);
+    if (m) addClone(entry.name, entry.dir, m, catMap[entry.name] ?? null);
     else notClones.push(entry);
   }
 
@@ -166,16 +165,11 @@ for (const root of roots) {
   // as old installs reinstall. Flat wins on a slug tie (pass 1
   // first), and here the category comes from the parent directory itself.
   for (const catEntry of notClones) {
-    const catDir = path.join(root, catEntry.name);
-    let subs: typeof entries;
-    try { subs = fs.readdirSync(catDir, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith(".")); }
-    catch { continue; } // unreadable → not a clone library
-    for (const sub of subs) {
-      const dir = path.join(catDir, sub.name);
-      const m = readManifest(dir);
+    for (const sub of entryFolders(catEntry.dir)) {
+      const m = readManifest(sub.dir);
       if (!m) continue;
       legacyNested++;
-      addClone(sub.name, dir, m, catMap[sub.name] ?? catEntry.name);
+      addClone(sub.name, sub.dir, m, catMap[sub.name] ?? catEntry.name);
     }
   }
 }
