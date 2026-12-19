@@ -63,6 +63,7 @@ import {
 import { notifyDesktop, outputsRootOf } from "../lib/os-notify.ts";
 import { leaseLongExpired, stallNextSteps, STALLED_EXIT } from "../lib/stall-guard.ts";
 import { closeOrcaWorker, orcaWorkerOf } from "../../_shared/lib/orca.ts";
+import { endRunningCalls } from "../lib/runtime-calls.ts";
 
 const argv = process.argv.slice(2);
 const sub = argv[0];
@@ -363,6 +364,9 @@ try {
       }
       // The dispatcher may have closed the run itself on the way out.
       if (!isTerminal(getRun(handle, row.run_id)?.state ?? "abandoned")) abandon(handle, row.run_id, "stopped by the user");
+      // Its calls to other runtimes are jobs of their own, outside its tree.
+      const called = row.project_id ? endRunningCalls({ project: row.project_id }, "the run was stopped") : 0;
+      if (called) orcaNote += ` · ended ${called} call(s) to another runtime`;
       process.stdout.write(`${row.run_id} stopped${ended.length ? ` (ended ${ended.length} process(es): ${ended.join(", ")})` : " (no live process)"}${orcaNote}\n`);
       if (survivors.length) { warn(`pid ${survivors.join(", ")} still alive after SIGKILL; end it from the task manager`); stopFailed = true; }
     }

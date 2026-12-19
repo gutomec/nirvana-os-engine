@@ -183,7 +183,7 @@ the `--squad=<squad>:<capability id>` command to use instead. A member's
 is told to run `nrv` from its workspace; a member that changes folder first, or
 a Claude Code subagent (which has no host marker), is still bound only by its
 instructions, and below that by the `solo` worker a business dispatch is,
-which opens nothing.
+which opens no team.
 
 Proof: `harness/tests/team-delivery.e2e.test.ts` runs the command a member is
 told, from the team's project folder with a host agent's environment and a

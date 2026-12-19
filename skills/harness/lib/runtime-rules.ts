@@ -321,6 +321,20 @@ export function canonicalRuntimeName(name: string): Runtime {
   return alias && alias !== "hermes" ? (alias as Runtime) : (name.trim() as Runtime);
 }
 
+/** The runtimes a text names, in the order it names them: canonical names, aliases and product names ("Claude Code"). */
+export function runtimesNamedIn(text: string): Runtime[] {
+  const words = text.split(/[^A-Za-z0-9_-]+/).filter(Boolean);
+  const out: Runtime[] = [];
+  for (let i = 0; i < words.length; i++) {
+    const pair = words[i + 1] ? canonicalRuntimeName(`${words[i]}-${words[i + 1]}`) : null;
+    const one = canonicalRuntimeName(words[i]);
+    const name = pair && EXEC_RUNTIMES.includes(pair) ? pair : EXEC_RUNTIMES.includes(one) ? one : null;
+    if (name && name === pair) i++;
+    if (name && !out.includes(name)) out.push(name);
+  }
+  return out;
+}
+
 /**
  * What a host app decided for the runtime of the work, in its own settings:
  * `<host files dir>/runtime-policy.json`, which Nirvana Desktop writes and keeps
@@ -651,6 +665,10 @@ export function detectRuntimeMention(brief: string): { runtime: RoutableRuntime;
         if (rt === "pi" && /^\s*(?:\S+\s+){0,2}?(?:\d|digits?\b|decimals?\b|d[ií]gitos?\b|casas\b|decimais\b)/i.test(words.slice((m.index ?? 0) + m[0].length))) break; if (!found.has(rt)) found.set(rt, m[0].trim()); break; }
     }
   }
+  // A runtime the brief's `Runtime calls` line names makes pieces of the work
+  // (runtime-calls.ts): "use codex for the images" beside it does not move the
+  // whole part there.
+  for (const called of runtimesNamedIn(parseWorkBrief(brief).sections["Runtime calls"] ?? "")) found.delete(called);
   if (found.size !== 1) {
     if (found.size > 1) console.error(`[runtime-rules] the brief names more than one runtime (${[...found.keys()].join(", ")}) — ambiguous mention, ignoring.`);
     return null;

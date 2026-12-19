@@ -18,6 +18,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { EXIT, log } from "../../_shared/lib/bun-helpers.ts";
+import { creationRefusal } from "../../_shared/lib/dispatch-depth.ts";
 import {
   AGENTS_MAX_BYTES, exportBlueprint, GateError, installBlueprint, listBlueprints, newBlueprint, projectStatus, readOrigin,
   releaseBlueprint, removeBlueprint, resolveBlueprintArg, runCheck, showBlueprint, trialRun, updateProject, validateFolder,
@@ -123,6 +124,11 @@ function gateFailure(e: unknown): never {
 
 if (flags.has("--help") || flags.has("-h")) { console.log(USAGE); process.exit(EXIT.OK); }
 if (!cmd) { console.error(USAGE); process.exit(EXIT.INVALID_ARGS); }
+
+{
+  const refused = ["new", "install", "release", "remove"].includes(cmd) ? creationRefusal("blueprint") : null;
+  if (refused) fail(refused);
+}
 
 try {
   switch (cmd) {

@@ -32,6 +32,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { EXIT, parseArgs } from "../../_shared/lib/bun-helpers.ts";
 import { nirvanaHome } from "../../_shared/lib/deps-home.ts";
+import { creationRefusal, currentRole } from "../../_shared/lib/dispatch-depth.ts";
 import { finishJob, getJob, JOB_ID_RE, listJobs, newJobId, noteJob, openJobStore } from "../../_shared/lib/job-store.ts";
 import { appendRunEvent, type RunActor } from "../../_shared/lib/run-events.ts";
 import {
@@ -265,6 +266,8 @@ if (cmd === "list") {
 }
 
 if (cmd === "ask") {
+  // A runtime called for a piece makes the piece itself: a bot would be one more agent nobody counted.
+  if (currentRole() === "exec") fail("bot: refused: a call to another runtime makes its piece itself and hands it to no one");
   const [reference, given] = rest;
   // The task may come in the environment: a caller's words never pass through a shell that way.
   const task = given ?? process.env.NIRVANA_BOT_TASK ?? "";
@@ -325,6 +328,8 @@ if (cmd === "ask") {
 }
 
 if (cmd === "create") {
+  const refused = creationRefusal("bot");
+  if (refused) fail(`bot: ${refused}`);
   // The name and description may come in the environment, as JSON: a caller's words never pass through a shell that way.
   let spec: { name?: unknown; description?: unknown; runtime?: unknown; model?: unknown; id?: unknown } = {};
   if (process.env.NIRVANA_BOT_SPEC) {

@@ -6,7 +6,7 @@
 // produced a fork that looped against the orchestration rule of the project's
 // own contract. Nothing in the engine bounded any of it.
 import { describe, expect, test } from "bun:test";
-import { childDepth, currentDepth, currentRole, DEFAULT_MAX_DEPTH, DEPTH_ENV, mayDispatch, refusalMessage, roleMayDispatch, roleRefusalMessage, ROLE_ENV } from "../lib/dispatch-depth.ts";
+import { childDepth, currentDepth, callsAreCounted, currentRole, DEFAULT_MAX_DEPTH, DEPTH_ENV, mayDispatch, refusalMessage, roleMayDispatch, roleRefusalMessage, ROLE_ENV } from "../lib/dispatch-depth.ts";
 
 describe("reading the depth", () => {
   test("an absent stamp is the operator's own session", () => {
@@ -115,6 +115,24 @@ describe("who may dispatch what", () => {
     for (const target of ["business", "employee", "squad", "agent-x", null] as const) {
       expect(roleMayDispatch(target, as("squad"))).toBe(false);
     }
+  });
+
+  test("a squad and a business may ask another runtime for a piece, which opens nothing in turn", () => {
+    // The piece is an `exec`, counted against the work (runtime-calls.ts). It is
+    // the only thing either of them opens, and it has to be said: a caller that
+    // does not name what it opens is refused, as before.
+    for (const role of ["squad", "solo"]) {
+      expect(roleMayDispatch("exec", as(role))).toBe(true);
+      expect(callsAreCounted(as(role))).toBe(true);
+      for (const target of ["business", "employee", "squad", "agent-x", "planner", "solo", null] as const) {
+        expect(roleMayDispatch(target, as(role))).toBe(false);
+      }
+    }
+    for (const target of ["business", "employee", "squad", "agent-x", "planner", "exec", "solo", null] as const) {
+      expect(roleMayDispatch(target, as("exec"))).toBe(false);
+    }
+    expect(callsAreCounted({})).toBe(false);
+    expect(callsAreCounted(as("employee"))).toBe(false);
   });
 
   test("an employee may open SEVERAL squads for one deliverable", () => {

@@ -49,7 +49,8 @@ without them. Each label starts a line and ends in a colon; `Decisions`,
 `Explain back` and `Done when` take `-` bullets below. Each `Done when` bullet
 becomes a criterion (`d1`, `d2`, ...) for the review and the gate. The explain-back
 checks are `(non-blocking)`: they count toward the score and never withhold the
-work. `Session` is `new`, or `continue <project>`.
+work. `Session` is `new`, or `continue <project>`. `Runtime calls` is optional:
+`codex, images, up to 25` when another runtime makes pieces of the work.
 
 ## How to write it
 

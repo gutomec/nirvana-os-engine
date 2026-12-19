@@ -25,6 +25,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
 import { paths, EXIT } from "../../_shared/lib/bun-helpers.ts";
+import { creationRefusal } from "../../_shared/lib/dispatch-depth.ts";
 import { verifyHook } from "../../_shared/lib/verify/index.ts";
 
 const argv = process.argv.slice(2);
@@ -34,6 +35,11 @@ if (argv.length < 1 || argv[0] === "-h" || argv[0] === "--help") {
 }
 
 const targetDir = argv[0];
+const refused = creationRefusal("squad", targetDir);
+if (refused) {
+  console.error(`[init-squad] ${refused}`);
+  process.exit(EXIT.FAILURES);
+}
 const env = process.env;
 
 // Defaults: env vars override empty defaults; CLI flags override env.

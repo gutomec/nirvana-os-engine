@@ -4,7 +4,8 @@
 // nothing. What these tests protect is not the happy path — it is the three
 // properties that keep an unguarded passthrough from becoming a hole:
 //
-//   1. it is an OPERATOR tool, so no dispatched role can open one;
+//   1. inside a running work it is counted: a business or a squad opens one only
+//      from the quota of its work, and no other dispatched role opens one;
 //   2. it says, every time, that nothing it returns passed the gate;
 //   3. it records what it cost.
 //
@@ -62,8 +63,8 @@ function run(args: string[], env: Record<string, string> = {}) {
   return { code: r.status, out: r.stdout ?? "", err: r.stderr ?? "" };
 }
 
-describe("it is an operator tool", () => {
-  test.each(["squad", "employee", "agent-x", "planner", "business", "exec"])(
+describe("who may open one", () => {
+  test.each(["employee", "agent-x", "planner", "business", "exec"])(
     "a %s cannot open one",
     (role) => {
       const { code, err } = run(["--quiet", "hello"], { NIRVANA_DISPATCH_ROLE: role });
@@ -71,6 +72,14 @@ describe("it is an operator tool", () => {
       expect(err).toContain("dispatch refused");
     },
   );
+
+  // The quota itself, and what a call inside one does: runtime-calls.e2e.test.ts.
+  test.each(["squad", "solo"])("a %s with no quota cannot: the engine opens one as it starts the work", (role) => {
+    const env = { NIRVANA_DISPATCH_ROLE: role, NIRVANA_RUN_WORKSPACE: TMP, NIRVANA_RUNTIME_CALLS_DB: path.join(TMP, "calls.sqlite") };
+    const { code, err } = run(["--quiet", "--runtime=claude-code", "--piece=x", "hello"], env);
+    expect(code).toBe(3);
+    expect(err).toContain("this run has no quota");
+  });
 
   test("the operator's own session can", () => {
     const { code, out } = run(["--quiet", "hello"]);
@@ -263,7 +272,7 @@ describe("--detach: work longer than the caller's command limit", () => {
 
   test("a dispatched role cannot start one either: refused before any job exists", () => {
     const before = fs.existsSync(JOBS_DB) ? fs.readFileSync(JOBS_DB).length : 0;
-    const r = run(["--runtime=muse-code", "--detach", "hello"], { ...env, NIRVANA_DISPATCH_ROLE: "squad" });
+    const r = run(["--runtime=muse-code", "--detach", "hello"], { ...env, NIRVANA_DISPATCH_ROLE: "employee" });
     expect(r.code).not.toBe(0);
     expect(r.err).toContain("dispatch refused");
     expect(r.out.trim()).toBe("");

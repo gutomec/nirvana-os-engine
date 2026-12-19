@@ -1,4 +1,4 @@
-// business-solo.test.ts — a business run as one agent that opens nothing.
+// business-solo.test.ts — a business run as one agent.
 //
 // Hermetic: a fixture business and squad on disk, a canned cascade runner in
 // place of a runtime. No LLM, no network.
@@ -175,10 +175,11 @@ describe("squads a request names", () => {
 });
 
 describe("the solo role", () => {
-  test("may dispatch nothing", () => {
-    for (const target of ["business", "employee", "squad", "agent-x", "planner", "exec", "solo"] as const) {
+  test("may open no team and no decision step; its one door is a counted call to another runtime", () => {
+    for (const target of ["business", "employee", "squad", "agent-x", "planner", "solo", null] as const) {
       expect(roleMayDispatch(target, { NIRVANA_DISPATCH_ROLE: "solo" })).toBe(false);
     }
+    expect(roleMayDispatch("exec", { NIRVANA_DISPATCH_ROLE: "solo" })).toBe(true);
   });
 });
 

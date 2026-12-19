@@ -9,9 +9,10 @@
 // One agent is the whole business: it reads the brief the orchestrator wrote
 // for it, plays the seats itself (opening a seat's file when it works as that
 // seat, a clone's persona when it writes in that voice), and uses a squad by
-// reading the squad's card and working as its agents. It opens nothing: no
-// subagent, no squad dispatch, no other business (the `solo` role has an empty
-// allowance). It works in phases with its state on disk, so a context ceiling
+// reading the squad's card and working as its agents. It opens no subagent, no
+// squad and no other business; the one thing the `solo` role may open is a
+// piece of its work asked of another runtime, counted against the work's quota
+// (runtime-calls.ts). It works in phases with its state on disk, so a context ceiling
 // costs nothing it has not already written down, and it ends with a one-page
 // summary for the orchestrator and claims for the reviewer.
 //

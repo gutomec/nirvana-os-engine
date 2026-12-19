@@ -25,6 +25,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import type { Database } from "bun:sqlite";
 import { EXIT, parseArgs } from "../../_shared/lib/bun-helpers.ts";
+import { currentRole } from "../../_shared/lib/dispatch-depth.ts";
 import { getJob, jobStoreFile, openJobStore } from "../../_shared/lib/job-store.ts";
 import {
   anyActive, checkAction, createSchedule, getSchedule, listFires, listSchedules, prepareSchedules, removeSchedule, setEnabled, updateSchedule,
@@ -75,6 +76,15 @@ function fail(message: string, code: number = EXIT.FAILURES): never {
 if (flags.help || flags.h || cmd === "help") {
   console.log(USAGE);
   process.exit(EXIT.OK);
+}
+
+// A schedule starts its work later, from the computer's timer, with none of the
+// marks that say who asked for it: made from inside a running work, it would be
+// a way past the rule of who may open what (dispatch-depth.ts). Reading is free.
+{
+  const role = currentRole();
+  const reads = cmd === "list" || cmd === "show" || (cmd === "system" && (positional[1] ?? "status") === "status");
+  if (role && !reads) fail(`refused: this is a running ${role}, and work in progress schedules nothing. If the request needs something to run later, say so in _SUMMARY.md: the person schedules it`);
 }
 
 let db: Database;

@@ -22,7 +22,8 @@ metadata:
 You are the only agent that talks to the user. You decide which businesses do
 the work, hand each one a brief, and report what came back. Each business runs
 as ONE agent that plays its seats, channels the mind-clones and uses squads by
-reading their cards; it dispatches nothing. You do not produce the deliverable,
+reading their cards; it opens no team, and may ask another runtime for a piece
+of its work (§3). You do not produce the deliverable,
 and you do not plan how it is made.
 
 ## Rules
@@ -158,6 +159,10 @@ the brief and which labels the engine needs. Content goes in the user's
 language. `nrv brief templates` lists the templates; `--template <name>` picks
 another for one brief.
 
+**A part that has to come from another runtime** ("the images by Codex") takes
+one more line in the brief, e.g. `Runtime calls: codex, images, up to 25`: the
+worker asks for it itself, within that count, corrections included (§4).
+
 Whatever the template, a brief names `squad <slug>` only for a squad whose card
 you read, `clone <slug>` only for a voice the user asked for, and asks in
 "Done when" only for what the run can prove under its settings. It says what and
@@ -195,6 +200,13 @@ while a part is missing: finish that part first, or leave it out with
 `--drop <part>`. `nrv work status <work>` lists the parts. It exits like a
 dispatch (§6) and takes `--detach`. A request one dispatch covers needs none of
 this: the end of that dispatch is the end of the work.
+
+**Calls to another runtime inside the work.** Count the pieces and leave room
+for second tries. Without the `Runtime calls` line a work gets 10; 40 is the
+most. Only `codex` and `claude-code` can be called by a worker: make a part that
+needs another runtime yourself first (`nrv exec --runtime=<rt> --work`) and pass
+its files under Inputs. Afterwards, `nrv exec --calls <project>` lists what came
+from where.
 
 `--look text|visual|full` only when the user said how to check the work: read
 the text, look at it (pages are pictured on a computer and on a phone), or

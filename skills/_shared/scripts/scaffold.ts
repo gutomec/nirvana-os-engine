@@ -17,6 +17,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { spawnSync } from "node:child_process";
 import { EXIT, parseArgs } from "../lib/bun-helpers.ts";
+import { creationRefusal } from "../lib/dispatch-depth.ts";
 import { resolveScope, writeDir, type ScopeMode } from "../lib/scope.ts";
 
 const USAGE = [
@@ -44,6 +45,8 @@ if (kind === "mind-clone" || kind === "clone") {
 }
 if (kind !== "squad" && kind !== "business") fail(USAGE);
 if (!slug || !SLUG_RE.test(slug)) fail("scaffold: the slug is kebab-case: lowercase letters, digits and dashes, 3 to 62 characters, starting with a letter");
+const refused = creationRefusal(kind);
+if (refused) fail(refused, EXIT.FAILURES);
 const description = (typeof flags.description === "string" ? flags.description : process.env.NIRVANA_SCAFFOLD_DESCRIPTION ?? "").trim();
 if (description.length < 20) fail("scaffold: --description says what it delivers, in at least 20 characters");
 if (flags.project && flags.global) fail("scaffold: --project or --global, not both");

@@ -78,6 +78,7 @@ import { canonicalRuntimeName, loadRuntimeRules, decideRuntime, detectCurrentHos
 import { dispatchCallerRefusal } from "../../_shared/lib/dispatch-caller.ts";
 import { enumerate, outputsDir, resolveScope } from "../../_shared/lib/scope.ts";
 import { paths as nirvanaPaths } from "../../_shared/lib/bun-helpers.ts";
+import { callProblems, callTerms, declaredCalls, runtimeCallsDirective } from "../lib/runtime-calls.ts";
 import { briefProblems, briefSession, briefWithRequest, parseWorkBrief, requestFile, requestWords } from "../lib/work-brief.ts";
 import { recordBriefTemplate, recordRequest, resolveActiveTemplate } from "../lib/brief-templates.ts";
 import { preflightReindex } from "../lib/preflight-index.ts";
@@ -747,6 +748,16 @@ if (briefFileText !== null && brief === briefFileText && explicitTarget?.kind !=
   const problems = briefProblems(parseWorkBrief(brief));
   if (problems.length) console.error(c("yellow", `⚠ ${briefFile}: ${problems.join("; ")} (\`nrv brief check ${briefFile}\` says what the template needs)`));
 }
+// A brief that needs what its worker cannot do stops here, before a folder or an
+// agent exists: a runtime no work may call, one this machine does not have, or
+// more calls than a work may make (lib/runtime-calls.ts).
+if (explicitTarget?.kind !== "judge-x") {
+  const problems = callProblems(brief);
+  if (!problems.length && explicitTarget?.kind === "agent-x" && declaredCalls(brief)?.runtimes.length) {
+    problems.push("the generalist (--agent-x) calls no other runtime, and the brief declares `Runtime calls`: dispatch a business or a squad");
+  }
+  if (problems.length) refuse(problems.join("\n  "));
+}
 // The brief's Session line: `continue <project>` is --continue-from <project>.
 const briefSessionLine = explicitTarget?.kind === "judge-x" ? null : briefSession(brief);
 
@@ -1333,6 +1344,11 @@ if (runtimeAutoRequested) {
 if (!process.env.PLAYWRIGHT_CLI_SESSION) process.env.PLAYWRIGHT_CLI_SESSION = `nrv-${projectId || "run"}-${Date.now().toString(36)}`;
 const rulesDirective = formatRulesForDirective(runtimeRules) + openBotSpecialistsDirective() + await hostServicesDirective() + askPersonDirective()
   + agentToolsDirective({ browser: resolveSetting("tools.browser").value === true, computer: resolveSetting("tools.computer").value === true });
+// The work's quota of calls to other runtimes, read from the brief as the person
+// declared it. It opens once the run has a folder, where its worker is told of
+// it; every correction of the delivery is told too.
+const workCalls = callTerms(brief!, runtimeDecision.runtime);
+let callsDirective = "";
 
 /**
  * The Agent Skills of this dispatch (0.19.23): the ones `--skill` names, the ones the target lists, and the engine's
@@ -1731,7 +1747,7 @@ if (pendingCascade?.kind !== "judge-x" && pendingCascade?.kind !== "agent-x") {
   }
   const needsMedia = bizTargetDir ? declaresMediaNeeds("business", bizTargetDir) : squadTargets.some((t) => declaresMediaNeeds("squad", t.dir));
   if (needsMedia && !/^##\s+Media available\s*$/im.test(brief!)) {
-    brief = `${brief!.trimEnd()}\n\n${mediaSection(detectMediaCapabilities({ cwd: PROJECT_ROOT }))}\n`;
+    brief = `${brief!.trimEnd()}\n\n${mediaSection(detectMediaCapabilities({ cwd: PROJECT_ROOT }), { runtime: runtimeDecision.runtime, callable: workCalls.calls ? workCalls.runtimes : [] })}\n`;
   }
 }
 
@@ -2015,7 +2031,7 @@ function deliveryArgs(opts: DeliverOpts): DeliveryArgs {
     // `squad` (squad-exec), `agent-x` (runAgentX) or `solo`, the one agent that
     // is the whole business (business-solo.ts).
     producerRole: opts.targetKind === "business" ? "solo" as const : opts.targetKind,
-    rulesDirective,
+    rulesDirective: rulesDirective + callsDirective,
     forceDeliver,
     config: harnessConfig,
     ledger: ledgerRunId ? { handle: ledgerHandle!, runId: ledgerRunId } : null,
@@ -2224,7 +2240,8 @@ if (pendingCascade?.kind === "squad-only") {
     // One set of skills for the run: the ones each squad of the route lists, then the engine's pick.
     const skillsText = await runSkillsDirective(pid, squads.flatMap(sq => manifestSkills(squadCapabilityRecord(sq, "").squadDir, "squad.yaml")),
       squads.map(sq => manifestWork(squadCapabilityRecord(sq, "").squadDir, "squad.yaml", capabilityById.get(sq))).filter(Boolean).join("\n"), rt, projectRoot);
-    if (skillsText) for (const sq of squads) squadRules.set(sq, (squadRules.get(sq) ?? rulesDirective) + skillsText);
+    callsDirective = runtimeCallsDirective({ folder: runFolderOf(projDir, projectRoot), project: pid, role: "squad", target: squads.join(","), runtime: rt, terms: workCalls });
+    if (skillsText || callsDirective) for (const sq of squads) squadRules.set(sq, (squadRules.get(sq) ?? rulesDirective) + callsDirective + skillsText);
   }
   // Each squad of the route runs in its own environment (squad-env.ts),
   // prepared here, on demand: milliseconds when nothing changed, an install
@@ -2741,7 +2758,8 @@ writeRunChecks(projDir, businessChecks);
 let squadEnvProblems: Record<string, string[]> = {};
 // What kept failing this business's gate in its recent runs goes to its worker
 // up front ("" until the audit shows a pattern).
-const workerRulesDirective = rulesDirective + await recurringFindingsDirective("business", slug, { cwd: projectRoot })
+if (wantExec && !scaffoldOnly) callsDirective = runtimeCallsDirective({ folder: runWorkspace, project: pid, role: "solo", target: slug, runtime: runtimeDecision.runtime, terms: workCalls });
+const workerRulesDirective = rulesDirective + callsDirective + await recurringFindingsDirective("business", slug, { cwd: projectRoot })
   // The skills the business and its seats list, then the engine's pick.
   + (wantExec && !scaffoldOnly ? await runSkillsDirective(pid, [...manifestSkills(bizDir, "business.yaml"), ...seatSkills(bizDir)], manifestWork(bizDir, "business.yaml"), runtimeDecision.runtime, projectRoot) : "");
 /** The solo worker's inputs for one outputs root; the run, the scaffold and the gauntlet producer share them. */
@@ -2987,7 +3005,7 @@ if (wantExec) {
     // delivery, corrections in the worker's own session, then the normal
     // delivery pipeline below (verify → gate → deliver) as for any run.
     const review = runSoloReviewStage({
-      maxBudgetUsd: effectiveBudgetUsd(), rulesDirective, skills: workSkills.map(s => ({ id: s.id, what: skillWhat(s.path) })),
+      maxBudgetUsd: effectiveBudgetUsd(), rulesDirective: rulesDirective + callsDirective, skills: workSkills.map(s => ({ id: s.id, what: skillWhat(s.path) })),
       ...(ledgerRunId ? { ledger: { runId: ledgerRunId, watchDir: oroot } } : {}),
       business: slug, bizDir, briefFile: sr.briefFile, outputsRoot: oroot, projectRoot,
       worker: { runtime: sr.finalRuntime, sessionId: sr.sessionId, launch: sr.launch },

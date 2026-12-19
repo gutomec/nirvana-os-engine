@@ -25,6 +25,7 @@ import {
 } from "../lib/work-brief.ts";
 import { ensureDir } from "../../_shared/lib/ensure-dir.ts";
 import { resolveSetting } from "../../_shared/lib/settings.ts";
+import { callAdvice, callProblems } from "../lib/runtime-calls.ts";
 import {
   activeSkeleton, engineTemplate, findTemplate, listTemplates, resolveActiveTemplate, templateDirs,
   templateProblems, templatesProjectRoot, TEMPLATE_NAME, unknownTemplateMessage, type BriefTemplate,
@@ -168,7 +169,7 @@ switch (sub) {
     const session = briefSession(text);
     if (session?.kind === "invalid") problems.push(`Session: "${session.raw}" is not "new" or "continue <project>".`);
     const criteria = doneWhenCriteria(text);
-    problems.push(...settingProblems(text, criteria));
+    problems.push(...settingProblems(text, criteria), ...callProblems(text), ...callAdvice(text));
     if (has("--json")) console.log(JSON.stringify({ ok: problems.length === 0, template: against.name, format: parsed.format, problems, criteria }, null, 2));
     else if (problems.length) for (const p of problems) console.error(p);
     else console.log(`brief ok (${against.name}): ${criteria.length} "Done when" criteria (${criteria.filter((c) => c.blocking).length} blocking)`);
