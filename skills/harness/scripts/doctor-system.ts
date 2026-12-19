@@ -27,7 +27,7 @@ import * as os from "node:os";
 import { execSync, spawnSync } from "node:child_process";
 import { paths as nrvPaths } from "../../_shared/lib/bun-helpers.ts";
 import { resolveScope, enumerate } from "../../_shared/lib/scope.ts";
-import { cloneRegistryPath } from "../../_shared/lib/clone-resolver.ts";
+import { cloneRegistryPath, globalCloneRegistryPath } from "../../_shared/lib/clone-resolver.ts";
 import { RUNTIME_TARGETS, RUNTIME_SKILL_DIRS, PROJECT_CONTRACT_FILES, RUNTIME_ENTRIES, SKILLS as SKILL_NAMES } from "../../_shared/lib/runtime-dirs.ts";
 import { classifyRuntimeEntry, foreignProvider } from "../../_shared/lib/runtime-install.ts";
 import { inheritedEffort, listRuntimes, whichSync } from "../../_shared/lib/host-agent-driver.ts";
@@ -965,7 +965,7 @@ const clonesReg = (() => {
   try {
     return cloneRegistryPath();
   } catch {
-    return path.join(HOME, ".nirvana", ".mind-clones-registry.json");
+    return globalCloneRegistryPath();
   }
 })();
 for (const [reg, label] of [[squadsReg, "squads"], [bizReg, "businesses"], [clonesReg, "mind-clones"]] as const) {

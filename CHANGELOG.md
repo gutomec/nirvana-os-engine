@@ -21,6 +21,7 @@ A business, or a squad dispatched on its own, can ask another runtime for a piec
 - **A pack brings chiefs of staff** in `starter-pack/chiefs-of-staff/<slug>/`: a name, who they are, how they write the brief and a face. Its setup and `nrv update <pack>` install them into `~/chiefs-of-staff` with the rest, where Nirvana Desktop reads them. Only text and a picture are accepted, a secret or any other file stops the whole install, and `--keep-chiefs` leaves the ones on disk.
 - **Uninstalling a pack takes its blueprints too.** They stayed in the library. The list of the projects born from each one is kept, and the command now reads the same folders the install wrote to when `NIRVANA_HOME` is set.
 - **The media list says only what the worker reaches.** A worker on Claude Code was offered images through a server only Codex has. What belongs to another runtime is now listed as that runtime, with the command that asks it, or left out.
+- **The index of mind-clones stays with its library.** With `NIRVANA_HOME` pointing at another library, `nrv index` wrote over the index of the one in the home folder. Each library now has its own, as squads and businesses already did.
 
 ## 0.19.44 — 2026-12-19
 

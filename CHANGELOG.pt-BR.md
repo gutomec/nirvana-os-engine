@@ -21,6 +21,7 @@ Uma empresa, ou um squad despachado sozinho, pode pedir a outro runtime uma peç
 - **Um pack traz chefes de gabinete** em `starter-pack/chiefs-of-staff/<slug>/`: nome, quem ele é, como escreve o brief e um rosto. O setup e o `nrv update <pack>` os instalam em `~/chiefs-of-staff` junto com o resto, e o Nirvana Desktop os lê dali. Só entram texto e uma imagem: um segredo ou qualquer outro arquivo para a instalação inteira, e `--keep-chiefs` deixa os que estão no disco.
 - **Desinstalar um pack leva também os blueprints dele.** Eles ficavam na biblioteca. A lista dos projetos que nasceram de cada um é mantida, e o comando agora lê as mesmas pastas em que a instalação gravou quando `NIRVANA_HOME` está definido.
 - **A lista de mídia diz só o que o agente alcança.** Um agente no Claude Code recebia a oferta de imagens por um servidor que só o Codex tem. O que é de outro runtime agora aparece como esse runtime, com o comando que o chama, ou fica de fora.
+- **O índice de mind-clones fica com a biblioteca dele.** Com `NIRVANA_HOME` apontando para outra biblioteca, o `nrv index` gravava por cima do índice da biblioteca da pasta pessoal. Cada uma agora tem o seu, como squads e empresas já tinham.
 
 ## 0.19.44 — 2026-12-19
 

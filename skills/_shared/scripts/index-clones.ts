@@ -11,18 +11,18 @@
  * is left enrichable — populated from MANIFEST `routing:` if present, empty
  * otherwise, so the personal enrichment pass fills it incrementally.
  *
- * Scope: global → ~/.nirvana/.mind-clones-registry.json; project/merge →
+ * Scope: global → ${NIRVANA_HOME:-~}/.nirvana/.mind-clones-registry.json; project/merge →
  * <projectRoot>/.nirvana/.mind-clones-registry.json (project clones override).
  */
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import * as os from "node:os";
 import { paths, parseArgs, EXIT } from "../lib/bun-helpers.ts";
 import { resolveScope } from "../lib/scope.ts";
 import { writeFileAtomic } from "../lib/atomic-write.js";
 import { isInvalidProjectRoot } from "../lib/project-root.js";
 import { projectOwnsLibraryIndex } from "../lib/paths.js";
+import { globalCloneRegistryPath } from "../lib/clone-resolver.ts";
 
 const YAML = require("yaml");
 
@@ -49,10 +49,10 @@ if (!scope.projectRoot && !isInvalidProjectRoot(process.cwd())) {
 
 const roots = scope.mindCloneDirs.length ? scope.mindCloneDirs : [paths.DNA_LIBRARY];
 
-const registryDir = scope.projectRoot
-  ? path.join(scope.projectRoot, ".nirvana")
-  : path.join(os.homedir(), ".nirvana");
-const registryPath = path.join(registryDir, ".mind-clones-registry.json");
+const globalRegistryPath = globalCloneRegistryPath();
+const registryPath = scope.projectRoot
+  ? path.join(scope.projectRoot, ".nirvana", ".mind-clones-registry.json")
+  : globalRegistryPath;
 
 /**
  * slug → drive category, written next to the library (by the installer, on
@@ -181,7 +181,7 @@ for (const root of roots) {
 }
 
 // EEXIST tolerated: on Windows Bun may throw it even with recursive:true.
-try { fs.mkdirSync(registryDir, { recursive: true }); }
+try { fs.mkdirSync(path.dirname(registryPath), { recursive: true }); }
 catch (e) { if ((e as NodeJS.ErrnoException)?.code !== "EEXIST") throw e; }
 const out = {
   schema_version: "1.0",
@@ -296,7 +296,6 @@ function writeRegistry(target: string, label: string): boolean {
 // So the root must also live OUTSIDE the project. A directory the project
 // carries is the project's, whatever a variable calls it, and it never speaks
 // for the install.
-const globalRegistryPath = path.join(os.homedir(), ".nirvana", ".mind-clones-registry.json");
 // Does the PROJECT relocate the clone library? That is the whole attack
 // surface, and naming it directly beats measuring it. `paths.DNA_LIBRARY`
 // resolves through `cfg()`, which reads the project's .env, so a project that

@@ -171,4 +171,15 @@ describe("a mirror never empties a registry that had content", () => {
     // is worse than a stale one, because every consumer reads it as truth.
     expect(globalRegistry(home)?.count).toBe(4);
   });
+
+  test("a library named by NIRVANA_HOME has its own index, and the home folder's stays as it was", () => {
+    const { home } = homeWithLibrary(3);
+    const other = homeWithLibrary(1).home;
+    for (const cwd of [tmp(), (() => { const project = tmp(); declare(project); return project; })()]) {
+      fs.rmSync(path.join(other, ".nirvana", ".mind-clones-registry.json"), { force: true });
+      expect(index(home, cwd, { NIRVANA_HOME: other }).status).toBe(0);
+      expect(globalRegistry(home)!.count).toBe(3);
+      expect(globalRegistry(other)!.count).toBe(1);
+    }
+  });
 });
