@@ -67,6 +67,68 @@ describe.skipIf(IS_WINDOWS)("nrv install — no SHELL in the environment (sandbo
   });
 });
 
+describe.skipIf(IS_WINDOWS)("nrv install — bash as the shell", () => {
+  const BASH = { SHELL: "/bin/bash" };
+  const BLOCK = '\n# nirvana-os: nrv on PATH\nexport PATH="$HOME/.local/bin:$PATH"\n';
+  /** A home as a Linux system makes it: ~/.profile reads ~/.bashrc, where programs add their folders. */
+  function linuxHome(): string {
+    const root = home();
+    writeFileSync(join(root, ".profile"), 'if [ -n "$BASH_VERSION" ]; then\n  [ -f "$HOME/.bashrc" ] && . "$HOME/.bashrc"\nfi\n', "utf8");
+    writeFileSync(join(root, ".bashrc"), 'export PATH="$HOME/.some-tool/bin:$PATH"\n', "utf8");
+    return root;
+  }
+  /** The PATH a login bash of that home has. */
+  const loginPath = (root: string) => spawnSync("bash", ["-lc", 'printf "%s" "$PATH"'], { env: { HOME: root, PATH: "/usr/bin:/bin" }, encoding: "utf8" }).stdout;
+
+  test("no ~/.bash_profile is made, so a login bash goes on reading ~/.profile and ~/.bashrc", () => {
+    const root = linuxHome();
+    expect(run([], root, BASH).code).toBe(0);
+    expect(existsSync(join(root, ".bash_profile"))).toBe(false);
+    expect(loginPath(root)).toContain(`${root}/.some-tool/bin`);
+    expect(loginPath(root)).toContain(`${root}/.local/bin`);
+  });
+
+  test("a ~/.bash_profile of the person's gets the line, and the uninstall takes it out", () => {
+    const root = linuxHome();
+    writeFileSync(join(root, ".bash_profile"), ". ~/.bashrc\n", "utf8");
+    expect(run([], root, BASH).code).toBe(0);
+    expect(readFileSync(join(root, ".bash_profile"), "utf8")).toBe(`. ~/.bashrc\n${BLOCK}`);
+    expect(run(["--uninstall"], root, BASH).code).toBe(0);
+    expect(readFileSync(join(root, ".bash_profile"), "utf8")).toBe(". ~/.bashrc\n");
+  });
+
+  test("the one an earlier version made goes away when it holds nothing else", () => {
+    const root = linuxHome();
+    writeFileSync(join(root, ".bash_profile"), BLOCK, "utf8");
+    expect(loginPath(root)).not.toContain(".some-tool");
+    const dry = run(["--dry"], root, BASH);
+    expect(dry.out).toContain("would remove the ~/.bash_profile an earlier version made");
+    expect(readFileSync(join(root, ".bash_profile"), "utf8")).toBe(BLOCK);
+    expect(run([], root, BASH).code).toBe(0);
+    expect(existsSync(join(root, ".bash_profile"))).toBe(false);
+    expect(loginPath(root)).toContain(`${root}/.some-tool/bin`);
+  });
+
+  test("one another program wrote in since keeps its lines and reads ~/.profile again", () => {
+    const root = linuxHome();
+    const added = `\n# Added by another installer\nexport PATH="${root}/.other/bin:$PATH"\n`;
+    writeFileSync(join(root, ".bash_profile"), BLOCK + added, "utf8");
+    // As on an update: nrv is already on PATH.
+    expect(run([], root, { ...BASH, PATH: `${join(root, ".local", "bin")}:${process.env.PATH}` }).code).toBe(0);
+    const kept = readFileSync(join(root, ".bash_profile"), "utf8");
+    expect(kept).toContain(added);
+    for (const folder of [".some-tool/bin", ".other/bin", ".local/bin"]) expect(loginPath(root), folder).toContain(`${root}/${folder}`);
+    // A second install changes nothing more.
+    expect(run([], root, BASH).code).toBe(0);
+    expect(readFileSync(join(root, ".bash_profile"), "utf8")).toBe(kept);
+    // One that reads ~/.bashrc by itself is the person's way, and stays as it is.
+    const own = `${BLOCK}. ~/.bashrc\n`;
+    writeFileSync(join(root, ".bash_profile"), own, "utf8");
+    expect(run([], root, BASH).code).toBe(0);
+    expect(readFileSync(join(root, ".bash_profile"), "utf8")).toBe(own);
+  });
+});
+
 describe.skipIf(IS_WINDOWS)("nrv install --uninstall — shell rc file (POSIX; Windows persists to the registry instead)", () => {
   test("removes exactly the PATH block it added, leaving every other byte identical", () => {
     const root = home();

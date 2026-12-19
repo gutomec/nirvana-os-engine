@@ -6,6 +6,13 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.44 — 2026-12-19
+
+On a Linux server, a login shell sees every program again. The installer made a `~/.bash_profile` that hid the rest of the shell's settings.
+
+- **No `~/.bash_profile` is made where there was none.** A login bash reads `~/.profile`, and with it `~/.bashrc`, only where that file does not exist. With it there, programs such as OpenCode, which write their folder in `~/.bashrc`, looked missing over SSH and to any tool that asks the login shell for its `PATH`. A `~/.bash_profile` you already have still gets the line for `nrv`.
+- **The one an earlier version made is put right on the next install or update.** Holding nothing else, it is removed. With lines another program added since, those lines stay and the file reads `~/.profile` again. One that already reads `~/.bashrc` or `~/.profile` by itself is left as it is.
+
 ## 0.19.43 — 2026-12-18
 
 A message sent to a correction under way reaches it. It was refused as if nothing were running.

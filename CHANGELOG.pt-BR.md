@@ -6,6 +6,13 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.44 — 2026-12-19
+
+Em um servidor Linux, o shell de login volta a enxergar todos os programas. O instalador criava um `~/.bash_profile` que escondia o resto das configurações do shell.
+
+- **Nenhum `~/.bash_profile` é criado onde não havia um.** Um bash de login só lê o `~/.profile`, e com ele o `~/.bashrc`, quando esse arquivo não existe. Com ele ali, programas como o OpenCode, que escrevem a própria pasta no `~/.bashrc`, pareciam não estar instalados por SSH e para qualquer ferramenta que pergunta o `PATH` ao shell de login. Um `~/.bash_profile` que você já tenha continua recebendo a linha do `nrv`.
+- **O que uma versão anterior criou é consertado na próxima instalação ou atualização.** Se não tem mais nada dentro, ele é removido. Se outro programa acrescentou linhas depois, elas ficam, e o arquivo volta a ler o `~/.profile`. Um que já lê o `~/.bashrc` ou o `~/.profile` por conta própria fica como está.
+
 ## 0.19.43 — 2026-12-18
 
 Um recado mandado a uma correção em andamento chega até ela. Ele era recusado como se nada estivesse rodando.
