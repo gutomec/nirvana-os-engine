@@ -8,7 +8,7 @@ do engine que os instaladores de uma linha e os setups de pack consomem.
 
 ## 0.19.45 — 2026-12-19
 
-Uma empresa, ou um squad despachado sozinho, pode pedir a outro runtime uma peça do próprio trabalho: um livro de marca escrito no Claude Code recebe as imagens do Codex.
+Uma empresa, ou um squad despachado sozinho, pode pedir a outro runtime uma peça do próprio trabalho: um livro de marca escrito no Claude Code recebe as imagens do Codex. E um pack pode trazer chefes de gabinete.
 
 - **Dentro de uma cota do trabalho inteiro.** 10 chamadas, ou o que o brief declara em uma linha nova e opcional, `Runtime calls: codex, imagens, até 25`, com no máximo 40; 3 ao mesmo tempo, 10 minutos cada, 3 tentativas por peça. Correções e revisões usam o mesmo saldo. Quatro configurações novas guardam os números (`execution.runtime_calls`, `runtime_calls_max`, `runtime_calls_parallel`, `runtime_call_timeout_min`).
 - **Contada antes de abrir, fora da pasta da execução.** De dois pedidos feitos juntos com uma chamada sobrando, um é recusado. O comando é `nrv exec --piece "<nome>"`, e a saída 3 é uma recusa.
@@ -18,6 +18,8 @@ Uma empresa, ou um squad despachado sozinho, pode pedir a outro runtime uma peç
 - **Um brief que pede o que não dá para fazer para antes.** Um runtime que um trabalho não pode chamar (só Codex e Claude Code podem ser chamados), um que não está instalado, ou mais chamadas que o máximo, antes de qualquer coisa começar. `nrv brief check` também avisa.
 - **`nrv schedule` é recusado dentro de um trabalho em andamento.** Ele não verificava quem chamava, e um agente podia começar pelo relógio do computador o que não pode começar por conta própria.
 - **Um trabalho em andamento não cria equipe.** Uma empresa, quem trabalha para ela e um runtime chamado para uma peça recebem uma recusa de `nrv scaffold`, dos dois criadores de esqueleto, de `nrv blueprint new` e de `nrv bot create`, sem nada gravado. Um squad que é a entrega do trabalho vai na pasta do próprio trabalho. Um squad que você chama pelo nome não é recusado: criar squads é a função de alguns deles.
+- **Um pack traz chefes de gabinete** em `starter-pack/chiefs-of-staff/<slug>/`: nome, quem ele é, como escreve o brief e um rosto. O setup e o `nrv update <pack>` os instalam em `~/chiefs-of-staff` junto com o resto, e o Nirvana Desktop os lê dali. Só entram texto e uma imagem: um segredo ou qualquer outro arquivo para a instalação inteira, e `--keep-chiefs` deixa os que estão no disco.
+- **Desinstalar um pack leva também os blueprints dele.** Eles ficavam na biblioteca. A lista dos projetos que nasceram de cada um é mantida, e o comando agora lê as mesmas pastas em que a instalação gravou quando `NIRVANA_HOME` está definido.
 - **A lista de mídia diz só o que o agente alcança.** Um agente no Claude Code recebia a oferta de imagens por um servidor que só o Codex tem. O que é de outro runtime agora aparece como esse runtime, com o comando que o chama, ou fica de fora.
 
 ## 0.19.44 — 2026-12-19

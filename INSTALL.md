@@ -269,7 +269,7 @@ An update never installs an older or equal release. A stable engine moves only t
 
 If an update goes wrong, the previous skills are in `~/.nirvana/skills-backup-<stamp>`, and `nrv update` prints the command that restores them.
 
-To update a pack, ask your agent or run `nrv update <pack-slug>`, for example `nrv update genesis-circle`. `--check` compares versions only; `--keep-clones`, `--keep-squads`, `--keep-businesses` or `--keep-blueprints` leave what is on disk. Components you edited are backed up under `~/.nirvana/backups/packs/<pack>/<stamp>/` first. If it fails with a license error, download the pack again from squads.sh and run its setup again; that reinstalls the license. `nrv license install <pack-folder>` installs only the license.
+To update a pack, ask your agent or run `nrv update <pack-slug>`, for example `nrv update genesis-circle`. `--check` compares versions only; `--keep-clones`, `--keep-squads`, `--keep-businesses`, `--keep-blueprints` or `--keep-chiefs` leave what is on disk. Components you edited are backed up under `~/.nirvana/backups/packs/<pack>/<stamp>/` first. If it fails with a license error, download the pack again from squads.sh and run its setup again; that reinstalls the license. `nrv license install <pack-folder>` installs only the license.
 
 ## Back to stable from a beta
 

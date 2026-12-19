@@ -145,6 +145,20 @@ Every subcommand takes `--json`. Exit 0 done, 1 refused or failed, 4 wrong argum
 
 **In a pack.** A paid pack carries blueprints in `starter-pack/blueprints/<slug>/`, listed under `blueprints` in `PACK-MANIFEST.json`. The pack's setup and `nrv update <pack>` install them into the library like its squads, businesses and mind-clones: each one entering passes the gate above first (a refusal stops the whole install), nothing of it runs, a copy you changed is backed up before an update replaces it, `--keep-blueprints` leaves what is on disk, and the library's `projects.json` stays, so the projects born from a blueprint keep updating from it.
 
+### Chiefs of staff in a pack
+
+A chief of staff is who a person talks the work through with in an app such as Nirvana Desktop. A pack carries them in `starter-pack/chiefs-of-staff/<slug>/` (since 0.19.45), and its setup and `nrv update <pack>` install them into `~/chiefs-of-staff` with the pack's squads, businesses, mind-clones and blueprints. Nirvana Desktop reads that folder and shows them beside the person's own.
+
+```
+chief.yaml     schema_version: nirvana.chief/v1, slug (the folder's name), name (40 characters), version (x.y.z), description (200)
+SOUL.md        who they are and how they talk (20,000 characters)
+BRIEF.md       how they write the brief of the work (8,000; optional)
+avatar.png     their face (PNG, 4 MB; optional)
+README.md      for people (optional)
+```
+
+They are text and a picture. Any other file, a link, a secret, a text over its limit or a slug that is not the folder's name is refused, and a refusal stops the whole install before anything is written. Installing one runs nothing and gives it no tool and no permission. A copy you changed is backed up before an update replaces it, `--keep-chiefs` leaves what is on disk, `nrv uninstall <pack> --kind=pack` removes them, and `PACK-MANIFEST.json` lists them under `chiefs_of_staff`.
+
 **The rules block.** The engine's block and the blueprint's share the instruction files, and each side replaces only its own:
 
 ```markdown
@@ -209,7 +223,7 @@ Hosts and their limits: [`skills/_shared/adapters/teams.md`](../skills/_shared/a
 | `nrv baseline [--days=N] [--save]` | Snapshot system KPIs from the audit log. |
 | `nrv improver run [--days=N]` | Meta-Nirvana: mine the audit log and propose improvements. |
 | `nrv update [--check [--json]]` | Update the engine. A release install moves along its channel and never to an older or equal version: a stable engine to the newest greater stable, a prerelease to the newest greater release, prerelease or stable. `--check` names the release it would install. `NIRVANA_ENGINE_URL` / `NIRVANA_ENGINE_TARBALL` pin the source. A git checkout at `~/nirvana-os` is pulled instead (`--branch=`, `--force`, `--skip-pull`). Before installing, backs up the deployed skills under `~/.nirvana/skills-backup-<stamp>/`; on Windows, directory links are preserved as junctions, and linked dependency stores are not copied into the backup. Afterwards it checks every installed pack that has a license. `--check --json` answers on one line of JSON for a host app: `engine` (`installed`, `latest`, `newer`, `path` `release` or `git`, `whats_new` per language from the release notes, `error`) and `packs` (each with `slug`, `installed`, `latest`, `newer`, `license`, `error`); it exits 0 even when the release list is out of reach. |
-| `nrv update <pack> [--keep-clones\|--keep-squads\|--keep-businesses\|--keep-blueprints] [--check [--json]]` | Update an installed pack with its own license (`~/.nirvana-license/packs/<pack>/`, then the single `~/.nirvana-license/PROVENANCE.json`). A component you changed since the pack installed it is backed up under `~/.nirvana/backups/packs/<pack>/<stamp>/` before the overlay replaces it; `--keep-<kind>` leaves what is on disk as it is (new components still arrive). On a license error, download the pack again and run its setup. |
+| `nrv update <pack> [--keep-clones\|--keep-squads\|--keep-businesses\|--keep-blueprints\|--keep-chiefs] [--check [--json]]` | Update an installed pack with its own license (`~/.nirvana-license/packs/<pack>/`, then the single `~/.nirvana-license/PROVENANCE.json`). A component you changed since the pack installed it is backed up under `~/.nirvana/backups/packs/<pack>/<stamp>/` before the overlay replaces it; `--keep-<kind>` leaves what is on disk as it is (new components still arrive). On a license error, download the pack again and run its setup. |
 | `nrv license [status\|check\|install [<path>]\|activate] [--pack <slug>]` | Show a pack's provenance, install a `PROVENANCE.json`, activate a machine. |
 
 > `nrv validate` exits `0` admitted · `1` an error the debt baseline does not cover · `2` only warnings, under `--strict` · `64` usage error or unknown entity. The system doctor moved to `nrv doctor`; `nrv validate` with no arguments still runs it, with a deprecation notice, for one release. Kind aliases: `biz`, `clone`, `mc`. Full contract: [docs/architecture/validate-gate.md](architecture/validate-gate.md).

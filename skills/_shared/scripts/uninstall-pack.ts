@@ -6,7 +6,7 @@
  *
  * Preserves the user's WORK: run-state dirs (projects/, outputs/,
  * memory/, .squad-state, …) inside each component stay; only the pack's
- * content (squad/business/mind-clone definitions) is removed. Use --dry to preview.
+ * content (squad/business/mind-clone/blueprint/chief of staff definitions) is removed. Use --dry to preview.
  *
  *   nrv uninstall <slug> --kind=pack [--dry]
  */
@@ -14,13 +14,15 @@ import { existsSync, readFileSync, readdirSync, rmSync, unlinkSync } from "node:
 import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { claimKey, readPackClaims } from "../lib/pack-claims.ts";
+import { chiefsDir } from "../lib/chief.ts";
+import { claimKey, PACK_KINDS, readPackClaims } from "../lib/pack-claims.ts";
 import { RUN_STATE_EXCLUDES } from "../lib/run-state.ts";
 
-const HOME = homedir();
-const SQUADS_DIR = join(HOME, "squads");
-const BUSINESSES_DIR = join(HOME, "businesses");
-const DNA_DIR = join(BUSINESSES_DIR, "_library/dna");
+// Where install-content put them: the same roots, read the same way.
+const HOME = process.env.NIRVANA_HOME ?? homedir();
+const SQUADS_DIR = process.env.SQUADS_DIR ?? join(HOME, "squads");
+const BUSINESSES_DIR = process.env.BUSINESSES_DIR ?? join(HOME, "businesses");
+const DNA_DIR = process.env.DNA_LIBRARY ?? join(BUSINESSES_DIR, "_library/dna");
 const PACKS_DIR = join(HOME, ".nirvana", "packs");
 
 const args = process.argv.slice(2);
@@ -35,7 +37,7 @@ if (!existsSync(manifestPath)) {
   process.exit(1);
 }
 
-interface Manifest { squads?: Record<string, string>; businesses?: Record<string, string>; "mind-clones"?: Record<string, string>; }
+interface Manifest { squads?: Record<string, string>; businesses?: Record<string, string>; "mind-clones"?: Record<string, string>; blueprints?: Record<string, string>; "chiefs-of-staff"?: Record<string, string>; }
 const man: Manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
 
 // Preserved run-state dirs (1st segment of install-content's RUNSTATE_EXCLUDES).
@@ -43,8 +45,11 @@ const KEEP: Record<string, Set<string>> = {
   squads: new Set(RUN_STATE_EXCLUDES.squads),
   businesses: new Set(["memory", ".squad-state", ".squads-outputs", ".vercel"]),
   "mind-clones": new Set(),
+  // The list of the projects born from it, on this computer.
+  blueprints: new Set(["projects.json"]),
+  "chiefs-of-staff": new Set(),
 };
-const ROOT: Record<string, string> = { squads: SQUADS_DIR, businesses: BUSINESSES_DIR, "mind-clones": DNA_DIR };
+const ROOT: Record<string, string> = { squads: SQUADS_DIR, businesses: BUSINESSES_DIR, "mind-clones": DNA_DIR, blueprints: join(HOME, "blueprints"), "chiefs-of-staff": chiefsDir() };
 
 const tag = DRY ? "[dry] would remove" : "removed";
 let removed = 0, kept = 0, shared = 0;
@@ -54,7 +59,7 @@ let removed = 0, kept = 0, shared = 0;
 const otherClaims = readPackClaims(PACKS_DIR, slug);
 const restoreFrom = new Set<string>();
 
-for (const kind of ["squads", "businesses", "mind-clones"] as const) {
+for (const kind of PACK_KINDS) {
   const comps = man[kind] ?? {};
   const keep = KEEP[kind];
   for (const comp of Object.keys(comps)) {
@@ -104,7 +109,7 @@ for (const kind of ["squads", "businesses", "mind-clones"] as const) {
 
 if (!DRY) {
   try { unlinkSync(manifestPath); } catch { /* ignore */ }
-  const nrv = join(HOME, ".local", "bin", "nrv");
+  const nrv = join(homedir(), ".local", "bin", "nrv");
   if (existsSync(nrv)) { console.log("  re-indexing registries..."); spawnSync(nrv, ["index"], { windowsHide: true, stdio: "inherit" }); }
 }
 

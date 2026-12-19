@@ -399,7 +399,7 @@ if (chosenProfile && recordedProfile() !== chosenProfile && existsSync(join(SKIL
 }
 
 // 2. Overlay content — surface the REAL error if it fails (without it the customer is left blind).
-console.log(`[2/4] Installing pack '${slug}' content (businesses, squads, mind-clones and blueprints)...`);
+console.log(`[2/4] Installing pack '${slug}' content (businesses, squads, mind-clones, blueprints and chiefs of staff)...`);
 if (!existsSync(CONTENT)) {
   console.error(`    ✗ Content folder not found: ${CONTENT}`);
   console.error(`      The zip must be extracted IN FULL (the 'starter-pack/' folder sits next to this setup.ts).`);

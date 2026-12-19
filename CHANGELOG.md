@@ -8,7 +8,7 @@ one-line installers and pack setups consume.
 
 ## 0.19.45 — 2026-12-19
 
-A business, or a squad dispatched on its own, can ask another runtime for a piece of its work: a brand book written on Claude Code gets its images from Codex.
+A business, or a squad dispatched on its own, can ask another runtime for a piece of its work: a brand book written on Claude Code gets its images from Codex. And a pack can bring chiefs of staff.
 
 - **Within a quota of the whole work.** 10 calls, or what the brief declares in a new optional line, `Runtime calls: codex, images, up to 25`, 40 at most; 3 at the same time, 10 minutes each, 3 tries per piece. Corrections and revisions use the same balance. Four new settings hold the numbers (`execution.runtime_calls`, `runtime_calls_max`, `runtime_calls_parallel`, `runtime_call_timeout_min`).
 - **Counted before it opens, outside the run's folder.** Of two requests made together with one call left, one is refused. `nrv exec --piece "<name>"` is the command, and exit 3 is a refusal.
@@ -18,6 +18,8 @@ A business, or a squad dispatched on its own, can ask another runtime for a piec
 - **A brief that asks for what cannot be done stops first.** A runtime a work may not call (only Codex and Claude Code can be called), one that is not installed, or more calls than the maximum, before anything starts. `nrv brief check` says so too.
 - **`nrv schedule` is refused inside a running work.** It did not check who was calling, so a worker could start from the computer's timer what it may not start itself.
 - **Work in progress makes no team.** A business, whoever works for it and a runtime called for a piece get a refusal from `nrv scaffold`, the two scaffolders, `nrv blueprint new` and `nrv bot create`, with nothing written. A squad that is what the work delivers goes in the work's own folder. A squad you call by name is not refused: making squads is what some of them are for.
+- **A pack brings chiefs of staff** in `starter-pack/chiefs-of-staff/<slug>/`: a name, who they are, how they write the brief and a face. Its setup and `nrv update <pack>` install them into `~/chiefs-of-staff` with the rest, where Nirvana Desktop reads them. Only text and a picture are accepted, a secret or any other file stops the whole install, and `--keep-chiefs` leaves the ones on disk.
+- **Uninstalling a pack takes its blueprints too.** They stayed in the library. The list of the projects born from each one is kept, and the command now reads the same folders the install wrote to when `NIRVANA_HOME` is set.
 - **The media list says only what the worker reaches.** A worker on Claude Code was offered images through a server only Codex has. What belongs to another runtime is now listed as that runtime, with the command that asks it, or left out.
 
 ## 0.19.44 — 2026-12-19
