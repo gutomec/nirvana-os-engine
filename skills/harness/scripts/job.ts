@@ -32,6 +32,7 @@ import {
 } from "../../_shared/lib/job-store.ts";
 import { pidAlive } from "../lib/run-ledger.ts";
 import { endJob, jobResultFile } from "../lib/job-launch.ts";
+import { messageFolderOfJob } from "../lib/run-session.ts";
 
 const USAGE = [
   "usage: nrv job <command>",
@@ -258,7 +259,9 @@ if (cmd === "tell") {
   // command line a shell reads (a .cmd shim on Windows).
   const text = (positional.length > 2 ? positional.slice(2).join(" ") : process.env.NIRVANA_MESSAGE ?? "").trim();
   if (!text) fail(`usage: nrv job tell <id> <message...> [--brief-file <file>]  (or the message in NIRVANA_MESSAGE)`, EXIT.INVALID_ARGS);
-  if (job.status !== "running" || !job.run_dir) fail(`job tell: job ${job.id} is not running; a change to what it delivered is a revision: nrv revise ${job.project ?? "<project>"} "<change>"`, EXIT.INVALID_ARGS);
+  if (job.status !== "running") fail(`job tell: job ${job.id} is not running; a change to what it delivered is a revision: nrv revise ${job.project ?? "<project>"} "<change>"`, EXIT.INVALID_ARGS);
+  const folder = messageFolderOfJob(job);
+  if (!folder) fail(`job tell: job ${job.id} is running and has not opened its folder yet, so there is nowhere to leave the message: send it again in a few seconds`, EXIT.INVALID_ARGS);
   let brief: string | null = null;
   if (flags["brief-file"] !== undefined) {
     if (typeof flags["brief-file"] !== "string") fail("job tell: --brief-file takes the file of the rewritten brief", EXIT.INVALID_ARGS);
@@ -270,11 +273,11 @@ if (cmd === "tell") {
   const via = typeof flags.via === "string" && /^[a-z][a-z0-9-]{0,30}$/.test(flags.via) ? flags.via : "cli";
   let sent;
   try {
-    sent = sendRunMessage(job.run_dir!, { text, via, brief, job: job.id });
+    sent = sendRunMessage(folder!, { text, via, brief, job: job.id });
   } catch (e) {
     fail(`job tell: ${e instanceof RunMessageRefusal ? e.message : (e as Error).message}`, EXIT.INVALID_ARGS);
   }
-  const delivery = messageDelivery(runtimeOfJob(job));
+  const delivery = messageDelivery(runtimeOfJob({ ...job, run_dir: folder }));
   if (json) console.log(JSON.stringify({ ok: true, job_id: job.id, message: sent, delivery }));
   else {
     say(`Sent to job ${job.id}${sent!.brief ? ", with its brief rewritten: the delivery is judged by it now" : ""}.`);
