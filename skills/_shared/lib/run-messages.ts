@@ -118,10 +118,16 @@ export function sendRunMessage(
  * as it started fails the very change the person asked for, and its revision
  * rounds undo it (seen in a real run: pages rewritten about the mountains, as
  * told, were sent back to be about the sea).
+ *
+ * `until` and `since` keep only the messages sent before, or from, a moment: a
+ * revision shares the run's folder, and its own messages come after the change
+ * it was asked for.
  */
-export function currentBrief(runFolder: string | null | undefined, original: string): string {
+export function currentBrief(runFolder: string | null | undefined, original: string, when: { since?: Date; until?: Date } = {}): string {
   if (!runFolder) return original;
-  const messages = listRunMessages(runFolder);
+  const since = when.since?.toISOString();
+  const until = when.until?.toISOString();
+  const messages = listRunMessages(runFolder).filter((m) => (!since || m.sent_at >= since) && (!until || m.sent_at < until));
   if (!messages.length) return original;
   let base = original;
   let from = 0;

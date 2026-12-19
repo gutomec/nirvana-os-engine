@@ -19,6 +19,8 @@ import { codexHookHash, codexHookStateKey } from "../../_shared/lib/codex-hooks.
 import { confineToWorkspace, RUN_MESSAGES_HOOK_SCRIPT, runMessagesHooks } from "../../_shared/lib/run-workspace.ts";
 import { createJob, noteJob, openJobStore } from "../../_shared/lib/job-store.ts";
 import { makeTempRoot, removeDir } from "./helpers/temp-dirs.ts";
+import { briefWithRevisions } from "../lib/owner-revisions.ts";
+import { messageFolderOfJob } from "../lib/run-session.ts";
 import { doneWhenCriteria } from "../lib/work-brief.ts";
 
 const SKILLS = path.resolve(import.meta.dir, "..", "..");
@@ -274,5 +276,48 @@ describe("nrv job tell", () => {
     const late = spawnSync(process.execPath, [JOB, "tell", ended.id, "too", "late"], { encoding: "utf8", env: cleanEnv({ NIRVANA_JOB_DB: jobs }) });
     expect(late.status).not.toBe(0);
     expect(late.stderr).toContain("is not running");
+  });
+
+  // A revision records no run folder of its own: every message to one was refused with "is not running".
+  test("tells a running revision, in the folder of the run it goes on with", () => {
+    const cwd = temp("nrv-msg-revise-");
+    const run = path.join(cwd, "outputs", "20261218-page");
+    const squad = path.join(run, "squads", "x");
+    fs.mkdirSync(squad, { recursive: true });
+    fs.writeFileSync(path.join(squad, "session.json"), JSON.stringify({ target_slug: "x", runtime: "claude-code", session_id: "s", workspace: run }));
+    appendRunEvent(run, { type: "run.started", job: "job-first", data: { runtime: "claude-code" } });
+    const jobs = path.join(temp("nrv-msg-revise-jobs-"), "jobs.sqlite");
+    const db = store(jobs);
+    const job = createJob(db, { command: ["revise", "20261218-page", "the hero as in the picture"], cwd, pid: process.pid, project: "20261218-page" });
+    expect(messageFolderOfJob(job)).toBe(run);
+    const told = spawnSync(process.execPath, [JOB, "tell", job.id, "--json"], { encoding: "utf8", env: cleanEnv({ NIRVANA_JOB_DB: jobs, NIRVANA_MESSAGE: "The picture is in refs/hero.png: open it." }) });
+    expect(told.stderr).toBe("");
+    expect(told.status).toBe(0);
+    expect(JSON.parse(told.stdout).delivery).toMatchObject({ runtime: "claude-code", live: true });
+    expect(listRunMessages(run).map((m) => m.text)).toEqual(["The picture is in refs/hero.png: open it."]);
+  });
+
+  test("a running job with no folder yet is told so, never that it is not running", () => {
+    const cwd = temp("nrv-msg-early-");
+    const jobs = path.join(temp("nrv-msg-early-jobs-"), "jobs.sqlite");
+    const job = createJob(store(jobs), { command: ["dispatch", "--auto", "--exec"], cwd, pid: process.pid });
+    expect(messageFolderOfJob(job)).toBeNull();
+    const early = spawnSync(process.execPath, [JOB, "tell", job.id, "hello"], { encoding: "utf8", env: cleanEnv({ NIRVANA_JOB_DB: jobs }) });
+    expect(early.status).not.toBe(0);
+    expect(early.stderr).toContain("has not opened its folder yet");
+    expect(early.stderr).not.toContain("is not running");
+  });
+
+  test("a revision is judged by what its run was told, then its changes, then what it was told itself", () => {
+    const run = temp("nrv-msg-order-");
+    const started = new Date("2026-12-18T12:00:00Z");
+    sendRunMessage(run, { text: "Blue, not green." }, new Date("2026-12-18T10:00:00Z"));
+    sendRunMessage(run, { text: "Follow refs/hero.png." }, new Date("2026-12-18T12:01:00Z"));
+    const revised = briefWithRevisions(currentBrief(run, "Goal: a page", { until: started }), ["The hero as in the picture."]);
+    const judged = currentBrief(run, revised, { since: started });
+    const order = ["Goal: a page", "Blue, not green.", "The hero as in the picture.", "Follow refs/hero.png."].map((text) => judged.indexOf(text));
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(judged.split("Blue, not green.").length).toBe(2);
   });
 });

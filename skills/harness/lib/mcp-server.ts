@@ -41,6 +41,7 @@ import { messageDelivery, runtimeOfJob } from "../../_shared/lib/run-message-del
 import { connectorLabel, connectorOfTool, connectorToolPrefix } from "../../_shared/lib/bot-connectors.ts";
 import { readBot } from "../../_shared/lib/nirvana-bots.ts";
 import { pidAlive } from "./run-ledger.ts";
+import { messageFolderOfJob } from "./run-session.ts";
 import { findSkill, isSourceSpec, listCatalog, materializeCatalogSkill, materializeSourceSkill, searchRegistry } from "../../_shared/lib/skill-catalog.ts";
 import * as os from "node:os";
 import { acceptLesson, isLessonId, LESSON_LEVELS, listLessons, rejectLesson, seatLessonsFile, type LessonLevel, type LessonStatus } from "./seat-lessons.ts";
@@ -675,11 +676,13 @@ function toolJobTell(args: Record<string, unknown>): ToolResult {
   if (isResult(job)) return job;
   const text = typeof args.message === "string" ? args.message.trim() : "";
   if (!text) return toolError("message is empty: say what should change.");
-  if (job.status !== "running" || !job.run_dir) return toolError(`Job ${job.id} is not running (${jobOutcome(job).line}). A change to what it delivered is a revision: revise, with its project id.`);
+  if (job.status !== "running") return toolError(`Job ${job.id} is not running (${jobOutcome(job).line}). A change to what it delivered is a revision: revise, with its project id.`);
+  const folder = messageFolderOfJob(job);
+  if (!folder) return toolError(`Job ${job.id} is running and has not opened its folder yet, so there is nowhere to leave the message: send it again in a few seconds.`);
   const brief = typeof args.brief === "string" && args.brief.trim() ? args.brief : null;
   try {
-    const sent = sendRunMessage(job.run_dir, { text, via: "mcp", brief, job: job.id });
-    const delivery = messageDelivery(runtimeOfJob(job));
+    const sent = sendRunMessage(folder, { text, via: "mcp", brief, job: job.id });
+    const delivery = messageDelivery(runtimeOfJob({ ...job, run_dir: folder }));
     return ok(`Sent to job ${job.id}${sent.brief ? ", with its brief rewritten: the delivery is judged by it now" : ""}. ${delivery.how}`, { job: jobSummary(job), message: sent, delivery });
   } catch (e) {
     return toolError(e instanceof RunMessageRefusal ? e.message : (e as Error).message);

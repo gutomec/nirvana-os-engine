@@ -276,7 +276,8 @@ end to revise it: `nrv job tell <id> "<the change>"` (or the text in
 `NIRVANA_MESSAGE`). The worker reads it at its next step, in the session it is
 working in: Claude Code after its current tool call, Codex after its next command
 or file change, Antigravity before its next model call; on another runtime it
-does not reach the work before the end, and the command says so. When the change
+does not reach the work before the end, and the command says so. A revision under
+way takes messages the same way. When the change
 alters what is delivered or what it must prove, also pass the brief rewritten
 whole with `--brief-file <file>`: the gate judges by it, followed by the messages
 sent since. Without a new brief the messages still follow the brief the gate reads.

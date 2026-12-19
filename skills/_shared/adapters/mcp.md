@@ -57,7 +57,7 @@ That answer is not an error: the agent calls `job_wait` again with the same
 | `job_status` | Where a job is, without waiting. | `nrv job status <id>` |
 | `job_wait` | Wait up to `timeout_s` (0 to 45); progress while it waits. | `nrv job wait <id>` |
 | `job_cancel` | End the job's process tree (`taskkill /T` on Windows) and close its run in the ledger. | `nrv job cancel <id>` |
-| `job_tell` | Tell a running job a change (`message`, and `brief` rewritten whole when what is delivered or its Done when changes). The worker reads it at its next step, in its own session, on Claude Code, Codex and Antigravity; the answer says whether it reaches the work before the end. The gate judges by the brief as it stands. | `nrv job tell <id> "<change>" [--brief-file <f>]` |
+| `job_tell` | Tell a running job, a revision included, a change (`message`, and `brief` rewritten whole when what is delivered or its Done when changes). The worker reads it at its next step, in its own session, on Claude Code, Codex and Antigravity; the answer says whether it reaches the work before the end. The gate judges by the brief as it stands. | `nrv job tell <id> "<change>" [--brief-file <f>]` |
 | `job_list` | The newest jobs (`limit`, `status`). | `nrv job list` |
 | `revise` | `project` and `change`, and `seat` when the change is about what one member of the run did; a revision as a background job. | `nrv revise <project> "<change>"` |
 | `work_judge` | Judge every part of a `work` together, once, when the last has ended (`request` verbatim, `look`, `drop`); each problem goes to the session that made it. A background job. | `nrv work judge <work> --request-file <f> --detach` |

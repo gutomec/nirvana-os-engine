@@ -6,6 +6,14 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.43 — 2026-12-18
+
+A message sent to a correction under way reaches it. It was refused as if nothing were running.
+
+- **`nrv job tell` works on a revision.** A revision goes on in the folder of the run it corrects and recorded none of its own, so both the command and the MCP `job_tell` answered "is not running" while its worker was writing. The folder is now found by the run's session, and the worker reads the message at its next step, as in a first run.
+- **The final check counts it.** A revision was judged by the brief and the changes asked after the run ended. It is now judged by the brief, what the run was told while it worked, the changes asked since, and what the revision itself was told, in that order.
+- **A job that has just started says so.** Before a run has opened its folder, the answer is to send the message again in a few seconds, and no longer that the job is not running.
+
 ## 0.19.42 — 2026-12-18
 
 Every skill the work needs reaches the agent that does it, whole and by path, on any runtime. The engine used to cut the list short, and a revision could only use what the first run had.

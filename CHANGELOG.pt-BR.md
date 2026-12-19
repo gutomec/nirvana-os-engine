@@ -6,6 +6,14 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.43 — 2026-12-18
+
+Um recado mandado a uma correção em andamento chega até ela. Ele era recusado como se nada estivesse rodando.
+
+- **`nrv job tell` funciona em uma revisão.** Uma revisão continua na pasta da execução que ela corrige e não registrava pasta própria, então tanto o comando quanto o `job_tell` do MCP respondiam "is not running" enquanto o agente escrevia. A pasta agora é encontrada pela sessão da execução, e o agente lê o recado no próximo passo, como em uma primeira execução.
+- **A verificação final considera o recado.** Uma revisão era julgada pelo brief e pelas mudanças pedidas depois que a execução terminou. Agora é julgada pelo brief, pelo que a execução recebeu enquanto trabalhava, pelas mudanças pedidas desde então e pelo que a própria revisão recebeu, nessa ordem.
+- **Um trabalho que acabou de começar diz isso.** Antes de a execução abrir a pasta dela, a resposta é mandar o recado de novo em alguns segundos, e não mais que o trabalho não está rodando.
+
 ## 0.19.42 — 2026-12-18
 
 Toda skill de que o trabalho precisa chega ao agente que o faz, inteira e pelo caminho, em qualquer runtime. O engine encurtava a lista, e uma revisão só podia usar o que a primeira execução tinha.
