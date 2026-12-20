@@ -15,9 +15,9 @@ process.env.NIRVANA_JOB_DB = path.join(root, "jobs.db");
 const { checkAddress, checkBind, loadDoor, nameProjects, newDoor, newKey, readActivity, saveDoor } = await import("../lib/cloud/store.ts");
 const { agentsOfRedirect } = await import("../lib/cloud/signin.ts");
 const { DoorServer, listen } = await import("../lib/cloud/server.ts");
-const { approveWork, listWorks, readWork, tidyWorks } = await import("../lib/cloud/works.ts");
+const { approveWork, listWorks, readWork, tidyWorks, withJobs } = await import("../lib/cloud/works.ts");
 const { DOOR_TOOLS } = await import("../lib/cloud/tools.ts");
-const { createJob, finishJob, newJobId, noteJob, openJobStore } = await import("../../_shared/lib/job-store.ts");
+const { createJob, finishJob, newJobId, noteJob } = await import("../../_shared/lib/job-store.ts");
 const { askQuestion, readAnswer } = await import("../../_shared/lib/run-questions.ts");
 
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -36,11 +36,12 @@ for (const folder of Object.values(projects)) fs.mkdirSync(folder, { recursive: 
 const start = (what: any) => {
   started.push(what);
   const id = newJobId();
-  const db = openJobStore();
-  createJob(db, { id, command: ["dispatch"], cwd: what.project, pid: process.pid, detached: true });
   const run = path.join(dir, `run-${id}`);
   fs.mkdirSync(path.join(run, "out"), { recursive: true });
-  noteJob(db, id, { project: `run-${id}`, run_dir: run, outputs_dir: path.join(run, "out") });
+  withJobs((db) => {
+    createJob(db, { id, command: ["dispatch"], cwd: what.project, pid: process.pid, detached: true });
+    noteJob(db, id, { project: `run-${id}`, run_dir: run, outputs_dir: path.join(run, "out") });
+  });
   return { ok: true as const, job: id };
 };
 const runOf = (job: string) => path.join(dir, `run-${job}`);
@@ -308,7 +309,7 @@ describe("what an agent may do", () => {
 
   test("the daily limit holds, changes included, and opens again a day later", async () => {
     const first = await startWork("mine");
-    finishJob(openJobStore(), jobsOf(first)[0]!, { exit_code: 0, state: "delivered" });
+    withJobs((db) => finishJob(db, jobsOf(first)[0]!, { exit_code: 0, state: "delivered" }));
     expect((await call("mine", "work_change", { id: first, change: "a shorter title" })).refused).toBe(false);
     const third = await call("mine", "work_start", { brief: `${BRIEF} Again.` });
     expect(third.refused).toBe(true);
@@ -376,7 +377,7 @@ describe("what an agent may do", () => {
     fs.writeFileSync(path.join(out, "page.md"), `# Spring\n${"a".repeat(100_050)}`);
     fs.writeFileSync(path.join(out, "_STATUS.json"), JSON.stringify({ state: "delivered", gate: "not_assessed" }));
     fs.writeFileSync(path.join(projects.site, ".env"), "TOKEN=1234567890abcdef");
-    finishJob(openJobStore(), job, { exit_code: 0, state: "delivered" });
+    withJobs((db) => finishJob(db, job, { exit_code: 0, state: "delivered" }));
     const told = (await call("muse", "work_result", { id: work })).text;
     expect(told).toContain("One page, ready.");
     expect(told).toContain("- page.md");
@@ -418,7 +419,7 @@ describe("what an agent may do", () => {
     const job = jobsOf(work)[0]!;
     expect((await call("muse", "work_change", { id: work, change: "use the blue logo" })).text).toContain("Told to the running work");
     expect(started).toHaveLength(1);
-    finishJob(openJobStore(), job, { exit_code: 0, state: "delivered" });
+    withJobs((db) => finishJob(db, job, { exit_code: 0, state: "delivered" }));
     expect((await call("muse", "work_change", { id: work, change: "--exec=codex a shorter title" })).refused).toBe(false);
     expect(started[1]).toMatchObject({ project: projects.site, runId: `run-${job}`, step: { kind: "change" } });
     expect(jobsOf(work)).toHaveLength(2);
@@ -429,9 +430,10 @@ describe("what an agent may do", () => {
     fs.writeFileSync(log, `error: no squad "nope" in ${projects.site}/.nirvana/squads\n`);
     door = new DoorServer({ dir, tools: { earlyMs: 0, start: (what: any) => {
       const id = newJobId();
-      const db = openJobStore();
-      createJob(db, { id, command: ["dispatch"], cwd: what.project, detached: true, log_file: log });
-      finishJob(db, id, { exit_code: 4, state: "failed" });
+      withJobs((db) => {
+        createJob(db, { id, command: ["dispatch"], cwd: what.project, detached: true, log_file: log });
+        finishJob(db, id, { exit_code: 4, state: "failed" });
+      });
       return { ok: true as const, job: id };
     } } });
     const answer = await call("muse", "work_start", { brief: BRIEF, target: "squad:nope" });
@@ -443,7 +445,7 @@ describe("what an agent may do", () => {
   test("a work from long ago is forgotten when the door opens; a newer one and the others' files stay", async () => {
     const old = await startWork("muse");
     const recent = await startWork("muse", { brief: `${BRIEF} Newer.` });
-    finishJob(openJobStore(), jobsOf(old)[0]!, { exit_code: 0, state: "delivered" });
+    withJobs((db) => finishJob(db, jobsOf(old)[0]!, { exit_code: 0, state: "delivered" }));
     const file = path.join(dir, "works", `${old}.json`);
     const kept = JSON.parse(fs.readFileSync(file, "utf8"));
     kept.jobs[0].at = new Date(Date.now() - 91 * 24 * 3600_000).toISOString();

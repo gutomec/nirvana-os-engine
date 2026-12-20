@@ -12,6 +12,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { randomBytes } from "node:crypto";
 import { childEnvFor } from "../../../_shared/lib/child-env.ts";
+import type { Database } from "bun:sqlite";
 import { getJob, newJobId, openJobStore, refreshJob, type Job } from "../../../_shared/lib/job-store.ts";
 import { startDetachedJob } from "../job-launch.ts";
 import { pidAlive } from "../run-ledger.ts";
@@ -108,32 +109,41 @@ export function approveWork(work: Work, dir: string = cloudDir(), start: Starter
   return run(rest, waiting!.step, waiting!.budget_usd, dir, start);
 }
 
+/** The jobs of this computer, for as long as `use` takes: the door stays open for months, and holds no file meanwhile. */
+export function withJobs<T>(use: (db: Database) => T): T {
+  const db = openJobStore();
+  try { return use(db); } finally { db.close(); }
+}
+
 export const jobOf = (work: Work): Job | null => {
   const last = work.jobs[work.jobs.length - 1];
   if (!last) return null;
-  const db = openJobStore();
-  const job = getJob(db, last.id);
-  return job ? refreshJob(db, job, pidAlive) : null;
+  return withJobs((db) => {
+    const job = getJob(db, last.id);
+    return job ? refreshJob(db, job, pidAlive) : null;
+  });
 };
 
 /** The run a change goes to: the one the newest job with a run worked in. */
 export function runIdOf(work: Pick<Work, "jobs">): string | null {
-  const db = openJobStore();
-  for (const { id } of [...work.jobs].reverse()) {
-    const run = getJob(db, id)?.project;
-    if (run) return run;
-  }
-  return null;
+  return withJobs((db) => {
+    for (const { id } of [...work.jobs].reverse()) {
+      const run = getJob(db, id)?.project;
+      if (run) return run;
+    }
+    return null;
+  });
 }
 
 /** The folder of the delivery, the newest job's that has one. */
 export function outputsOf(work: Pick<Work, "jobs">): string | null {
-  const db = openJobStore();
-  for (const { id } of [...work.jobs].reverse()) {
-    const folder = getJob(db, id)?.outputs_dir;
-    if (folder && fs.existsSync(folder)) return folder;
-  }
-  return null;
+  return withJobs((db) => {
+    for (const { id } of [...work.jobs].reverse()) {
+      const folder = getJob(db, id)?.outputs_dir;
+      if (folder && fs.existsSync(folder)) return folder;
+    }
+    return null;
+  });
 }
 
 /** What the agent may not do now, in words for it; null when it may start one more. */
@@ -171,10 +181,10 @@ export const startJob: Starter = ({ step, project, runId, budgetUsd, dir }) => {
     script = path.join(SCRIPTS, "revise.ts");
     args = [runId, step.change.replace(/^[-\s]+/, ""), ...budget];
   }
-  const started = startDetachedJob(openJobStore(), {
+  const started = withJobs((db) => startDetachedJob(db, {
     id, script, args, command: [step.kind === "start" ? "dispatch" : "revise", ...args], cwd: project,
     env: childEnvFor(process.env, { mode: "declared", runtime: null }),
-  });
+  }));
   return started.ok ? { ok: true, job: started.job.id } : { ok: false, error: started.error };
 };
 

@@ -13,7 +13,12 @@ import { describeWhen } from "../lib/schedule-time.ts";
 import { fireSchedule, tick } from "../../harness/lib/schedule-fire.ts";
 
 const roots: string[] = [];
-afterEach(() => { while (roots.length) fs.rmSync(roots.pop()!, { recursive: true, force: true }); });
+const stores: Database[] = [];
+// Closed before the rm: Windows refuses to delete a folder holding an open SQLite file (EBUSY).
+afterEach(() => {
+  while (stores.length) stores.pop()!.close();
+  while (roots.length) fs.rmSync(roots.pop()!, { recursive: true, force: true });
+});
 
 const ACTION = { kind: "dispatch", target: { kind: "agent-x" }, brief: "Read the contract and list its risks." } as const;
 
@@ -23,7 +28,7 @@ function world(init: { files?: string; daily?: number; before?: string[] } = {})
   fs.mkdirSync(project); fs.mkdirSync(inbox);
   const put = (name: string, text = "a file") => fs.writeFileSync(path.join(inbox, name), text);
   for (const name of init.before ?? []) put(name);
-  const db = prepareSchedules(openJobStore(path.join(root, "jobs.sqlite")));
+  const db = prepareSchedules(openJobStore(path.join(root, "jobs.sqlite"))); stores.push(db);
   let now = new Date("2026-12-20T12:00:00Z");
   const schedule = createSchedule(db, { when: { kind: "folder", folder: inbox, files: init.files, daily: init.daily }, action: { ...ACTION }, cwd: project, now });
   const started: string[][] = [];
@@ -37,10 +42,10 @@ function world(init: { files?: string; daily?: number; before?: string[] } = {})
     return { ok: true as const, job: id };
   };
   const end = (id = `j-20261220-120000-${String(n).padStart(6, "0")}`) => db.query("UPDATE jobs SET status = 'finished', ended_at = ? WHERE id = ?").run(now.toISOString(), id);
-  /** The timer, a minute later each time. */
-  const minutes = (count: number, finish = true) => {
-    for (let i = 0; i < count; i++) {
-      now = new Date(now.getTime() + 60_000);
+  /** The timer, a minute later each time, or `apart` minutes. */
+  const minutes = (count: number, finish = true, apart = 1) => {
+    for (let i = 0; i < count; i += apart) {
+      now = new Date(now.getTime() + apart * 60_000);
       const before = n;
       tick(db, { now, launch });
       if (finish && n > before) end();
@@ -118,7 +123,7 @@ describe("a schedule that watches a folder", () => {
     expect(fires.filter(f => f.outcome === "skipped").length).toBe(1);
     expect(fires[0]!.detail).toContain("its limit: the files wait");
     expect(w.look().waiting).toBe(9);
-    w.minutes(24 * 60);
+    w.minutes(24 * 60, true, 10);
     expect(w.started.length).toBe(4);
     expect(w.started.at(-1)!.length).toBe(9);
   });

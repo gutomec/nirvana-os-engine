@@ -19,10 +19,13 @@ function run() {
   const runDir = path.join(root, "squads", "maker");
   const out = path.join(root, "deliverables");
   fs.mkdirSync(runDir, { recursive: true });
+  let tick = 1_800_000_000;
   const write = (name: string, text: string) => {
     const file = path.join(out, ...name.split("/"));
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, text);
+    // Each write at a time of its own, as corrections are: two in one tick, of one size, would read as no change.
+    fs.utimesSync(file, ++tick, tick);
   };
   const read = (name: string) => { try { return fs.readFileSync(path.join(out, ...name.split("/")), "utf8"); } catch { return null; } };
   const keep = (change: string, workDirs: string[] = []) => keepVersion({ runDir, outputsRoot: out, snapshot: snapshotFiles([out, ...workDirs], { skip: [root] }), before: "revision", change });

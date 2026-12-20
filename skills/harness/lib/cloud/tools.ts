@@ -12,14 +12,14 @@ import { spawn } from "node:child_process";
 import { pendingQuestions, answerQuestion, readQuestion } from "../../../_shared/lib/run-questions.ts";
 import { messageDelivery, runtimeOfJob } from "../../../_shared/lib/run-message-delivery.ts";
 import { RunMessageRefusal, sendRunMessage } from "../../../_shared/lib/run-messages.ts";
-import { openJobStore, type Job } from "../../../_shared/lib/job-store.ts";
+import type { Job } from "../../../_shared/lib/job-store.ts";
 import { endJob } from "../job-launch.ts";
 import type { CallContext, ToolDef, ToolResult } from "../mcp-server.ts";
 import { messageFolderOfJob } from "../run-session.ts";
 import { listArtifacts, resolveArtifact } from "../serve/artifacts.ts";
 import { redactForClient } from "../serve/runs.ts";
 import { noteActivity, type DoorAgent, type DoorProject } from "./store.ts";
-import { askWork, changeWork, jobOf, limitOf, listWorks, outputsOf, readWork, runIdOf, withdrawWork, WORK_ID_RE, type Starter, type Work } from "./works.ts";
+import { askWork, changeWork, jobOf, limitOf, listWorks, outputsOf, readWork, runIdOf, withdrawWork, withJobs, WORK_ID_RE, type Starter, type Work } from "./works.ts";
 
 export const WAIT_MAX_S = 45;
 const TEXT_MAX = 100_000;
@@ -347,7 +347,7 @@ export async function callDoorTool(agent: DoorAgent, name: string, args: Record<
         if (work.waiting) return say(withdrawWork(work, dir) ? "It is withdrawn: nothing will run." : "Somebody settled it a moment ago: work_status says how.", true, work.id);
         const job = jobOf(work);
         if (job?.status !== "running") return say(`It is not running (${stateOf(work, job)}); there is nothing to stop.`);
-        endJob(openJobStore(), job);
+        withJobs((db) => endJob(db, job));
         return say("It is stopped. Files it already wrote stay on the server.", true, work.id);
       }
       case "work_list": {
