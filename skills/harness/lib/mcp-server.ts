@@ -82,7 +82,7 @@ export const SERVER_INSTRUCTIONS = [
 
 // ── tools ────────────────────────────────────────────────────────────
 
-interface ToolDef {
+export interface ToolDef {
   name: string;
   title: string;
   description: string;
@@ -307,7 +307,7 @@ export const PERMISSION_TOOL: ToolDef = {
 /** The tools this server offers: a bot's runtime also gets the permission tool. */
 export const listedTools = (): ToolDef[] => (botCaller() ? [...TOOLS, PERMISSION_TOOL] : TOOLS);
 
-interface ToolResult { content: Array<{ type: "text"; text: string }>; structuredContent?: Record<string, unknown>; isError?: boolean }
+export interface ToolResult { content: Array<{ type: "text"; text: string }>; structuredContent?: Record<string, unknown>; isError?: boolean }
 
 const ok = (text: string, structured?: Record<string, unknown>): ToolResult => ({ content: [{ type: "text", text }], ...(structured ? { structuredContent: structured } : {}) });
 const toolError = (text: string, structured?: Record<string, unknown>): ToolResult => ({ ...ok(text, structured), isError: true });
@@ -805,6 +805,14 @@ export interface ServerOptions {
   write?: (line: string) => void;
   cwd?: string;
   log?: (line: string) => void;
+  /** The tools of another door to the engine (lib/cloud), in place of the ones a host on this computer gets. */
+  door?: {
+    tools: ToolDef[];
+    call: (name: string, args: Record<string, unknown>, ctx: CallContext) => Promise<ToolResult>;
+    instructions: string;
+    /** Handshake versions answered with the one the client asked for, besides this server's own. */
+    legacyVersions?: readonly string[];
+  };
 }
 
 /** The protocol state of one stdio connection. `handleLine` takes one line of
@@ -813,6 +821,7 @@ export class McpServer {
   private write: (line: string) => void;
   private log: (line: string) => void;
   private cwd: string;
+  private door: ServerOptions["door"];
   private inflight = new Map<string, AbortController>();
   private pending = new Set<Promise<void>>();
   /** The legacy version an `initialize` negotiated, if one did. */
@@ -823,7 +832,10 @@ export class McpServer {
     this.write = opts.write ?? ((line) => { process.stdout.write(line + "\n"); });
     this.log = opts.log ?? ((line) => { process.stderr.write(`[nrv mcp] ${line}\n`); });
     this.cwd = opts.cwd ?? process.cwd();
+    this.door = opts.door;
   }
+
+  private tools(): ToolDef[] { return this.door?.tools ?? listedTools(); }
 
   private send(msg: Record<string, unknown>): void { this.write(JSON.stringify({ jsonrpc: "2.0", ...msg })); }
   private reply(id: Id, result: unknown): void { this.send({ id, result }); }
@@ -880,27 +892,28 @@ export class McpServer {
         // initialize is the legacy era. The legacy version this server speaks is
         // 2025-11-25; asked for another, it answers with that one (the client
         // decides whether it can go on), as the legacy lifecycle prescribes.
-        this.legacyVersion = PROTOCOL_LEGACY;
-        if (asked && asked !== PROTOCOL_LEGACY) this.log(`initialize asked for ${asked}; answering ${PROTOCOL_LEGACY}`);
-        this.reply(id, { protocolVersion: PROTOCOL_LEGACY, capabilities: { tools: { listChanged: false } }, serverInfo: this.serverInfo, instructions: SERVER_INSTRUCTIONS });
+        const version = this.door?.legacyVersions?.includes(asked) ? asked : PROTOCOL_LEGACY;
+        this.legacyVersion = version;
+        if (asked && asked !== version) this.log(`initialize asked for ${asked}; answering ${version}`);
+        this.reply(id, { protocolVersion: version, capabilities: { tools: { listChanged: false } }, serverInfo: this.serverInfo, instructions: this.door?.instructions ?? SERVER_INSTRUCTIONS });
         return;
       }
       case "server/discover":
         this.reply(id, {
           resultType: "complete", supportedVersions: SUPPORTED_VERSIONS, capabilities: { tools: {} },
-          _meta: { [META_SERVER_INFO]: this.serverInfo }, instructions: SERVER_INSTRUCTIONS, ttlMs: 3_600_000, cacheScope: "private",
+          _meta: { [META_SERVER_INFO]: this.serverInfo }, instructions: this.door?.instructions ?? SERVER_INSTRUCTIONS, ttlMs: 3_600_000, cacheScope: "private",
         });
         return;
       case "ping":
         this.reply(id, complete({}));
         return;
       case "tools/list":
-        this.reply(id, complete({ tools: listedTools(), ...(modern ? { ttlMs: 3_600_000, cacheScope: "private" } : {}) }));
+        this.reply(id, complete({ tools: this.tools(), ...(modern ? { ttlMs: 3_600_000, cacheScope: "private" } : {}) }));
         return;
       case "tools/call": {
         const name = typeof params?.name === "string" ? params.name : "";
-        if (!listedTools().some((t) => t.name === name)) {
-          this.fail(id, { code: -32602, message: `Unknown tool "${name}". tools/list names them: ${listedTools().map((t) => t.name).join(", ")}` });
+        if (!this.tools().some((t) => t.name === name)) {
+          this.fail(id, { code: -32602, message: `Unknown tool "${name}". tools/list names them: ${this.tools().map((t) => t.name).join(", ")}` });
           return;
         }
         const args = params?.arguments && typeof params.arguments === "object" && !Array.isArray(params.arguments) ? params.arguments : {};
@@ -919,7 +932,7 @@ export class McpServer {
         };
         try {
           let result: ToolResult;
-          try { result = await callTool(name, args, ctx); }
+          try { result = await (this.door?.call ?? callTool)(name, args, ctx); }
           catch (e) {
             if (e instanceof CallCancelled) throw e;
             this.log(`${name}: ${(e as Error)?.stack ?? e}`);

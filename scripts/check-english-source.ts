@@ -61,6 +61,9 @@ const FILE_ALLOWLIST = new Set<string>([
   // Contributor agreement governed by Brazilian law: its Portuguese section is
   // the jurisdiction's language (the local-legislation exception).
   "CLA.md",
+  // The sign-in page of `nrv cloud`, read in a browser by the person: its words
+  // in English, Portuguese and Spanish, side by side.
+  "skills/harness/lib/cloud/page.ts",
 ]);
 
 function isAllowedPath(rel: string): boolean {

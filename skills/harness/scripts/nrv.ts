@@ -125,6 +125,7 @@ switch (cmd) {
   case "skill": case "skills": runScript(join(H, "skill.ts"), rest);
   case "schedule": case "schedules": runScript(join(H, "schedule.ts"), rest);
   case "mcp": runScript(join(H, "mcp.ts"), rest);
+  case "cloud": runScript(join(H, "cloud.ts"), rest);
   case "hosts": case "host": runScript(join(H, "hosts.ts"), rest);
   case "multi-target": case "mt": runScript(join(H, "multi-target.ts"), rest);
   case "supervisor": runScript(join(H, "supervisor.ts"), rest);
