@@ -502,7 +502,8 @@ async function launchJob(kind: "dispatch" | "revise" | "work", script: string, a
   if (ended && ended.state === "no_changes_applied") {
     return toolError([`The ${kind} ended without changing any file (${jobOutcome(ended).line}).`, describeJob(ended)].join("\n"), jobSummary(ended));
   }
-  if (ended && !(ended.status === "finished" && ended.exit_code === 0)) {
+  // Held by the gate is work done and held, not work that never started.
+  if (ended && !(ended.status === "finished" && (ended.exit_code === 0 || ended.state === "withheld"))) {
     return toolError([`The ${kind} stopped before it got to work (${jobOutcome(ended).line}).`, describeJob(ended), "Fix what the output says and call it again."].join("\n"), jobSummary(ended));
   }
   const job = ended ?? getJob(db, started.job.id)!;

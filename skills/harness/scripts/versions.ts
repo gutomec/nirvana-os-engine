@@ -84,7 +84,7 @@ if (!action) {
     if (!d.versions.length) continue;
     console.log(`${d.worker} (${d.outputs_root})`);
     for (const v of d.versions) {
-      const what = v.before === "restore" ? `before going back to version ${v.restored}` : `before: "${v.change}"`;
+      const what = v.before === "restore" ? `before going back to version ${v.restored}` : `before: "${v.change.length > 160 ? `${v.change.slice(0, 159).trimEnd()}…` : v.change}"`;
       console.log(`  ${String(v.n).padStart(2)}  ${v.at.slice(0, 16).replace("T", " ")}  ${what}`);
       const names = v.changes.map((c) => `${c.path}${c.what === "changed" ? "" : ` (${c.what})`}`);
       console.log(`      then changed: ${names.length ? `${names.slice(0, 6).join(", ")}${names.length > 6 ? ` and ${names.length - 6} more` : ""}` : "nothing"}`);

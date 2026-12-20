@@ -25,7 +25,7 @@ export const VERSIONS_DIR = "_versions";
 export const MAX_VERSIONS = 30;
 /** Free space a copy never eats into, where the disk cannot clone. */
 const SPACE_LEFT = 1024 ** 3;
-const CHANGE_MAX = 400;
+const CHANGE_MAX = 2_000;
 
 /** What came right after the version: the person's change, a correction of the check on the whole work, or going back to another version. */
 export type VersionBefore = "revision" | "correction" | "restore";
