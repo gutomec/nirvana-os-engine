@@ -145,7 +145,9 @@ engine, and this file is the door to it.
 A correction, a new version or a follow-up on work already dispatched in this
 project goes back to the same worker, never a new dispatch: `nrv revise
 <project> "<change>"` (`nrv revise --last [<business|squad>] "<change>"` for the
-newest run). It continues the worker's own session.
+newest run). It continues the worker's own session. `nrv versions <project>` lists
+the delivery as it was before each correction, and `nrv versions <project> restore
+<n>` brings one back when the user asks for it.
 
 Dispatch needs one agent CLI on PATH (`claude`, `codex`, `agy`, `pi`,
 `kimi`, `grok`, `qwen`, `opencode`, `muse`). With none, Nirvana still answers discovery

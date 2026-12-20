@@ -9,7 +9,7 @@ import * as path from "node:path";
 import { spawnSync } from "node:child_process";
 import { recordRevision } from "../lib/owner-revisions.ts";
 import { corrections, correctionsState, digestLessons, digestPrompt, keepRules, MAX_RULES } from "../lib/lesson-digest.ts";
-import { acceptLesson, EVERY_ENTITY, forgetLesson, listLessons, proposeLessons, readLesson, rejectLesson, seatLessonsFile, seatLessonsSection } from "../lib/seat-lessons.ts";
+import { acceptLesson, EVERY_ENTITY, forgetLesson, listLessons, proposeLessons, readLesson, rejectLesson, saveDistilled, seatLessonsFile, seatLessonsSection } from "../lib/seat-lessons.ts";
 import { writeFakeCli } from "./helpers/fake-cli.ts";
 import { spawnBudgetMs } from "./helpers/test-budgets.ts";
 
@@ -161,6 +161,12 @@ describe("what the person decides", () => {
     expect([seatLessonsSection("films"), listLessons({ entity: "guides", status: "accepted" }).length]).toEqual(["", 1]);
     rejectLesson(both.id);
     for (const entity of ["books", "guides"]) expect([seatLessonsSection(entity), fs.existsSync(seatLessonsFile(entity, "_all"))]).toEqual(["", false]);
+  });
+
+  test("twenty lessons of one business reach its works, and the oldest gives way to the next", () => {
+    for (let i = 0; i < 21; i++) acceptLesson(saveDistilled({ entity: "acme", entity_kind: "business", rule: `Rule ${"abcdefghijklmnopqrstu"[i]} of the twenty-one`, why: "w", invalidated_when: "i", trace_id: "t", date: `2026-12-${String(i + 1).padStart(2, "0")}`, sources: [], works: 2 }).id);
+    const section = seatLessonsSection("acme");
+    expect([section.match(/^- every seat/gm)!.length, section.includes("Rule a "), section.includes("Rule u ")]).toEqual([20, false, true]);
   });
 
   test("refused, it is told to the next digest and not proposed again", async () => {

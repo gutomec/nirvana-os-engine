@@ -40,8 +40,10 @@ export const WHOLE_ENTITY_SEAT = "_all";
 export const EVERY_ENTITY = "_all";
 /** How many lessons per seat, and how long a rule, the prompt carries. */
 export const MAX_LESSONS_PER_SEAT = 8;
+/** The ones for every seat: a digest files all of an entity's lessons there. */
+export const MAX_LESSONS_FOR_ALL_SEATS = 20;
 export const MAX_RULE_CHARS = 300;
-const MAX_SECTION_CHARS = 6000;
+const MAX_SECTION_CHARS = 24_000;
 
 export interface SeatLesson {
   id: string;
@@ -364,7 +366,8 @@ export function readSeatLessons(entity: string, seat: string, root = seatLessons
  * The prompt section with the accepted lessons of an entity's seats, or "",
  * after the ones for every business and squad.
  * `seats` limits it to those seats (the whole-entity seat always comes along).
- * Bounded: at most MAX_LESSONS_PER_SEAT per seat, the newest, and
+ * Bounded: at most MAX_LESSONS_PER_SEAT per seat (MAX_LESSONS_FOR_ALL_SEATS
+ * for the ones of every seat), the newest, and
  * MAX_SECTION_CHARS in all. Never throws: a layer it cannot read adds nothing.
  */
 export function seatLessonsSection(entity: string, seats: string[] | null = null, root = seatLessonsRoot()): string {
@@ -378,7 +381,7 @@ export function seatLessonsSection(entity: string, seats: string[] | null = null
     let size = 0;
     const files = [...(entity === EVERY_ENTITY ? [] : [{ of: EVERY_ENTITY, seat: WHOLE_ENTITY_SEAT }]), ...names.map((seat) => ({ of: entity, seat }))];
     for (const { of, seat } of files) {
-      for (const l of readSeatLessons(of, seat, root).slice(-MAX_LESSONS_PER_SEAT)) {
+      for (const l of readSeatLessons(of, seat, root).slice(seat === WHOLE_ENTITY_SEAT ? -MAX_LESSONS_FOR_ALL_SEATS : -MAX_LESSONS_PER_SEAT)) {
         const who = seat === WHOLE_ENTITY_SEAT ? "every seat" : `\`${seat}\``;
         const line = `- ${who} (${l.level || "class"}): ${cap(l.rule, MAX_RULE_CHARS)} Why: ${l.why || "inferred"}. Invalidated when: ${l.invalidated_when || "a brief asks for the opposite"}.`;
         if (size + line.length > MAX_SECTION_CHARS) break;
