@@ -111,6 +111,7 @@ A brief's `Session: continue <project>` line is the same as `nrv dispatch --cont
 | `nrv find "<query>"` | Dry-run capability discovery. |
 | `nrv search "<query>" [--kind=business\|squad\|mind-clone]` | Keyword + BM25 search across your libraries. |
 | `nrv link <squad\|business\|mind-clone> <slug>...` | In a project that sees only its own library, use items of the computer's by links: one copy, so every update reaches the project. A business brings the mind-clones and squads it works with (`--alone` leaves them out). `--remove` takes links out and never the item; nothing of the project's own is written over. Alone, it says what is linked; `--list --json` has every item and how it stands here. |
+| `nrv link <folder>... [--outside]` | The squad, the business or the mind-clone a folder holds, named by the folder's path (absolute, or starting with `./`, `../` or `~`; since 0.19.47). One of the computer's library is linked as its name would be. One kept anywhere else is linked only with `--outside`, because what it holds runs with your permissions: into the project's own library when the project has one (`project`, `merge`), into the computer's when that is the one the project sees. `nrv link <kind> <slug> --remove` takes the link out and leaves the folder. |
 | `nrv list-businesses` / `nrv list-squads` / `nrv list-clones` | List what's in your libraries (`--format=table\|json`). |
 | `nrv inspect-clone <slug> [--commands\|--dna]` | Inspect a single specialist. |
 

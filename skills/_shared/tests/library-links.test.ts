@@ -173,6 +173,76 @@ describe("nrv link", () => {
     fs.rmSync(path.join(library.squads, "left-us"), { recursive: true });
   }, 60_000);
 
+  test("a folder of the library is linked by its path, and a business brings what it works with", () => {
+    const dir = project();
+    expect(names(link(dir, path.join(library.squads, "brand-kit")).linked)).toEqual(["squad:brand-kit"]);
+    expect(names(link(dir, "~/squads/brand-kit").already)).toEqual(["squad:brand-kit"]);
+    expect(names(link(dir, path.join(library.businesses, "small-shop")).linked)).toEqual(["business:small-shop", "mind-clone:ann-writer", "mind-clone:bob-editor", "squad:month-close"]);
+    // The app names the folders in the environment, where no shell reads them.
+    const other = project();
+    const r = run(LINK, other, ["--json"], { NIRVANA_LINK_FOLDERS: JSON.stringify([path.join(library.squads, "brand-kit"), "not-absolute"]) });
+    expect(names(JSON.parse(r.stdout).linked)).toEqual(["squad:brand-kit"]);
+  }, 60_000);
+
+  test("a folder kept elsewhere waits for --outside, works from there, and is listed and taken out as any link", () => {
+    const away = path.join(root, "my work & más");
+    squad(away, "tide-table", "3.0.0");
+    clone(away, "dora-diver");
+    write(path.join(away, "reef-office", "business.yaml"), "name: reef-office\nversion: 1.0.0\ndescription: Runs a reef.\nsquads_preferred: [month-close]\n");
+    write(path.join(away, "reef-office", "employees", "guide.md"), "---\nname: guide\nassigned_mind_clones: [ann-writer]\n---\n");
+    const dir = project();
+    const asks = link(dir, path.join(away, "tide-table"), path.join(away, "reef-office"));
+    expect([asks.status, asks.ok, asks.linked, names(asks.outside)]).toEqual([1, false, [], ["business:reef-office", "squad:tide-table"]]);
+    expect(asks.outside.find((x: any) => x.kind === "squad").dir).toBe(path.join(away, "tide-table"));
+    expect(fs.existsSync(path.join(dir, ".nirvana", "squads"))).toBe(false);
+    const r = link(dir, path.join(away, "tide-table"), path.join(away, "reef-office"), path.join(away, "dora-diver"), "--outside");
+    expect([r.status, names(r.linked)]).toEqual([0, ["business:reef-office", "mind-clone:ann-writer", "mind-clone:dora-diver", "squad:month-close", "squad:tide-table"]]);
+    const squads = JSON.parse(fs.readFileSync(path.join(dir, ".nirvana", ".squads-registry.json"), "utf8")).squads;
+    expect(squads["tide-table"].manifest_path).toBe(path.join(away, "tide-table", "squad.yaml"));
+    const listed = entry(dir, "squad", "tide-table");
+    expect([listed.state, listed.outside, listed.dir]).toEqual(["linked", true, path.join(away, "tide-table")]);
+    expect(entry(dir, "squad", "month-close").outside).toBeUndefined();
+    expect(names(link(dir, "squad:tide-table", "--remove").removed)).toEqual(["squad:tide-table"]);
+    expect(fs.existsSync(path.join(away, "tide-table", "squad.yaml"))).toBe(true);
+  }, 60_000);
+
+  test("in a project that sees the computer's library, a folder kept elsewhere joins that library, and leaves it by its link", () => {
+    const away = path.join(root, "away-two");
+    squad(away, "kite-line");
+    squad(away, "brand-kit", "9.9.9");
+    const dir = project("global");
+    expect(names(link(dir, path.join(library.squads, "brand-kit")).already)).toEqual(["squad:brand-kit"]);
+    const r = link(dir, path.join(away, "kite-line"), path.join(away, "brand-kit"), "--outside");
+    expect([names(r.linked), names(r.left)]).toEqual([["squad:kite-line"], ["squad:brand-kit"]]);
+    expect(r.linked[0].path).toBe(path.join(library.squads, "kite-line"));
+    expect(names(link(dir, path.join(away, "kite-line")).already)).toEqual(["squad:kite-line"]);
+    const out = link(dir, "squad", "kite-line", "brand-kit", "--remove");
+    expect([names(out.removed), names(out.left)]).toEqual([["squad:kite-line"], ["squad:brand-kit"]]);
+    expect([fs.existsSync(path.join(away, "kite-line", "squad.yaml")), fs.existsSync(path.join(library.squads, "brand-kit", "squad.yaml"))]).toEqual([true, true]);
+    // A project that sees both keeps what it links for itself.
+    const merged = project("merge");
+    expect(link(merged, path.join(away, "kite-line"), "--outside").linked[0].path).toBe(path.join(merged, ".nirvana", "squads", "kite-line"));
+  }, 60_000);
+
+  test("a folder that holds no item, one with a name of its own, and a running work", () => {
+    const away = path.join(root, "away-three");
+    write(path.join(away, "cluster", "manifest.yaml"), "kind: Deployment\n");
+    fs.mkdirSync(path.join(away, "empty"), { recursive: true });
+    fs.writeFileSync(path.join(away, "note.txt"), "a file");
+    squad(away, "Conta do mês");
+    write(path.join(away, "Conta do mês", "squad.yaml"), 'name: month-account\nversion: "1.0.0"\nprotocol: "6.0"\ndescription: Adds up the month.\n');
+    const dir = project();
+    const bad = link(dir, ...["cluster", "empty", "note.txt", "gone"].map((name) => path.join(away, name)), "--outside");
+    expect([bad.linked, bad.left.map((x: any) => [path.basename(x.folder), x.code])]).toEqual([[], [["cluster", "no-item"], ["empty", "no-item"], ["note.txt", "not-a-folder"], ["gone", "not-a-folder"]]]);
+    // One the project has as its own is here already.
+    squad(path.join(dir, ".nirvana", "squads"), "home-made");
+    expect(names(link(dir, item(dir, "squads", "home-made")).already)).toEqual(["squad:home-made"]);
+    expect(names(link(dir, path.join(away, "Conta do mês"), "--outside").linked)).toEqual(["squad:month-account"]);
+    const inWork = run(LINK, dir, ["--outside", "--json"], { NIRVANA_DISPATCH_DEPTH: "1", NIRVANA_DISPATCH_ROLE: "business", NIRVANA_LINK_FOLDERS: JSON.stringify([path.join(library.squads, "brand-kit")]) });
+    expect(JSON.parse(inWork.stdout).ok, inWork.stdout).toBe(false);
+    expect(fs.existsSync(item(dir, "squads", "brand-kit"))).toBe(false);
+  }, 60_000);
+
   test("refuses outside an isolated project, what does not exist, a name that is a path, and a running work", () => {
     expect(link(project("merge"), "squad", "month-close").error).toContain("sees the computer's library already");
     expect(link(project("global"), "--list").error).toContain("sees the computer's library already");

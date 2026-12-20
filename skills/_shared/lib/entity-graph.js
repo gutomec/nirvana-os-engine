@@ -116,7 +116,8 @@ function declaredBy(employeeFile) {
  * Every clone binding declared by every business under the roots, in stable
  * scan order (business readdir order; employees before dna/; a dangling
  * symlink appears as an extra row right after its own binding). The caller
- * decides what "missing" means against availableClones.
+ * decides what "missing" means against availableClones. `roots.business` names
+ * the one folder to read, where the rest of `businessesDir` is not a library.
  */
 function readCloneBindings(roots) {
   const bindings = [];
@@ -125,7 +126,7 @@ function readCloneBindings(roots) {
     existsSync(roots.clonesDir) ? readdirSync(roots.clonesDir) : []
   );
 
-  for (const b of existsSync(roots.businessesDir) ? readdirSync(roots.businessesDir) : []) {
+  for (const b of roots.business ? [roots.business] : existsSync(roots.businessesDir) ? readdirSync(roots.businessesDir) : []) {
     if (b === "_library") continue;
     const dir = join(roots.businessesDir, b);
     if (!existsSync(join(dir, "business.yaml"))) continue;

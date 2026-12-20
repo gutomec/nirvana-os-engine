@@ -400,6 +400,7 @@ user's words.
 | "orchestrate everything in every project" / "only when I ask, everywhere" | `nrv config set orchestrator.mode always --global` / `on-demand` |
 | "this project with its own businesses only" / "its own and the global ones" / "the whole library" | `nrv init . --scope=project` / `merge` / `global` |
 | "in this project, use my brand squad of the library too" (the project sees only its own) | `nrv link squad <slug>` (`business`, `mind-clone`; `--remove` takes it out) |
+| "use the squad in this folder here" (a path the user gives) | `nrv link <folder>`; it asks for `--outside` when the folder is not in the library, and that is the user's decision: what it holds runs with their permissions |
 | "every project sees its own businesses and the global ones" | `nrv config set library.scope merge --global` (`project`, `global`) |
 | "this project goes back to what every project does" | `nrv config unset library.scope --project`, `nrv config unset orchestrator.mode --project` |
 | "decide everything for me in this project" / "you can ask me again" | `nrv config set orchestrator.decisions auto --project` / `ask` |
