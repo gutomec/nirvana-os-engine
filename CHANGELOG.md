@@ -6,6 +6,17 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.46 — 2026-12-20
+
+A project that keeps to its own library can use single items of the computer's library, by links: one copy, and every update reaches the project.
+
+- **`nrv link squad brandcraft`**, and the same for a business or a mind-clone, several at once or with the kinds mixed (`nrv link squad:brandcraft mind-clone:ann`). It makes a symbolic link, or a junction on Windows, which needs no administrator. A shortcut made by the Finder or by Windows Explorer is a file and never worked as one.
+- **A business brings what it works with:** the mind-clones of its seats and the squads it names. A project that sees only its own library would not find them. `--alone` leaves them out.
+- **Nothing is written over, and nothing of the library is removed.** An item the project has by that name stays. `--remove` takes out links only.
+- **A linked item is chosen like any other.** It was listed and answered when called by name, but the index passed it over: a linked squad had no capabilities, so no request found it, and a linked mind-clone was not in the index. The link is now resolved where the library is read, so a linked item works with the same paths, access and memory it has in the computer's library.
+- **A link that leads nowhere is passed over.** A linked business whose folder was gone stopped `nrv index`.
+- **`nrv link --list --json`** gives every item of the library and how it stands in the project, for an app to show. Work in progress cannot link anything.
+
 ## 0.19.45 — 2026-12-19
 
 A business, or a squad dispatched on its own, can ask another runtime for a piece of its work: a brand book written on Claude Code gets its images from Codex. And a pack can bring chiefs of staff.

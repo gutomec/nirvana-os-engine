@@ -328,6 +328,8 @@ case "$cmd" in
     exec "$BUN_BIN" "$SKILLS/harness/scripts/seat.ts" "$@" ;;
   scaffold)
     exec "$BUN_BIN" "$SKILLS/_shared/scripts/scaffold.ts" "$@" ;;
+  link)
+    exec "$BUN_BIN" "$SKILLS/_shared/scripts/link.ts" "$@" ;;
   schema)
     exec "$BUN_BIN" "$SKILLS/_shared/scripts/schema.ts" "$@" ;;
   exec)

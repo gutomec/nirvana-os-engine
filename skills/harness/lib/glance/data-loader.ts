@@ -14,6 +14,7 @@ import * as os from "node:os";
 import yaml from "yaml";
 import { paths } from "../../../_shared/lib/bun-helpers.ts";
 import { resolveScope, enumerate } from "../../../_shared/lib/scope.ts";
+import { entryFolder } from "../../../_shared/lib/library-links.js";
 import { readFrontmatter } from "../../../_shared/lib/frontmatter-edit.ts";
 import * as orgChartEditor from "./org-chart-editor.ts";
 import * as employeeFrontmatterEditor from "./employee-frontmatter-editor.ts";
@@ -97,6 +98,7 @@ export function listSquads() {
     return {
       slug: e.slug,
       source: e.source,
+      ...(e.link ? { linked: true } : {}),
       dir: e.dir,
       version: meta.version ?? "?",
       protocol: meta.protocol ?? "?",
@@ -165,6 +167,7 @@ export function getSquadDetail(slug: string) {
   return {
     slug,
     source: match.source,
+    ...(match.link ? { linked: true } : {}),
     dir: match.dir,
     meta: {
       version: meta.version ?? "?",
@@ -195,6 +198,7 @@ export function listBusinesses() {
     return {
       slug: e.slug,
       source: e.source,
+      ...(e.link ? { linked: true } : {}),
       dir: e.dir,
       version: meta.version ?? "?",
       domains: meta.domains ?? [],
@@ -243,6 +247,7 @@ export function getBusinessDetail(slug: string) {
   return {
     slug,
     source: match.source,
+    ...(match.link ? { linked: true } : {}),
     dir: match.dir,
     meta,
     manifest_path: manifestPath,
@@ -869,7 +874,7 @@ const LOCALE_VARIANT_RE = /\.[a-z]{2}(-[A-Z]{2})?\.md$/;
 
 export function listMindClones() {
   const scope = resolveScope();
-  const out: Array<{ slug: string; category: string; source: string; dir: string; format: "flat" | "canonical" }> = [];
+  const out: Array<{ slug: string; category: string; source: string; dir: string; format: "flat" | "canonical"; linked?: true }> = [];
   const seen = new Set<string>();
   const isCanonicalCloneDir = (p: string): boolean => {
     return fs.existsSync(path.join(p, "MANIFEST.yaml"))
@@ -898,7 +903,8 @@ export function listMindClones() {
         const key = `_root/${top}`;
         if (!seen.has(key)) {
           seen.add(key);
-          out.push({ slug: top, category: "_root", source, dir: topPath, format: "canonical" });
+          const { dir = topPath, link } = entryFolder(topPath) ?? {};
+          out.push({ slug: top, category: "_root", source, dir, format: "canonical", ...(link ? { linked: true as const } : {}) });
         }
         continue;
       }
@@ -1086,8 +1092,8 @@ export function getMindClone(category: string, slug: string, locale?: string, op
     const base = baseFor(root);
 
     // 1. CANONICAL format: <base>/<slug>/{agent,dna,playbooks,dossiers,memory,…}
-    const canonicalDir = path.join(base, slug);
-    if (fs.existsSync(canonicalDir) && fs.statSync(canonicalDir).isDirectory()) {
+    const canonicalDir = entryFolder(path.join(base, slug))?.dir;
+    if (canonicalDir) {
       const tree = walkMindCloneFiles(canonicalDir);
       if (tree.length === 0) continue;
 

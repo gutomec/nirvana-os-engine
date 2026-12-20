@@ -19,6 +19,7 @@ import * as os from "node:os";
 import { resolveScope } from "./scope.ts";
 import { projectOwnsLibraryIndex } from "./paths.js";
 import { envPath } from "./env-path.js";
+import { entryFolder } from "./library-links.js";
 import { parseDnaSchema, type LayerKey } from "./dna-schema-parser.ts";
 
 export type CloneDepth = "full" | "concise" | "fragments" | "reference";
@@ -110,7 +111,8 @@ function firstExisting(dir: string, rels: string[]): string | null {
 function probeClone(slug: string): { dir: string; files: Record<string, string | null> } | null {
   const scope = resolveScope();
   for (const root of scope.mindCloneDirs) {
-    const cand = path.join(root, slug);
+    const cand = entryFolder(path.join(root, slug))?.dir;
+    if (!cand) continue;
     if (fs.existsSync(path.join(cand, "MANIFEST.yaml")) || fs.existsSync(path.join(cand, "manifest.yaml"))) {
       return {
         dir: cand,
