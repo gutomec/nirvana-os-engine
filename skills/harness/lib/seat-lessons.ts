@@ -18,6 +18,10 @@
 // The drafts are deterministic: no model call. The rule drops the request's
 // framing (courtesy, first person, quotation marks) and keeps its content; the
 // owner may rewrite it when accepting.
+//
+// Most drafts are orders for one work, so nobody is shown them one by one: a
+// digest (lesson-digest.ts) reads them together and proposes the few rules that
+// repeat. Those are lessons with `sources`, the drafts they came from.
 
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -27,10 +31,13 @@ import { nirvanaHome } from "../../_shared/lib/deps-home.ts";
 import { readRevisions, WENT_BACK } from "./owner-revisions.ts";
 
 export type LessonLevel = "case" | "class" | "all";
-export type LessonStatus = "pending" | "accepted" | "rejected";
+/** `settled`: a draft an accepted lesson stands for. */
+export type LessonStatus = "pending" | "accepted" | "rejected" | "settled";
 export const LESSON_LEVELS: LessonLevel[] = ["case", "class", "all"];
 /** The seat that stands for the whole business or squad. */
 export const WHOLE_ENTITY_SEAT = "_all";
+/** The entity that stands for every business and squad: its lessons go with any work. */
+export const EVERY_ENTITY = "_all";
 /** How many lessons per seat, and how long a rule, the prompt carries. */
 export const MAX_LESSONS_PER_SEAT = 8;
 export const MAX_RULE_CHARS = 300;
@@ -39,7 +46,7 @@ const MAX_SECTION_CHARS = 6000;
 export interface SeatLesson {
   id: string;
   status: LessonStatus;
-  entity_kind: "business" | "squad";
+  entity_kind: "business" | "squad" | "all";
   entity: string;
   seat: string;
   rule: string;
@@ -52,11 +59,22 @@ export interface SeatLesson {
   revision: number;
   item: number;
   decided_at?: string;
+  /** A lesson of a digest: the drafts it came from, and how many works they are of. */
+  sources?: string[];
+  works?: number;
+  /** A lesson of several businesses or squads, `entity` the first of them: it goes with the works of each. */
+  entities?: string[];
+  /** A settled draft: the lesson that stands for it. */
+  settled_by?: string;
 }
 
 const SLUG_RE = /^(?:_all|[A-Za-z0-9][A-Za-z0-9._-]*)$/;
 const ID_RE = /^L-[0-9a-f]{10}$/;
 export const isLessonId = (id: string) => ID_RE.test(id);
+/** Whose works a lesson goes with. */
+export const entitiesOf = (l: Pick<SeatLesson, "entity" | "entities">): string[] => (l.entities?.length ? l.entities : [l.entity]);
+/** Whether a record is a lesson to show: a digest's, or a draft the owner decided on by hand. The rest are corrections no digest has read. */
+export const isLesson = (l: SeatLesson): boolean => Boolean(l.sources) || l.status === "accepted" || l.status === "rejected";
 
 /** `~/.nirvana/state/seat-lessons`, or NIRVANA_SEAT_LESSONS_DIR. */
 export function seatLessonsRoot(): string {
@@ -188,7 +206,7 @@ export function listLessons(opts: { status?: LessonStatus; entity?: string } = {
     try {
       const l = JSON.parse(fs.readFileSync(path.join(proposalsDir(root), f), "utf8")) as SeatLesson;
       if (opts.status && l.status !== opts.status) continue;
-      if (opts.entity && l.entity !== opts.entity) continue;
+      if (opts.entity && !entitiesOf(l).includes(opts.entity)) continue;
       out.push(l);
     } catch { /* a file cut short */ }
   }
@@ -229,15 +247,53 @@ export function proposeLessons(o: {
   return made;
 }
 
+const digestFile = (root: string) => path.join(root, "_digest.json");
+/** When the drafts were last read together, and which ones there were. */
+export interface DigestState { at: string; seen: string[] }
+
+export function readDigestState(root = safeRoot()): DigestState | null {
+  try {
+    const state = JSON.parse(fs.readFileSync(digestFile(root), "utf8")) as DigestState;
+    return typeof state.at === "string" && Array.isArray(state.seen) ? state : null;
+  } catch { return null; }
+}
+export const writeDigestState = (state: DigestState, root = safeRoot()): void => writeJson(digestFile(root), state);
+
+/** Keeps a digest's rule as a pending lesson of the whole entity, or of every one. */
+export function saveDistilled(o: Pick<SeatLesson, "entity" | "entity_kind" | "rule" | "why" | "invalidated_when" | "trace_id" | "date"> & { entities?: string[]; sources: string[]; works: number }, root = safeRoot()): SeatLesson {
+  for (const entity of entitiesOf(o)) if (!SLUG_RE.test(entity)) throw new Error(`not a slug: ${entity}`);
+  const id = `L-${createHash("sha256").update(["digest", ...entitiesOf(o), o.rule].join("\0")).digest("hex").slice(0, 10)}`;
+  const lesson: SeatLesson = {
+    id, status: "pending", entity_kind: o.entity_kind, entity: o.entity, seat: WHOLE_ENTITY_SEAT, rule: o.rule, level: o.entity === EVERY_ENTITY ? "all" : "class",
+    why: o.why, date: o.date, invalidated_when: o.invalidated_when, trace_id: o.trace_id, revision: 0, item: 0, sources: o.sources, works: o.works,
+    ...(entitiesOf(o).length > 1 ? { entities: o.entities } : {}),
+  };
+  writeJson(proposalFile(id, root), lesson);
+  return lesson;
+}
+
+/** The drafts an accepted lesson stands for leave the list, and come back when the lesson is forgotten. */
+function settleSources(lesson: SeatLesson, settled: boolean, root: string): void {
+  for (const id of lesson.sources ?? []) {
+    const draft = readLesson(id, root);
+    if (!draft || (settled ? draft.status !== "pending" : draft.settled_by !== lesson.id)) continue;
+    const { settled_by: _, ...bare } = draft;
+    writeJson(proposalFile(id, root), settled ? { ...bare, status: "settled", settled_by: lesson.id } : { ...bare, status: "pending" });
+  }
+}
+
 /** The markdown of one seat's accepted lessons, rebuilt from the records. */
 function renderSeatFile(entity: string, seat: string, lessons: SeatLesson[]): string {
-  const who = seat === WHOLE_ENTITY_SEAT ? `all of ${entity}` : `seat ${seat} of ${entity}`;
+  const who = entity === EVERY_ENTITY ? "every business and squad" : seat === WHOLE_ENTITY_SEAT ? `all of ${entity}` : `seat ${seat} of ${entity}`;
   const blocks = lessons.map((l) => [
     `## ${l.id}`, "",
     `- Rule: ${l.rule}`, `- Level: ${l.level}`, `- Why: ${l.why}`, `- Date: ${l.date}`, `- Invalidated when: ${l.invalidated_when}`, "",
   ].join("\n"));
   return [`# Lessons for ${who}`, "", "Accepted by the owner after a revised run. Local to this computer: never copied into the library or a pack.", "", ...blocks].join("\n");
 }
+
+/** The files of everyone a lesson goes with. */
+const rebuildFiles = (l: SeatLesson, root: string): void => { for (const entity of entitiesOf(l)) rebuildSeatFile(entity, l.seat, root); };
 
 function rebuildSeatFile(entity: string, seat: string, root: string): void {
   const file = seatLessonsFile(entity, seat, root);
@@ -261,7 +317,8 @@ export function acceptLesson(id: string, edit: LessonEdit = {}, root = safeRoot(
     rule: clean(edit.rule) ?? l.rule, level: edit.level ?? l.level, why: clean(edit.why) ?? l.why, invalidated_when: clean(edit.invalidated_when) ?? l.invalidated_when,
   };
   writeJson(proposalFile(id, root), next);
-  rebuildSeatFile(l.entity, l.seat, root);
+  settleSources(next, true, root);
+  rebuildFiles(l, root);
   return next;
 }
 
@@ -271,7 +328,8 @@ export function rejectLesson(id: string, root = safeRoot()): SeatLesson {
   if (!l) throw new Error(`no lesson ${id}`);
   const next: SeatLesson = { ...l, status: "rejected", decided_at: new Date().toISOString() };
   writeJson(proposalFile(id, root), next);
-  if (l.status === "accepted") rebuildSeatFile(l.entity, l.seat, root);
+  settleSources(next, false, root);
+  if (l.status === "accepted") rebuildFiles(l, root);
   return next;
 }
 
@@ -280,7 +338,8 @@ export function forgetLesson(id: string, root = safeRoot()): SeatLesson {
   const l = readLesson(id, root);
   if (!l) throw new Error(`no lesson ${id}`);
   fs.rmSync(proposalFile(id, root), { force: true });
-  rebuildSeatFile(l.entity, l.seat, root);
+  settleSources(l, false, root);
+  rebuildFiles(l, root);
   return l;
 }
 
@@ -302,7 +361,8 @@ export function readSeatLessons(entity: string, seat: string, root = seatLessons
 }
 
 /**
- * The prompt section with the accepted lessons of an entity's seats, or "".
+ * The prompt section with the accepted lessons of an entity's seats, or "",
+ * after the ones for every business and squad.
  * `seats` limits it to those seats (the whole-entity seat always comes along).
  * Bounded: at most MAX_LESSONS_PER_SEAT per seat, the newest, and
  * MAX_SECTION_CHARS in all. Never throws: a layer it cannot read adds nothing.
@@ -311,13 +371,14 @@ export function seatLessonsSection(entity: string, seats: string[] | null = null
   try {
     if (!SLUG_RE.test(entity)) return "";
     let names: string[] = [];
-    try { names = fs.readdirSync(path.join(root, entity)).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3)); } catch { return ""; }
+    try { names = fs.readdirSync(path.join(root, entity)).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3)); } catch { /* none of its own */ }
     if (seats) names = names.filter((n) => n === WHOLE_ENTITY_SEAT || seats.includes(n));
     names.sort((a, b) => (a === WHOLE_ENTITY_SEAT ? -1 : b === WHOLE_ENTITY_SEAT ? 1 : a.localeCompare(b)));
     const lines: string[] = [];
     let size = 0;
-    for (const seat of names) {
-      for (const l of readSeatLessons(entity, seat, root).slice(-MAX_LESSONS_PER_SEAT)) {
+    const files = [...(entity === EVERY_ENTITY ? [] : [{ of: EVERY_ENTITY, seat: WHOLE_ENTITY_SEAT }]), ...names.map((seat) => ({ of: entity, seat }))];
+    for (const { of, seat } of files) {
+      for (const l of readSeatLessons(of, seat, root).slice(-MAX_LESSONS_PER_SEAT)) {
         const who = seat === WHOLE_ENTITY_SEAT ? "every seat" : `\`${seat}\``;
         const line = `- ${who} (${l.level || "class"}): ${cap(l.rule, MAX_RULE_CHARS)} Why: ${l.why || "inferred"}. Invalidated when: ${l.invalidated_when || "a brief asks for the opposite"}.`;
         if (size + line.length > MAX_SECTION_CHARS) break;

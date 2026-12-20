@@ -878,7 +878,8 @@ function proposeSeatLessons(): void {
     if (!made.length) return;
     appendAudit({ event: "x_seat_lessons_proposed", trace_id: projectId, project_id: projectId, business_slug: kind === "business" ? slug : null,
       target_kind: kind, target_slug: slug, lessons: made.map((l) => ({ id: l.id, seat: l.seat, level: l.level })) }, projectRoot);
-    console.log(c("cyan", `  ${made.length} lesson(s) proposed for ${slug}'s seats; they apply after you accept them: nrv lessons list`));
+    const items = new Set(made.map((l) => `${l.revision}.${l.item}`)).size;
+    console.log(c("cyan", `  ${items} correction(s) kept. To find the lessons they hold for the next works: nrv lessons digest`));
   } catch (e) {
     console.error(c("dim", `  (seat lessons not proposed: ${(e as Error)?.message ?? e})`));
   }

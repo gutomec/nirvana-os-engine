@@ -111,13 +111,16 @@ describe("after a revised run, the proposed lesson appears", () => {
     expect(proposeLessons({ runDir: bare, traceId: "p-x", entityKind: "business", entity: "acme", seats: ["a"] })).toEqual([]);
   });
 
-  test("`nrv lessons list --json` shows the proposals, and accept works without editing a file", () => {
+  test("`nrv lessons list --corrections` shows what the run left, and one can be accepted by hand", () => {
     const { runDir, traceId } = revisedRun(["copy-chief"]);
     proposeLessons({ runDir, traceId, entityKind: "business", entity: "acme", seats: ["copy-chief"] });
     const env = { ...process.env, NIRVANA_SEAT_LESSONS_DIR: ROOT };
     const list = spawnSync(process.execPath, [LESSONS_CLI, "list", "--json"], { encoding: "utf8", env });
     expect(list.status).toBe(0);
-    const lessons = JSON.parse(list.stdout).lessons;
+    // Nothing read them yet: they are corrections, and no lesson to decide on.
+    expect(JSON.parse(list.stdout)).toEqual({ lessons: [], corrections: { count: 3, works: 1, fresh: 3, digested_at: null } });
+    const raw = spawnSync(process.execPath, [LESSONS_CLI, "list", "--corrections", "--json"], { encoding: "utf8", env });
+    const lessons = JSON.parse(raw.stdout).corrections.map((c: any) => ({ id: c.ids[0] }));
     expect(lessons.length).toBe(3);
     const acc = spawnSync(process.execPath, [LESSONS_CLI, "accept", lessons[0].id, "--level", "class", "--json"], { encoding: "utf8", env });
     expect(acc.status).toBe(0);
@@ -224,12 +227,14 @@ describe("the MCP surface", () => {
     const { runDir, traceId } = revisedRun(["copy-chief"]);
     const [a, b] = proposeLessons({ runDir, traceId, entityKind: "business", entity: "acme", seats: ["copy-chief"] });
     const list = await callTool("lessons_list", {}, ctx);
-    expect((list.structuredContent as any).lessons.length).toBe(3);
+    expect(list.structuredContent as any).toEqual({ lessons: [], corrections: { count: 3, works: 1, fresh: 3, digested_at: null } });
+    expect(JSON.stringify(list.content)).toContain("3 correction(s) not read yet");
     const acc = await callTool("lessons_accept", { id: a.id, rule: "Headings use sentence case" }, ctx);
     expect(acc.isError).toBeFalsy();
     expect((acc.structuredContent as any).lesson.status).toBe("accepted");
     expect((await callTool("lessons_reject", { id: b.id }, ctx)).isError).toBeFalsy();
-    expect(((await callTool("lessons_list", { status: "pending" }, ctx)).structuredContent as any).lessons.length).toBe(1);
+    const decided = (await callTool("lessons_list", { status: "all" }, ctx)).structuredContent as any;
+    expect([decided.lessons.map((l: any) => l.status).sort(), decided.corrections.count]).toEqual([["accepted", "rejected"], 1]);
     expect((await callTool("lessons_accept", { id: "nope" }, ctx)).isError).toBe(true);
   });
 });

@@ -44,7 +44,8 @@ import { pidAlive } from "./run-ledger.ts";
 import { messageFolderOfJob } from "./run-session.ts";
 import { findSkill, isSourceSpec, listCatalog, materializeCatalogSkill, materializeSourceSkill, searchRegistry } from "../../_shared/lib/skill-catalog.ts";
 import * as os from "node:os";
-import { acceptLesson, isLessonId, LESSON_LEVELS, listLessons, rejectLesson, seatLessonsFile, type LessonLevel, type LessonStatus } from "./seat-lessons.ts";
+import { acceptLesson, entitiesOf, isLesson, isLessonId, LESSON_LEVELS, listLessons, rejectLesson, seatLessonsFile, type LessonLevel, type LessonStatus } from "./seat-lessons.ts";
+import { correctionsState } from "./lesson-digest.ts";
 
 export const PROTOCOL_MODERN = "2026-07-28";
 export const PROTOCOL_LEGACY = "2025-11-25";
@@ -77,7 +78,7 @@ export const SERVER_INSTRUCTIONS = [
   "A request that takes more than one dispatch is one work: give each the same `part_of`, then call `work_judge` once, when the last has ended. It judges every part together and sends each problem to the session that made it; a part alone is never reported as finished work.",
   "Work still running is changed with `job_tell`: the worker reads the message at its next step, in the session it works in, and a brief rewritten with it is what the delivery is judged by. Do not wait for the end to ask for the change.",
   "A delivered project is changed with `revise` (project id and the change), never by editing its files yourself. `team_cost` totals what a team's project cost.",
-  "A revised run proposes lessons for the seats that worked on it: `lessons_list` shows them, and only the person decides with `lessons_accept` or `lessons_reject`.",
+  "The person's corrections hold lessons for later works: `lessons_list` shows the ones proposed, and only the person decides with `lessons_accept` or `lessons_reject`.",
 ].join(" ");
 
 // ── tools ────────────────────────────────────────────────────────────
@@ -241,8 +242,8 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: "lessons_list",
-    title: "Lessons proposed from revisions",
-    description: "The lessons a revised run proposed for the seats that worked on it (rule, level, why, date, when it stops holding), pending by default. A pending lesson does nothing; an accepted one reaches its seat's prompt from the next run. Same as `nrv lessons list --json`.",
+    title: "Lessons found in the person's corrections",
+    description: "The rules found in the person's corrections to earlier works (rule, level, why, date, when it stops holding), pending by default. A pending lesson does nothing; an accepted one goes with the next runs of its business or squad. Also says how many corrections nobody has read yet: `nrv lessons digest` finds the rules in them, with one model call, when the person asks. Same as `nrv lessons list --json`.",
     inputSchema: {
       type: "object",
       properties: {
@@ -747,11 +748,13 @@ function toolLessonsList(args: Record<string, unknown>): ToolResult {
   const status = typeof args.status === "string" ? args.status : "pending";
   if (!["pending", "accepted", "rejected", "all"].includes(status)) return toolError(`status is pending, accepted, rejected or all (got "${status}").`);
   const entity = typeof args.entity === "string" && args.entity.trim() ? args.entity.trim() : undefined;
-  const lessons = listLessons({ ...(status === "all" ? {} : { status: status as LessonStatus }), ...(entity ? { entity } : {}) });
-  const text = lessons.length
-    ? lessons.map((l) => `${l.id} [${l.status}] ${l.entity} · seat ${l.seat} (${l.level}): ${l.rule} Why: ${l.why}. Invalidated when: ${l.invalidated_when}.`).join("\n")
-    : `No ${status === "all" ? "" : `${status} `}lesson.`;
-  return ok(text, { lessons: lessons as unknown as Record<string, unknown>[] } as Record<string, unknown>);
+  const lessons = listLessons({ ...(status === "all" ? {} : { status: status as LessonStatus }), ...(entity ? { entity } : {}) }).filter(isLesson);
+  const left = correctionsState();
+  const unread = left.fresh ? `\n${left.fresh} correction(s) not read yet: nrv lessons digest looks for lessons in them (one model call).` : "";
+  const text = (lessons.length
+    ? lessons.map((l) => `${l.id} [${l.status}] ${entitiesOf(l).join(", ")} · seat ${l.seat} (${l.level}): ${l.rule} Why: ${l.why}. Invalidated when: ${l.invalidated_when}.`).join("\n")
+    : `No ${status === "all" ? "" : `${status} `}lesson.`) + unread;
+  return ok(text, { lessons: lessons as unknown as Record<string, unknown>[], corrections: left } as Record<string, unknown>);
 }
 
 /** Accept or reject: the person's decision. A bot's call is refused, never taken as one. */
@@ -767,7 +770,7 @@ function toolLessonDecide(action: "accept" | "reject", args: Record<string, unkn
       ? acceptLesson(id, { rule: text("rule"), why: text("why"), invalidated_when: text("invalidated_when"), ...(level ? { level: level as LessonLevel } : {}) })
       : rejectLesson(id);
     const file = seatLessonsFile(lesson.entity, lesson.seat);
-    return ok(action === "accept" ? `Accepted ${id}: the next run of ${lesson.entity} carries it for seat ${lesson.seat}.` : `Rejected ${id}.`, { lesson: lesson as unknown as Record<string, unknown>, file });
+    return ok(action === "accept" ? `Accepted ${id}: the next run of ${entitiesOf(lesson).join(", ")} carries it for seat ${lesson.seat}.` : `Rejected ${id}.`, { lesson: lesson as unknown as Record<string, unknown>, file });
   } catch (e) {
     return toolError((e as Error).message);
   }
