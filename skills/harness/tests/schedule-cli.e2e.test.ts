@@ -37,6 +37,7 @@ import * as path from "node:path";
 const args = Bun.argv.slice(2);
 const at = (flag) => args[args.indexOf(flag) + 1];
 await Bun.stdin.text();
+if (process.env.FAKE_ARGV) fs.writeFileSync(process.env.FAKE_ARGV, JSON.stringify(args), "utf8");
 const ms = Number(process.env.FAKE_SLEEP_MS || "0");
 if (ms) await new Promise((r) => setTimeout(r, ms));
 if (process.env.NIRVANA_RUN_WORKSPACE) {
@@ -172,7 +173,7 @@ describe("nrv schedule", () => {
     expect(refused.err).toContain("where the work writes its own files");
     const dry = json(schedule(fx, ["add", "--folder", inbox, "--files", "pdf", "--squad", "ledger", "--brief", "Read the contract.", "--dry-run", "--json"]));
     expect(dry).toMatchObject({ next: [], when: { kind: "folder", files: "*.pdf", daily: 20 } });
-    const added = json(schedule(fx, ["add", "--folder", inbox, "--files", "pdf", "--daily", "5", "--squad", "ledger", "--brief", "Read the contract.", "--runtime", "claude-code", "--json"]));
+    const added = json(schedule(fx, ["add", "--folder", inbox, "--files", "pdf", "--daily", "5", "--squad", "ledger", "--brief", "Read the contract.", "--runtime", "claude-code", "--safe", "--json"]));
     const id = added.schedule.id as string;
     expect(added.schedule).toMatchObject({ status: "active", next_at: null, look: { waiting: 0, error: null } });
     fs.writeFileSync(path.join(inbox, "new lease.pdf"), "the lease");
@@ -182,9 +183,13 @@ describe("nrv schedule", () => {
     const db = prepareSchedules(openJobStore(fx.jobs));
     db.query("UPDATE schedule_files SET seen_at = seen_at - 60000 WHERE state = 'waiting'").run();
     db.close();
-    const fired = json(schedule(fx, ["tick", "--json"])).fired;
+    const argv = path.join(fx.root, "argv.json");
+    const fired = json(schedule(fx, ["tick", "--json"], { FAKE_ARGV: argv })).fired;
     expect(fired).toMatchObject([{ schedule_id: id, outcome: "started", files: { count: 1, names: ["new lease.pdf"] } }]);
     expect(waitFor(fx, fired[0].job_id)).toMatchObject({ status: "finished", state: "delivered", schedule_id: id });
+    // Restricted, the worker is granted the folder the file is in.
+    const args = JSON.parse(fs.readFileSync(argv, "utf8")) as string[];
+    expect(args.filter((_, i) => args[i - 1] === "--add-dir")).toContain(fs.realpathSync(inbox));
     const brief = fs.readFileSync(path.join(path.dirname(fx.jobs), "schedules", id, "brief.md"), "utf8");
     expect(brief).toStartWith("Read the contract.\n");
     expect(brief).toContain(JSON.stringify(path.join(fs.realpathSync(inbox), "new lease.pdf")));

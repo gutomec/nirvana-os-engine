@@ -95,7 +95,7 @@ import { runSquadHeadless } from "../lib/squad-exec.ts";
 import { partsToPlan } from "../lib/auto-parts-plan.ts";
 import { engineGate } from "./multi-target.ts";
 import { prepareSquadEnvs, squadRunEnv } from "../../_shared/lib/squad-env.ts";
-import { readRunSession, sessionTarget, writeWorkerSession } from "../lib/run-session.ts";
+import { readRunSession, sessionTarget, writeWorkerSession, restrictedRecord } from "../lib/run-session.ts";
 import { openPart, recordPartSession, saveSession, workFolder, WORK_NAME_RE, type PartWorker, type WorkPart } from "../lib/work-record.ts";
 import { sessionHome } from "../../_shared/lib/host-agent-driver.ts";
 import { parseSquadTarget, resolveSquadCapability } from "../lib/capability-resolver.ts";
@@ -2283,7 +2283,7 @@ if (pendingCascade?.kind === "squad-only") {
       supersedePriorRuns(canonicalRunId);
       const candidate = runSquadHeadless({ squadSlug: squad, brief: candidateBrief, projectId: pid, projectDir: projDir, projectRoot,
         outputsDir: candidateRoot, runtime: rt, capabilityId, envProblems: squadEnvProblems.get(squad), suggestedClones: autoSuggestedClones,
-        maxBudgetUsd: budget.candidateBudgetUsd, timeoutMs: timeoutMin ? parseInt(timeoutMin, 10) * 60 * 1000 : undefined,
+        maxBudgetUsd: budget.candidateBudgetUsd, timeoutMs: timeoutMin ? parseInt(timeoutMin, 10) * 60 * 1000 : undefined, yolo,
         rulesDirective: (squadRules.get(squad) ?? rulesDirective) + programChecksDirective(squadChecks, candidateRoot), autonomousDirective: AUTONOMOUS_DIRECTIVE, runWithCascadeImpl: pinnedCascade,
         ledger: { runId: canonicalRunId, watchDir: candidateRoot } });
       if (candidate.sessionId) runLedger.recordSession(legacy, canonicalRunId, candidate.sessionId);
@@ -2367,6 +2367,7 @@ if (pendingCascade?.kind === "squad-only") {
       capabilityId: capabilityById.get(sq), envProblems: squadEnvProblems.get(sq), suggestedClones: autoSuggestedClones,
       maxBudgetUsd: effectiveBudgetUsd(),
       timeoutMs: timeoutMin ? parseInt(timeoutMin, 10) * 60 * 1000 : undefined,
+      yolo,
       rulesDirective: (squadRules.get(sq) ?? rulesDirective) + programChecksDirective(checksOf(sq).map(c => ({ ...c, dir: undefined })), outDir), autonomousDirective: AUTONOMOUS_DIRECTIVE, runWithCascadeImpl: pinnedCascade,
       ...(ledgerRunId ? { ledger: { runId: ledgerRunId, watchDir: outDir } } : {}),
     });
@@ -2901,7 +2902,7 @@ if (wantExec) {
             const sessionData: Record<string, any> = { project_id: pid, business_slug: slug, runtime: rt,
               session_id: sessionId, project_dir: projDir, project_root: projectRoot, outputs_root: oroot,
               workspace: sessionHome(sessionId) ?? runWorkspace ?? null,
-              zip_path: null, created_at: new Date().toISOString(), manifest: manifest ?? null, run_models: runModelsRecord() };
+              zip_path: null, created_at: new Date().toISOString(), manifest: manifest ?? null, run_models: runModelsRecord(), ...restrictedRecord() };
             keepSession({ file: sessionFile, data: sessionData });
             const afterGate = () => runBusinessPostGate({ projectId: pid, businessSlug: slug, runtime: rt,
               projectDir: projDir, projectRoot, outputsRoot: oroot, skillsRoot: SKILLS,
@@ -3038,6 +3039,7 @@ if (wantExec) {
     manifest: manifest ?? null,
     // The model the run was started with, so a revision continues on it.
     run_models: runModelsRecord(),
+    ...restrictedRecord(),
   };
   keepSession({ file: sessionFile, data: sessionData });
   // Session id into the ledger so the supervisor can resume this conversation.

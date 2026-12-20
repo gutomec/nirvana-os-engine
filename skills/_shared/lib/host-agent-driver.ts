@@ -1631,6 +1631,9 @@ export interface RunHeadlessResult {
   stalled?: Record<string, unknown> & { rule: string; silent_ms: number; threshold_ms: number; confirmed_at: string };
 }
 
+/** Set by a schedule that watches a folder for the work it starts: that folder (schedule-fire.ts). */
+export const ARRIVALS_DIR_ENV = "NIRVANA_ARRIVALS_DIR";
+
 /**
  * The flag each CLI takes to grant extra directories, or null when it has none.
  * Nirvana hands every run the project dir, the outputs root and the business or
@@ -3331,6 +3334,11 @@ export function runHeadless(opts: RunHeadlessOpts): RunHeadlessResult {
   // The operator's switch outranks the caller: with the bypass disabled every
   // runner takes its restricted path, the same one `--safe` selects.
   if (!headlessSkipPermissions() && opts.yolo !== false) opts = { ...opts, yolo: false };
+  // Restricted, a runtime reads only the folders it was granted: the one whose
+  // arriving files started this work is one of them. Codex reads the whole disk
+  // either way, and its grant would also let it write there.
+  const arrivals = process.env[ARRIVALS_DIR_ENV];
+  if (arrivals && path.isAbsolute(arrivals) && opts.yolo === false && !opts.noTools && opts.runtime !== "codex") opts = { ...opts, addDirs: [...(opts.addDirs ?? []), arrivals] };
   // A budget cap the runtime cannot enforce is worse than no cap: the caller
   // believes the run is bounded. The contract calls the cap HARD, so say
   // plainly when it is not being applied. The caller-side accumulator

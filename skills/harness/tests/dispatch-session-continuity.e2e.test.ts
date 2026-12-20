@@ -149,6 +149,23 @@ describe("a squad run leaves its session, and nrv revise continues it", () => {
   }, spawnBudgetMs(2));
 });
 
+describe("a restricted run (--safe)", () => {
+  const FREE = "--dangerously-skip-permissions";
+  test("holds for a squad, and for its revision, which does not say it again", () => {
+    const fx = fixture();
+    const free = fx.dispatch(["--squad", "fixture-squad"], "proj-free");
+    expect(free.status, free.stdout + free.stderr).toBe(0);
+    const r = fx.dispatch(["--squad", "fixture-squad"], "proj-safe", ["--safe"]);
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    const revised = fx.revise("proj-safe");
+    expect(revised.status, revised.stdout + revised.stderr).toBe(0);
+    expect(fx.calls().map(call => call.argv.includes(FREE))).toEqual([true, false, false]);
+    const kept = (id: string) => JSON.parse(fs.readFileSync(path.join(fx.projectRoot, "outputs", id, "squads", "fixture-squad", "session.json"), "utf8"));
+    expect(kept("proj-safe").safe).toBe(true);
+    expect(kept("proj-free").safe).toBeUndefined();
+  }, spawnBudgetMs(3));
+});
+
 describe("--continue-from: a new brief continues an earlier project's session", () => {
   /** Every audit line of the fixture's logs, raw. */
   const auditText = (root: string): string => {

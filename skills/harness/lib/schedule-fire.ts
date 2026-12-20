@@ -14,6 +14,7 @@ import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { Database } from "bun:sqlite";
+import { ARRIVALS_DIR_ENV } from "../../_shared/lib/host-agent-driver.ts";
 import { JOB_ID_RE, jobStoreFile, noteJob } from "../../_shared/lib/job-store.ts";
 import { arrivalsBrief, DAILY_STARTS, everyFile, lookForArrivals, reasonOf, settleArrivals, takeArrivals, type Arrival } from "../../_shared/lib/schedule-arrivals.ts";
 import {
@@ -60,6 +61,7 @@ export const launch: Launch = (schedule, files) => {
   const env: NodeJS.ProcessEnv = { ...process.env, [SCHEDULE_ID_ENV]: schedule.id };
   // The tick is no job of its own: what it starts records a job of its own.
   delete env.NIRVANA_JOB_ID;
+  if (schedule.when.kind === "folder") env[ARRIVALS_DIR_ENV] = schedule.when.folder;
   const action = schedule.action;
   const arrived = schedule.when.kind === "folder" && files?.length ? `\n\n${arrivalsBrief(schedule.when, files)}` : "";
   if (action.kind === "dispatch") {

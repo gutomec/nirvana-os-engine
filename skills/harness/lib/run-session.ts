@@ -139,6 +139,9 @@ export interface WorkerSession {
   manifest?: string | null;
 }
 
+/** What a run started with `--safe` leaves in its session.json: its revisions are restricted too (revise.ts). */
+export const restrictedRecord = (argv: string[] = process.argv): { safe?: true } => (argv.includes("--safe") ? { safe: true } : {});
+
 /** Writes `<projectDir>/session.json` for a squad or agent-x worker and returns
  *  its path and contents, so a caller can rewrite it when a correction round
  *  mints a new session id. */
@@ -152,6 +155,7 @@ export function writeWorkerSession(s: WorkerSession): { file: string; data: Reco
     created_at: new Date().toISOString(),
     // The model the run was started with, so a revision continues on it.
     run_models: runModelsRecord(),
+    ...restrictedRecord(),
   };
   ensureDir(s.projectDir);
   const file = path.join(s.projectDir, "session.json");

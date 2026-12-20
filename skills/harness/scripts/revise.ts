@@ -173,7 +173,7 @@ const change = changeFile ? fs.readFileSync(changeFile, "utf8").trim() : wantLas
 const runtimeFlag = arg("--runtime");
 const wantZip = process.argv.includes("--zip");
 // Default = full trust (same criterion as dispatch.ts). --safe opts into restricted.
-const yolo = !process.argv.includes("--safe");
+let yolo = !process.argv.includes("--safe");
 const maxBudget = arg("--max-budget");
 const timeoutMin = arg("--timeout");
 
@@ -312,6 +312,8 @@ if (seatFlag && !seat) {
 // there. The ledger's runtime is the fallback for a session that never named one.
 const sessionRuntime = ((session.runtime as string) || ledger?.row?.runtime || "") as Runtime;
 const sessionId = session.session_id as string | null;
+// A run that was restricted stays restricted: a correction is not a way out of it.
+if (session.safe === true) yolo = false;
 // The model the run was started with goes on with its revisions, on its runtime only.
 if (session.run_models && typeof session.run_models === "object" && !process.env[RUN_MODELS_ENV]) {
   process.env[RUN_MODELS_ENV] = JSON.stringify(session.run_models);
