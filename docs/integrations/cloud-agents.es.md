@@ -2,7 +2,7 @@
 
 [English](cloud-agents.md) · [Português](cloud-agents.pt-BR.md) · Español
 
-Muse, Grok, ChatGPT y Claude pueden entregar trabajo directamente al Nirvana-OS de tu VPS. Lo pides en el celular, el trabajo se ejecuta en el servidor y el resultado vuelve a la conversación. Nirvana Desktop y tu computador pueden estar apagados.
+Muse, Grok, ChatGPT y Claude pueden entregar trabajo directamente al Nirvana-OS de tu VPS. Lo pides en el celular, el trabajo se ejecuta en el servidor y el resultado vuelve a la conversación. Nirvana Desktop y tu computadora pueden estar apagados.
 
 De eso se encarga un comando de Nirvana-OS en el servidor: `nrv cloud`. Abre una **puerta**: una dirección HTTPS tuya en la que cada agente entra con su propia clave, solo en los proyectos que elijas. La puerta existe desde Nirvana-OS 0.19.47.
 
@@ -10,7 +10,7 @@ De eso se encarga un comando de Nirvana-OS en el servidor: `nrv cloud`. Abre una
 
 | Dónde debe ejecutarse el trabajo | Qué usar |
 |---|---|
-| En tu computador | Nirvana en los agentes en la nube, en Nirvana Desktop |
+| En tu computadora | Nirvana en los agentes en la nube, en Nirvana Desktop |
 | En el servidor, pedido por Muse, Grok, ChatGPT o Claude | Esta página: `nrv cloud` |
 | En el servidor, pedido por ti en Nirvana Desktop | Tus servidores, por SSH, sin abrir nada a internet |
 | En el servidor, pedido por un agente que ya se ejecuta en él (Hermes Agent, OpenClaw) | `nrv hosts add hermes` o `nrv hosts add openclaw`, en el servidor |
@@ -121,7 +121,7 @@ Muestra una dirección que termina en `.ts.net`. Usa esa dirección en `nrv clou
 
 #### Con ngrok
 
-Sirve si ya usas ngrok. Necesitas un dominio fijo de tu cuenta y ngrok ejecutándose [como servicio](https://ngrok.com/docs/agent/config/v3), apuntado a `127.0.0.1:7788`. ngrok descifra el tráfico en sus servidores, así que puede leer instrucciones y resultados.
+Sirve si ya usas ngrok. Necesitas un dominio fijo de tu cuenta y ngrok ejecutándose [como servicio](https://ngrok.com/docs/agent/config/v3), apuntado a `127.0.0.1:7788`. ngrok descifra el tráfico en sus servidores, así que puede leer briefings y resultados.
 
 ## Deja entrar a un agente
 
@@ -173,7 +173,7 @@ Pide al agente, con tus palabras:
 |---|---|
 | `project_list` | Dice el nombre de los proyectos que le diste. Nunca la carpeta. |
 | `library_list` | Lista las empresas y los squads que pueden hacer el trabajo. |
-| `work_start` | Entrega unas instrucciones a una empresa, a un squad o a quien Nirvana elija. |
+| `work_start` | Entrega un briefing a una empresa, a un squad o a quien Nirvana elija. |
 | `work_status` | Sigue el trabajo y muestra una pregunta que te hace. |
 | `work_answer` | Pasa tu respuesta a esa pregunta. |
 | `work_result` | Da el resumen, lo que encontró el control de calidad y el texto de cada archivo. |
@@ -200,7 +200,7 @@ Los límites valen en el servidor. Ningún agente puede cambiarlos.
 
 Una corrección a un trabajo ya entregado cuenta en el límite como un trabajo. Cada agente ejecuta como máximo tres al mismo tiempo.
 
-Con `--ask`, un pedido te espera hasta 24 horas. Ves las instrucciones completas y decides en el servidor:
+Con `--ask`, un pedido te espera hasta 24 horas. Ves el briefing completo y decides en el servidor:
 
 ```bash
 nrv cloud pending
@@ -239,7 +239,7 @@ Esto depende de ti:
 
 - **El trabajo alcanza lo que alcanza el usuario de Linux.** La puerta limita en qué proyecto empieza, y no levanta un muro alrededor de la carpeta. Un trabajo puede leer lo que ese usuario lee. De ahí el usuario propio, sin `sudo` y sin archivos de otros sistemas.
 - **El agente lee textos de terceros.** Una página o un correo puede intentar convencerlo de pedir un trabajo dañino. El límite diario, el tope de costo y `--ask` contienen el daño.
-- **El fabricante del agente ve la conversación.** Las instrucciones y el resultado pasan por su nube.
+- **El fabricante del agente ve la conversación.** El briefing y el resultado pasan por su nube.
 
 ## Cuando algo no funciona
 
