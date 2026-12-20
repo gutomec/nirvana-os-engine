@@ -155,5 +155,6 @@ describe("the service", () => {
     expect(fs.existsSync(file)).toBe(false);
     expect(serviceStatus(place).installed).toBe(false);
     expect(() => installService(command, { ...place, kind: "none" })).toThrow("nrv cloud start");
+    expect(() => installService(command, { ...place, kind: "none", systemd: true })).toThrow("sudo loginctl enable-linger nirvana");
   });
 });

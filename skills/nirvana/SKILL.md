@@ -288,6 +288,12 @@ server with each of those hosts installed on this machine, backs up what it
 edits and leaves the rest alone. OpenBot and Orca get the tools through the
 Claude Code or Codex they run. Reference: `_shared/adapters/mcp.md`.
 
+An agent that runs in its maker's cloud (Muse, Grok, ChatGPT, Claude) reaches a
+server's Nirvana-OS through a door the user opens there: `nrv cloud open
+--address https://…`, then `nrv cloud add <agent> --project <folder>`. Opening
+it, letting an agent in and saying yes to its works are the user's: give them
+the commands and let them run them, since the key is shown once, to them.
+
 Work the user wants started **later, or again and again** ("tomorrow at 8am",
 "every Monday at 9am", "every 6 hours") is scheduled, not dispatched:
 `nrv schedule add` with when (`--at "2026-12-24 09:00"`, `--in 2h`,

@@ -39,7 +39,7 @@ Nirvana-OS of this computer, at an HTTPS address of yours.
   close                   stop the door; the agents and their keys stay for the next open
   start                   serve in this terminal (what the service runs)
 
-Guide: docs/integrations/cloud-agents.md`;
+Guide: https://github.com/gutomec/nirvana-os-engine/blob/main/docs/integrations/cloud-agents.md`;
 
 const argv = process.argv.slice(2);
 const [command, ...rest] = argv;
@@ -118,9 +118,8 @@ const isRoot = () => process.getuid?.() === 0;
 const rootAllowed = (door: Door | null) => door?.allow_root === true || process.env.NIRVANA_SERVE_ALLOW_ROOT === "1";
 const ROOT_WORDS = [
   "it does not open as root: every work an agent asks for would run as root, over the whole server.",
-  "Make a user for it and install Nirvana-OS there:",
-  "  sudo adduser nirvana && sudo loginctl enable-linger nirvana",
-  "  sudo machinectl shell nirvana@      (or: ssh nirvana@your-server)",
+  "Make a user for it, and install Nirvana-OS as that user:",
+  "  adduser nirvana && loginctl enable-linger nirvana && su - nirvana",
   "If you truly mean root, say so: nrv cloud open --address https://… --allow-root",
 ].join("\n");
 

@@ -79,21 +79,37 @@ ${Object.entries(command.env).map(([name, value]) => `\t\t<key>${xml(name)}</key
 
 export interface ServiceStatus { kind: "systemd" | "launchd" | "none"; installed: boolean; running: boolean; note?: string }
 
-export interface ServicePlace { kind: "systemd" | "launchd" | "none"; exec: Run; file: string; lingerDir: string; user: string; uid: number }
+export interface ServicePlace {
+  kind: "systemd" | "launchd" | "none";
+  exec: Run;
+  file: string;
+  lingerDir: string;
+  user: string;
+  uid: number;
+  /** systemd runs this computer, whether or not it has a session for this user. */
+  systemd?: boolean;
+}
 
 export function servicePlace(): ServicePlace {
+  const uid = process.getuid?.() ?? 0;
+  // After `su` the variable is missing while the user's manager runs: its folder says so.
+  if (process.platform === "linux" && !process.env.XDG_RUNTIME_DIR && fs.existsSync(`/run/user/${uid}/bus`)) process.env.XDG_RUNTIME_DIR = `/run/user/${uid}`;
   const system = systemKind();
   const kind = system === "systemd" || system === "launchd" ? system : "none";
   const config = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config");
   const file = kind === "launchd" ? path.join(os.homedir(), "Library", "LaunchAgents", `${LABEL}.plist`) : path.join(config, "systemd", "user", UNIT);
-  return { kind, exec: run, file, lingerDir: LINGER_DIR, user: os.userInfo().username, uid: process.getuid?.() ?? 0 };
+  return { kind, exec: run, file, lingerDir: LINGER_DIR, user: os.userInfo().username, uid, systemd: fs.existsSync("/run/systemd/system") };
 }
 
 const NO_SERVICE = "this system has no user services the door knows (systemd or launchd): keep `nrv cloud start` running with what you already use for that";
+const NO_MANAGER = (user: string) => `systemd has no session for ${user} yet, as after \`su\`. Run once, as an administrator: sudo loginctl enable-linger ${user}. Then try again; signing in with ssh as ${user} also works`;
+
+/** What to say when no service can be kept here. */
+const noService = (place: ServicePlace) => (place.systemd ? NO_MANAGER(place.user) : NO_SERVICE);
 
 export function serviceStatus(place: ServicePlace = servicePlace()): ServiceStatus {
   const { kind, exec, file } = place;
-  if (kind === "none") return { kind, installed: false, running: false, note: NO_SERVICE };
+  if (kind === "none") return { kind, installed: false, running: false, note: noService(place) };
   const installed = fs.existsSync(file);
   if (kind === "launchd") return { kind, installed, running: installed && /\bstate = running\b/.test(exec("launchctl", ["print", `gui/${place.uid}/${LABEL}`]).stdout) };
   const running = installed && exec("systemctl", ["--user", "is-active", UNIT]).stdout.trim() === "active";
@@ -104,7 +120,7 @@ export function serviceStatus(place: ServicePlace = servicePlace()): ServiceStat
 /** Puts the service in place and starts it, again when it was there. Throws with the system's own words. */
 export function installService(command: ServiceCommand = serviceCommand(), place: ServicePlace = servicePlace()): ServiceStatus {
   const { kind, exec, file } = place;
-  if (kind === "none") throw new Error(NO_SERVICE);
+  if (kind === "none") throw new Error(noService(place));
   const must = (what: string, r: ReturnType<Run>) => { if (r.status !== 0) throw new Error(`${what}: ${(r.stderr || r.stdout).trim() || "it gave no reason"}`); };
   fs.mkdirSync(path.dirname(command.log), { recursive: true, mode: 0o700 });
   fs.mkdirSync(path.dirname(file), { recursive: true });
