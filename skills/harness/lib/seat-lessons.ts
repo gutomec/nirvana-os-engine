@@ -24,7 +24,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { createHash } from "node:crypto";
 import { nirvanaHome } from "../../_shared/lib/deps-home.ts";
-import { readRevisions } from "./owner-revisions.ts";
+import { readRevisions, WENT_BACK } from "./owner-revisions.ts";
 
 export type LessonLevel = "case" | "class" | "all";
 export type LessonStatus = "pending" | "accepted" | "rejected";
@@ -213,6 +213,7 @@ export function proposeLessons(o: {
   const date = (o.now ?? new Date()).toISOString().slice(0, 10);
   const made: SeatLesson[] = [];
   revisions.forEach((rev, r) => {
+    if (rev.startsWith(WENT_BACK)) return;
     revisionItems(rev).forEach((item, i) => {
       const draft = draftLesson(item, o.traceId);
       if (!draft) return;

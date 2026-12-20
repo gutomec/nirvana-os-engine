@@ -960,6 +960,8 @@ export interface DeliveryStatus {
   judged_with?: string;
   /** The status of the judgment of a whole work: the parts it judged and where each one's files are. */
   parts?: Array<{ id: string; label: string; project: string; outputs_root: string }>;
+  /** The owner put the delivery back as it was before a correction (delivery-versions.ts): which version, and when. */
+  went_back?: { version: number; of: string; at: string };
   /** Only on a run stopped under the pipeline (DeliveryResult.stopped). */
   stopped?: string;
   /** Only on a delivery waiting on quota: when it resets and which step met it. */

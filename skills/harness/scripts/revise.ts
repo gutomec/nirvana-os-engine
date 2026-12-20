@@ -36,6 +36,9 @@
 // Otherwise every `_STATUS.json` it writes lists the deliverables it changed
 // in `changed_files`.
 //
+// The delivery is kept as it was before the worker starts (delivery-versions.ts):
+// `nrv versions <project>` lists those versions and goes back to one.
+//
 // Usage:
 //   nrv revise <project_id> "<change request>"
 //   nrv revise --last [<business|squad|agent-x>] "<change>"   the newest run (of that worker)
@@ -73,6 +76,7 @@ import { GATE_FINDINGS_FILE, NO_CHANGES_APPLIED, STATUS_FILE, writeDeliveryStatu
 import { changedFiles, clearRevisionNote, deliverablePaths, fileLines, snapshotFiles, SUMMARY_FILE, writeRevisionNote } from "../lib/revision-files.ts";
 import { quotaStop } from "../lib/quota-detector.ts";
 import { sealChangeLines } from "../lib/delivery-seal.ts";
+import { keepVersion, listVersions } from "../lib/delivery-versions.ts";
 import { resolveEntityDir } from "../../_shared/lib/entity-resource-map.ts";
 import { resolveCascadeRoot } from "../lib/cascade.ts";
 import { formatRulesForDirective, loadRuntimeRules } from "../lib/runtime-rules.ts";
@@ -534,12 +538,18 @@ const criteria = doneWhenCriteria(brief ?? "");
 // a stale reading of the second.
 const sinceApproval = sealChangeLines(oroot);
 if (sinceApproval.length) appendAudit({ event: "x_revise_after_changes", trace_id: projectId, project_id: projectId, lines: sinceApproval.length - 1 }, projectRoot);
+/** The owner went back to an earlier version since the worker last wrote: what it remembers of the files is not what is there. */
+const wentBack = ((): string[] => {
+  const last = listVersions(projDir, oroot).at(-1);
+  return last?.before === "restore" ? [`The owner went back to an earlier version of the delivery (the one kept on ${listVersions(projDir, oroot).find((v) => v.n === last.restored)?.at ?? last.at}): the files on disk are that version, not what you last wrote. Read again the ones this change is about before you write them.`] : [];
+})();
 const memberWord = kind === "squad" ? "agent" : "seat";
 const revisePrompt = [
   "REVISION INSTRUCTION (same session: you have the full context of what you produced):",
   "",
   change,
   "",
+  ...(wentBack.length ? [...wentBack, ""] : []),
   ...(sinceApproval.length ? [...sinceApproval, ""] : []),
   ...(seat ? [`The change is about what ${seat.name} (${seat.id}) did: work as that ${memberWord} again, by its file. It is already marked as the one at work; \`nrv seat ${seat.id} --now "<what you do now>"\` says it better, and \`nrv seat done --did "<what changed>"\` ends it, each in one short sentence in the language of the request. Another ${memberWord} comes in only when the change needs one.`, ""] : []),
   `Rewrite or update the deliverables in the places the brief names. ${workElsewhereRule(oroot, workDirs)}`,
@@ -634,6 +644,19 @@ function freshRetryReason(r: ReturnType<typeof runRevision>, written: string[]):
 }
 
 const before = snapshotFiles(watched, watchOpts);
+// The delivery as it is now, before the change writes over it. A copy that cannot be made never holds the revision back: it is said.
+if (changeAsked) {
+  try {
+    const kept = keepVersion({ runDir: projDir, outputsRoot: oroot, snapshot: before, before: correcting ? "correction" : "revision", change });
+    if (kept) {
+      console.log(c("dim", `  version ${kept.n} kept (${kept.files.length} file(s)): nrv versions ${projectId}`));
+      appendAudit({ event: "x_version_kept", trace_id: projectId, project_id: projectId, target_kind: kind, target_slug: slug, version: kept.n, files: kept.files.length, left_out: kept.left_out.length }, projectRoot);
+      if (kept.left_out.length) console.error(c("yellow", `⚠ ${kept.left_out.length} file(s) not kept as they were: ${kept.left_out.slice(0, 3).map((f) => `${f.path} (${f.why})`).join("; ")}`));
+    } else if (before.files.size) console.error(c("yellow", "⚠ The delivery was not kept as it was: its folders hold too many files."));
+  } catch (e) {
+    console.error(c("yellow", `⚠ The delivery was not kept as it was: ${(e as Error)?.message ?? e}`));
+  }
+}
 let res = freshReason ? runRevision(undefined, freshPrompt(freshReason)) : runRevision(sessionId!, revisePrompt);
 let after = snapshotFiles(watched, watchOpts);
 const retryReason = freshReason ? null : freshRetryReason(res, changedFiles(before, after));

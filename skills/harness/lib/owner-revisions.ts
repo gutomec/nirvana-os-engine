@@ -13,6 +13,14 @@ import * as path from "node:path";
 
 export const REVISIONS_FILE = "revisions.md";
 
+/** How the entry that says the owner went back to an earlier version begins: it undoes requests and asks for nothing new. */
+export const WENT_BACK = "Back to an earlier version.";
+
+/** Records that the owner went back to the delivery as it was at `at`, before the change `undone` and what followed it. */
+export function recordWentBack(runDir: string, at: string, undone: string, now: Date = new Date()): void {
+  recordRevision(runDir, `${WENT_BACK} The owner put the delivery back as it was on ${at}, before this request: "${undone}". That request and every later one above no longer stand; the files as they are now are what the owner wants.`, now);
+}
+
 /** Appends one revision (with its time) to `<runDir>/revisions.md`. */
 export function recordRevision(runDir: string, change: string, at: Date = new Date()): void {
   fs.mkdirSync(runDir, { recursive: true });

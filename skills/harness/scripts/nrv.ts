@@ -118,6 +118,7 @@ switch (cmd) {
   case "run": case "autopilot": runScript(join(H, "dispatch.ts"), [...rest, "--exec"]);
   case "auto": runScript(join(H, "dispatch.ts"), [...rest, "--exec", "--auto"]);
   case "revise": runScript(join(H, "revise.ts"), rest);
+  case "versions": case "version-history": runScript(join(H, "versions.ts"), rest);
   case "work": runScript(join(H, "work.ts"), rest);
   case "run-track": runScript(join(H, "run-track.ts"), rest);
   case "job": case "jobs": runScript(join(H, "job.ts"), rest);
