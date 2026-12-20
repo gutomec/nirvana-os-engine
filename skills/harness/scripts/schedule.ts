@@ -1,10 +1,11 @@
 #!/usr/bin/env bun
-// schedule.ts — `nrv schedule`: work that starts at a set time, or again and again.
+// schedule.ts — `nrv schedule`: work that starts at a set time, again and again, or when a file arrives.
 //
 //   nrv schedule add <when> <what> [--name "<name>"] [--project <dir>] [--dry-run] [--json]
 //     when  --at "2026-12-24 09:00" | --at 09:00 | --in 2h
 //           --every 30m|2h|1d|1w [--from "2026-12-07 09:00"]
 //           --cron "0 9 * * 1-5"
+//           --folder <dir> [--files "*.pdf, *.docx"] [--daily <n>]
 //     what  --squad <slug> | --business <slug> | --auto | --agent-x, with --brief "<text>" | --brief-file <file>,
 //           [--runtime <name> [--model <id>]] [--max-budget <usd>] [--safe] [--intake <name>=<value>]...
 //           --bot <bot> --task "<text>" [--host nirvana|openbot|hermes]
@@ -28,20 +29,22 @@ import { EXIT, parseArgs } from "../../_shared/lib/bun-helpers.ts";
 import { currentRole } from "../../_shared/lib/dispatch-depth.ts";
 import { getJob, jobStoreFile, openJobStore } from "../../_shared/lib/job-store.ts";
 import {
-  anyActive, checkAction, createSchedule, getSchedule, listFires, listSchedules, prepareSchedules, removeSchedule, setEnabled, updateSchedule,
+  anyActive, checkAction, checkStart, createSchedule, getSchedule, listFires, listSchedules, prepareSchedules, removeSchedule, setEnabled, updateSchedule,
   type Schedule, type ScheduleAction, type ScheduleTarget,
 } from "../../_shared/lib/schedule-store.ts";
-import { checkWhen, describeWhen, formatLocal, parseEvery, parseMoment, upcoming, type When } from "../../_shared/lib/schedule-time.ts";
+import { folderLook } from "../../_shared/lib/schedule-arrivals.ts";
+import { describeWhen, formatLocal, parseEvery, parseMoment, upcoming, type When } from "../../_shared/lib/schedule-time.ts";
 import { fireSchedule, scheduleFolder, tick } from "../lib/schedule-fire.ts";
 import { installSystem, removeSystem, systemKind, systemStatus, tickEnvironment, type SystemStatus, type TickCommand } from "../lib/schedule-system.ts";
 
 const USAGE = [
-  "nrv schedule — work that starts at a set time, or again and again (the computer's local time)",
+  "nrv schedule — work that starts at a set time, again and again, or when a file arrives (the computer's local time)",
   "",
   "  add <when> <what> [--name \"<name>\"] [--project <dir>] [--dry-run] [--json]",
   "    when:  --at \"2026-12-24 09:00\" | --at 09:00 | --in 2h",
   "           --every 30m|2h|1d|1w [--from \"2026-12-07 09:00\"]   (the first time: --from, else the next minute)",
   "           --cron \"<minute> <hour> <day> <month> <weekday>\"   (\"0 9 * * 1-5\": weekdays at 09:00)",
+  "           --folder <dir> [--files \"*.pdf, *.docx\"] [--daily <n>]   (when a file arrives in the folder)",
   "    what:  --squad <slug> | --business <slug> | --auto | --agent-x  with  --brief \"<text>\" | --brief-file <file>",
   "           [--runtime <name> [--model <id>]] [--max-budget <usd>] [--safe] [--intake <name>=<value>]",
   "           --bot <bot> --task \"<text>\" [--host nirvana|openbot|hermes]",
@@ -56,6 +59,11 @@ const USAGE = [
   "Work comes due at most every 5 minutes. An occurrence missed while the computer was off runs once when it is",
   "back; one that comes while the last is still running is skipped. NIRVANA_SCHEDULE_SPEC (JSON: name, when,",
   "action, cwd) replaces the flags for an app.",
+  "",
+  "With --folder, the work starts a minute or two after a file arrives whole, with the paths of the files in its",
+  "brief. Those already there do not count, nor subfolders, links, hidden files and downloads under way. Files that",
+  "come while it runs go together in the next one. At most --daily works in 24 hours (default 20). run <id> takes",
+  "every file the folder holds now.",
 ].join("\n");
 
 const argv = process.argv.slice(2);
@@ -113,9 +121,15 @@ const text = (name: string): string | undefined => (typeof flags[name] === "stri
 // ── reading a schedule from the flags or the app's JSON ─────────────────
 
 /** The `when` the flags say, or undefined when they say none. */
-function whenFromFlags(now: Date): When | undefined {
-  const given = ["at", "in", "every", "cron"].filter(name => flags[name] !== undefined);
+function whenFromFlags(now: Date, base?: When): When | undefined {
+  const given = ["at", "in", "every", "cron", "folder"].filter(name => flags[name] !== undefined);
   if (given.length > 1) fail(`say when once: --${given.join(", --")} were all given`, EXIT.INVALID_ARGS);
+  const daily = text("daily") !== undefined ? Number(text("daily")) : undefined;
+  if (text("folder")) return { kind: "folder", folder: /^~($|[\\/])/.test(text("folder")!) ? text("folder")! : path.resolve(text("folder")!), files: text("files"), daily };
+  if (text("files") !== undefined || daily !== undefined) {
+    if (given.length || base?.kind !== "folder") fail("--files and --daily go with --folder", EXIT.INVALID_ARGS);
+    return { ...base, files: text("files") ?? base.files, daily: daily ?? base.daily };
+  }
   try {
     if (text("at")) return { kind: "at", at: parseMoment(text("at")!, now).toISOString() };
     if (text("in")) {
@@ -205,7 +219,7 @@ function readSpec(now: Date, base?: Schedule): Spec {
   }
   return {
     name: text("name"),
-    when: whenFromFlags(now),
+    when: whenFromFlags(now, base?.when),
     action: actionFromFlags(base?.action),
     cwd: text("project") ? path.resolve(text("project")!) : undefined,
   };
@@ -265,7 +279,10 @@ function syncSystem(): SystemStatus & { error?: string } {
 }
 
 function view(schedule: Schedule) {
-  return { ...schedule, description: describeWhen(schedule.when), last: listFires(db, schedule.id, 1)[0] ?? null };
+  return {
+    ...schedule, description: describeWhen(schedule.when), last: listFires(db, schedule.id, 1)[0] ?? null,
+    ...(schedule.when.kind === "folder" ? { look: folderLook(db, schedule.id) } : {}),
+  };
 }
 
 function doing(action: ScheduleAction): string {
@@ -276,7 +293,9 @@ function doing(action: ScheduleAction): string {
 }
 
 function describe(schedule: Schedule): void {
-  const state = schedule.status === "paused" ? "paused" : schedule.status === "done" ? "done" : schedule.next_at ? `next ${formatLocal(new Date(schedule.next_at))}` : "";
+  const look = schedule.when.kind === "folder" ? folderLook(db, schedule.id) : null;
+  const watching = look && (look.error ? `the folder ${look.error}` : look.waiting ? `${look.waiting} waiting` : "watching");
+  const state = schedule.status === "paused" ? "paused" : schedule.status === "done" ? "done" : watching ? watching : schedule.next_at ? `next ${formatLocal(new Date(schedule.next_at))}` : "";
   say(`${schedule.id}  ${schedule.name}`);
   say(`  ${describeWhen(schedule.when)} · ${state}`);
   say(`  ${doing(schedule.action)}, in ${schedule.cwd}`);
@@ -310,7 +329,7 @@ const now = new Date();
 switch (cmd) {
   case "add": {
     const spec = readSpec(now);
-    if (!spec.when) fail("say when: --at, --in, --every or --cron", EXIT.INVALID_ARGS);
+    if (!spec.when) fail("say when: --at, --in, --every, --cron or --folder", EXIT.INVALID_ARGS);
     if (!spec.action) fail("say what: --squad, --business, --auto or --agent-x with --brief, or --bot with --task", EXIT.INVALID_ARGS);
     const cwd = realpath(spec.cwd ?? process.cwd());
     if (!fs.existsSync(cwd)) fail(`the project folder ${cwd} is not there`, EXIT.INVALID_ARGS);
@@ -324,7 +343,12 @@ switch (cmd) {
     if (flags["dry-run"]) {
       // Checked as add checks it, and nothing kept: what an app shows before the person confirms.
       let when: When;
-      try { when = checkWhen(spec.when, now); } catch (e) { fail((e as Error).message, EXIT.INVALID_ARGS); }
+      try { when = checkStart(spec.when, cwd, now); } catch (e) { fail((e as Error).message, EXIT.INVALID_ARGS); }
+      if (when.kind === "folder") {
+        if (json) console.log(JSON.stringify({ ok: true, dry_run: true, when, action, description: describeWhen(when), next: [] }));
+        else say(`${describeWhen(when)}, at most ${when.daily} times in 24 hours`);
+        process.exit(EXIT.OK);
+      }
       const next = upcoming(when, new Date(now.getTime() - 1), 5).map(d => d.toISOString());
       if (json) console.log(JSON.stringify({ ok: true, dry_run: true, when, action, description: describeWhen(when), next }));
       else say(`${describeWhen(when)}: ${next.map(n => formatLocal(new Date(n))).join(", ")}`);
@@ -344,6 +368,7 @@ switch (cmd) {
     say(`Scheduled ${schedule.id}: "${schedule.name}", ${describeWhen(schedule.when)}.`);
     const next = nextTimes(schedule, 3).map(n => formatLocal(new Date(n)));
     if (next.length) say(`  next: ${next.join(", then ")}`);
+    if (schedule.when.kind === "folder") say(`  what is there now does not count; at most ${schedule.when.daily} works in 24 hours`);
     say(`  it starts ${doing(schedule.action)}, in ${schedule.cwd}`);
     say(systemLine(system));
     process.exit(EXIT.OK);
@@ -435,6 +460,7 @@ switch (cmd) {
       const late = fire.due_at && new Date(fire.fired_at).getTime() - new Date(fire.due_at).getTime() > 5 * 60_000 ? ` (due ${formatLocal(new Date(fire.due_at))})` : "";
       const result = fire.outcome === "started" ? `job ${fire.job_id}${fire.job ? `, ${fire.job.status === "finished" ? (fire.job.state ?? "finished") : fire.job.status}` : ""}` : `${fire.outcome}: ${fire.detail}`;
       say(`    ${formatLocal(new Date(fire.fired_at))}${late}  ${result}`);
+      if (fire.files) say(`      ${fire.files.count === 1 ? "file" : `${fire.files.count} files`}: ${fire.files.names.slice(0, 5).join(", ")}${fire.files.count > 5 ? ", …" : ""}`);
     }
     process.exit(EXIT.OK);
   }

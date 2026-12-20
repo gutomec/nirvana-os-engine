@@ -72,7 +72,7 @@ function isAllowedPath(rel: string): boolean {
   const base = norm.split("/").pop() || "";
   if (/^README(\..+)?\.md$/i.test(base)) return true;   // locale variants
   if (/^CHANGELOG/i.test(base)) return true;             // history
-  if (/\.pt(-br)?\.[a-z]+$/i.test(base)) return true;   // explicit locale copy (md, html)
+  if (/\.(pt(-br)?|es)\.[a-z]+$/i.test(base)) return true;   // explicit locale copy (md, html)
   for (const d of DIR_SKIPLIST) {
     if (norm === d || norm.startsWith(d + "/") || norm.includes("/" + d + "/")) return true;
   }

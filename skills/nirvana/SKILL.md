@@ -300,7 +300,11 @@ Work the user wants started **later, or again and again** ("tomorrow at 8am",
 `--every 6h`, `--cron "0 9 * * 1"`, in the computer's local time) and what, as
 a dispatch takes it (`--squad <slug>`, `--business <slug>`, `--auto` or
 `--agent-x` with `--brief`) or a bot (`--bot <id> --task "<text>"`). Nobody
-is there when it runs, so the brief says everything the work needs. The
+is there when it runs, so the brief says everything the work needs. Work that
+starts when a file lands in a folder ("quando chegar um contrato nesta pasta,
+revise") is the same command with `--folder <dir>`, and `--files "*.pdf"` when
+only some names count; the files' paths go in the brief, and at most `--daily`
+works (20) start in 24 hours. The
 computer's own timer starts each occurrence with no app open, as an ordinary
 job (`nrv job`); `nrv schedule list`, `show`, `pause`, `resume`, `remove` and
 `run <id>` (now, out of turn) manage them.

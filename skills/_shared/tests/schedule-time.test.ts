@@ -111,7 +111,7 @@ describe("checking a when", () => {
     expect(() => checkWhen({ kind: "cron", cron: "0,2 9 * * *" }, now)).toThrow("more often than every 5 minutes");
     expect(checkWhen({ kind: "cron", cron: " */5   * * * * " }, now)).toEqual({ kind: "cron", cron: "*/5 * * * *" });
     expect(() => checkWhen({ kind: "cron", cron: "0 0 31 2 *" }, now)).toThrow("names no day that comes");
-    expect(() => checkWhen({ kind: "nope" } as never, now)).toThrow("at, every or cron");
+    expect(() => checkWhen({ kind: "nope" } as never, now)).toThrow("at, every, cron or folder");
   });
 
   test("a one-time moment never comes again once it passed", () => {

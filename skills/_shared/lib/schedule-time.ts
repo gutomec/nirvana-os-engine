@@ -1,6 +1,6 @@
 // schedule-time.ts — when a schedule's work comes due.
 //
-// A schedule says when in one of three ways: once at a moment (`at`), every
+// A schedule set by the clock says when in one of three ways: once at a moment (`at`), every
 // so many minutes, hours, days or weeks from a first moment (`every`), or on a
 // calendar written as a five-field cron expression (`cron`). Every time is the
 // computer's local time, as cron reads it: a schedule set for 09:00 runs at
@@ -13,6 +13,8 @@
 // Nothing here reads a clock or a file: every function takes the moment it
 // counts from, so the store, the CLI and the tests count the same way.
 
+import type { FolderWhen } from "./schedule-arrivals.ts";
+
 /** Work cannot come due more often than this: each occurrence is a run that spends tokens. */
 export const MIN_GAP_MINUTES = 5;
 
@@ -22,13 +24,16 @@ export interface Every {
   unit: EveryUnit;
 }
 
-export type When =
+export type TimeWhen =
   /** Once, at this moment (ISO 8601). */
   | { kind: "at"; at: string }
   /** Every `every`, the first time at `from` (ISO 8601). Days and weeks keep the local time of day. */
   | { kind: "every"; every: Every; from: string }
   /** On the calendar a five-field cron expression gives, in local time. */
   | { kind: "cron"; cron: string };
+
+/** By the clock, or when a file arrives in a folder (schedule-arrivals.ts): that one has no next moment. */
+export type When = TimeWhen | FolderWhen;
 
 const UNIT_MINUTES: Record<EveryUnit, number> = { minutes: 1, hours: 60, days: 1440, weeks: 10080 };
 
@@ -180,6 +185,8 @@ export function nextOccurrence(when: When, after: Date): Date | null {
       return nextEvery(when.every, new Date(when.from), after);
     case "cron":
       return nextCron(parseCron(when.cron), after);
+    case "folder":
+      return null;
   }
 }
 
@@ -200,8 +207,8 @@ export function upcoming(when: When, after: Date, count: number): Date[] {
  * Check a `when` before it is kept: well formed, coming due at least once after `now`, and never twice within
  * MIN_GAP_MINUTES. Returns it with its moments normalized to ISO; throws with what is wrong.
  */
-export function checkWhen(when: When, now: Date): When {
-  let checked: When;
+export function checkWhen(when: TimeWhen, now: Date): TimeWhen {
+  let checked: TimeWhen;
   if (when?.kind === "at") {
     const at = new Date(when.at);
     if (Number.isNaN(at.getTime())) throw new Error(`at: "${when.at}" is not a moment`);
@@ -226,7 +233,7 @@ export function checkWhen(when: When, now: Date): When {
     }
     checked = { kind: "cron", cron: when.cron.trim().replace(/\s+/g, " ") };
   } else {
-    throw new Error("when: say it with at, every or cron");
+    throw new Error("when: say it with at, every, cron or folder");
   }
   return checked;
 }
@@ -280,6 +287,7 @@ function list(words: string[]): string {
 
 /** When the work comes due, in a few English words, for the CLI. Apps say it in their own language from `when`. */
 export function describeWhen(when: When): string {
+  if (when.kind === "folder") return `when a file${when.files ? ` like ${when.files}` : ""} arrives in ${when.folder}`;
   if (when.kind === "at") return `once, on ${formatLocal(new Date(when.at))}`;
   if (when.kind === "every") {
     const from = new Date(when.from);
