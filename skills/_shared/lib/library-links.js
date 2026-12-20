@@ -54,4 +54,18 @@ function entryFolders(root) {
   return out;
 }
 
-module.exports = { entryFolder, entryFolders, isLink };
+/**
+ * Whether a folder is somewhere other than the computer's library: a link can
+ * lead to a squad kept elsewhere, a folder of its own or another project's.
+ * Both by their real path, since the library itself may be reached by a link.
+ *
+ * @param {string} dir
+ * @param {string} libraryRoot
+ */
+function isOutside(dir, libraryRoot) {
+  const real = (at) => { try { return fs.realpathSync(at); } catch { return path.resolve(at); } };
+  const inside = path.relative(real(libraryRoot), real(dir));
+  return inside === '..' || inside.startsWith(`..${path.sep}`) || path.isAbsolute(inside);
+}
+
+module.exports = { entryFolder, entryFolders, isLink, isOutside };

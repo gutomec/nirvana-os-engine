@@ -437,7 +437,7 @@ describe("nrv revise continues the ORIGINAL worker", () => {
     const proposed = c.audit.find(l => l.event === "x_seat_lessons_proposed");
     expect(proposed).toMatchObject({ target_kind: "business", target_slug: "biz" });
     expect(proposed.lessons.map((l: any) => l.seat).sort()).toEqual(["editor", "writer"]);
-    expect(c.stdout).toContain("nrv lessons list");
+    expect(c.stdout).toContain("nrv lessons digest");
     const files = fs.readdirSync(path.join(lessonsDir, "_proposals"));
     expect(files.length).toBe(2);
     const lesson = JSON.parse(fs.readFileSync(path.join(lessonsDir, "_proposals", files[0]), "utf8"));

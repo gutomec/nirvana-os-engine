@@ -6,6 +6,18 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.47 — 2026-12-20
+
+Agentes que rodam na nuvem alcançam o Nirvana-OS de um servidor, um trabalho começa quando um arquivo chega em uma pasta, uma entrega pode voltar a ser o que era, e as suas correções viram lições.
+
+- **Uma porta para agentes da nuvem.** `nrv cloud open --address https://…` deixa Muse, Grok, ChatGPT ou Claude passar trabalho para o Nirvana-OS do seu servidor, sem túnel e sem app aberto. Ela escuta só no próprio servidor, atrás do seu proxy com HTTPS. Cada agente recebe uma chave só dele, mostrada uma vez, vê só os projetos que você indicar e começa no máximo 20 trabalhos em 24 horas; com `--ask`, cada trabalho espera o `nrv cloud approve`. Ele não agenda, não aprova e não muda nada do motor. `nrv cloud check` diz se o endereço responde, e `log`, o que cada agente fez. O guia vai passo a passo, com Caddy e nginx: [docs/integrations/cloud-agents.pt-BR.md](docs/integrations/cloud-agents.pt-BR.md).
+- **Trabalho que começa quando um arquivo chega.** `nrv schedule add --folder <pasta> --files "*.pdf"` começa o trabalho que você descreve a cada arquivo que chega inteiro em uma pasta, sem app aberto. O que já estava lá não conta, os arquivos que chegam durante um trabalho vão juntos no próximo, e começam no máximo 20 trabalhos em 24 horas (`--daily`).
+- **Uma entrega volta a ser o que era.** `nrv revise` guarda os arquivos como estavam antes de cada correção, cada conteúdo uma vez só. `nrv versions <projeto>` lista as versões com o que cada uma mudou, e `restore <n>` traz uma de volta sem perder o que está lá agora.
+- **Lições que são lições.** Cada item de uma revisão virava uma lição pendente para cada cargo, e a lista se enchia de ordens para uma página de um trabalho. Agora eles ficam guardados como correções, e `nrv lessons digest` lê todas juntas, com uma chamada de modelo quando você pede, e propõe as poucas regras que se repetem. Uma regra só fica quando as correções de dois trabalhos a mostram, ou uma em que você disse sempre ou nunca. Ela cita as empresas e os squads a que se destina, e não faz nada antes de você aceitar. `nrv lessons list` mostra as regras, cada uma com as correções de onde veio; `--corrections` mostra o resto. Até 20 lições acompanham cada empresa ou squad.
+- **`nrv link <pasta>`** liga um squad, uma empresa ou um mind-clone pelo caminho da pasta. Um item guardado fora da biblioteca precisa de `--outside`, porque o que ele contém roda com as suas permissões.
+- **Um squad respeita `--safe`.** A execução restrita de um squad rodava com todas as permissões. A correção de uma execução restrita agora também continua restrita.
+- **O trabalho que a conferência final segurou é informado como feito e segurado.** Ele era contado como falha, embora os arquivos estivessem lá.
+
 ## 0.19.46 — 2026-12-20
 
 Um projeto que usa só a própria biblioteca pode usar itens avulsos da biblioteca do computador, por links: uma cópia só, e toda atualização chega ao projeto.

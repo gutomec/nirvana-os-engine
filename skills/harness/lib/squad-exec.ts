@@ -43,6 +43,8 @@ import { squadEnvLines, squadRunEnv } from "../../_shared/lib/squad-env.ts";
 import { seatLessonsSection } from "./seat-lessons.ts";
 
 export interface SquadExecArgs {
+  /** False runs it restricted (`nrv dispatch --safe`); full trust otherwise. */
+  yolo?: boolean;
   squadSlug: string;
   brief: string;
   projectId: string;
@@ -680,7 +682,7 @@ export function runSquadHeadless(args: SquadExecArgs): SquadExecResult {
     // the engine uses everywhere else to keep deliverables under outputs_root.
     runtime: args.runtime, prompt, cwd: args.projectRoot, addDirs: [args.projectDir, outDir, squadDir, ...(cloneInj.personaDirs ?? [])],
     appendSystemPrompt: args.autonomousDirective + (args.rulesDirective ?? ""),
-    maxBudgetUsd: args.maxBudgetUsd, timeoutMs: args.timeoutMs,
+    maxBudgetUsd: args.maxBudgetUsd, timeoutMs: args.timeoutMs, yolo: args.yolo,
     brief: args.brief, projectRoot: args.projectRoot, outputsRoot: outDir,
     taskHint: `squad-only dispatch: ${args.squadSlug}`,
     label: `squad ${args.squadSlug}`,

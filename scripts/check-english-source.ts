@@ -61,6 +61,9 @@ const FILE_ALLOWLIST = new Set<string>([
   // Contributor agreement governed by Brazilian law: its Portuguese section is
   // the jurisdiction's language (the local-legislation exception).
   "CLA.md",
+  // The sign-in page of `nrv cloud`, read in a browser by the person: its words
+  // in English, Portuguese and Spanish, side by side.
+  "skills/harness/lib/cloud/page.ts",
 ]);
 
 function isAllowedPath(rel: string): boolean {
@@ -69,7 +72,7 @@ function isAllowedPath(rel: string): boolean {
   const base = norm.split("/").pop() || "";
   if (/^README(\..+)?\.md$/i.test(base)) return true;   // locale variants
   if (/^CHANGELOG/i.test(base)) return true;             // history
-  if (/\.pt(-br)?\.[a-z]+$/i.test(base)) return true;   // explicit locale copy (md, html)
+  if (/\.(pt(-br)?|es)\.[a-z]+$/i.test(base)) return true;   // explicit locale copy (md, html)
   for (const d of DIR_SKIPLIST) {
     if (norm === d || norm.startsWith(d + "/") || norm.includes("/" + d + "/")) return true;
   }

@@ -62,7 +62,7 @@ That answer is not an error: the agent calls `job_wait` again with the same
 | `revise` | `project` and `change`, and `seat` when the change is about what one member of the run did; a revision as a background job. | `nrv revise <project> "<change>"` |
 | `work_judge` | Judge every part of a `work` together, once, when the last has ended (`request` verbatim, `look`, `drop`); each problem goes to the session that made it. A background job. | `nrv work judge <work> --request-file <f> --detach` |
 | `team_cost` | A team's project cost (`team` slug or `dir`, optional `project`); writes `_COST.json`. | `nrv team cost` |
-| `lessons_list` | The lessons revised runs proposed for the seats that worked (`status`: pending by default, accepted, rejected, all; optional `entity`). Read only. | `nrv lessons list --json` |
+| `lessons_list` | The rules found in the person's corrections (`status`: pending by default, accepted, rejected, all; optional `entity`). Also how many corrections no `nrv lessons digest` has read. Read only. | `nrv lessons list --json` |
 | `lessons_accept` | Accept one (`id`), optionally rewording `rule`, `level`, `why`, `invalidated_when`; from the next run it is in its seat's prompt. Refused for a bot: only the person decides. | `nrv lessons accept <id>` |
 | `lessons_reject` | Reject one (`id`); the same draft is not proposed again. Refused for a bot. | `nrv lessons reject <id>` |
 

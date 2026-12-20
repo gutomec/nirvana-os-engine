@@ -1,0 +1,525 @@
+// cloud-door.test.ts — the door for agents that run in the cloud, with no model
+// and no network: requests go to the server's own handler, and a stand-in
+// starts the work. What these tests defend is who may come in, and what one
+// agent may never do: use another's key, see another's work, name a folder,
+// pass its daily limit, answer an approval, or say yes for the person.
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { createHash } from "node:crypto";
+
+const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "cloud-door-")));
+process.env.NIRVANA_JOB_DB = path.join(root, "jobs.db");
+
+const { checkAddress, checkBind, loadDoor, nameProjects, newDoor, newKey, readActivity, saveDoor } = await import("../lib/cloud/store.ts");
+const { agentsOfRedirect } = await import("../lib/cloud/signin.ts");
+const { DoorServer, listen } = await import("../lib/cloud/server.ts");
+const { approveWork, listWorks, readWork, tidyWorks, withJobs } = await import("../lib/cloud/works.ts");
+const { DOOR_TOOLS } = await import("../lib/cloud/tools.ts");
+const { createJob, finishJob, newJobId, noteJob } = await import("../../_shared/lib/job-store.ts");
+const { askQuestion, readAnswer } = await import("../../_shared/lib/run-questions.ts");
+
+afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+
+const ADDRESS = "https://nirvana.example.com";
+let n = 0;
+let dir: string;
+let clock: number;
+let keys: Record<string, string>;
+let started: any[];
+let door: InstanceType<typeof DoorServer>;
+const projects = { site: path.join(root, "site"), shop: path.join(root, "shop"), secret: path.join(root, "secret") };
+for (const folder of Object.values(projects)) fs.mkdirSync(folder, { recursive: true });
+
+/** The stand-in for `nrv dispatch`: a job of this very process, so it reads as running. */
+const start = (what: any) => {
+  started.push(what);
+  const id = newJobId();
+  const run = path.join(dir, `run-${id}`);
+  fs.mkdirSync(path.join(run, "out"), { recursive: true });
+  withJobs((db) => {
+    createJob(db, { id, command: ["dispatch"], cwd: what.project, pid: process.pid, detached: true });
+    noteJob(db, id, { project: `run-${id}`, run_dir: run, outputs_dir: path.join(run, "out") });
+  });
+  return { ok: true as const, job: id };
+};
+const runOf = (job: string) => path.join(dir, `run-${job}`);
+const jobsOf = (work: string) => listWorks(dir).find(item => item.id === work)!.jobs.map(job => job.id);
+
+beforeEach(() => {
+  dir = path.join(root, `door-${++n}`);
+  clock = Date.now();
+  keys = {};
+  started = [];
+  const made = { ...newDoor(), address: ADDRESS };
+  for (const [id, kind, folders, more] of [
+    ["muse", "muse", [projects.site, projects.shop], {}],
+    ["grok", "grok", [projects.site], {}],
+    ["careful", "claude", [projects.site], { ask: true }],
+    ["mine", "other", [projects.site], { daily: 2 }],
+  ] as const) {
+    const { key, kept } = newKey();
+    keys[id] = key;
+    made.agents.push({ id, uid: `uid-${id}`, kind, key: kept, projects: nameProjects(folders), daily: 20, created_at: new Date().toISOString(), ...more });
+  }
+  saveDoor(made, dir);
+  door = new DoorServer({ dir, now: () => clock, tools: { start, library: async () => ["- squad:copy: words that sell"], earlyMs: 0 } });
+});
+
+const ask = (route: string, init: RequestInit = {}) => door.handle(new Request(`${ADDRESS}${route}`, init));
+const rpc = (body: unknown, headers: Record<string, string> = {}) => ask("/mcp", { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json", ...headers } });
+const call = async (agent: string, name: string, args: Record<string, unknown> = {}) => {
+  const response = await rpc({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }, { Authorization: `Bearer ${keys[agent]}` });
+  expect(response.status).toBe(200);
+  const { result } = await response.json() as any;
+  return { text: result.content[0].text as string, refused: result.isError === true };
+};
+const BRIEF = "Write the launch page of the spring collection, in English, one page.";
+const startWork = async (agent: string, more: Record<string, unknown> = {}) => /w-[0-9a-z]+-[0-9a-f]{6}/.exec((await call(agent, "work_start", { brief: BRIEF, ...more })).text)![0];
+const form = (fields: Record<string, string>) => ({ method: "POST", body: new URLSearchParams(fields), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
+
+describe("who may come in", () => {
+  test("nobody without a key: no tool is named, and the answer says where to sign in", async () => {
+    for (const headers of [{}, { Authorization: "Bearer nrvc_wrong" }, { Authorization: "Basic abc" }, { "x-api-key": "nope" }] as Record<string, string>[]) {
+      const response = await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, headers);
+      expect(response.status).toBe(401);
+      expect(response.headers.get("www-authenticate")).toContain(`resource_metadata="${ADDRESS}/.well-known/oauth-protected-resource/mcp"`);
+      expect(await response.text()).not.toContain("work_start");
+    }
+  });
+
+  test("a key works in each header the agents use, and lists the nine tools", async () => {
+    for (const headers of [{ Authorization: `Bearer ${keys.grok}` }, { "x-api-key": keys.grok! }, { "x-auth-token": keys.grok! }] as Record<string, string>[]) {
+      const { result } = await (await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, headers)).json() as any;
+      expect(result.tools.map((tool: any) => tool.name)).toEqual(DOOR_TOOLS.map(tool => tool.name));
+      expect(result.tools).toHaveLength(9);
+    }
+  });
+
+  test("a removed agent and a replaced key are out at the next request", async () => {
+    expect((await call("grok", "project_list")).refused).toBe(false);
+    const changed = loadDoor(dir)!;
+    changed.agents = changed.agents.filter(agent => agent.id !== "grok");
+    changed.agents.find(agent => agent.id === "muse")!.key = newKey().kept;
+    saveDoor(changed, dir);
+    for (const agent of ["grok", "muse"]) expect((await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { Authorization: `Bearer ${keys[agent]}` })).status).toBe(401);
+  });
+
+  test("another name in Host, and a page that is not an agent's, are refused", async () => {
+    const auth = { Authorization: `Bearer ${keys.grok}` };
+    expect((await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { ...auth, Host: "evil.example" })).status).toBe(421);
+    expect((await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { ...auth, Origin: "https://evil.example" })).status).toBe(403);
+    expect((await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { ...auth, Origin: "https://notgrok.com" })).status).toBe(403);
+    expect((await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { ...auth, Origin: "https://grok.com" })).status).toBe(200);
+  });
+
+  test("after ten wrong keys the door says wait, and the right key still passes", async () => {
+    const statuses: number[] = [];
+    for (let i = 0; i < 13; i++) statuses.push((await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { Authorization: `Bearer nrvc_${i}` })).status);
+    expect(statuses.slice(0, 10)).toEqual(Array(10).fill(401));
+    expect(statuses.slice(10)).toEqual([429, 429, 429]);
+    expect((await call("grok", "project_list")).refused).toBe(false);
+    // What is kept for the person: two lines, not one for each try, and no key in them.
+    const noted = readActivity(50, dir).filter(entry => entry.what === "wrong key");
+    expect(noted).toHaveLength(2);
+    expect(JSON.stringify(noted)).not.toContain("nrvc_");
+    clock += 11 * 60_000;
+    expect((await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { Authorization: "Bearer nrvc_again" })).status).toBe(401);
+  });
+
+  test("no key and no token is written to disk", async () => {
+    await signIn("muse", "https://muse.ai/api/hatch/oauth/callback");
+    await startWork("grok");
+    const files = (fs.readdirSync(dir, { recursive: true }) as string[]).map(name => path.join(dir, name)).filter(file => fs.statSync(file).isFile());
+    const all = files.map(file => fs.readFileSync(file, "utf8")).join("\n");
+    for (const secret of [...Object.values(keys), "nrva_", "nrvr_"]) expect(all).not.toContain(secret);
+    if (process.platform !== "win32") for (const name of ["door.json", "tokens.json"]) expect(fs.statSync(path.join(dir, name)).mode & 0o077).toBe(0);
+  });
+
+  test("a body past the ceiling is refused, whatever its header says", async () => {
+    expect((await ask("/mcp", { method: "POST", body: "x".repeat(1024 * 1024 + 1), headers: { Authorization: `Bearer ${keys.grok}` } })).status).toBe(413);
+    expect((await ask("/oauth/register", { method: "POST", body: "x".repeat(20_000) })).status).toBe(413);
+  });
+});
+
+const VERIFIER = "v".repeat(64);
+const CHALLENGE = createHash("sha256").update(VERIFIER).digest("base64url");
+
+async function register(redirect: string): Promise<string> {
+  const response = await ask("/oauth/register", { method: "POST", body: JSON.stringify({ redirect_uris: [redirect], client_name: "Agent" }) });
+  expect(response.status).toBe(201);
+  return ((await response.json()) as any).client_id;
+}
+const query = (client: string, redirect: string, more: Record<string, string> = {}) => ({ response_type: "code", client_id: client, redirect_uri: redirect, code_challenge: CHALLENGE, code_challenge_method: "S256", state: "s1", resource: `${ADDRESS}/mcp`, ...more });
+async function signIn(agent: string, redirect: string) {
+  const client = await register(redirect);
+  const back = await ask("/oauth/authorize", form({ ...query(client, redirect), key: keys[agent]!, decision: "allow" }));
+  expect(back.status).toBe(303);
+  const to = new URL(back.headers.get("location")!);
+  const token = await ask("/oauth/token", form({ grant_type: "authorization_code", code: to.searchParams.get("code")!, redirect_uri: redirect, client_id: client, code_verifier: VERIFIER }));
+  return { client, to, status: token.status, tokens: await token.json() as any };
+}
+const refresh = (client: string, token: string) => ask("/oauth/token", form({ grant_type: "refresh_token", refresh_token: token, client_id: client }));
+const opens = async (token: string) => (await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { Authorization: `Bearer ${token}` })).status === 200;
+
+describe("signing in", () => {
+  const MUSE = "https://muse.ai/api/hatch/oauth/callback";
+
+  test("the whole way: found, registered, the key pasted, a code, a token that opens the tools", async () => {
+    const found = await (await ask("/.well-known/oauth-protected-resource/mcp")).json() as any;
+    expect(found).toMatchObject({ resource: `${ADDRESS}/mcp`, authorization_servers: [ADDRESS] });
+    const server = await (await ask("/.well-known/oauth-authorization-server")).json() as any;
+    expect(server).toMatchObject({ issuer: ADDRESS, registration_endpoint: `${ADDRESS}/oauth/register`, code_challenge_methods_supported: ["S256"] });
+    const client = await register(MUSE);
+    const page = await ask(`/oauth/authorize?${new URLSearchParams(query(client, MUSE))}`, { headers: { "Accept-Language": "pt-BR,pt;q=0.9" } });
+    expect(page.status).toBe(200);
+    expect(page.headers.get("x-frame-options")).toBe("DENY");
+    expect(page.headers.get("content-security-policy")).toContain("default-src 'none'");
+    expect(await page.text()).toContain("Muse quer começar trabalhos");
+    const { to, tokens } = await signIn("muse", MUSE);
+    expect(to.origin + to.pathname).toBe(MUSE);
+    expect(to.searchParams.get("state")).toBe("s1");
+    expect(to.searchParams.get("iss")).toBe(ADDRESS);
+    expect(await opens(tokens.access_token)).toBe(true);
+    clock += 3601_000;
+    expect(await opens(tokens.access_token)).toBe(false);
+  });
+
+  test("it goes back only to the agents' own sites", async () => {
+    for (const bad of ["https://evil.example/cb", "https://muse.ai.evil.example/cb", "https://notmuse.ai/cb", "http://muse.ai/cb", "https://muse.ai:8443/cb", "https://muse.ai@evil.example/cb", "https://www.cursor.com/agents/mcp/oauth/other", "javascript:alert(1)", "http://127.0.0.1.evil.example/cb", "http://10.0.0.1/cb"]) {
+      expect(agentsOfRedirect(bad)).toBeNull();
+      expect((await ask("/oauth/register", { method: "POST", body: JSON.stringify({ redirect_uris: [bad] }) })).status).toBe(400);
+    }
+    expect(agentsOfRedirect("https://www.cursor.com/agents/mcp/oauth/callback")).toEqual(["grok"]);
+    expect(agentsOfRedirect("http://127.0.0.1:5123/cb")).toBe("here");
+    // Another address than the registered one is told on the page, and the browser is sent nowhere.
+    const client = await register(MUSE);
+    const answer = await ask(`/oauth/authorize?${new URLSearchParams(query(client, "https://muse.ai/other"))}`);
+    expect(answer.status).toBe(400);
+    expect(answer.headers.get("location")).toBeNull();
+  });
+
+  test("one agent's key does not sign another in, and a forged registration is nobody's", async () => {
+    const client = await register(MUSE);
+    for (const key of [keys.grok!, "nrvc_wrong", ""]) {
+      const answer = await ask("/oauth/authorize", form({ ...query(client, MUSE), key, decision: "allow" }));
+      expect(answer.status).toBe(401);
+      expect(answer.headers.get("location")).toBeNull();
+    }
+    const payload = Buffer.from(JSON.stringify({ redirects: ["https://evil.example/cb"], name: "x" })).toString("base64url");
+    for (const forged of [`${payload}.${"0".repeat(64)}`, payload, `${payload}.${client.split(".")[1]}`]) expect((await ask(`/oauth/authorize?${new URLSearchParams(query(forged, "https://evil.example/cb"))}`)).status).toBe(400);
+  });
+
+  test("without PKCE, or for another address, it stops", async () => {
+    const client = await register(MUSE);
+    for (const bad of [{ code_challenge: "" }, { code_challenge_method: "plain" }, { resource: "https://other.example/mcp" }, { response_type: "token" }]) {
+      expect((await ask(`/oauth/authorize?${new URLSearchParams(query(client, MUSE, bad as Record<string, string>))}`)).status).toBe(400);
+    }
+  });
+
+  test("a code works once, for a minute, with its own verifier, client and address", async () => {
+    const client = await register(MUSE);
+    const code = async () => new URL((await ask("/oauth/authorize", form({ ...query(client, MUSE), key: keys.muse!, decision: "allow" }))).headers.get("location")!).searchParams.get("code")!;
+    const give = async (more: Record<string, string>) => (await ask("/oauth/token", form({ grant_type: "authorization_code", redirect_uri: MUSE, client_id: client, code_verifier: VERIFIER, ...more }))).status;
+    const once = await code();
+    expect(await give({ code: once })).toBe(200);
+    expect(await give({ code: once })).toBe(400);
+    expect(await give({ code: await code(), code_verifier: "w".repeat(64) })).toBe(400);
+    expect(await give({ code: await code(), client_id: await register("https://muse.ai/b") })).toBe(400);
+    expect(await give({ code: await code(), redirect_uri: "https://muse.ai/b" })).toBe(400);
+    const late = await code();
+    clock += 61_000;
+    expect(await give({ code: late })).toBe(400);
+  });
+
+  test("a refresh changes the token, and an old one used again ends the sign-in", async () => {
+    const { client, tokens } = await signIn("muse", MUSE);
+    const second = await (await refresh(client, tokens.refresh_token)).json() as any;
+    expect(second.refresh_token).not.toBe(tokens.refresh_token);
+    expect(await opens(second.access_token)).toBe(true);
+    // An answer lost on the way may be asked again at once.
+    expect((await refresh(client, tokens.refresh_token)).status).toBe(200);
+    clock += 120_000;
+    expect((await refresh(client, tokens.refresh_token)).status).toBe(400);
+    expect(await opens(second.access_token)).toBe(false);
+    expect((await refresh(client, second.refresh_token)).status).toBe(400);
+  });
+
+  test("a new key ends the sign-ins made with the old one", async () => {
+    const { client, tokens } = await signIn("muse", MUSE);
+    const changed = loadDoor(dir)!;
+    changed.agents.find(agent => agent.id === "muse")!.key = newKey().kept;
+    saveDoor(changed, dir);
+    expect(await opens(tokens.access_token)).toBe(false);
+    expect((await refresh(client, tokens.refresh_token)).status).toBe(400);
+  });
+
+  test("cancelling goes back with no code", async () => {
+    const to = new URL((await ask("/oauth/authorize", form({ ...query(await register(MUSE), MUSE), decision: "cancel" }))).headers.get("location")!);
+    expect(to.searchParams.get("error")).toBe("access_denied");
+    expect(to.searchParams.get("code")).toBeNull();
+  });
+
+  test("what a page shows is escaped", async () => {
+    const client = await register("http://127.0.0.1:9/cb");
+    const html = await (await ask(`/oauth/authorize?${new URLSearchParams(query(client, "http://127.0.0.1:9/cb", { state: '"><script>alert(1)</script>' }))}`)).text();
+    expect(html).not.toContain("<script");
+  });
+});
+
+describe("what an agent may do", () => {
+  test("it works in the projects it was given, by name, and no folder is told", async () => {
+    const listed = await call("muse", "project_list");
+    expect(listed.text).toContain("- site (first)");
+    expect(listed.text).toContain("- shop");
+    expect(listed.text).not.toContain(root);
+    const first = await call("muse", "work_start", { brief: BRIEF });
+    expect(first.text).not.toContain(root);
+    expect(started[0]).toMatchObject({ project: projects.site, step: { kind: "start", target: "auto", brief: BRIEF } });
+    await call("muse", "work_start", { brief: BRIEF, project: "Shop" });
+    expect(started[1].project).toBe(projects.shop);
+    for (const project of ["secret", projects.secret, projects.site, "../secret", "shop/../secret"]) expect((await call("muse", "work_start", { brief: `${BRIEF} ${project}`, project })).refused).toBe(true);
+    expect((await call("grok", "work_start", { brief: BRIEF, project: "shop" })).refused).toBe(true);
+    expect(started).toHaveLength(2);
+  });
+
+  test("a target that is not one is refused before anything starts", async () => {
+    for (const target of ["--exec=codex", "squad:", "business:../x", "squad:copy --runtime=codex", "other:x"]) expect((await call("grok", "work_start", { brief: BRIEF, target })).refused).toBe(true);
+    expect((await call("grok", "work_start", { brief: "short" })).refused).toBe(true);
+    expect(started).toHaveLength(0);
+    expect((await call("grok", "work_start", { brief: BRIEF, target: "squad:copy:page.write" })).refused).toBe(false);
+  });
+
+  test("it never sees, changes or stops another agent's work, nor one of a project taken from it", async () => {
+    const work = await startWork("muse");
+    for (const [name, args] of [["work_status", { wait_s: 0 }], ["work_result", {}], ["work_change", { change: "make it blue" }], ["work_cancel", {}], ["work_answer", { question: "q-aaaaaa-0000", answer: "yes" }]] as const) {
+      const answer = await call("grok", name, { id: work, ...args });
+      expect(answer.refused).toBe(true);
+      expect(answer.text).toContain("You have no work with this id");
+    }
+    expect((await call("grok", "work_list")).text).toContain("no work yet");
+    expect((await call("muse", "work_list")).text).toContain(work);
+    const changed = loadDoor(dir)!;
+    changed.agents.find(agent => agent.id === "muse")!.projects = nameProjects([projects.shop]);
+    saveDoor(changed, dir);
+    expect((await call("muse", "work_status", { id: work, wait_s: 0 })).refused).toBe(true);
+    expect((await call("muse", "work_status", { id: "../door", wait_s: 0 })).refused).toBe(true);
+  });
+
+  test("the daily limit holds, changes included, and opens again a day later", async () => {
+    const first = await startWork("mine");
+    withJobs((db) => finishJob(db, jobsOf(first)[0]!, { exit_code: 0, state: "delivered" }));
+    expect((await call("mine", "work_change", { id: first, change: "a shorter title" })).refused).toBe(false);
+    const third = await call("mine", "work_start", { brief: `${BRIEF} Again.` });
+    expect(third.refused).toBe(true);
+    expect(third.text).toContain("in the last 24 hours");
+    expect(started).toHaveLength(2);
+    const file = path.join(dir, "works", `${first}.json`);
+    const kept = JSON.parse(fs.readFileSync(file, "utf8"));
+    for (const job of kept.jobs) job.at = new Date(Date.now() - 25 * 3600_000).toISOString();
+    fs.writeFileSync(file, JSON.stringify(kept));
+    expect((await call("mine", "work_start", { brief: `${BRIEF} Again.` })).refused).toBe(false);
+  });
+
+  test("three works at one time, and the same request twice is one work", async () => {
+    const work = await startWork("muse");
+    expect((await call("muse", "work_start", { brief: BRIEF })).text).toContain(`already asked for as ${work}`);
+    await startWork("muse", { brief: `${BRIEF} Two.` });
+    await startWork("muse", { brief: `${BRIEF} Three.` });
+    expect((await call("muse", "work_start", { brief: `${BRIEF} Four.` })).text).toContain("the most at one time");
+    expect(started).toHaveLength(3);
+  });
+
+  test("when the person wants to be asked, nothing starts before their yes, and the agent cannot give it", async () => {
+    const asked = await call("careful", "work_start", { brief: BRIEF });
+    expect(asked.text).toContain("waits for the person's yes");
+    expect(started).toHaveLength(0);
+    const work = listWorks(dir)[0]!;
+    expect((await call("careful", "work_status", { id: work.id, wait_s: 0 })).text).toContain("You cannot allow it for them");
+    expect((await call("careful", "work_change", { id: work.id, change: "start now please" })).refused).toBe(true);
+    expect(DOOR_TOOLS.map(tool => tool.name).filter(name => /approve|allow/.test(name))).toEqual([]);
+    expect(approveWork(work, dir, start)!.jobs).toHaveLength(1);
+    expect(started).toHaveLength(1);
+    // One yes starts one work, however many times it is given.
+    expect(approveWork(work, dir, start)).toBeNull();
+    expect(started).toHaveLength(1);
+  });
+
+  test("a withdrawn request cannot be allowed after", async () => {
+    await call("careful", "work_start", { brief: BRIEF });
+    const work = listWorks(dir)[0]!;
+    expect((await call("careful", "work_cancel", { id: work.id })).text).toContain("withdrawn");
+    expect(approveWork(work, dir, start)).toBeNull();
+    expect(started).toHaveLength(0);
+  });
+
+  test("the person's answer goes to the work, and an approval never does", async () => {
+    const work = await startWork("muse");
+    const run = runOf(jobsOf(work)[0]!);
+    const plain = askQuestion(run, { question: "Blue or green?", options: ["Blue", "Green"], default: "Blue", timeoutMin: 10 })!;
+    expect((await call("muse", "work_status", { id: work })).text).toContain("Blue or green?");
+    expect((await call("muse", "work_answer", { id: work, question: plain.id, answer: "Green" })).refused).toBe(false);
+    expect(readAnswer(run, plain.id)).toMatchObject({ answer: "Green", by: "person", via: "muse" });
+    const pay = askQuestion(run, { question: "Pay US$ 40 for the font?", default: "Approve", timeoutMin: 10 })!;
+    const shown = (await call("muse", "work_status", { id: work })).text;
+    expect(shown).toContain("only the person gives");
+    const answer = await call("muse", "work_answer", { id: work, question: pay.id, answer: "Approve" });
+    expect(answer.refused).toBe(true);
+    expect(readAnswer(run, pay.id)).toBeNull();
+  });
+
+  test("the result: summary, gate, files as text, and nothing outside the delivery", async () => {
+    const work = await startWork("muse");
+    const job = jobsOf(work)[0]!;
+    const out = path.join(runOf(job), "out");
+    fs.writeFileSync(path.join(out, "_SUMMARY.md"), "One page, ready.");
+    fs.writeFileSync(path.join(out, "page.md"), `# Spring\n${"a".repeat(100_050)}`);
+    fs.writeFileSync(path.join(out, "_STATUS.json"), JSON.stringify({ state: "delivered", gate: "not_assessed" }));
+    fs.writeFileSync(path.join(projects.site, ".env"), "TOKEN=1234567890abcdef");
+    withJobs((db) => finishJob(db, job, { exit_code: 0, state: "delivered" }));
+    const told = (await call("muse", "work_result", { id: work })).text;
+    expect(told).toContain("One page, ready.");
+    expect(told).toContain("- page.md");
+    expect(told).toContain("never that it was approved");
+    expect(told).not.toContain("_STATUS.json");
+    const page = (await call("muse", "work_result", { id: work, file: "page.md" })).text;
+    expect(page).toContain("# Spring");
+    expect(page).toContain("call work_result again with offset 100000");
+    for (const file of ["../../../site/.env", path.join(projects.site, ".env"), "_STATUS.json", "..", "missing.md"]) expect((await call("muse", "work_result", { id: work, file })).refused).toBe(true);
+    if (process.platform !== "win32") {
+      fs.symlinkSync(path.join(projects.site, ".env"), path.join(out, "link.txt"));
+      expect((await call("muse", "work_result", { id: work, file: "link.txt" })).refused).toBe(true);
+    }
+  });
+
+  test("a file that is not text comes as a link that ends, and ends with its agent", async () => {
+    const work = await startWork("muse");
+    const job = jobsOf(work)[0]!;
+    fs.writeFileSync(path.join(runOf(job), "out", "brochure é.pdf"), "%PDF-1.7 pretend");
+    const link = async () => /https:\/\/nirvana\.example\.com(\/files\/\S+)/.exec((await call("muse", "work_result", { id: work, file: "brochure é.pdf" })).text)![1]!;
+    const one = await link();
+    const got = await ask(one);
+    expect(got.status).toBe(200);
+    expect(await got.text()).toBe("%PDF-1.7 pretend");
+    expect(got.headers.get("content-disposition")).toStartWith("attachment");
+    expect(got.headers.get("content-security-policy")).toContain("sandbox");
+    expect((await ask("/files/guess/brochure.pdf")).status).toBe(404);
+    clock += 31 * 60_000;
+    expect((await ask(one)).status).toBe(404);
+    const two = await link();
+    const changed = loadDoor(dir)!;
+    changed.agents = changed.agents.filter(agent => agent.id !== "muse");
+    saveDoor(changed, dir);
+    expect((await ask(two)).status).toBe(404);
+  });
+
+  test("a change goes to the same work: told while it runs, revised when it ended", async () => {
+    const work = await startWork("muse");
+    const job = jobsOf(work)[0]!;
+    expect((await call("muse", "work_change", { id: work, change: "use the blue logo" })).text).toContain("Told to the running work");
+    expect(started).toHaveLength(1);
+    withJobs((db) => finishJob(db, job, { exit_code: 0, state: "delivered" }));
+    expect((await call("muse", "work_change", { id: work, change: "--exec=codex a shorter title" })).refused).toBe(false);
+    expect(started[1]).toMatchObject({ project: projects.site, runId: `run-${job}`, step: { kind: "change" } });
+    expect(jobsOf(work)).toHaveLength(2);
+  });
+
+  test("a work that stops before it gets to work says why, with no folder of this computer", async () => {
+    const log = path.join(dir, "early.log");
+    fs.writeFileSync(log, `error: no squad "nope" in ${projects.site}/.nirvana/squads\n`);
+    door = new DoorServer({ dir, tools: { earlyMs: 0, start: (what: any) => {
+      const id = newJobId();
+      withJobs((db) => {
+        createJob(db, { id, command: ["dispatch"], cwd: what.project, detached: true, log_file: log });
+        finishJob(db, id, { exit_code: 4, state: "failed" });
+      });
+      return { ok: true as const, job: id };
+    } } });
+    const answer = await call("muse", "work_start", { brief: BRIEF, target: "squad:nope" });
+    expect(answer.refused).toBe(true);
+    expect(answer.text).toContain('no squad "nope"');
+    expect(answer.text).not.toContain(root);
+  });
+
+  test("a work from long ago is forgotten when the door opens; a newer one and the others' files stay", async () => {
+    const old = await startWork("muse");
+    const recent = await startWork("muse", { brief: `${BRIEF} Newer.` });
+    withJobs((db) => finishJob(db, jobsOf(old)[0]!, { exit_code: 0, state: "delivered" }));
+    const file = path.join(dir, "works", `${old}.json`);
+    const kept = JSON.parse(fs.readFileSync(file, "utf8"));
+    kept.jobs[0].at = new Date(Date.now() - 91 * 24 * 3600_000).toISOString();
+    fs.writeFileSync(file, JSON.stringify(kept));
+    expect(tidyWorks(dir)).toBe(1);
+    expect(readWork(old, dir)).toBeNull();
+    expect(fs.readdirSync(path.join(dir, "works")).filter(name => name.startsWith(old))).toEqual([]);
+    expect(readWork(recent, dir)).not.toBeNull();
+    expect(fs.existsSync(path.join(runOf(kept.jobs[0].id), "out"))).toBe(true);
+  });
+
+  test("the activity list names each agent and what it did, refusals too", async () => {
+    await call("grok", "library_list");
+    await call("grok", "work_start", { brief: BRIEF, project: "shop" });
+    const seen = readActivity(10, dir);
+    expect(seen.map(entry => [entry.agent, entry.what, entry.ok])).toEqual([["grok", "library_list", true], ["grok", "work_start", false]]);
+  });
+});
+
+describe("the protocol", () => {
+  const auth = () => ({ Authorization: `Bearer ${keys.grok}` });
+  test("the older handshake answers with the version asked for, and a notification gets no body", async () => {
+    for (const version of ["2025-11-25", "2025-06-18", "2025-03-26"]) {
+      const { result } = await (await rpc({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: version, capabilities: {}, clientInfo: { name: "x", version: "1" } } }, auth())).json() as any;
+      expect(result.protocolVersion).toBe(version);
+      expect(result.instructions).toContain("work_start");
+    }
+    const noted = await rpc({ jsonrpc: "2.0", method: "notifications/initialized" }, auth());
+    expect(noted.status).toBe(202);
+    expect(await noted.text()).toBe("");
+    expect((await ask("/mcp", { headers: auth() })).status).toBe(405);
+    expect((await ask("/mcp", { method: "POST", body: "[]", headers: auth() })).status).toBe(400);
+  });
+
+  test("the new one needs its headers to agree with the body", async () => {
+    const body = { jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "project_list", arguments: {}, _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } } };
+    const right = { ...auth(), "MCP-Protocol-Version": "2026-07-28", "Mcp-Method": "tools/call", "Mcp-Name": "project_list" };
+    const answer = await (await rpc(body, right)).json() as any;
+    expect(answer.result.resultType).toBe("complete");
+    for (const wrong of [{ "Mcp-Name": "work_start" }, { "Mcp-Method": "tools/list" }, { "MCP-Protocol-Version": "2025-11-25" }]) {
+      const refused = await rpc(body, { ...right, ...wrong } as Record<string, string>);
+      expect(refused.status).toBe(400);
+      expect(((await refused.json()) as any).error.code).toBe(-32020);
+    }
+  });
+});
+
+describe("the address and where it listens", () => {
+  test("only https with a name, and only this computer or its private network", () => {
+    expect(checkAddress("https://nirvana.example.com/")).toBe(ADDRESS);
+    for (const bad of ["http://nirvana.example.com", "https://1.2.3.4", "https://[::1]", "https://localhost", "https://u:p@nirvana.example.com", "https://nirvana.example.com/mcp", "nirvana.example.com"]) expect(() => checkAddress(bad)).toThrow();
+    for (const good of ["127.0.0.1", "172.17.0.1", "10.0.0.5", "192.168.1.4"]) expect(checkBind(good)).toBe(good);
+    for (const bad of ["0.0.0.0", "8.8.8.8", "172.32.0.1", "::", "localhost", "999.0.0.1"]) expect(() => checkBind(bad)).toThrow();
+  });
+
+  test("projects that share a name are told apart", () => {
+    expect(nameProjects(["/a/one/site", "/a/two/site", "/a/shop"]).map(project => project.name)).toEqual(["site (one)", "site (two)", "shop"]);
+  });
+
+  test("over a real port: it listens on this computer, proves who it is, and hides the rest", async () => {
+    const real = { ...loadDoor(dir)!, port: 0 };
+    const open = listen(real, { dir });
+    try {
+      const port = open.server.port;
+      const kept = loadDoor(dir)!;
+      kept.port = port!;
+      saveDoor(kept, dir);
+      const base = `http://127.0.0.1:${port}`;
+      const health = await (await fetch(`${base}/health?n=${"a".repeat(32)}`)).json() as any;
+      expect(health.proof).toMatch(/^[0-9a-f]{64}$/);
+      expect((await fetch(`${base}/door.json`)).status).toBe(404);
+      const answer = await fetch(`${base}/mcp`, { method: "POST", body: "{}" });
+      expect(answer.status).toBe(401);
+      expect(answer.headers.get("cache-control")).toBe("no-store");
+    } finally { await open.server.stop(true); }
+  });
+});

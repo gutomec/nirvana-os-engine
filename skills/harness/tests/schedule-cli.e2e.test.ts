@@ -37,6 +37,7 @@ import * as path from "node:path";
 const args = Bun.argv.slice(2);
 const at = (flag) => args[args.indexOf(flag) + 1];
 await Bun.stdin.text();
+if (process.env.FAKE_ARGV) fs.writeFileSync(process.env.FAKE_ARGV, JSON.stringify(args), "utf8");
 const ms = Number(process.env.FAKE_SLEEP_MS || "0");
 if (ms) await new Promise((r) => setTimeout(r, ms));
 if (process.env.NIRVANA_RUN_WORKSPACE) {
@@ -161,6 +162,42 @@ describe("nrv schedule", () => {
     expect(json(schedule(fx, ["remove", id, "--json"])).removed).toBe(id);
     expect(json(schedule(fx, ["list", "--json"])).schedules).toEqual([]);
   }, 240_000);
+
+  test("a file that arrives in a folder starts the work, with its path in the brief", () => {
+    const fx = fixture();
+    const inbox = path.join(fx.root, "contracts in");
+    fs.mkdirSync(inbox);
+    fs.writeFileSync(path.join(inbox, "old.pdf"), "was here");
+    const refused = schedule(fx, ["add", "--folder", fx.project, "--squad", "ledger", "--brief", "Read the contract."]);
+    expect(refused.code).toBe(4);
+    expect(refused.err).toContain("where the work writes its own files");
+    const dry = json(schedule(fx, ["add", "--folder", inbox, "--files", "pdf", "--squad", "ledger", "--brief", "Read the contract.", "--dry-run", "--json"]));
+    expect(dry).toMatchObject({ next: [], when: { kind: "folder", files: "*.pdf", daily: 20 } });
+    const added = json(schedule(fx, ["add", "--folder", inbox, "--files", "pdf", "--daily", "5", "--squad", "ledger", "--brief", "Read the contract.", "--runtime", "claude-code", "--safe", "--json"]));
+    const id = added.schedule.id as string;
+    expect(added.schedule).toMatchObject({ status: "active", next_at: null, look: { waiting: 0, error: null } });
+    fs.writeFileSync(path.join(inbox, "new lease.pdf"), "the lease");
+    expect(json(schedule(fx, ["tick", "--json"])).fired).toEqual([]);
+    expect(schedule(fx, ["list"]).out).toContain("1 waiting");
+    // The time passes: the file has kept its size since it was first seen.
+    const db = prepareSchedules(openJobStore(fx.jobs));
+    db.query("UPDATE schedule_files SET seen_at = seen_at - 60000 WHERE state = 'waiting'").run();
+    db.close();
+    const argv = path.join(fx.root, "argv.json");
+    const fired = json(schedule(fx, ["tick", "--json"], { FAKE_ARGV: argv })).fired;
+    expect(fired).toMatchObject([{ schedule_id: id, outcome: "started", files: { count: 1, names: ["new lease.pdf"] } }]);
+    expect(waitFor(fx, fired[0].job_id)).toMatchObject({ status: "finished", state: "delivered", schedule_id: id });
+    // Restricted, the worker is granted the folder the file is in.
+    const args = JSON.parse(fs.readFileSync(argv, "utf8")) as string[];
+    expect(args.filter((_, i) => args[i - 1] === "--add-dir")).toContain(fs.realpathSync(inbox));
+    const brief = fs.readFileSync(path.join(path.dirname(fx.jobs), "schedules", id, "brief.md"), "utf8");
+    expect(brief).toStartWith("Read the contract.\n");
+    expect(brief).toContain(JSON.stringify(path.join(fs.realpathSync(inbox), "new lease.pdf")));
+    expect(brief).not.toContain("old.pdf");
+    expect(json(schedule(fx, ["tick", "--json"])).fired).toEqual([]);
+    expect(schedule(fx, ["show", id]).out).toContain("file: new lease.pdf");
+    expect(json(schedule(fx, ["edit", id, "--daily", "2", "--json"])).schedule.when).toMatchObject({ kind: "folder", files: "*.pdf", daily: 2 });
+  }, 120_000);
 
   test("a scheduled bot call is a job of the bot, and the app's JSON keeps free text off the command line", () => {
     const fx = fixture();

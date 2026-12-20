@@ -7,6 +7,9 @@
 // ask … --detach`, so what runs is an ordinary job: `nrv job` follows it, the
 // apps list it, and its row names the schedule that started it.
 //
+// One that watches a folder has no next moment: each tick looks at the folder
+// (schedule-arrivals.ts), and its work starts when files arrive there.
+//
 // The schedules live in the job store's SQLite file (job-store.ts), next to the
 // jobs they start. Every function takes the open database and returns plain
 // values: no argv, no printing, no exit, no process started.
@@ -17,6 +20,7 @@
 import { randomBytes } from "node:crypto";
 import type { Database } from "bun:sqlite";
 import { getJob, refreshJob } from "./job-store.ts";
+import { ARRIVALS_SCHEMA, beginArrivals, checkFolder, checkFolderFor, forgetArrivals } from "./schedule-arrivals.ts";
 import { checkWhen, nextOccurrence, type When } from "./schedule-time.ts";
 import { cleanModelId } from "./system-model.ts";
 
@@ -44,7 +48,7 @@ export type ScheduleAction =
       host?: "nirvana" | "openbot" | "hermes" | null;
     };
 
-/** active: it will come due. paused: the person stopped it. done: a one-time schedule that ran. */
+/** active: it will come due, or it watches its folder. paused: the person stopped it. done: a one-time schedule that ran. */
 export type ScheduleStatus = "active" | "paused" | "done";
 
 export interface Schedule {
@@ -73,6 +77,8 @@ export interface ScheduleFire {
   outcome: FireOutcome;
   job_id: string | null;
   detail: string | null;
+  /** The files that started it, for a schedule that watches a folder: how many, and the first names. */
+  files?: { count: number; names: string[] } | null;
 }
 
 /** How many past fires each schedule keeps. */
@@ -97,13 +103,20 @@ CREATE TABLE IF NOT EXISTS schedule_fires (
   fired_at TEXT NOT NULL,
   outcome TEXT NOT NULL,
   job_id TEXT,
-  detail TEXT
+  detail TEXT,
+  files_json TEXT
 );
 CREATE INDEX IF NOT EXISTS schedule_fires_of ON schedule_fires (schedule_id, seq);`;
 
 /** Add the schedule tables to an open job store. */
 export function prepareSchedules(db: Database): Database {
   db.exec(SCHEMA);
+  db.exec(ARRIVALS_SCHEMA);
+  // A store made before a schedule could watch a folder.
+  const columns = db.query("PRAGMA table_info(schedule_fires)").all() as Array<{ name: string }>;
+  if (!columns.some(c => c.name === "files_json")) {
+    try { db.exec("ALTER TABLE schedule_fires ADD COLUMN files_json TEXT"); } catch (e) { if (!/duplicate column/i.test((e as Error).message)) throw e; }
+  }
   return db;
 }
 
@@ -170,7 +183,7 @@ function rowToSchedule(r: any): Schedule {
   return {
     id: r.id, name: r.name, when, action, cwd: r.cwd, enabled, next_at: r.next_at ?? null,
     created_at: r.created_at, updated_at: r.updated_at,
-    status: !enabled ? "paused" : r.next_at ? "active" : "done",
+    status: !enabled ? "paused" : r.next_at || when.kind === "folder" ? "active" : "done",
   };
 }
 
@@ -183,16 +196,25 @@ export interface NewSchedule {
   id?: string;
 }
 
+/** Check when a schedule starts, by the clock or by a folder, for work in `cwd`. Throws with what is wrong. */
+export function checkStart(when: When, cwd: string, now: Date): When {
+  if (when?.kind !== "folder") return checkWhen(when, now);
+  const checked = checkFolder(when);
+  checkFolderFor(checked, cwd);
+  return checked;
+}
+
 /** Check a schedule and keep it; returns it with its first moment. Throws with what is wrong. */
 export function createSchedule(db: Database, init: NewSchedule): Schedule {
   const now = init.now ?? new Date();
-  const when = checkWhen(init.when, now);
+  const when = checkStart(init.when, init.cwd, now);
   const action = checkAction(init.action);
   const id = init.id ?? newScheduleId(now);
   const name = (init.name ?? "").trim().slice(0, 120) || nameOf(action);
   const next = nextOccurrence(when, new Date(now.getTime() - 1));
   db.query(`INSERT INTO schedules (id, name, when_json, action_json, cwd, enabled, next_at, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`).run(id, name, JSON.stringify(when), JSON.stringify(action), init.cwd, next?.toISOString() ?? null, now.toISOString(), now.toISOString());
+  if (when.kind === "folder") beginArrivals(db, id, when, now);
   return getSchedule(db, id)!;
 }
 
@@ -205,7 +227,7 @@ export function getSchedule(db: Database, id: string): Schedule | null {
 export function listSchedules(db: Database): Schedule[] {
   const order: Record<ScheduleStatus, number> = { active: 0, paused: 1, done: 2 };
   return db.query("SELECT * FROM schedules ORDER BY created_at DESC").all().map(rowToSchedule)
-    .sort((a, b) => order[a.status] - order[b.status] || (a.next_at ?? "").localeCompare(b.next_at ?? ""));
+    .sort((a, b) => order[a.status] - order[b.status] || (a.next_at ?? "~").localeCompare(b.next_at ?? "~"));
 }
 
 export interface ScheduleChanges {
@@ -216,33 +238,46 @@ export interface ScheduleChanges {
   now?: Date;
 }
 
-/** Change a schedule. A new `when` counts again from now. Throws with what is wrong. */
+/** Change a schedule. A new `when` counts again from now; the same folder goes on from what it already saw. Throws with what is wrong. */
 export function updateSchedule(db: Database, id: string, changes: ScheduleChanges): Schedule {
   const current = getSchedule(db, id);
   if (!current) throw new Error(`there is no schedule "${id}"`);
   const now = changes.now ?? new Date();
-  const when = changes.when ? checkWhen(changes.when, now) : current.when;
+  const cwd = changes.cwd ?? current.cwd;
+  const when = changes.when ? checkStart(changes.when, cwd, now) : current.when;
+  if (!changes.when && when.kind === "folder") checkFolderFor(when, cwd);
   const action = changes.action ? checkAction(changes.action) : current.action;
   const name = changes.name !== undefined ? changes.name.trim().slice(0, 120) || nameOf(action) : current.name;
   const next = changes.when ? nextOccurrence(when, new Date(now.getTime() - 1)) : current.next_at ? new Date(current.next_at) : null;
   db.query("UPDATE schedules SET name = ?, when_json = ?, action_json = ?, cwd = ?, next_at = ?, updated_at = ? WHERE id = ?")
-    .run(name, JSON.stringify(when), JSON.stringify(action), changes.cwd ?? current.cwd, next?.toISOString() ?? null, now.toISOString(), id);
+    .run(name, JSON.stringify(when), JSON.stringify(action), cwd, next?.toISOString() ?? null, now.toISOString(), id);
+  if (when.kind !== "folder") forgetArrivals(db, id);
+  else if (current.when.kind !== "folder" || current.when.folder !== when.folder) beginArrivals(db, id, when, now);
   return getSchedule(db, id)!;
 }
 
-/** Pause or resume. Resuming counts from now: what came due while it was paused does not run. */
+/** Pause or resume. Resuming counts from now: what came due, or arrived, while it was paused does not run. */
 export function setEnabled(db: Database, id: string, enabled: boolean, now: Date = new Date()): Schedule {
   const current = getSchedule(db, id);
   if (!current) throw new Error(`there is no schedule "${id}"`);
   const next = enabled ? nextOccurrence(current.when, new Date(now.getTime() - 1)) : current.next_at ? new Date(current.next_at) : null;
   db.query("UPDATE schedules SET enabled = ?, next_at = ?, updated_at = ? WHERE id = ?").run(enabled ? 1 : 0, next?.toISOString() ?? null, now.toISOString(), id);
+  if (enabled && !current.enabled && current.when.kind === "folder") beginArrivals(db, id, current.when, now);
   return getSchedule(db, id)!;
 }
 
 export function removeSchedule(db: Database, id: string): boolean {
   const removed = db.query("DELETE FROM schedules WHERE id = ?").run(id).changes > 0;
   db.query("DELETE FROM schedule_fires WHERE schedule_id = ?").run(id);
+  forgetArrivals(db, id);
   return removed;
+}
+
+const WATCHES = "enabled = 1 AND json_extract(when_json, '$.kind') = 'folder'";
+
+/** The schedules that watch a folder now. */
+export function watchingSchedules(db: Database): Schedule[] {
+  return db.query(`SELECT * FROM schedules WHERE ${WATCHES} ORDER BY created_at`).all().map(rowToSchedule);
 }
 
 /** The schedules that came due by `now`. */
@@ -262,8 +297,8 @@ export function claimSchedule(db: Database, schedule: Schedule, now: Date): bool
 }
 
 export function recordFire(db: Database, fire: ScheduleFire): ScheduleFire {
-  db.query("INSERT INTO schedule_fires (schedule_id, due_at, fired_at, outcome, job_id, detail) VALUES (?, ?, ?, ?, ?, ?)")
-    .run(fire.schedule_id, fire.due_at, fire.fired_at, fire.outcome, fire.job_id, fire.detail);
+  db.query("INSERT INTO schedule_fires (schedule_id, due_at, fired_at, outcome, job_id, detail, files_json) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .run(fire.schedule_id, fire.due_at, fire.fired_at, fire.outcome, fire.job_id, fire.detail, fire.files ? JSON.stringify(fire.files) : null);
   db.query(`DELETE FROM schedule_fires WHERE schedule_id = ? AND seq NOT IN
     (SELECT seq FROM schedule_fires WHERE schedule_id = ? ORDER BY seq DESC LIMIT ?)`).run(fire.schedule_id, fire.schedule_id, FIRES_KEPT);
   return fire;
@@ -271,8 +306,9 @@ export function recordFire(db: Database, fire: ScheduleFire): ScheduleFire {
 
 /** The newest fires first. */
 export function listFires(db: Database, scheduleId: string, limit = 20): ScheduleFire[] {
-  return db.query("SELECT schedule_id, due_at, fired_at, outcome, job_id, detail FROM schedule_fires WHERE schedule_id = ? ORDER BY seq DESC LIMIT ?")
-    .all(scheduleId, Math.max(1, Math.min(FIRES_KEPT, limit))) as ScheduleFire[];
+  const rows = db.query("SELECT schedule_id, due_at, fired_at, outcome, job_id, detail, files_json FROM schedule_fires WHERE schedule_id = ? ORDER BY seq DESC LIMIT ?")
+    .all(scheduleId, Math.max(1, Math.min(FIRES_KEPT, limit))) as Array<ScheduleFire & { files_json: string | null }>;
+  return rows.map(({ files_json, ...fire }) => (files_json ? { ...fire, files: JSON.parse(files_json) } : fire));
 }
 
 /** The job this schedule started last that is still running, if any: the next occurrence waits for it. */
@@ -283,7 +319,7 @@ export function runningJobOf(db: Database, scheduleId: string): string | null {
   return job && refreshJob(db, job).status === "running" ? job.id : null;
 }
 
-/** Are there schedules still to come? The computer's timer is needed only then. */
+/** Are there schedules still to come, or a folder to watch? The computer's timer is needed only then. */
 export function anyActive(db: Database): boolean {
-  return Boolean(db.query("SELECT 1 FROM schedules WHERE enabled = 1 AND next_at IS NOT NULL LIMIT 1").get());
+  return Boolean(db.query(`SELECT 1 FROM schedules WHERE (enabled = 1 AND next_at IS NOT NULL) OR (${WATCHES}) LIMIT 1`).get());
 }

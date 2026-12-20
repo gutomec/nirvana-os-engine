@@ -88,7 +88,7 @@ export const declaredBy: (employeeFile: string) => string[] = impl.declaredBy;
  * symlink appears as an extra row right after its own binding). The caller
  * decides what "missing" means against availableClones.
  */
-export const readCloneBindings: (roots: EntityRoots) => CloneBindingScan = impl.readCloneBindings;
+export const readCloneBindings: (roots: Pick<EntityRoots, "businessesDir" | "clonesDir"> & { business?: string }) => CloneBindingScan = impl.readCloneBindings;
 
 /**
  * Squad Protocol v6 §31, read off disk. `capabilities[].requires[]` names

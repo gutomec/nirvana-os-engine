@@ -6,6 +6,18 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.47 — 2026-12-20
+
+Agents that run in the cloud reach the Nirvana-OS of a server, work starts when a file arrives in a folder, a delivery can go back to what it was, and your corrections become lessons.
+
+- **A door for agents in the cloud.** `nrv cloud open --address https://…` lets Muse, Grok, ChatGPT or Claude hand work to the Nirvana-OS of your server, with no tunnel and no app open. It listens on the server alone, behind your own HTTPS proxy. Each agent gets a key of its own, shown once, sees only the projects you name and starts at most 20 works in 24 hours; with `--ask`, each work waits for `nrv cloud approve`. It cannot schedule, approve or change anything of the engine. `nrv cloud check` says whether the address answers, and `log` what each agent did. The guide goes step by step, with Caddy and nginx: [docs/integrations/cloud-agents.md](docs/integrations/cloud-agents.md).
+- **Work that starts when a file arrives.** `nrv schedule add --folder <dir> --files "*.pdf"` starts the work you describe on each file that arrives whole in a folder, with no app open. What was already there does not count, files that come while a work runs go together next, and at most 20 works start in 24 hours (`--daily`).
+- **A delivery goes back to what it was.** `nrv revise` keeps the files as they were before each correction, each content once. `nrv versions <project>` lists the versions with what each one changed, and `restore <n>` brings one back without losing what is there now.
+- **Lessons that are lessons.** Every item of a revision became a pending lesson for each seat, so the list filled with orders for one page of one work. They are now kept as corrections, and `nrv lessons digest` reads them together, with one model call when you ask, and proposes the few rules that repeat. A rule is kept only when corrections of two works show it, or one where you said always or never. It names the businesses and squads it is for, and does nothing until you accept it. `nrv lessons list` shows the rules, each with the corrections it came from; `--corrections` shows the rest. Up to 20 lessons go with each business or squad.
+- **`nrv link <folder>`** links a squad, a business or a mind-clone by the path of its folder. One kept outside the library needs `--outside`, because what it holds runs with your permissions.
+- **A squad honours `--safe`.** A restricted run of a squad ran with every permission. A correction of a restricted run now stays restricted too.
+- **Work the final check held is answered as done and held.** It was told as a failure, though its files were there.
+
 ## 0.19.46 — 2026-12-20
 
 A project that keeps to its own library can use single items of the computer's library, by links: one copy, and every update reaches the project.

@@ -44,7 +44,8 @@ import { pidAlive } from "./run-ledger.ts";
 import { messageFolderOfJob } from "./run-session.ts";
 import { findSkill, isSourceSpec, listCatalog, materializeCatalogSkill, materializeSourceSkill, searchRegistry } from "../../_shared/lib/skill-catalog.ts";
 import * as os from "node:os";
-import { acceptLesson, isLessonId, LESSON_LEVELS, listLessons, rejectLesson, seatLessonsFile, type LessonLevel, type LessonStatus } from "./seat-lessons.ts";
+import { acceptLesson, entitiesOf, isLesson, isLessonId, LESSON_LEVELS, listLessons, rejectLesson, seatLessonsFile, type LessonLevel, type LessonStatus } from "./seat-lessons.ts";
+import { correctionsState } from "./lesson-digest.ts";
 
 export const PROTOCOL_MODERN = "2026-07-28";
 export const PROTOCOL_LEGACY = "2025-11-25";
@@ -77,12 +78,12 @@ export const SERVER_INSTRUCTIONS = [
   "A request that takes more than one dispatch is one work: give each the same `part_of`, then call `work_judge` once, when the last has ended. It judges every part together and sends each problem to the session that made it; a part alone is never reported as finished work.",
   "Work still running is changed with `job_tell`: the worker reads the message at its next step, in the session it works in, and a brief rewritten with it is what the delivery is judged by. Do not wait for the end to ask for the change.",
   "A delivered project is changed with `revise` (project id and the change), never by editing its files yourself. `team_cost` totals what a team's project cost.",
-  "A revised run proposes lessons for the seats that worked on it: `lessons_list` shows them, and only the person decides with `lessons_accept` or `lessons_reject`.",
+  "The person's corrections hold lessons for later works: `lessons_list` shows the ones proposed, and only the person decides with `lessons_accept` or `lessons_reject`.",
 ].join(" ");
 
 // ── tools ────────────────────────────────────────────────────────────
 
-interface ToolDef {
+export interface ToolDef {
   name: string;
   title: string;
   description: string;
@@ -241,8 +242,8 @@ export const TOOLS: ToolDef[] = [
   },
   {
     name: "lessons_list",
-    title: "Lessons proposed from revisions",
-    description: "The lessons a revised run proposed for the seats that worked on it (rule, level, why, date, when it stops holding), pending by default. A pending lesson does nothing; an accepted one reaches its seat's prompt from the next run. Same as `nrv lessons list --json`.",
+    title: "Lessons found in the person's corrections",
+    description: "The rules found in the person's corrections to earlier works (rule, level, why, date, when it stops holding), pending by default. A pending lesson does nothing; an accepted one goes with the next runs of its business or squad. Also says how many corrections nobody has read yet: `nrv lessons digest` finds the rules in them, with one model call, when the person asks. Same as `nrv lessons list --json`.",
     inputSchema: {
       type: "object",
       properties: {
@@ -307,7 +308,7 @@ export const PERMISSION_TOOL: ToolDef = {
 /** The tools this server offers: a bot's runtime also gets the permission tool. */
 export const listedTools = (): ToolDef[] => (botCaller() ? [...TOOLS, PERMISSION_TOOL] : TOOLS);
 
-interface ToolResult { content: Array<{ type: "text"; text: string }>; structuredContent?: Record<string, unknown>; isError?: boolean }
+export interface ToolResult { content: Array<{ type: "text"; text: string }>; structuredContent?: Record<string, unknown>; isError?: boolean }
 
 const ok = (text: string, structured?: Record<string, unknown>): ToolResult => ({ content: [{ type: "text", text }], ...(structured ? { structuredContent: structured } : {}) });
 const toolError = (text: string, structured?: Record<string, unknown>): ToolResult => ({ ...ok(text, structured), isError: true });
@@ -502,7 +503,8 @@ async function launchJob(kind: "dispatch" | "revise" | "work", script: string, a
   if (ended && ended.state === "no_changes_applied") {
     return toolError([`The ${kind} ended without changing any file (${jobOutcome(ended).line}).`, describeJob(ended)].join("\n"), jobSummary(ended));
   }
-  if (ended && !(ended.status === "finished" && ended.exit_code === 0)) {
+  // Held by the gate is work done and held, not work that never started.
+  if (ended && !(ended.status === "finished" && (ended.exit_code === 0 || ended.state === "withheld"))) {
     return toolError([`The ${kind} stopped before it got to work (${jobOutcome(ended).line}).`, describeJob(ended), "Fix what the output says and call it again."].join("\n"), jobSummary(ended));
   }
   const job = ended ?? getJob(db, started.job.id)!;
@@ -746,11 +748,13 @@ function toolLessonsList(args: Record<string, unknown>): ToolResult {
   const status = typeof args.status === "string" ? args.status : "pending";
   if (!["pending", "accepted", "rejected", "all"].includes(status)) return toolError(`status is pending, accepted, rejected or all (got "${status}").`);
   const entity = typeof args.entity === "string" && args.entity.trim() ? args.entity.trim() : undefined;
-  const lessons = listLessons({ ...(status === "all" ? {} : { status: status as LessonStatus }), ...(entity ? { entity } : {}) });
-  const text = lessons.length
-    ? lessons.map((l) => `${l.id} [${l.status}] ${l.entity} · seat ${l.seat} (${l.level}): ${l.rule} Why: ${l.why}. Invalidated when: ${l.invalidated_when}.`).join("\n")
-    : `No ${status === "all" ? "" : `${status} `}lesson.`;
-  return ok(text, { lessons: lessons as unknown as Record<string, unknown>[] } as Record<string, unknown>);
+  const lessons = listLessons({ ...(status === "all" ? {} : { status: status as LessonStatus }), ...(entity ? { entity } : {}) }).filter(isLesson);
+  const left = correctionsState();
+  const unread = left.fresh ? `\n${left.fresh} correction(s) not read yet: nrv lessons digest looks for lessons in them (one model call).` : "";
+  const text = (lessons.length
+    ? lessons.map((l) => `${l.id} [${l.status}] ${entitiesOf(l).join(", ")} · seat ${l.seat} (${l.level}): ${l.rule} Why: ${l.why}. Invalidated when: ${l.invalidated_when}.`).join("\n")
+    : `No ${status === "all" ? "" : `${status} `}lesson.`) + unread;
+  return ok(text, { lessons: lessons as unknown as Record<string, unknown>[], corrections: left } as Record<string, unknown>);
 }
 
 /** Accept or reject: the person's decision. A bot's call is refused, never taken as one. */
@@ -766,7 +770,7 @@ function toolLessonDecide(action: "accept" | "reject", args: Record<string, unkn
       ? acceptLesson(id, { rule: text("rule"), why: text("why"), invalidated_when: text("invalidated_when"), ...(level ? { level: level as LessonLevel } : {}) })
       : rejectLesson(id);
     const file = seatLessonsFile(lesson.entity, lesson.seat);
-    return ok(action === "accept" ? `Accepted ${id}: the next run of ${lesson.entity} carries it for seat ${lesson.seat}.` : `Rejected ${id}.`, { lesson: lesson as unknown as Record<string, unknown>, file });
+    return ok(action === "accept" ? `Accepted ${id}: the next run of ${entitiesOf(lesson).join(", ")} carries it for seat ${lesson.seat}.` : `Rejected ${id}.`, { lesson: lesson as unknown as Record<string, unknown>, file });
   } catch (e) {
     return toolError((e as Error).message);
   }
@@ -804,6 +808,14 @@ export interface ServerOptions {
   write?: (line: string) => void;
   cwd?: string;
   log?: (line: string) => void;
+  /** The tools of another door to the engine (lib/cloud), in place of the ones a host on this computer gets. */
+  door?: {
+    tools: ToolDef[];
+    call: (name: string, args: Record<string, unknown>, ctx: CallContext) => Promise<ToolResult>;
+    instructions: string;
+    /** Handshake versions answered with the one the client asked for, besides this server's own. */
+    legacyVersions?: readonly string[];
+  };
 }
 
 /** The protocol state of one stdio connection. `handleLine` takes one line of
@@ -812,6 +824,7 @@ export class McpServer {
   private write: (line: string) => void;
   private log: (line: string) => void;
   private cwd: string;
+  private door: ServerOptions["door"];
   private inflight = new Map<string, AbortController>();
   private pending = new Set<Promise<void>>();
   /** The legacy version an `initialize` negotiated, if one did. */
@@ -822,7 +835,10 @@ export class McpServer {
     this.write = opts.write ?? ((line) => { process.stdout.write(line + "\n"); });
     this.log = opts.log ?? ((line) => { process.stderr.write(`[nrv mcp] ${line}\n`); });
     this.cwd = opts.cwd ?? process.cwd();
+    this.door = opts.door;
   }
+
+  private tools(): ToolDef[] { return this.door?.tools ?? listedTools(); }
 
   private send(msg: Record<string, unknown>): void { this.write(JSON.stringify({ jsonrpc: "2.0", ...msg })); }
   private reply(id: Id, result: unknown): void { this.send({ id, result }); }
@@ -879,27 +895,28 @@ export class McpServer {
         // initialize is the legacy era. The legacy version this server speaks is
         // 2025-11-25; asked for another, it answers with that one (the client
         // decides whether it can go on), as the legacy lifecycle prescribes.
-        this.legacyVersion = PROTOCOL_LEGACY;
-        if (asked && asked !== PROTOCOL_LEGACY) this.log(`initialize asked for ${asked}; answering ${PROTOCOL_LEGACY}`);
-        this.reply(id, { protocolVersion: PROTOCOL_LEGACY, capabilities: { tools: { listChanged: false } }, serverInfo: this.serverInfo, instructions: SERVER_INSTRUCTIONS });
+        const version = this.door?.legacyVersions?.includes(asked) ? asked : PROTOCOL_LEGACY;
+        this.legacyVersion = version;
+        if (asked && asked !== version) this.log(`initialize asked for ${asked}; answering ${version}`);
+        this.reply(id, { protocolVersion: version, capabilities: { tools: { listChanged: false } }, serverInfo: this.serverInfo, instructions: this.door?.instructions ?? SERVER_INSTRUCTIONS });
         return;
       }
       case "server/discover":
         this.reply(id, {
           resultType: "complete", supportedVersions: SUPPORTED_VERSIONS, capabilities: { tools: {} },
-          _meta: { [META_SERVER_INFO]: this.serverInfo }, instructions: SERVER_INSTRUCTIONS, ttlMs: 3_600_000, cacheScope: "private",
+          _meta: { [META_SERVER_INFO]: this.serverInfo }, instructions: this.door?.instructions ?? SERVER_INSTRUCTIONS, ttlMs: 3_600_000, cacheScope: "private",
         });
         return;
       case "ping":
         this.reply(id, complete({}));
         return;
       case "tools/list":
-        this.reply(id, complete({ tools: listedTools(), ...(modern ? { ttlMs: 3_600_000, cacheScope: "private" } : {}) }));
+        this.reply(id, complete({ tools: this.tools(), ...(modern ? { ttlMs: 3_600_000, cacheScope: "private" } : {}) }));
         return;
       case "tools/call": {
         const name = typeof params?.name === "string" ? params.name : "";
-        if (!listedTools().some((t) => t.name === name)) {
-          this.fail(id, { code: -32602, message: `Unknown tool "${name}". tools/list names them: ${listedTools().map((t) => t.name).join(", ")}` });
+        if (!this.tools().some((t) => t.name === name)) {
+          this.fail(id, { code: -32602, message: `Unknown tool "${name}". tools/list names them: ${this.tools().map((t) => t.name).join(", ")}` });
           return;
         }
         const args = params?.arguments && typeof params.arguments === "object" && !Array.isArray(params.arguments) ? params.arguments : {};
@@ -918,7 +935,7 @@ export class McpServer {
         };
         try {
           let result: ToolResult;
-          try { result = await callTool(name, args, ctx); }
+          try { result = await (this.door?.call ?? callTool)(name, args, ctx); }
           catch (e) {
             if (e instanceof CallCancelled) throw e;
             this.log(`${name}: ${(e as Error)?.stack ?? e}`);

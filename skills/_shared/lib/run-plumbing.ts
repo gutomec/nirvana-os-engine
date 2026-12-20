@@ -65,7 +65,7 @@ export const RUN_STATE_FILES: ReadonlySet<string> = new Set([
 
 /** The worker's scratch folder, the reviewer's folder, the questions the run
  *  asked the person and the messages sent to it while it worked: everything under them is run state, at any depth. */
-const RUN_STATE_DIRS: ReadonlySet<string> = new Set(["_work", "_review", "_QUESTIONS", "_MESSAGES"]);
+const RUN_STATE_DIRS: ReadonlySet<string> = new Set(["_work", "_review", "_QUESTIONS", "_MESSAGES", "_versions"]);
 
 /**
  * True when `relPath` (relative to an outputs root, a run folder or an archive

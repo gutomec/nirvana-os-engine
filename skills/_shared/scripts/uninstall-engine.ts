@@ -55,6 +55,13 @@ console.log("Nirvana-OS — engine uninstall");
 console.log("  removes: hooks, runtime skill links, ~/.local/bin CLI, ~/.nirvana engine tree");
 console.log("  keeps:   ~/squads, ~/businesses, installed packs, license, audit logs\n");
 
+// The door for agents in the cloud closes first: its service runs from the tree deleted below.
+const door = join(NIRVANA_SKILLS, "harness", "scripts", "cloud.ts");
+if (existsSync(join(NIRVANA_DIR, "cloud", "door.json")) && existsSync(door)) {
+  if (DRY) console.log("[dry] would close the door for cloud agents (nrv cloud close)");
+  else spawnSync(process.execPath, [door, "close"], { windowsHide: true, stdio: "inherit" });
+}
+
 // 1. Hooks — run the hook uninstaller while the tree still exists.
 const hookInstaller = join(NIRVANA_SKILLS, "_shared", "scripts", "install.ts");
 if (existsSync(hookInstaller)) {
