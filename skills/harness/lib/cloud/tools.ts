@@ -18,7 +18,7 @@ import type { CallContext, ToolDef, ToolResult } from "../mcp-server.ts";
 import { messageFolderOfJob } from "../run-session.ts";
 import { listArtifacts, resolveArtifact } from "../serve/artifacts.ts";
 import { redactForClient } from "../serve/runs.ts";
-import { noteActivity, powersOf, type DoorAgent, type DoorPower, type DoorProject } from "./store.ts";
+import { noteActivity, powersAnywhere, powersIn, type DoorAgent, type DoorPower, type DoorProject } from "./store.ts";
 import { askWork, changeWork, jobOf, limitOf, listWorks, outputsOf, readWork, runIdOf, withdrawWork, withJobs, WORK_ID_RE, type Starter, type Work } from "./works.ts";
 
 export const WAIT_MAX_S = 45;
@@ -104,8 +104,8 @@ export const TOOL_POWERS: Readonly<Record<string, DoorPower>> = { work_start: "s
 const POWER_WORDS: Record<DoorPower, string> = { start: "start work", change: "ask for changes", cancel: "stop work", answer: "pass the person's answers" };
 
 /** The tools this agent is offered: the ones that look, and the ones that act that the person lets it use. */
-export function doorToolsFor(agent: Pick<DoorAgent, "can">): ToolDef[] {
-  const can = powersOf(agent);
+export function doorToolsFor(agent: Pick<DoorAgent, "can"> & { projects?: Pick<DoorProject, "can">[] }): ToolDef[] {
+  const can = powersAnywhere(agent);
   return DOOR_TOOLS.filter(tool => !TOOL_POWERS[tool.name] || can.includes(TOOL_POWERS[tool.name]!));
 }
 
@@ -276,7 +276,12 @@ export async function callDoorTool(agent: DoorAgent, name: string, args: Record<
   try {
     // A tool the agent is not offered is refused here too, whatever list it holds.
     const needs = TOOL_POWERS[name];
-    if (needs && !powersOf(agent).includes(needs)) throw new Refusal(`The person has not let you ${POWER_WORDS[needs]}. They allow it on their server with \`nrv cloud set ${agent.id} --can ...\`.`);
+    if (needs && !powersAnywhere(agent).includes(needs)) throw new Refusal(`The person has not let you ${POWER_WORDS[needs]}. They allow it on their server with \`nrv cloud set ${agent.id} --can ...\`.`);
+    /** The power in the project the call is about, which may be narrower than in the others. */
+    const allowedIn = (project: DoorProject) => {
+      if (needs && !powersIn(agent, project).includes(needs)) throw new Refusal(`The person has not let you ${POWER_WORDS[needs]} in the project ${project.name}. They allow it on their server with \`nrv cloud set ${agent.id} --in ${project.name} --can ...\`.`);
+    };
+    const projectOfWork = (work: Work) => agent.projects.find(project => project.path === work.project)!;
     switch (name) {
       case "project_list":
         if (!agent.projects.length) projectOf(agent, "");
@@ -287,6 +292,7 @@ export async function callDoorTool(agent: DoorAgent, name: string, args: Record<
       }
       case "work_start": {
         const project = projectOf(agent, args.project);
+        allowedIn(project);
         const brief = words(args.brief).replace(/\r\n/g, "\n").trim();
         const target = words(args.target).trim() || "auto";
         if (brief.length < BRIEF_MIN) throw new Refusal("The brief is too short to start work from: write what the work needs, then call work_start again.");
@@ -323,6 +329,7 @@ export async function callDoorTool(agent: DoorAgent, name: string, args: Record<
       }
       case "work_answer": {
         const work = workOf(agent, args.id, dir);
+        allowedIn(projectOfWork(work));
         const job = jobOf(work);
         const question = words(args.question).trim();
         const answer = words(args.answer).trim();
@@ -336,6 +343,7 @@ export async function callDoorTool(agent: DoorAgent, name: string, args: Record<
       }
       case "work_change": {
         const work = workOf(agent, args.id, dir);
+        allowedIn(projectOfWork(work));
         const change = words(args.change).replace(/\r\n/g, "\n").trim();
         if (change.replace(/^[-\s]+/, "").length < 3) throw new Refusal("Say what to change, in the person's words.");
         if (work.waiting) throw new Refusal("The work still waits for the person's yes. Withdraw it with work_cancel and start it again with the brief as it should be.");
@@ -357,6 +365,7 @@ export async function callDoorTool(agent: DoorAgent, name: string, args: Record<
       }
       case "work_cancel": {
         const work = workOf(agent, args.id, dir);
+        allowedIn(projectOfWork(work));
         if (work.waiting) return say(withdrawWork(work, dir) ? "It is withdrawn: nothing will run." : "Somebody settled it a moment ago: work_status says how.", true, work.id);
         const job = jobOf(work);
         if (job?.status !== "running") return say(`It is not running (${stateOf(work, job)}); there is nothing to stop.`);

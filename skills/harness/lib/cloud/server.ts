@@ -11,7 +11,7 @@ import { McpServer, PROTOCOL_LEGACY, PROTOCOL_MODERN } from "../mcp-server.ts";
 import { contentTypeFor } from "../serve/artifacts.ts";
 import { signInPage } from "./page.ts";
 import { agentOrigin, OAuthProblem, SCOPE, SignIn } from "./signin.ts";
-import { cloudDir, loadDoor, noteActivity, sha256, signed, type Door, type DoorAgent } from "./store.ts";
+import { cloudDir, loadDoor, noteActivity, rateOf, sha256, signed, type Door, type DoorAgent } from "./store.ts";
 import { callDoorTool, DOOR_INSTRUCTIONS, doorToolsFor, type DoorTools } from "./tools.ts";
 
 const BODY_MAX = 1024 * 1024;
@@ -73,6 +73,9 @@ export class DoorServer {
   private signIn: SignIn;
   private wrong: number[] = [];
   private links = new Map<string, { agent: string; key: string; file: string; name: string; expires: number }>();
+  /** Each agent's calls of the last minute, and when the activity last said it was stopped for too many. */
+  private calls = new Map<string, number[]>();
+  private limited = new Map<string, number>();
   /** Requests being answered: a restart for a new version waits for none. */
   busy = 0;
 
@@ -201,6 +204,26 @@ export class DoorServer {
 
   // ── MCP ────────────────────────────────────────────────────────────
 
+  /** A key past its calls of the minute waits, told how long; the activity says so once a minute, not once a call. */
+  private tooMany(agent: DoorAgent): Response | null {
+    const rate = rateOf(agent);
+    if (rate === null) return null;
+    const now = this.now();
+    const recent = (this.calls.get(agent.uid) ?? []).filter(at => now - at < 60_000);
+    if (recent.length < rate) {
+      recent.push(now);
+      this.calls.set(agent.uid, recent);
+      return null;
+    }
+    this.calls.set(agent.uid, recent);
+    const wait = Math.max(1, Math.ceil((recent[0]! + 60_000 - now) / 1000));
+    if (now - (this.limited.get(agent.uid) ?? 0) >= 60_000) {
+      this.limited.set(agent.uid, now);
+      noteActivity({ agent: agent.id, what: "rate_limit", ok: false, detail: `more than ${rate} calls a minute` }, this.dir);
+    }
+    return json(429, { jsonrpc: "2.0", id: null, error: { code: -32029, message: `Too many calls: this key may make ${rate} a minute. Try again in ${wait} s.` } }, { "Retry-After": String(wait) });
+  }
+
   private async mcp(request: Request, door: Door): Promise<Response> {
     const origin = request.headers.get("origin");
     if (origin && !agentOrigin(origin)) return plain(403, "This page may not call the door.");
@@ -212,6 +235,8 @@ export class DoorServer {
       return json(slow ? 429 : 401, { error: secret ? "invalid_token" : "unauthorized", error_description: "Sign in, or send this agent's key as Authorization: Bearer." }, slow ? { "Retry-After": "600" } : { "WWW-Authenticate": challenge });
     }
     if (request.method !== "POST") return plain(405, "Send MCP messages with POST.", { Allow: "POST" });
+    const stopped = this.tooMany(agent);
+    if (stopped) return stopped;
     const raw = await bodyOf(request, BODY_MAX);
     const refused = (status: number, code: number, message: string, id: unknown = null) => json(status, { jsonrpc: "2.0", id, error: { code, message } });
     let message: { id?: unknown; method?: unknown; params?: Record<string, any> };

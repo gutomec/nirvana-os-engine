@@ -90,6 +90,51 @@ describe("the person's side", () => {
     expect(JSON.parse(cloud(["status", "--json"]).out).agents).toEqual([]);
   });
 
+  test("a project may have powers of its own and a key its calls a minute; a project kept in the list keeps its powers", () => {
+    const second = path.join(root, "shop");
+    fs.mkdirSync(path.join(second, ".nirvana"), { recursive: true });
+    fs.writeFileSync(path.join(second, ".nirvana", "project.yaml"), "name: shop\n");
+    expect(cloud(["add", "muse", "--project", project, "--project", second, "--rate", "30"]).out).toContain("at most 30 calls a minute");
+    const muse = () => JSON.parse(cloud(["status", "--json"]).out).agents.find((agent: { id: string }) => agent.id === "muse");
+    expect(muse().rate).toBe(30);
+    expect(cloud(["set", "muse", "--in", "shop", "--can", "start,answer"]).out).toContain("shop (there it may only start work, pass your answers");
+    expect(muse().projects.find((item: { name: string }) => item.name === "shop").can).toEqual(["start", "answer"]);
+    expect(cloud(["status"]).out).toContain("(here it may only start work, pass your answers");
+    expect(cloud(["set", "muse", "--in", "nowhere", "--can", "none"]).err).toContain('has no project "nowhere"');
+    expect(cloud(["set", "muse", "--in", "shop"]).err).toContain("--in names the project");
+    // The list given again in another order: shop keeps what was set for it.
+    cloud(["set", "muse", "--project", second, "--project", project]);
+    expect(muse().projects[0]).toMatchObject({ name: "shop", can: ["start", "answer"] });
+    expect(cloud(["set", "muse", "--in", "shop", "--can", "default"]).code).toBe(0);
+    expect(muse().projects[0].can).toBeUndefined();
+    expect(cloud(["set", "muse", "--rate", "off"]).out).toContain("no limit of calls a minute");
+    expect(muse().rate).toBe("off");
+    expect(cloud(["set", "muse", "--rate", "120"]).out).toContain("at most 120 calls a minute");
+    expect(muse().rate).toBeUndefined();
+    expect(cloud(["set", "muse", "--rate", "0"]).err).toContain("from 1 to");
+    expect(cloud(["remove", "muse"]).code).toBe(0);
+  });
+
+  test("the log is saved whole as CSV or JSON Lines, of one agent when asked, never over a file", () => {
+    const activity = path.join(root, "cloud", "activity.jsonl");
+    fs.writeFileSync(activity, [
+      { at: "2026-12-21T10:00:00.000Z", agent: "muse", what: "work_start", ok: true, detail: "w-1: spring page" },
+      { at: "2026-12-21T10:01:00.000Z", agent: "grok", what: "work_change", ok: false, detail: "=SUM(A1)" },
+      { at: "2026-12-21T10:02:00.000Z", agent: "muse", what: "work_status", ok: true },
+    ].map(entry => JSON.stringify(entry)).join("\n") + "\n");
+    const csv = path.join(root, "log.csv");
+    expect(cloud(["log", "--export", csv]).out).toContain("3 calls saved in");
+    expect(fs.readFileSync(csv, "utf8").split("\r\n")[2]).toBe('"2026-12-21T10:01:00.000Z","grok","work_change","no","\'=SUM(A1)"');
+    if (process.platform !== "win32") expect(fs.statSync(csv).mode & 0o777).toBe(0o600);
+    expect(cloud(["log", "--export", csv]).err).toContain("there is a file at");
+    const lines = path.join(root, "muse.jsonl");
+    expect(cloud(["log", "--agent", "muse", "--export", lines]).out).toContain("2 calls of muse saved in");
+    expect(fs.readFileSync(lines, "utf8").trim().split("\n").map(line => JSON.parse(line).what)).toEqual(["work_start", "work_status"]);
+    expect(cloud(["log", "--agent", "grok"]).out).toContain("grok  work_change");
+    expect(cloud(["log", "--agent", "grok"]).out).not.toContain("muse");
+    fs.rmSync(activity);
+  });
+
   test("a work Nirvana-OS runs may look, and may not change who comes in", () => {
     const worker = { NIRVANA_DISPATCH_DEPTH: "1" };
     for (const args of [["open", "--address", "https://x.example.com"], ["add", "other", "--project", project], ["set", "grok", "--no-ask"], ["key", "grok"], ["approve", "w-aaaaaa-000000"], ["start"]]) {

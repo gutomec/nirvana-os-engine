@@ -200,8 +200,12 @@ The limits hold on the server. No agent can change them.
 | What it may do besides looking: start work, ask for changes, stop work, pass your answers (all of it by default) | `nrv cloud set grok --can start,answer` |
 | Only look at its projects, the library and the works it asked for | `nrv cloud set grok --can none` |
 | All of it again | `nrv cloud set grok --can all` |
+| In one of its projects, less (or more) than in the others | `nrv cloud set grok --in shop --can start` |
+| That project as the others again | `nrv cloud set grok --in shop --can default` |
+| Another limit of calls a minute (the default is 120) | `nrv cloud set grok --rate 60` |
+| No limit of calls a minute | `nrv cloud set grok --rate off` |
 
-A correction to a work already delivered counts as one work. Each agent runs at most three at the same time.
+A correction to a work already delivered counts as one work. Each agent runs at most three at the same time. A project given again in a new `--project` list keeps what you set for it with `--in`. Past its calls a minute, the agent is told to wait and for how long, and the log notes it once a minute.
 
 With `--ask`, a request waits for you for up to 24 hours. You see the whole brief and decide on the server:
 
@@ -219,9 +223,13 @@ nrv cloud refuse <id>
 |---|---|
 | See the address, the agents and the limits | `nrv cloud status` |
 | See what each agent did, refusals included | `nrv cloud log` |
+| Save the whole log as CSV, for a spreadsheet, or as JSON Lines (by the file's name) | `nrv cloud log --export ~/cloud-log.csv` |
+| Only one agent's calls, on the screen or in the file | `nrv cloud log --agent grok --export ~/grok.jsonl` |
 | Cut an agent off now | `nrv cloud remove grok` |
 | Replace a key that leaked | `nrv cloud key grok` |
 | Close the door to everyone | `nrv cloud close` |
+
+The file is written only for you, and never over one that exists. In the CSV, a cell that a spreadsheet would run as a formula begins with a quote mark, so opening it runs nothing.
 
 Cutting an agent off or replacing its key holds from the next request, and ends the sign-ins made on the page too. A work that was already running goes on: the command shows how to stop it. After `close`, `nrv cloud open` opens again with the same agents and the same keys.
 

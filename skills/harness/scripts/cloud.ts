@@ -11,7 +11,7 @@ import * as path from "node:path";
 import { randomBytes } from "node:crypto";
 import { EXIT } from "../../_shared/lib/bun-helpers.ts";
 import { isInvalidProjectRoot } from "../../_shared/lib/project-root.js";
-import { AGENT_KINDS, checkAddress, checkBind, cloudDir, DEFAULT_DAILY, DOOR_POWERS, KIND_NAMES, loadDoor, nameProjects, newDoor, newKey, parsePowers, powersOf, PROJECTS_MAX, readActivity, saveDoor, sameDigest, signed, type AgentKind, type Door, type DoorAgent, type DoorPower } from "../lib/cloud/store.ts";
+import { activityCsv, AGENT_KINDS, checkAddress, checkBind, cloudDir, DEFAULT_DAILY, DEFAULT_RATE, DOOR_POWERS, KIND_NAMES, loadDoor, nameProjects, newDoor, newKey, parsePowers, parseRate, powersIn, powersOf, PROJECTS_MAX, rateOf, readActivity, saveDoor, sameDigest, signed, type AgentKind, type Door, type DoorAgent, type DoorPower } from "../lib/cloud/store.ts";
 import { listen } from "../lib/cloud/server.ts";
 import { installService, removeService, serviceStatus } from "../lib/cloud/service.ts";
 import { approveWork, jobOf, listWorks, readWork, refuseWork, tidyWorks } from "../lib/cloud/works.ts";
@@ -24,20 +24,25 @@ Nirvana-OS of this computer, at an HTTPS address of yours.
   open --address https://nirvana.example.com [--port 7788] [--bind <private ip>] [--no-service]
                           save the address and keep the door open, also with nobody signed in
   add <muse|grok|chatgpt|claude|other> --project <folder> [--project <folder>]...
-      [--name <name>] [--daily ${DEFAULT_DAILY}] [--budget <usd>] [--ask] [--can <powers>]
+      [--name <name>] [--daily ${DEFAULT_DAILY}] [--budget <usd>] [--ask] [--can <powers>] [--rate ${DEFAULT_RATE}]
                           let one agent in: prints its key once. --daily: works it may start in
                           24 hours. --ask: each work waits for \`nrv cloud approve\`. --can: what it
                           may do besides looking, of ${DOOR_POWERS.join(",")}, or all (the
-                          default), or none
+                          default), or none. --rate: calls a minute, or off for no limit
   set <agent> [--project <folder>]... [--daily <n>] [--budget <usd>|none] [--ask|--no-ask]
-      [--can <powers>]    change what an agent may do (--project replaces the list)
+      [--can <powers>] [--rate <n>|off]
+                          change what an agent may do (--project replaces the list)
+  set <agent> --in <project> --can <powers>|default
+                          what it may do in one of its projects; default: as in the others
   key <agent>             a new key; the old one and its sign-ins stop at once
   remove <agent>          cut an agent off at once
   status [--json]         the address, the agents and what each may do
   check                   does the address answer from the internet, and is it this door?
   pending                 works that wait for your yes
   approve <id> | refuse <id>
-  log [--limit 30]        what the agents did
+  log [--limit 30] [--agent <agent>] [--export <file.csv|file.jsonl>]
+                          what the agents did; --export saves all of it (of one agent with
+                          --agent) as CSV or JSON Lines, by the file's name
   close                   stop the door; the agents and their keys stay for the next open
   start                   serve in this terminal (what the service runs)
 
@@ -170,7 +175,27 @@ function powerWords(agent: DoorAgent): string {
   return `may only ${can.map(power => POWER_NAMES[power]).join(", ")} (--can ${can.join(",")})`;
 }
 
-const about = (agent: DoorAgent) => `${powerWords(agent)}; at most ${agent.daily} work${agent.daily === 1 ? "" : "s"} in 24 hours${agent.budget_usd ? `, US$ ${agent.budget_usd} each` : ""}, ${agent.ask ? "each one after your yes (nrv cloud pending)" : "started without asking you first"}`;
+/** What the agent may do in a project with powers of its own. */
+function projectPowerWords(agent: DoorAgent, project: DoorAgent["projects"][number]): string {
+  const can = powersIn(agent, project);
+  if (can.length === DOOR_POWERS.length) return "may start, change and stop work and pass your answers";
+  if (!can.length) return "may only look (--can none)";
+  return `may only ${can.map(power => POWER_NAMES[power]).join(", ")} (--can ${can.join(",")})`;
+}
+
+/** `--rate`, checked; the default is kept as nothing written. */
+function rateFrom(value: string): number | "off" | undefined {
+  let rate: number | "off" = DEFAULT_RATE;
+  try { rate = parseRate(value); } catch (error) { fail((error as Error).message); }
+  return rate === DEFAULT_RATE ? undefined : rate;
+}
+
+const rateWords = (agent: DoorAgent) => {
+  const rate = rateOf(agent);
+  return rate === null ? "no limit of calls a minute" : `at most ${rate} calls a minute`;
+};
+
+const about = (agent: DoorAgent) => `${powerWords(agent)}; ${rateWords(agent)}; at most ${agent.daily} work${agent.daily === 1 ? "" : "s"} in 24 hours${agent.budget_usd ? `, US$ ${agent.budget_usd} each` : ""}, ${agent.ask ? "each one after your yes (nrv cloud pending)" : "started without asking you first"}`;
 
 function proxyWords(door: Door): string[] {
   const host = new URL(door.address!).hostname;
@@ -237,7 +262,7 @@ switch (command) {
   }
 
   case "add": {
-    const { words, text, yes } = parse({ project: "text", name: "text", daily: "text", budget: "text", ask: "yes", can: "text" });
+    const { words, text, yes } = parse({ project: "text", name: "text", daily: "text", budget: "text", ask: "yes", can: "text", rate: "text" });
     const door = needDoor();
     const kind = words[0]?.toLowerCase() as AgentKind;
     if (!AGENT_KINDS.includes(kind)) fail(`say which agent: ${AGENT_KINDS.join(", ")}`);
@@ -246,12 +271,13 @@ switch (command) {
     if (door.agents.some(agent => agent.id === id)) fail(`there is already an agent "${id}". Another of the same kind needs a name: --name ${kind}-work. A new key for it: nrv cloud key ${id}`);
     if (!text.project) fail("say where it may work: --project <folder>, once for each project");
     const can = text.can ? powersFrom(text.can.at(-1)!) : undefined;
+    const rate = text.rate ? rateFrom(text.rate.at(-1)!) : undefined;
     const { key, kept } = newKey();
     const agent: DoorAgent = {
       id, uid: randomBytes(9).toString("hex"), kind, key: kept, projects: nameProjects(foldersOf(text.project)),
       daily: text.daily ? dailyOf(text.daily.at(-1)!) : DEFAULT_DAILY,
       ...(text.budget ? { budget_usd: budgetOf(text.budget.at(-1)!) } : {}),
-      ...(yes.has("ask") ? { ask: true } : {}), ...(can ? { can } : {}), created_at: new Date().toISOString(),
+      ...(yes.has("ask") ? { ask: true } : {}), ...(can ? { can } : {}), ...(rate !== undefined ? { rate } : {}), created_at: new Date().toISOString(),
     };
     door.agents.push(agent);
     saveDoor(door, dir);
@@ -264,23 +290,43 @@ switch (command) {
   }
 
   case "set": {
-    const { words, text, yes } = parse({ project: "text", daily: "text", budget: "text", ask: "yes", "no-ask": "yes", can: "text" });
+    const { words, text, yes } = parse({ project: "text", daily: "text", budget: "text", ask: "yes", "no-ask": "yes", can: "text", rate: "text", in: "text" });
     const door = needDoor();
     const agent = needAgent(door, words[0]);
     if (yes.has("ask") && yes.has("no-ask")) fail("--ask or --no-ask, not both");
-    if (text.project) agent.projects = nameProjects(foldersOf(text.project));
+    if (text.in && !text.can) fail("--in names the project whose powers --can sets: nrv cloud set <agent> --in <project> --can start,answer");
+    if (text.project) {
+      // A project kept in the new list keeps what the agent may do in it.
+      const before = new Map(agent.projects.map(project => [project.path, project.can]));
+      agent.projects = nameProjects(foldersOf(text.project)).map(project => (before.get(project.path) ? { ...project, can: before.get(project.path)! } : project));
+    }
     if (text.daily) agent.daily = dailyOf(text.daily.at(-1)!);
     if (text.budget?.at(-1) === "none") delete agent.budget_usd;
     else if (text.budget) agent.budget_usd = budgetOf(text.budget.at(-1)!);
     if (yes.has("ask")) agent.ask = true;
     if (yes.has("no-ask")) delete agent.ask;
-    if (text.can) {
+    if (text.can && text.in) {
+      const asked = text.in.at(-1)!.trim().toLowerCase();
+      const project = agent.projects.find(item => item.name.toLowerCase() === asked);
+      if (!project) fail(`${agent.id} has no project "${text.in.at(-1)}": ${agent.projects.map(item => item.name).join(", ")}`);
+      if (text.can.at(-1)!.trim().toLowerCase() === "default") delete project.can;
+      else {
+        let can: DoorPower[] = [];
+        try { can = parsePowers(text.can.at(-1)!); } catch (error) { fail((error as Error).message); }
+        project.can = can;
+      }
+    } else if (text.can) {
       const can = powersFrom(text.can.at(-1)!);
       if (can) agent.can = can;
       else delete agent.can;
     }
+    if (text.rate) {
+      const rate = rateFrom(text.rate.at(-1)!);
+      if (rate === undefined) delete agent.rate;
+      else agent.rate = rate;
+    }
     saveDoor(door, dir);
-    say(`${agent.id}: ${about(agent)}. It works in: ${agent.projects.map(project => project.name).join(", ")}`);
+    say(`${agent.id}: ${about(agent)}. It works in: ${agent.projects.map(project => `${project.name}${project.can ? ` (there it ${projectPowerWords(agent, project)})` : ""}`).join(", ")}`);
     break;
   }
 
@@ -325,7 +371,7 @@ switch (command) {
     for (const agent of door.agents) {
       say(`\n${agent.id}  ${KIND_NAMES[agent.kind]}, since ${agent.created_at.slice(0, 10)}`);
       say(`  ${about(agent)}`);
-      for (const project of agent.projects) say(`  ${project.name}  ${project.path}`);
+      for (const project of agent.projects) say(`  ${project.name}  ${project.path}${project.can ? `  (here it ${projectPowerWords(agent, project)})` : ""}`);
     }
     if (waiting) say(`\n${waiting} work${waiting === 1 ? " waits" : "s wait"} for your yes: nrv cloud pending`);
     break;
@@ -368,10 +414,23 @@ switch (command) {
   }
 
   case "log": {
-    const { text } = parse({ limit: "text" });
+    const { text } = parse({ limit: "text", agent: "text", export: "text" });
     const limit = Math.max(1, Math.min(1000, Number(text.limit?.at(-1)) || 30));
-    const entries = readActivity(limit, dir);
-    if (!entries.length) say("No agent did anything yet.");
+    const who = text.agent?.at(-1)?.trim().toLowerCase();
+    const all = readActivity(Number.MAX_SAFE_INTEGER, dir).filter(entry => !who || entry.agent === who);
+    const exported = text.export?.at(-1);
+    if (exported) {
+      const file = path.resolve(exported);
+      const lines = /\.jsonl$/i.test(file);
+      if (fs.existsSync(file)) fail(`there is a file at ${file} already: name another one`);
+      try {
+        fs.writeFileSync(file, lines ? all.map(entry => JSON.stringify(entry)).join("\n") + (all.length ? "\n" : "") : activityCsv(all), { mode: 0o600, flag: "wx" });
+      } catch (error) { fail(`could not write ${file}: ${(error as Error).message}`, EXIT.FAILURES); }
+      say(`${all.length} call${all.length === 1 ? "" : "s"}${who ? ` of ${who}` : ""} saved in ${file}, as ${lines ? "JSON Lines" : "CSV"}.`);
+      break;
+    }
+    const entries = all.slice(-limit);
+    if (!entries.length) say(who ? `${who} did nothing yet.` : "No agent did anything yet.");
     for (const entry of entries) say(`${entry.at.slice(0, 19).replace("T", " ")}  ${entry.ok ? " " : "!"} ${entry.agent}  ${entry.what}${entry.detail ? `  ${entry.detail.replace(/[\x00-\x1f\x7f-\x9f]/g, " ")}` : ""}`);
     break;
   }

@@ -200,8 +200,12 @@ Los límites valen en el servidor. Ningún agente puede cambiarlos.
 | Lo que puede hacer además de mirar: empezar trabajo, pedir cambios, parar trabajo, pasar tus respuestas (todo, por defecto) | `nrv cloud set grok --can start,answer` |
 | Solo mirar sus proyectos, la biblioteca y los trabajos que pidió | `nrv cloud set grok --can none` |
 | Todo de nuevo | `nrv cloud set grok --can all` |
+| En uno de sus proyectos, menos (o más) que en los otros | `nrv cloud set grok --in shop --can start` |
+| Ese proyecto igual que los otros de nuevo | `nrv cloud set grok --in shop --can default` |
+| Otro límite de llamadas por minuto (por defecto 120) | `nrv cloud set grok --rate 60` |
+| Sin límite de llamadas por minuto | `nrv cloud set grok --rate off` |
 
-Una corrección a un trabajo ya entregado cuenta en el límite como un trabajo. Cada agente ejecuta como máximo tres al mismo tiempo.
+Una corrección a un trabajo ya entregado cuenta en el límite como un trabajo. Cada agente ejecuta como máximo tres al mismo tiempo. Un proyecto que vuelve en una nueva lista de `--project` conserva lo que le diste con `--in`. Pasadas sus llamadas por minuto, el agente oye que debe esperar y cuánto, y el registro lo anota una vez por minuto.
 
 Con `--ask`, un pedido te espera hasta 24 horas. Ves el briefing completo y decides en el servidor:
 
@@ -219,9 +223,13 @@ nrv cloud refuse <id>
 |---|---|
 | Ver la dirección, los agentes y los límites | `nrv cloud status` |
 | Ver lo que hizo cada agente, rechazos incluidos | `nrv cloud log` |
+| Guardar el registro entero en CSV, para una hoja de cálculo, o en JSON Lines (por el nombre del archivo) | `nrv cloud log --export ~/cloud-log.csv` |
+| Solo las llamadas de un agente, en pantalla o en el archivo | `nrv cloud log --agent grok --export ~/grok.jsonl` |
 | Cortar a un agente ahora | `nrv cloud remove grok` |
 | Cambiar una clave que se filtró | `nrv cloud key grok` |
 | Cerrar la puerta para todos | `nrv cloud close` |
+
+El archivo se escribe solo para ti y nunca encima de uno que ya existe. En el CSV, una celda que una hoja de cálculo ejecutaría como fórmula empieza con un apóstrofo, así que abrirlo no ejecuta nada.
 
 Cortar a un agente o cambiar su clave vale desde el pedido siguiente y termina también las sesiones iniciadas en la página. Un trabajo que ya estaba en curso continúa: el comando muestra cómo detenerlo. Después de `close`, `nrv cloud open` abre de nuevo con los mismos agentes y las mismas claves.
 

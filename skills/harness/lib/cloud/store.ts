@@ -33,6 +33,30 @@ export type DoorPower = (typeof DOOR_POWERS)[number];
 /** What the agent may do. An agent added before there were powers, or with none named, may do all of it. */
 export const powersOf = (agent: Pick<DoorAgent, "can">): DoorPower[] => (Array.isArray(agent.can) ? DOOR_POWERS.filter(power => agent.can!.includes(power)) : [...DOOR_POWERS]);
 
+/** What the agent may do in one project: the project's own powers when the person set them, the agent's otherwise. */
+export const powersIn = (agent: Pick<DoorAgent, "can">, project: Pick<DoorProject, "can">): DoorPower[] =>
+  Array.isArray(project.can) ? DOOR_POWERS.filter(power => project.can!.includes(power)) : powersOf(agent);
+
+/** What the agent may do in at least one of its projects: the tools it is offered. */
+export const powersAnywhere = (agent: Pick<DoorAgent, "can"> & { projects?: Pick<DoorProject, "can">[] }): DoorPower[] =>
+  agent.projects?.length ? DOOR_POWERS.filter(power => agent.projects!.some(project => powersIn(agent, project).includes(power))) : powersOf(agent);
+
+/** Calls a minute each agent may make, unless the person chose another number or none. */
+export const DEFAULT_RATE = 120;
+export const RATE_MAX = 10_000;
+
+/** The calls a minute the agent may make; null: no limit. */
+export const rateOf = (agent: Pick<DoorAgent, "rate">): number | null => (agent.rate === "off" ? null : typeof agent.rate === "number" ? agent.rate : DEFAULT_RATE);
+
+/** `--rate 60` or `--rate off`, checked. Throws with what to write instead. */
+export function parseRate(value: string): number | "off" {
+  const text = value.trim().toLowerCase();
+  if (text === "off") return "off";
+  const rate = Number(text);
+  if (!Number.isInteger(rate) || rate < 1 || rate > RATE_MAX) throw new Error(`--rate takes the calls a minute, from 1 to ${RATE_MAX}, or off for no limit`);
+  return rate;
+}
+
 /** `--can start,change`, `--can all` or `--can none`, checked. Throws with what to write instead. */
 export function parsePowers(value: string): DoorPower[] {
   const asked = value.split(",").map(item => item.trim().toLowerCase()).filter(Boolean);
@@ -51,6 +75,8 @@ export interface DoorProject {
   /** What the agent calls it by; its folder is never told. */
   name: string;
   path: string;
+  /** What the agent may do in this project besides looking; absent means what the agent may do everywhere. */
+  can?: DoorPower[];
 }
 
 export interface DoorAgent {
@@ -71,6 +97,8 @@ export interface DoorAgent {
   ask?: boolean;
   /** What it may do besides looking; absent means all of it, as before there were powers. */
   can?: DoorPower[];
+  /** Calls a minute it may make; absent means the default, "off" no limit. */
+  rate?: number | "off";
   created_at: string;
 }
 
@@ -190,6 +218,19 @@ export function noteActivity(entry: Omit<Activity, "at">, dir: string = cloudDir
     const detail = entry.detail?.replace(/\s+/g, " ").trim().slice(0, 160);
     fs.appendFileSync(file, `${JSON.stringify({ at: now.toISOString(), ...entry, ...(detail ? { detail } : {}) })}\n`, { encoding: "utf8", mode: 0o600 });
   } catch { /* the list is for the person; a full disk must not stop the answer */ }
+}
+
+/**
+ * The calls as CSV for a spreadsheet: every cell quoted, and a cell that a spreadsheet would run as a formula
+ * (=, +, -, @, a tab or a carriage return first) begins with a quote mark, so opening the file runs nothing.
+ */
+export function activityCsv(entries: readonly Activity[]): string {
+  const cell = (value: string) => {
+    const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
+  const rows = entries.map(entry => [entry.at, entry.agent, entry.what, entry.ok ? "yes" : "no", entry.detail ?? ""].map(cell).join(","));
+  return `${["at,agent,what,ok,detail", ...rows].join("\r\n")}\r\n`;
 }
 
 export function readActivity(limit: number, dir: string = cloudDir()): Activity[] {
