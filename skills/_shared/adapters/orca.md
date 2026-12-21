@@ -45,7 +45,7 @@ Being inside an Orca terminal no longer moves workers into Orca tabs by itself. 
 | Desktop notifications (`os-notify`) | unchanged | the same text lands on the card |
 | `nrv glance` | system browser | a tab in Orca's embedded browser, scoped to the workspace |
 | `runHeadless` (every `--exec` seat, squad, agent-x) | invisible child process | the same child by default; with `execution.orca_workers: on`, a worker terminal (§4), falling back to the child when it cannot start or stops on a dialog |
-| Children the engine spawns | inherit the environment | inherit it **minus** the pane identity, so a `claude -p` is not reported as the coordinator pane's agent |
+| Children the engine spawns | inherit the environment | inherit it **minus** the pane identity (`ORCA_PANE_KEY`, `ORCA_TAB_ID`, `ORCA_AGENT_LAUNCH_TOKEN`, `ORCA_TERMINAL_HANDLE`, and `ORCA_AGENT_PANE` and `ORCA_AGENT_LAUNCH`, the copies Orca's hooks refill the first and the third from), so a `claude -p` is not reported as the coordinator pane's agent |
 
 ## 4. The worker transport
 
@@ -81,6 +81,8 @@ Orca reports an operator-started worker as `unsupervised`, which is exact: the e
 | `pi` | `pi` | `pi [--model M]` |
 | `opencode` | `opencode` | `opencode` |
 | `qwen-code` | none | headless child |
+
+Under `--safe` the autonomy flag is dropped; claude takes `--permission-mode acceptEdits` and codex `--approve-for-me`, as their headless runners do. Since Codex 0.176 an approval goes to the person when no reviewer is named (openai/codex#66480), so a bare `codex` worker waited at the first one.
 
 **The worker's session.** Every worker records a session `nrv revise` and the gate's corrections can continue, as a headless run does:
 
@@ -175,6 +177,8 @@ Tests: `orca plugin test skills/_shared/orca-plugin` (Orca's own kit, under Node
 On 2026-09-09, Orca 1.4.198, macOS: the transport sequence ran end to end from a shell outside Orca targeting a registered workspace (`run-create`, `task-create`, `terminal create` with `claude --dangerously-skip-permissions`, `wait tui-idle`, `dispatch --inject`, `check --run --wait`); the worker sent `worker_done` with `taskId`, `dispatchId`, `outcome: succeeded`, `filesModified` and `reportPath`, and the file the brief asked for existed eighteen seconds after injection. `worker-read` returned the provider transcript with `source: "transcript"`. Two headless `claude -p` children were spawned in Orca terminals: the one inheriting `ORCA_PANE_KEY` registered its pane as a `claude` agent; the one without it registered nothing. `run-create` from a shell outside any Orca terminal succeeded and bound the Run to a live agent terminal of the workspace, which is why the engine creates Runs only for its own dispatches and addresses every later call with `--run`.
 
 On 2026-11-20, Orca 1.4.265, macOS: a bot created in the UI on Claude Code used Nirvana-OS with no instruction (the agent found the `nirvana` skill) and delivered through `nrv dispatch --auto --exec`; its hook events carried the bot folder as `cwd` and no `orca` block; its `AGENTS.md` carried the "edits to them are replaced" line quoted in §7. `nrv init . --adopt` was run twice in a row (written, then "already a Nirvana project"). A scaffold-only dispatch inside a simulated workspace (fake `orca`, `ORCA_WORKTREE_ID`) adopted it, wrote `orca.yaml` and registered once. Not measured: the setup script firing in a real worktree, the bots root on Windows, and whether a bot rereads `MEMORY.md` at the start of every chat.
+
+On 2026-12-21, read at v1.4.295 and v1.4.316 (Orca source, `src/shared/agent-hook-listener/transport/agent-hook-scrub-safe-env.ts`, and the hook installed by 1.4.311 in `~/.orca/agent-hooks/claude-hook.sh`): an Orca terminal also exports `ORCA_AGENT_PANE` and `ORCA_AGENT_LAUNCH`, copies of the pane key and the launch token that survive a CLI scrubbing names with KEY or TOKEN in them. The hook prologue, POSIX and Windows `.cmd` alike, sets `ORCA_PANE_KEY` and `ORCA_AGENT_LAUNCH_TOKEN` from them when they are missing, and the CLI reads the pane alias first since 1.4.309. A child stripped of the canonical names only was attributed to the pane again; the engine now strips the copies too.
 
 ## 10. Sources
 

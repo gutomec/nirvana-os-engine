@@ -89,6 +89,13 @@ beforeAll(() => {
     console.log(JSON.stringify({ type: "item.completed", item: { id: "item_0", type: "error", message: "Skill descriptions were shortened to fit the skills context budget." } }));
     console.log(JSON.stringify({ type: "item.completed", item: { id: "item_1", type: "agent_message", text: "len:" + len } }));
     console.log(JSON.stringify({ type: "turn.completed", usage: { input_tokens: 10, cached_input_tokens: 4, cache_write_input_tokens: 0, output_tokens: 5, reasoning_output_tokens: 2 } }));
+    // 0.178+: an active goal's follow-up turn runs in the same exec, and its
+    // turn.completed carries that turn's own tokens (openai/codex#66928).
+    if (process.env.FAKE_CODEX_GOAL_TURN) {
+      console.log(JSON.stringify({ type: "turn.started" }));
+      console.log(JSON.stringify({ type: "item.completed", item: { id: "item_2", type: "agent_message", text: "goal met" } }));
+      console.log(JSON.stringify({ type: "turn.completed", usage: { input_tokens: 7, cached_input_tokens: 3, cache_write_input_tokens: 1, output_tokens: 2, reasoning_output_tokens: 1 } }));
+    }
   `);
 
   // agy — STDIN, one stream-json user event; stream-json result event; is_error; no USD.
@@ -560,6 +567,17 @@ describe("codex — flags audited against 0.153.4, usage and notices", () => {
     expect(r.ok).toBe(true);
     expect(r.usage).toEqual({ inputTokens: 10, cachedInputTokens: 4, cacheWriteInputTokens: 0, outputTokens: 5, reasoningOutputTokens: 2 });
     expect(r.warnings).toEqual(["Skill descriptions were shortened to fit the skills context budget."]);
+  }, spawnBudgetMs(2));
+
+  test("a goal's follow-up turns in one exec add up, each turn counted once", () => {
+    process.env.FAKE_CODEX_GOAL_TURN = "1";
+    try {
+      const r = runWith("codex", {});
+      expect(r.ok).toBe(true);
+      expect(r.usage).toEqual({ inputTokens: 17, cachedInputTokens: 7, cacheWriteInputTokens: 1, outputTokens: 7, reasoningOutputTokens: 3 });
+    } finally {
+      delete process.env.FAKE_CODEX_GOAL_TURN;
+    }
   }, spawnBudgetMs(2));
 });
 

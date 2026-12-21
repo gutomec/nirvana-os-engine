@@ -243,8 +243,11 @@ export const INTERACTIVE_SESSION: Partial<Record<Runtime, { resume: boolean; ass
  * headless runners' (audited against the installed CLIs on 2026-09-09:
  * `claude --dangerously-skip-permissions`, `codex
  * --dangerously-bypass-approvals-and-sandbox`, `agy --dangerously-skip-permissions`, `grok --always-approve`); `--safe`
- * (yolo false) drops them, and claude takes `--permission-mode acceptEdits`
- * like its headless twin. Null for a runtime Orca has no agent id for.
+ * (yolo false) drops them, claude takes `--permission-mode acceptEdits` and
+ * codex `--approve-for-me`, like their headless twins. Codex 0.176 sends an
+ * approval to the person when no reviewer is named (openai/codex#66480), so a
+ * bare `codex` worker would wait at the first one for somebody to answer.
+ * Null for a runtime Orca has no agent id for.
  */
 export function interactiveArgv(opts: Pick<RunHeadlessOpts, "runtime" | "yolo" | "model" | "effort" | "addDirs" | "claudeSettings"> & Partial<Pick<RunHeadlessOpts, "allowSubagents">>, session: WorkerSession = {}): string[] | null {
   if (!ORCA_AGENT_ID[opts.runtime]) return null;
@@ -284,7 +287,7 @@ export function interactiveArgv(opts: Pick<RunHeadlessOpts, "runtime" | "yolo" |
     }
     case "codex": {
       // `codex resume <id>` takes the same options as `codex` itself.
-      const a = ["codex", ...(resume ? ["resume", resume] : []), ...(yolo ? ["--dangerously-bypass-approvals-and-sandbox"] : [])];
+      const a = ["codex", ...(resume ? ["resume", resume] : []), ...(yolo ? ["--dangerously-bypass-approvals-and-sandbox"] : ["--approve-for-me"])];
       if (model) a.push("-m", model);
       if (effort) a.push("-c", `model_reasoning_effort=${JSON.stringify(effort)}`);
       // The context ceiling, as the headless runner passes it.

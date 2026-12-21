@@ -4,12 +4,12 @@
 //
 // Muse Code (`muse`) is a runtime, and `nrv exec --runtime=muse-code` reaches
 // it. The Muse app for macOS and muse.ai in the browser are Meta's agent too,
-// free, and they make what Muse Code cannot: a video above all. No program can
-// send them a request. The app takes no request from a link (15.1, measured on
-// 2026-12-06: `hatch://`, an https link handed to it and its Universal Links
-// all left the box empty), and muse.ai takes one only to fill its message box
-// (`?prompt=`). So this command does the part a program may do and leaves the
-// rest to the person:
+// free. Muse Code makes videos too since 1.5.0, from the person's allowance;
+// the app makes them at no cost. No program can send them a request. The app
+// takes no request from a link (15.1, measured on 2026-12-06: `hatch://`, an
+// https link handed to it and its Universal Links all left the box empty),
+// and muse.ai takes one only to fill its message box (`?prompt=`). So this
+// command does the part a program may do and leaves the rest to the person:
 //
 //   1. it writes the request with the folder to save the file in;
 //   2. it opens muse.ai in the person's browser with the request in the box;

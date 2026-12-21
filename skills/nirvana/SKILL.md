@@ -181,10 +181,11 @@ the runtime named, and the dispatch runs on it (`--runtime <name>`).
 ### A part for the Muse app
 
 The Muse app for macOS and muse.ai in the browser are Meta's agent in its own
-cloud, free, and they make what Muse Code cannot, a video above all. No program
-can send them a request, so the user sends it. Use it only when the request
-clearly asks for the Muse app or muse.ai ("make the video in the Muse app",
-"use muse-app"), never on your own, and tell the user first:
+cloud, free; they make videos at no cost (Muse Code makes them too since 1.5.0,
+from the user's allowance). No program can send them a request, so the user
+sends it. Use it only when the request clearly asks for the Muse app or
+muse.ai ("make the video in the Muse app", "use muse-app"), never on your
+own, and tell the user first:
 
 1. the request opens in their browser, on muse.ai, with the text in the box;
 2. they press Send there;

@@ -103,6 +103,9 @@ describe("nrv hosts", () => {
     const added = fx.nrv("add", "hermes");
     expect(added.status, added.out).toBe(0);
     expect(added.doc).toMatchObject({ ok: true, changed: true, host: { state: "on", skill: true, tools: true } });
+    // Hermes v0.23.6 retired /reload-mcp for /reload mcp; older builds know only the old name.
+    expect(added.doc.next).toContain("/reload mcp");
+    expect(added.doc.next).toContain("/reload-mcp before v0.23.6");
     expect(added.doc.backups.length).toBeGreaterThan(0);
     const now = parseYaml(fx.read());
     expect(now.skills.external_dirs).toEqual(["/somewhere/mine", BRIDGE, "${NIRVANA_PROJECT_SKILLS}"]);

@@ -6,6 +6,16 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## Unreleased
+
+### Os runtimes mudaram, e os registros acompanham
+
+- **Dentro do Orca, um processo que o engine inicia não aparece mais como o agente do seu painel.** Os terminais do Orca também levam `ORCA_AGENT_PANE` e `ORCA_AGENT_LAUNCH`, cópias da chave do painel e do token de lançamento, e os hooks do Orca reconstroem a identidade do painel a partir delas. O engine removia só os nomes originais, então um `claude -p` iniciado por ele num terminal do Orca ainda podia se registrar como a sessão daquele painel. Agora as cópias também saem.
+- **Codex: cada turno da execução é contado.** Desde o Codex 0.178, um `codex exec` com uma meta ativa roda os turnos seguintes antes de responder, e cada turno informa os próprios tokens. O engine guardava só a contagem do último turno, então a estimativa de custo dessa execução saía baixa. Agora os turnos são somados.
+- **Um worker do Codex restrito no Orca não fica mais esperando por você.** Desde o Codex 0.176, uma aprovação vai para a pessoa quando nenhum revisor é indicado, e um worker do Codex iniciado com `--safe` num terminal do Orca parava na primeira. Agora ele começa com `--approve-for-me`, como o runner headless.
+- **`nrv hosts add hermes` indica `/reload mcp`.** O Hermes v0.23.6 aposentou o `/reload-mcp`. O próximo passo diz `/reload mcp`, e `/reload-mcp` para versões anteriores.
+- **Registros dos adapters conferidos em 2026-12-21** com Claude Code 2.1.353, Codex 0.179.0, agy 1.6.1, grok 1.0.106, Muse Code 1.5.1, Hermes 1.0.8, Kimi Code 2.10.1, pi 1.10.0, opencode 2.6.6, qwen-code 0.30.9, Orca 1.4.316, OpenClaw 2026.12.16 e as branches principais do OpenBot e do OpenMausBot. O que agora difere da documentação está registrado em cada adapter: o Muse Code faz vídeos desde a 1.5.0 e, em execuções `--safe` e só de resposta, ignora o `AGENTS.md` de uma pasta em que não confia (`muse-code.md`); o Claude Code interrompe uma revisão depois de uma troca de login e deixa de fora as instruções de `~/.claude` quando `CLAUDE_CONFIG_DIR` está definido (`claude-code.md` §13); o Codex informa o uso por turno (`codex.md` §11).
+
 ## 0.19.48 — 2026-12-21
 
 Você escolhe o que cada agente na nuvem pode fazer, projeto por projeto, e com que frequência ele pode chamar; e o que eles fizeram vai para uma planilha.

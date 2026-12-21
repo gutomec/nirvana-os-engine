@@ -53,10 +53,14 @@ describe("detection reads the environment and nothing else", () => {
   });
 
   test("the pane identity is stripped from a child's environment; the workspace stays", () => {
-    const child = stripOrcaPaneEnv({ ...INSIDE, PATH: "/bin" });
+    // ORCA_AGENT_PANE / ORCA_AGENT_LAUNCH: the copies Orca's hook refills the
+    // canonical names from, so they go too (Orca v1.4.295 to v1.4.316).
+    const child = stripOrcaPaneEnv({ ...INSIDE, ORCA_AGENT_PANE: "tab:leaf", ORCA_AGENT_LAUNCH: "tok", PATH: "/bin" });
     expect(child.ORCA_PANE_KEY).toBeUndefined();
+    expect(child.ORCA_AGENT_PANE).toBeUndefined();
     expect(child.ORCA_TAB_ID).toBeUndefined();
     expect(child.ORCA_AGENT_LAUNCH_TOKEN).toBeUndefined();
+    expect(child.ORCA_AGENT_LAUNCH).toBeUndefined();
     expect(child.ORCA_TERMINAL_HANDLE).toBeUndefined();
     expect(child.ORCA_WORKTREE_ID).toBe("repo-1::/work/proj");
     expect(child.PATH).toBe("/bin");
