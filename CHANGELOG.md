@@ -6,6 +6,15 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.48 — 2026-12-21
+
+You choose what each agent in the cloud may do, project by project, and how often it may call; and what they did goes to a spreadsheet.
+
+- **What an agent may do besides looking.** `nrv cloud set grok --can start,answer` lets it start work and pass your answers, and nothing else; `--can none` leaves it only looking at its projects, the library and its works, and `--can all` gives it everything again, as before. A tool it may not use is neither offered nor run, whatever list it kept from before.
+- **Less, or more, in one project.** `nrv cloud set grok --in shop --can start` sets what it may do in that project alone, and `--can default` makes it like the others again. A project given again in a new `--project` list keeps what you set for it.
+- **Calls a minute.** Each key makes at most 120 calls a minute unless you say otherwise (`--rate 60`, or `--rate off`). Past them, the agent is told to wait and for how long, the others go on, and the log notes it once a minute.
+- **The log in a file.** `nrv cloud log --export ~/cloud-log.csv` saves the whole log as CSV, or as JSON Lines when the name ends in `.jsonl`; `--agent grok` keeps one agent's calls, on the screen too. The file is written only for you and never over one that exists, and a cell that a spreadsheet would run as a formula begins with a quote mark.
+
 ## 0.19.47 — 2026-12-20
 
 Agents that run in the cloud reach the Nirvana-OS of a server, work starts when a file arrives in a folder, a delivery can go back to what it was, and your corrections become lessons.

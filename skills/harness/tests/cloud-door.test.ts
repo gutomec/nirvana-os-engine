@@ -12,11 +12,11 @@ import { createHash } from "node:crypto";
 const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "cloud-door-")));
 process.env.NIRVANA_JOB_DB = path.join(root, "jobs.db");
 
-const { checkAddress, checkBind, loadDoor, nameProjects, newDoor, newKey, readActivity, saveDoor } = await import("../lib/cloud/store.ts");
+const { activityCsv, checkAddress, checkBind, loadDoor, nameProjects, newDoor, newKey, parseRate, readActivity, saveDoor } = await import("../lib/cloud/store.ts");
 const { agentsOfRedirect } = await import("../lib/cloud/signin.ts");
 const { DoorServer, listen } = await import("../lib/cloud/server.ts");
 const { approveWork, listWorks, readWork, tidyWorks, withJobs } = await import("../lib/cloud/works.ts");
-const { DOOR_TOOLS } = await import("../lib/cloud/tools.ts");
+const { callDoorTool, DOOR_TOOLS } = await import("../lib/cloud/tools.ts");
 const { createJob, finishJob, newJobId, noteJob } = await import("../../_shared/lib/job-store.ts");
 const { askQuestion, readAnswer } = await import("../../_shared/lib/run-questions.ts");
 
@@ -284,6 +284,91 @@ describe("what an agent may do", () => {
     expect(started).toHaveLength(2);
   });
 
+  test("what it may do besides looking is the person's choice: a tool it may not use is neither offered nor run", async () => {
+    const saved = loadDoor(dir)!;
+    saved.agents.find(agent => agent.id === "grok")!.can = [];
+    saved.agents.find(agent => agent.id === "mine")!.can = ["start"];
+    saveDoor(saved, dir);
+    const offered = async (agent: string) => ((await (await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { Authorization: `Bearer ${keys[agent]}` })).json()) as any).result.tools.map((tool: any) => tool.name);
+    expect(await offered("grok")).toEqual(["project_list", "library_list", "work_status", "work_result", "work_list"]);
+    expect(await offered("mine")).toEqual(["project_list", "library_list", "work_start", "work_status", "work_result", "work_list"]);
+    // One added before there were powers may do all of it, as before.
+    expect(await offered("muse")).toEqual(DOOR_TOOLS.map(tool => tool.name));
+    // Called anyway, through a list it kept from before: refused, with who allows it, and nothing starts.
+    const asked = await rpc({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "work_start", arguments: { brief: BRIEF } } }, { Authorization: `Bearer ${keys.grok}` });
+    expect(JSON.stringify(await asked.json())).toContain("Unknown tool");
+    const grok = loadDoor(dir)!.agents.find(agent => agent.id === "grok")!;
+    const refused = await callDoorTool(grok, "work_start", { brief: BRIEF }, { signal: new AbortController().signal }, { dir, link: () => "", start, earlyMs: 0 });
+    expect(refused.isError).toBe(true);
+    expect(refused.content[0]!.text).toContain("nrv cloud set grok --can");
+    expect(started).toHaveLength(0);
+    // The one that may start works starts them, and may not stop or change them.
+    const work = await startWork("mine");
+    expect(started).toHaveLength(1);
+    const mine = loadDoor(dir)!.agents.find(agent => agent.id === "mine")!;
+    for (const [name, args] of [["work_cancel", { id: work }], ["work_change", { id: work, change: "shorter" }]] as const) {
+      expect((await callDoorTool(mine, name, args, { signal: new AbortController().signal }, { dir, link: () => "", start, earlyMs: 0 })).isError).toBe(true);
+    }
+    expect(readActivity(50, dir).filter(entry => entry.agent === "mine" && !entry.ok).map(entry => entry.what)).toEqual(["work_cancel", "work_change"]);
+  });
+
+  test("a project may have powers of its own: narrower there, the tools offered while any project allows them", async () => {
+    const saved = loadDoor(dir)!;
+    const muse = saved.agents.find(agent => agent.id === "muse")!;
+    muse.projects[1]!.can = [];
+    saved.agents.find(agent => agent.id === "grok")!.projects[0]!.can = ["start"];
+    saveDoor(saved, dir);
+    const offered = async (agent: string) => ((await (await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { Authorization: `Bearer ${keys[agent]}` })).json()) as any).result.tools.map((tool: any) => tool.name);
+    // Muse may still do all of it in site, so every tool is offered; in shop it may only look.
+    expect(await offered("muse")).toEqual(DOOR_TOOLS.map(tool => tool.name));
+    const refused = await call("muse", "work_start", { brief: BRIEF, project: "shop" });
+    expect(refused.refused).toBe(true);
+    expect(refused.text).toContain("in the project shop");
+    expect(refused.text).toContain("nrv cloud set muse --in shop --can");
+    expect(started).toHaveLength(0);
+    const work = await startWork("muse", { project: "site" });
+    expect(started).toHaveLength(1);
+    // Narrowed later in site, while shop goes back to what Muse may do everywhere: a work already in site may no longer be stopped by it.
+    const later = loadDoor(dir)!;
+    const narrowed = later.agents.find(agent => agent.id === "muse")!;
+    narrowed.projects[0]!.can = ["start"];
+    delete narrowed.projects[1]!.can;
+    saveDoor(later, dir);
+    const stop = await call("muse", "work_cancel", { id: work });
+    expect(stop.refused).toBe(true);
+    expect(stop.text).toContain("in the project site");
+    // Grok's one project allows only starting, whatever the agent may do elsewhere: so only that is offered.
+    expect(await offered("grok")).toEqual(["project_list", "library_list", "work_start", "work_status", "work_result", "work_list"]);
+  });
+
+  test("each key has its calls a minute: past them it waits, told how long, noted once, and the others go on", async () => {
+    const saved = loadDoor(dir)!;
+    saved.agents.find(agent => agent.id === "mine")!.rate = 3;
+    saved.agents.find(agent => agent.id === "grok")!.rate = "off";
+    saveDoor(saved, dir);
+    const list = (agent: string) => rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { Authorization: `Bearer ${keys[agent]}` });
+    for (let i = 0; i < 3; i++) expect((await list("mine")).status).toBe(200);
+    clock += 20_000;
+    const stopped = await list("mine");
+    expect(stopped.status).toBe(429);
+    expect(stopped.headers.get("retry-after")).toBe("40");
+    expect(JSON.stringify(await stopped.json())).toContain("may make 3 a minute");
+    expect((await list("mine")).status).toBe(429);
+    // Another key is not slowed, and one with no limit makes as many as it likes.
+    expect((await list("muse")).status).toBe(200);
+    for (let i = 0; i < 130; i++) expect((await list("grok")).status).toBe(200);
+    expect(readActivity(500, dir).filter(entry => entry.what === "rate_limit").map(entry => [entry.agent, entry.ok])).toEqual([["mine", false]]);
+    // A minute after its first call it goes on.
+    clock += 41_000;
+    expect((await list("mine")).status).toBe(200);
+    // Not counted against the limit: a request with no key, which is answered before anything else.
+    expect((await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" })).status).toBe(401);
+    expect(() => parseRate("0")).toThrow("from 1 to");
+    expect(() => parseRate("fast")).toThrow("or off");
+    expect(parseRate("OFF")).toBe("off");
+    expect(parseRate("60")).toBe(60);
+  });
+
   test("a target that is not one is refused before anything starts", async () => {
     for (const target of ["--exec=codex", "squad:", "business:../x", "squad:copy --runtime=codex", "other:x"]) expect((await call("grok", "work_start", { brief: BRIEF, target })).refused).toBe(true);
     expect((await call("grok", "work_start", { brief: "short" })).refused).toBe(true);
@@ -455,6 +540,21 @@ describe("what an agent may do", () => {
     expect(fs.readdirSync(path.join(dir, "works")).filter(name => name.startsWith(old))).toEqual([]);
     expect(readWork(recent, dir)).not.toBeNull();
     expect(fs.existsSync(path.join(runOf(kept.jobs[0].id), "out"))).toBe(true);
+  });
+
+  test("the activity as CSV quotes every cell and runs no formula when a spreadsheet opens it", () => {
+    const csv = activityCsv([
+      { at: "2026-12-21T10:00:00.000Z", agent: "muse", what: "work_start", ok: true, detail: 'w-1: the "spring" page, one line' },
+      { at: "2026-12-21T10:01:00.000Z", agent: "grok", what: "work_change", ok: false, detail: "=HYPERLINK(\"https://example.com\")" },
+      { at: "2026-12-21T10:02:00.000Z", agent: "grok", what: "project_list", ok: true },
+    ]);
+    expect(csv.split("\r\n")).toEqual([
+      "at,agent,what,ok,detail",
+      '"2026-12-21T10:00:00.000Z","muse","work_start","yes","w-1: the ""spring"" page, one line"',
+      '"2026-12-21T10:01:00.000Z","grok","work_change","no","\'=HYPERLINK(""https://example.com"")"',
+      '"2026-12-21T10:02:00.000Z","grok","project_list","yes",""',
+      "",
+    ]);
   });
 
   test("the activity list names each agent and what it did, refusals too", async () => {

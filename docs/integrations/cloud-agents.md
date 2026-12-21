@@ -197,8 +197,15 @@ The limits hold on the server. No agent can change them.
 | A cost ceiling for each work, in US dollars, in the AI programs that take one, such as Claude Code | `nrv cloud set grok --budget 3` |
 | To say yes to each work before it starts | `nrv cloud set grok --ask` |
 | Other projects (the new list replaces the old one) | `nrv cloud set grok --project ~/projects/shop --project ~/projects/blog` |
+| What it may do besides looking: start work, ask for changes, stop work, pass your answers (all of it by default) | `nrv cloud set grok --can start,answer` |
+| Only look at its projects, the library and the works it asked for | `nrv cloud set grok --can none` |
+| All of it again | `nrv cloud set grok --can all` |
+| In one of its projects, less (or more) than in the others | `nrv cloud set grok --in shop --can start` |
+| That project as the others again | `nrv cloud set grok --in shop --can default` |
+| Another limit of calls a minute (the default is 120) | `nrv cloud set grok --rate 60` |
+| No limit of calls a minute | `nrv cloud set grok --rate off` |
 
-A correction to a work already delivered counts as one work. Each agent runs at most three at the same time.
+A correction to a work already delivered counts as one work. Each agent runs at most three at the same time. A project given again in a new `--project` list keeps what you set for it with `--in`. Past its calls a minute, the agent is told to wait and for how long, and the log notes it once a minute.
 
 With `--ask`, a request waits for you for up to 24 hours. You see the whole brief and decide on the server:
 
@@ -216,9 +223,13 @@ nrv cloud refuse <id>
 |---|---|
 | See the address, the agents and the limits | `nrv cloud status` |
 | See what each agent did, refusals included | `nrv cloud log` |
+| Save the whole log as CSV, for a spreadsheet, or as JSON Lines (by the file's name) | `nrv cloud log --export ~/cloud-log.csv` |
+| Only one agent's calls, on the screen or in the file | `nrv cloud log --agent grok --export ~/grok.jsonl` |
 | Cut an agent off now | `nrv cloud remove grok` |
 | Replace a key that leaked | `nrv cloud key grok` |
 | Close the door to everyone | `nrv cloud close` |
+
+The file is written only for you, and never over one that exists. In the CSV, a cell that a spreadsheet would run as a formula begins with a quote mark, so opening it runs nothing.
 
 Cutting an agent off or replacing its key holds from the next request, and ends the sign-ins made on the page too. A work that was already running goes on: the command shows how to stop it. After `close`, `nrv cloud open` opens again with the same agents and the same keys.
 
@@ -238,7 +249,7 @@ Cutting an agent off or replacing its key holds from the next request, and ends 
 This part depends on you:
 
 - **The work reaches what the Linux user reaches.** The door limits the project a work starts in, and builds no wall around the folder. A work can read what that user can read. Hence the user of its own, without `sudo` and without files of other systems.
-- **The agent reads other people's text.** A page or an e-mail may try to talk it into asking for harmful work. The daily limit, the cost ceiling and `--ask` contain the damage.
+- **The agent reads other people's text.** A page or an e-mail may try to talk it into asking for harmful work. The daily limit, the cost ceiling, `--ask` and `--can` contain the damage.
 - **The agent's maker sees the conversation.** The brief and the result go through its cloud.
 
 ## When something does not work
