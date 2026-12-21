@@ -6,6 +6,16 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## Unreleased
+
+### The runtimes moved, and the records follow
+
+- **Inside Orca, a child the engine starts is no longer reported as your pane's agent.** Orca terminals also carry `ORCA_AGENT_PANE` and `ORCA_AGENT_LAUNCH`, copies of the pane key and the launch token, and Orca's hooks rebuild the pane identity from them. The engine removed only the original names, so a `claude -p` it started in an Orca terminal could still register as that pane's session. It now removes the copies too.
+- **Codex: every turn of a run is counted.** Since Codex 0.178 a `codex exec` with an active goal runs its follow-up turns before it returns, and each turn reports its own tokens. The engine kept the last turn's count only, so the cost estimate of such a run came out low. It now adds the turns up.
+- **A restricted Codex worker in Orca no longer waits for you.** Since Codex 0.176 an approval goes to the person unless a reviewer is named, and a Codex worker started under `--safe` in an Orca terminal stopped at its first one. It now starts with `--approve-for-me`, as the headless runner does.
+- **`nrv hosts add hermes` names `/reload mcp`.** Hermes v0.23.6 retired `/reload-mcp`. The next step says `/reload mcp`, and `/reload-mcp` for older versions.
+- **Adapter records checked on 2026-12-21** against Claude Code 2.1.353, Codex 0.179.0, agy 1.6.1, grok 1.0.106, Muse Code 1.5.1, Hermes 1.0.8, Kimi Code 2.10.1, pi 1.10.0, opencode 2.6.6, qwen-code 0.30.9, Orca 1.4.316, OpenClaw 2026.12.16 and the main branches of OpenBot and OpenMausBot. What now differs from the docs is recorded in each adapter: Muse Code makes videos since 1.5.0, and on `--safe` and answer-only runs it skips the `AGENTS.md` of a folder it does not trust (`muse-code.md`); Claude Code stops a revise after a sign-in change and leaves out the `~/.claude` instructions when `CLAUDE_CONFIG_DIR` is set (`claude-code.md` §13); Codex reports usage per turn (`codex.md` §11).
+
 ## 0.19.48 — 2026-12-21
 
 You choose what each agent in the cloud may do, project by project, and how often it may call; and what they did goes to a spreadsheet.

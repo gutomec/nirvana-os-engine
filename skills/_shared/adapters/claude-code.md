@@ -351,6 +351,9 @@ Besides `validators.ts/.py`, Claude Code requires:
 6. **Hooks run in shell**, not JS, a limitation for complex validations. Workaround: the hook calls a Node/Python script.
 7. **`ScheduleWakeup` is Claude Code specific** (not portable). The harness must degrade to external cron on runtimes that do not support it.
 8. **No strong isolation per subagent.** Subagents share the main process's fs/network; isolation is by permissions, not by sandbox.
+9. **A revise after a sign-in change stops.** Since 2.1.341 (rolling out) `claude -p` stops before continuing a session of another account or API key, and since 2.1.348 before a Claude plan's session continues on a Console API key; `--allow-account-switch` or `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1` lets it go on. The engine passes neither, and `looksLikeMissingSession` does not match the stop, so such a revise fails instead of starting fresh. Read in the CHANGELOG on 2026-12-21; the message and exit code were not observed.
+10. **`CLAUDE_CONFIG_DIR` set means no `~/.claude` instructions.** Since 2.1.347 (marked breaking) `~/.claude/CLAUDE.md` and its rules stop loading when the variable is set. The engine never sets it; it passes the person's or the host's value through (`child-env.ts`; OpenBot gives each server its own home), and such a worker still gets the engine's directive through `--append-system-prompt`.
+11. **Only the last turn's text.** Since 2.1.353 the JSON result adds `earlier_results` when background work started another turn, and `result` holds the last turn only. The driver reads `result`; workers run with background tasks off and subagents denied, so a second turn is rare.
 
 ---
 

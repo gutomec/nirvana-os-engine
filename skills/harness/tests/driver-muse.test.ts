@@ -249,4 +249,17 @@ describe("muse-code — light layer and the stream parser", () => {
     const line = JSON.stringify({ stream: { kind: "session", id: "s" }, payload_type: "run.terminal.completed", payload: { terminal: "completed", text: " DONE ", reason: null } });
     expect(museStreamResult(line)).toMatchObject({ text: "DONE", sessionId: "s", terminal: "completed" });
   });
+
+  test("a real muse 1.5.1 stream still reads: the session, the model's message, the terminal", () => {
+    // Captured verbatim on 2026-12-21 from `muse exec --json --provider echo
+    // --yolo "hello"`; the echo provider answers offline, with no model call.
+    const stdout = fs.readFileSync(path.join(import.meta.dir, "fixtures", "muse", "exec-echo-1.5.1.jsonl"), "utf8");
+    expect(museStreamResult(stdout)).toMatchObject({
+      text: "echo: hello",
+      sessionId: "01a2984b-eae5-7a40-91b7-7c0d0e4fdcab",
+      terminal: "completed",
+      reason: null,
+      sawJson: true,
+    });
+  });
 });

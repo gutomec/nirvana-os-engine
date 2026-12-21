@@ -252,6 +252,8 @@ Top-level `type`: `thread.started` (`thread_id`), `turn.started`, `turn.complete
 
 Failure contract used by the driver: exit 0 is not success. A terminal `error` or `turn.failed` marks failure; a later `turn.completed` clears it; an `item` of type `error` is a warning.
 
+Several turns in one exec: since 0.178 (openai/codex#66928) `codex exec` runs an active goal's follow-up turns before it returns, and each `turn.completed` carries that turn's own `usage`, where 0.177 and older reported the thread's running total on the one turn they ran. The driver adds the turns up, as codex's own TypeScript SDK does since that change; on an older build the sum is the single count. 0.179 also adds item types (`tool_call`, `function_call_output`, `hook_prompt`, `sub_agent_activity`) that the driver does not read. Read in `codex-rs/exec/src/event_processor_with_jsonl_output.rs` at `rust-v0.174.0` and `rust-v0.179.0` (2026-12-21).
+
 ---
 
 ## 12. Runtime-specific validators

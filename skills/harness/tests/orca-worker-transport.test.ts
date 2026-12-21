@@ -75,6 +75,10 @@ describe("the interactive command per runtime", () => {
     expect(interactiveArgv({ runtime: "claude-code", yolo: false, model: "opus" })).toEqual(["claude", "--permission-mode", "acceptEdits", "--model", "opus", "--disallowedTools", "Task", "Agent", "Workflow"]);
     expect(interactiveArgv({ runtime: "codex", yolo: true, model: "gpt-5" })).toEqual(["codex", "--dangerously-bypass-approvals-and-sandbox", "-m", "gpt-5", "-c", "agents.enabled=false"]);
     expect(interactiveArgv({ runtime: "codex", yolo: true, model: "gpt-5", allowSubagents: true })).toEqual(["codex", "--dangerously-bypass-approvals-and-sandbox", "-m", "gpt-5"]);
+    // --safe: codex's own reviewer answers approvals, as in the headless runner;
+    // since 0.176 a bare codex sends each one to the person (openai/codex#66480).
+    expect(interactiveArgv({ runtime: "codex", yolo: false, allowSubagents: true })).toEqual(["codex", "--approve-for-me"]);
+    expect(interactiveArgv({ runtime: "codex", yolo: false, allowSubagents: true }, { resume: "t1" })).toEqual(["codex", "resume", "t1", "--approve-for-me"]);
     expect(interactiveArgv({ runtime: "gemini-cli" as any, yolo: true })).toBeNull();
     expect(interactiveArgv({ runtime: "antigravity-cli", yolo: true, model: "a" })).toEqual(["agy", "--dangerously-skip-permissions", "--model", "a"]);
     expect(interactiveArgv({ runtime: "grok-cli", yolo: true, model: "x" })).toEqual(["grok", "--always-approve", "-m", "x"]);

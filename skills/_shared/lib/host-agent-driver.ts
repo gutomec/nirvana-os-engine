@@ -2314,14 +2314,20 @@ function runCodex(opts: RunHeadlessOpts): RunHeadlessResult {
         streamError = envelopeErrorMessage(j.error ?? j?.msg?.error) || "codex turn failed";
       } else if (evType === "turn.completed") {
         streamError = null;
+        // Since 0.178 (openai/codex#66928) `codex exec` runs an active goal's
+        // follow-up turns too, and each `turn.completed` carries that turn's
+        // own tokens, no longer the thread's running total; codex's own SDK
+        // adds them up. Older builds end the run on the first completed turn,
+        // so the sum is that one count.
         const u = j.usage;
         if (u && typeof u === "object") {
+          const prev = usage;
           usage = {
-            inputTokens: Number(u.input_tokens) || 0,
-            cachedInputTokens: Number(u.cached_input_tokens) || 0,
-            cacheWriteInputTokens: Number(u.cache_write_input_tokens) || 0,
-            outputTokens: Number(u.output_tokens) || 0,
-            reasoningOutputTokens: Number(u.reasoning_output_tokens) || 0,
+            inputTokens: (prev?.inputTokens ?? 0) + (Number(u.input_tokens) || 0),
+            cachedInputTokens: (prev?.cachedInputTokens ?? 0) + (Number(u.cached_input_tokens) || 0),
+            cacheWriteInputTokens: (prev?.cacheWriteInputTokens ?? 0) + (Number(u.cache_write_input_tokens) || 0),
+            outputTokens: (prev?.outputTokens ?? 0) + (Number(u.output_tokens) || 0),
+            reasoningOutputTokens: (prev?.reasoningOutputTokens ?? 0) + (Number(u.reasoning_output_tokens) || 0),
           };
         }
       } else if (evType === "item.completed" && j.item?.type === "error" && j.item?.message) {
