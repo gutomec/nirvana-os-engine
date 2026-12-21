@@ -23,6 +23,26 @@ export const AGENT_KINDS = ["muse", "grok", "chatgpt", "claude", "other"] as con
 export type AgentKind = (typeof AGENT_KINDS)[number];
 export const KIND_NAMES: Record<AgentKind, string> = { muse: "Muse", grok: "Grok", chatgpt: "ChatGPT", claude: "Claude", other: "another agent" };
 
+/**
+ * What an agent may do besides looking: start work, change it, stop it, pass the person's answer to its
+ * question. Looking (its projects, the library, its own works and what they delivered) needs nothing.
+ */
+export const DOOR_POWERS = ["start", "change", "cancel", "answer"] as const;
+export type DoorPower = (typeof DOOR_POWERS)[number];
+
+/** What the agent may do. An agent added before there were powers, or with none named, may do all of it. */
+export const powersOf = (agent: Pick<DoorAgent, "can">): DoorPower[] => (Array.isArray(agent.can) ? DOOR_POWERS.filter(power => agent.can!.includes(power)) : [...DOOR_POWERS]);
+
+/** `--can start,change`, `--can all` or `--can none`, checked. Throws with what to write instead. */
+export function parsePowers(value: string): DoorPower[] {
+  const asked = value.split(",").map(item => item.trim().toLowerCase()).filter(Boolean);
+  if (asked.length === 1 && asked[0] === "all") return [...DOOR_POWERS];
+  if (asked.length === 1 && asked[0] === "none") return [];
+  const wrong = asked.filter(item => !(DOOR_POWERS as readonly string[]).includes(item));
+  if (!asked.length || wrong.length) throw new Error(`--can takes ${DOOR_POWERS.join(", ")}, separated by commas, or all, or none${wrong.length ? `; ${wrong.join(", ")} is not one` : ""}`);
+  return DOOR_POWERS.filter(power => asked.includes(power));
+}
+
 export const DEFAULT_PORT = 7788;
 export const DEFAULT_DAILY = 20;
 export const PROJECTS_MAX = 30;
@@ -49,6 +69,8 @@ export interface DoorAgent {
   budget_usd?: number;
   /** Each work waits for `nrv cloud approve` on this computer. */
   ask?: boolean;
+  /** What it may do besides looking; absent means all of it, as before there were powers. */
+  can?: DoorPower[];
   created_at: string;
 }
 

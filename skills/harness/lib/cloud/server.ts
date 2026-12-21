@@ -12,7 +12,7 @@ import { contentTypeFor } from "../serve/artifacts.ts";
 import { signInPage } from "./page.ts";
 import { agentOrigin, OAuthProblem, SCOPE, SignIn } from "./signin.ts";
 import { cloudDir, loadDoor, noteActivity, sha256, signed, type Door, type DoorAgent } from "./store.ts";
-import { callDoorTool, DOOR_INSTRUCTIONS, DOOR_TOOLS, type DoorTools } from "./tools.ts";
+import { callDoorTool, DOOR_INSTRUCTIONS, doorToolsFor, type DoorTools } from "./tools.ts";
 
 const BODY_MAX = 1024 * 1024;
 const FORM_MAX = 16 * 1024;
@@ -225,7 +225,7 @@ export class DoorServer {
       write: line => lines.push(line),
       log: () => { /* what each call did is in the activity list */ },
       door: {
-        tools: DOOR_TOOLS, instructions: DOOR_INSTRUCTIONS, legacyVersions: LEGACY_VERSIONS,
+        tools: doorToolsFor(agent), instructions: DOOR_INSTRUCTIONS, legacyVersions: LEGACY_VERSIONS,
         call: (name, args, ctx) => callDoorTool(agent, name, args, ctx, { dir: this.dir, link: (...of) => this.link(...of), ...this.options.tools }),
       },
     });

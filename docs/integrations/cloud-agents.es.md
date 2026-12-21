@@ -197,6 +197,9 @@ Los límites valen en el servidor. Ningún agente puede cambiarlos.
 | Un tope de costo por trabajo, en dólares, en los programas de IA que aceptan uno, como Claude Code | `nrv cloud set grok --budget 3` |
 | Decir que sí a cada trabajo antes de que empiece | `nrv cloud set grok --ask` |
 | Cambiar los proyectos (la lista nueva sustituye a la anterior) | `nrv cloud set grok --project ~/proyectos/tienda --project ~/proyectos/blog` |
+| Lo que puede hacer además de mirar: empezar trabajo, pedir cambios, parar trabajo, pasar tus respuestas (todo, por defecto) | `nrv cloud set grok --can start,answer` |
+| Solo mirar sus proyectos, la biblioteca y los trabajos que pidió | `nrv cloud set grok --can none` |
+| Todo de nuevo | `nrv cloud set grok --can all` |
 
 Una corrección a un trabajo ya entregado cuenta en el límite como un trabajo. Cada agente ejecuta como máximo tres al mismo tiempo.
 
@@ -238,7 +241,7 @@ Cortar a un agente o cambiar su clave vale desde el pedido siguiente y termina t
 Esto depende de ti:
 
 - **El trabajo alcanza lo que alcanza el usuario de Linux.** La puerta limita en qué proyecto empieza, y no levanta un muro alrededor de la carpeta. Un trabajo puede leer lo que ese usuario lee. De ahí el usuario propio, sin `sudo` y sin archivos de otros sistemas.
-- **El agente lee textos de terceros.** Una página o un correo puede intentar convencerlo de pedir un trabajo dañino. El límite diario, el tope de costo y `--ask` contienen el daño.
+- **El agente lee textos de terceros.** Una página o un correo puede intentar convencerlo de pedir un trabajo dañino. El límite diario, el tope de costo, `--ask` y `--can` contienen el daño.
 - **El fabricante del agente ve la conversación.** El briefing y el resultado pasan por su nube.
 
 ## Cuando algo no funciona

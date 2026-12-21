@@ -18,7 +18,7 @@ import type { CallContext, ToolDef, ToolResult } from "../mcp-server.ts";
 import { messageFolderOfJob } from "../run-session.ts";
 import { listArtifacts, resolveArtifact } from "../serve/artifacts.ts";
 import { redactForClient } from "../serve/runs.ts";
-import { noteActivity, type DoorAgent, type DoorProject } from "./store.ts";
+import { noteActivity, powersOf, type DoorAgent, type DoorPower, type DoorProject } from "./store.ts";
 import { askWork, changeWork, jobOf, limitOf, listWorks, outputsOf, readWork, runIdOf, withdrawWork, withJobs, WORK_ID_RE, type Starter, type Work } from "./works.ts";
 
 export const WAIT_MAX_S = 45;
@@ -98,6 +98,16 @@ export const DOOR_TOOLS: ToolDef[] = [
     description: "The newest works you asked for in the projects the person gives you, with where each stands.",
   },
 ];
+
+/** The power each tool that acts needs; a tool not named here only looks. */
+export const TOOL_POWERS: Readonly<Record<string, DoorPower>> = { work_start: "start", work_change: "change", work_cancel: "cancel", work_answer: "answer" };
+const POWER_WORDS: Record<DoorPower, string> = { start: "start work", change: "ask for changes", cancel: "stop work", answer: "pass the person's answers" };
+
+/** The tools this agent is offered: the ones that look, and the ones that act that the person lets it use. */
+export function doorToolsFor(agent: Pick<DoorAgent, "can">): ToolDef[] {
+  const can = powersOf(agent);
+  return DOOR_TOOLS.filter(tool => !TOOL_POWERS[tool.name] || can.includes(TOOL_POWERS[tool.name]!));
+}
 
 /** A refusal in words for the agent. */
 class Refusal extends Error {}
@@ -264,6 +274,9 @@ export async function callDoorTool(agent: DoorAgent, name: string, args: Record<
     return { content: [{ type: "text", text: body }], ...(ok ? {} : { isError: true }) };
   };
   try {
+    // A tool the agent is not offered is refused here too, whatever list it holds.
+    const needs = TOOL_POWERS[name];
+    if (needs && !powersOf(agent).includes(needs)) throw new Refusal(`The person has not let you ${POWER_WORDS[needs]}. They allow it on their server with \`nrv cloud set ${agent.id} --can ...\`.`);
     switch (name) {
       case "project_list":
         if (!agent.projects.length) projectOf(agent, "");

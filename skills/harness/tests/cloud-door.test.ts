@@ -16,7 +16,7 @@ const { checkAddress, checkBind, loadDoor, nameProjects, newDoor, newKey, readAc
 const { agentsOfRedirect } = await import("../lib/cloud/signin.ts");
 const { DoorServer, listen } = await import("../lib/cloud/server.ts");
 const { approveWork, listWorks, readWork, tidyWorks, withJobs } = await import("../lib/cloud/works.ts");
-const { DOOR_TOOLS } = await import("../lib/cloud/tools.ts");
+const { callDoorTool, DOOR_TOOLS } = await import("../lib/cloud/tools.ts");
 const { createJob, finishJob, newJobId, noteJob } = await import("../../_shared/lib/job-store.ts");
 const { askQuestion, readAnswer } = await import("../../_shared/lib/run-questions.ts");
 
@@ -282,6 +282,34 @@ describe("what an agent may do", () => {
     for (const project of ["secret", projects.secret, projects.site, "../secret", "shop/../secret"]) expect((await call("muse", "work_start", { brief: `${BRIEF} ${project}`, project })).refused).toBe(true);
     expect((await call("grok", "work_start", { brief: BRIEF, project: "shop" })).refused).toBe(true);
     expect(started).toHaveLength(2);
+  });
+
+  test("what it may do besides looking is the person's choice: a tool it may not use is neither offered nor run", async () => {
+    const saved = loadDoor(dir)!;
+    saved.agents.find(agent => agent.id === "grok")!.can = [];
+    saved.agents.find(agent => agent.id === "mine")!.can = ["start"];
+    saveDoor(saved, dir);
+    const offered = async (agent: string) => ((await (await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { Authorization: `Bearer ${keys[agent]}` })).json()) as any).result.tools.map((tool: any) => tool.name);
+    expect(await offered("grok")).toEqual(["project_list", "library_list", "work_status", "work_result", "work_list"]);
+    expect(await offered("mine")).toEqual(["project_list", "library_list", "work_start", "work_status", "work_result", "work_list"]);
+    // One added before there were powers may do all of it, as before.
+    expect(await offered("muse")).toEqual(DOOR_TOOLS.map(tool => tool.name));
+    // Called anyway, through a list it kept from before: refused, with who allows it, and nothing starts.
+    const asked = await rpc({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "work_start", arguments: { brief: BRIEF } } }, { Authorization: `Bearer ${keys.grok}` });
+    expect(JSON.stringify(await asked.json())).toContain("Unknown tool");
+    const grok = loadDoor(dir)!.agents.find(agent => agent.id === "grok")!;
+    const refused = await callDoorTool(grok, "work_start", { brief: BRIEF }, { signal: new AbortController().signal }, { dir, link: () => "", start, earlyMs: 0 });
+    expect(refused.isError).toBe(true);
+    expect(refused.content[0]!.text).toContain("nrv cloud set grok --can");
+    expect(started).toHaveLength(0);
+    // The one that may start works starts them, and may not stop or change them.
+    const work = await startWork("mine");
+    expect(started).toHaveLength(1);
+    const mine = loadDoor(dir)!.agents.find(agent => agent.id === "mine")!;
+    for (const [name, args] of [["work_cancel", { id: work }], ["work_change", { id: work, change: "shorter" }]] as const) {
+      expect((await callDoorTool(mine, name, args, { signal: new AbortController().signal }, { dir, link: () => "", start, earlyMs: 0 })).isError).toBe(true);
+    }
+    expect(readActivity(50, dir).filter(entry => entry.agent === "mine" && !entry.ok).map(entry => entry.what)).toEqual(["work_cancel", "work_change"]);
   });
 
   test("a target that is not one is refused before anything starts", async () => {

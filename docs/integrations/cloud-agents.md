@@ -197,6 +197,9 @@ The limits hold on the server. No agent can change them.
 | A cost ceiling for each work, in US dollars, in the AI programs that take one, such as Claude Code | `nrv cloud set grok --budget 3` |
 | To say yes to each work before it starts | `nrv cloud set grok --ask` |
 | Other projects (the new list replaces the old one) | `nrv cloud set grok --project ~/projects/shop --project ~/projects/blog` |
+| What it may do besides looking: start work, ask for changes, stop work, pass your answers (all of it by default) | `nrv cloud set grok --can start,answer` |
+| Only look at its projects, the library and the works it asked for | `nrv cloud set grok --can none` |
+| All of it again | `nrv cloud set grok --can all` |
 
 A correction to a work already delivered counts as one work. Each agent runs at most three at the same time.
 
@@ -238,7 +241,7 @@ Cutting an agent off or replacing its key holds from the next request, and ends 
 This part depends on you:
 
 - **The work reaches what the Linux user reaches.** The door limits the project a work starts in, and builds no wall around the folder. A work can read what that user can read. Hence the user of its own, without `sudo` and without files of other systems.
-- **The agent reads other people's text.** A page or an e-mail may try to talk it into asking for harmful work. The daily limit, the cost ceiling and `--ask` contain the damage.
+- **The agent reads other people's text.** A page or an e-mail may try to talk it into asking for harmful work. The daily limit, the cost ceiling, `--ask` and `--can` contain the damage.
 - **The agent's maker sees the conversation.** The brief and the result go through its cloud.
 
 ## When something does not work

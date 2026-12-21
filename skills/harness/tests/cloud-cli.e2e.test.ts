@@ -78,6 +78,14 @@ describe("the person's side", () => {
     expect(cloud(["add", "grok", "--project", project]).err).toContain("already an agent");
     expect(/nrvc_\S+/.exec(cloud(["key", "grok"]).out)![0]).not.toBe(key);
     expect(cloud(["set", "grok", "--no-ask", "--daily", "7"]).out).toContain("at most 7 works");
+    // What it may do besides looking: some of it, none, or all again, kept as nothing written.
+    expect(cloud(["set", "grok", "--can", "start,answer"]).out).toContain("may only start work, pass your answers");
+    expect(JSON.parse(cloud(["status", "--json"]).out).agents[0].can).toEqual(["start", "answer"]);
+    expect(cloud(["set", "grok", "--can", "none"]).out).toContain("may only look");
+    expect(cloud(["set", "grok", "--can", "approve"]).err).toContain("approve is not one");
+    expect(JSON.parse(cloud(["status", "--json"]).out).agents[0].can).toEqual([]);
+    expect(cloud(["set", "grok", "--can", "all"]).out).toContain("may start, change and stop work");
+    expect(JSON.parse(cloud(["status", "--json"]).out).agents[0].can).toBeUndefined();
     expect(cloud(["remove", "grok"]).out).toContain("is out");
     expect(JSON.parse(cloud(["status", "--json"]).out).agents).toEqual([]);
   });
