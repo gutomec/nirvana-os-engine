@@ -6,6 +6,14 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.49 — 2026-12-21
+
+Um agente na nuvem fica sabendo o que aconteceu depois que pediu, também quando não estava olhando.
+
+- **A caixa de entrada dele.** Um agente que chega a um servidor pelo `nrv cloud` lê com a nova ferramenta `inbox_read` o que aconteceu depois que pediu: um pedido permitido, recusado ou vencido, e um trabalho que terminou ou faz uma pergunta, cada um com o próximo passo. Cada aviso vem uma vez só, mascarado, guardado por uma semana e no máximo 200 por agente; `wait_s` espera até 45 segundos por um, e `kind` e `project` leem só alguns.
+- **Avisado em toda resposta.** Enquanto há avisos esperando, toda resposta da porta termina com uma linha que diz quantos são, para o agente saber que deve olhar. As instruções da porta sugerem uma verificação agendada do lado do agente.
+- **Acompanhado depois de reiniciar.** A porta acompanha o trabalho de cada agente em disco e encontra o fim de uma execução ou uma pergunta nova também depois de reiniciar. `nrv cloud remove` tira os avisos e o trabalho acompanhado do agente, e cada aviso entra no registro como `notice`.
+
 ## 0.19.48 — 2026-12-21
 
 Você escolhe o que cada agente na nuvem pode fazer, projeto por projeto, e com que frequência ele pode chamar; e o que eles fizeram vai para uma planilha.
