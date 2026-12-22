@@ -180,12 +180,21 @@ Peça ao agente, com as suas palavras:
 | `work_change` | Pede uma correção ao mesmo trabalho, rodando ou já entregue. |
 | `work_cancel` | Para um trabalho. |
 | `work_list` | Lista os trabalhos que **ele** pediu. |
+| `inbox_read` | Dá o que aconteceu depois que ele pediu: um pedido que você respondeu, um trabalho que terminou ou que pergunta algo a você. |
 
 Um agente vê só os trabalhos que ele mesmo pediu, nunca os de outro agente nem os que você começou.
 
 Um arquivo que não é texto, como um PDF ou uma imagem, vem como um **link** que abre por 30 minutos. Quem tiver o link baixa o arquivo, então não o encaminhe.
 
 Os agentes não criam agendamentos por esta porta. Para um trabalho que se repete, use a tarefa agendada do próprio agente, ou `nrv schedule add` no servidor.
+
+### A caixa de entrada
+
+O que acontece depois que um agente pediu espera por ele na caixa de entrada por uma semana: um pedido que você permitiu, recusou ou deixou vencer, um trabalho que terminou e uma pergunta que um trabalho faz a você, com o id que o `work_answer` recebe. O `inbox_read` dá cada aviso uma vez. Enquanto houver avisos esperando, toda resposta da porta termina com uma linha como "(You have 1 new notice from Nirvana: read it with inbox_read.)". A porta olha os trabalhos que os agentes pediram uma vez por minuto, e continua depois de reiniciar.
+
+Ninguém chama o agente: ele só lê a caixa de entrada enquanto conversa com você ou quando roda uma tarefa dele. Para saber de um trabalho terminado enquanto você está fora, peça ao agente uma tarefa agendada, por exemplo: "A cada 15 minutos, chame o inbox_read no meu servidor Nirvana e me conte o que chegou."
+
+Cada agente guarda até 200 avisos. Um aviso de um projeto que você tirou dele é descartado, e o `nrv cloud remove` apaga todos os avisos dele. O registro mostra cada um como `notice`.
 
 ## Defina os limites de cada um
 
@@ -231,7 +240,7 @@ nrv cloud refuse <id>
 
 O arquivo é gravado só para você e nunca por cima de um que já existe. No CSV, uma célula que uma planilha executaria como fórmula começa com um apóstrofo, então abrir o arquivo não executa nada.
 
-Cortar um agente ou trocar a chave vale no pedido seguinte e encerra também os logins feitos na página. Um trabalho que já estava rodando continua: o comando mostra como pará-lo. Depois de `close`, `nrv cloud open` abre de novo com os mesmos agentes e as mesmas chaves.
+Cortar um agente ou trocar a chave vale no pedido seguinte e encerra também os logins feitos na página. Cortar o agente apaga também o que esperava na caixa de entrada dele. Um trabalho que já estava rodando continua: o comando mostra como pará-lo. Depois de `close`, `nrv cloud open` abre de novo com os mesmos agentes e as mesmas chaves.
 
 ## O que protege você
 

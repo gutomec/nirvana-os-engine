@@ -180,12 +180,21 @@ Ask the agent, in your own words:
 | `work_change` | Asks the same work for a correction, running or already delivered. |
 | `work_cancel` | Stops a work. |
 | `work_list` | Lists the works **it** asked for. |
+| `inbox_read` | Gives what happened after it asked: a request you answered, a work that ended or asks you something. |
 
 An agent sees only the works it asked for itself, never another agent's nor the ones you started.
 
 A file that is not text, such as a PDF or an image, comes as a **link** that opens for 30 minutes. Whoever has the link downloads the file, so do not pass it on.
 
 The agents create no schedules through this door. For work that repeats, use the agent's own scheduled task, or `nrv schedule add` on the server.
+
+### Its inbox
+
+What happens after an agent asked waits for it in its inbox for a week: a request you allowed, refused or let lapse, a work that ended, and a question a work asks you, with the id `work_answer` takes. `inbox_read` gives each notice once. While some wait, every answer of the door ends with a line such as "(You have 1 new notice from Nirvana: read it with inbox_read.)". The door looks at the works its agents asked for once a minute, and goes on after a restart.
+
+Nobody calls the agent: it reads its inbox only while it talks to you or when a task of its own runs. To hear of a finished work while you are away, ask the agent for a scheduled task, for example: "Every 15 minutes, call inbox_read on my Nirvana server and tell me what came."
+
+Each agent keeps up to 200 notices. A notice of a project you took from it is dropped, and `nrv cloud remove` deletes all of its notices. The log shows each one as `notice`.
 
 ## Set each one's limits
 
@@ -231,7 +240,7 @@ nrv cloud refuse <id>
 
 The file is written only for you, and never over one that exists. In the CSV, a cell that a spreadsheet would run as a formula begins with a quote mark, so opening it runs nothing.
 
-Cutting an agent off or replacing its key holds from the next request, and ends the sign-ins made on the page too. A work that was already running goes on: the command shows how to stop it. After `close`, `nrv cloud open` opens again with the same agents and the same keys.
+Cutting an agent off or replacing its key holds from the next request, and ends the sign-ins made on the page too. Cutting it off also deletes what waited in its inbox. A work that was already running goes on: the command shows how to stop it. After `close`, `nrv cloud open` opens again with the same agents and the same keys.
 
 ## What protects you
 

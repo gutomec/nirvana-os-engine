@@ -14,6 +14,7 @@ import { isInvalidProjectRoot } from "../../_shared/lib/project-root.js";
 import { activityCsv, AGENT_KINDS, checkAddress, checkBind, cloudDir, DEFAULT_DAILY, DEFAULT_RATE, DOOR_POWERS, KIND_NAMES, loadDoor, nameProjects, newDoor, newKey, parsePowers, parseRate, powersIn, powersOf, PROJECTS_MAX, rateOf, readActivity, saveDoor, sameDigest, signed, type AgentKind, type Door, type DoorAgent, type DoorPower } from "../lib/cloud/store.ts";
 import { listen } from "../lib/cloud/server.ts";
 import { installService, removeService, serviceStatus } from "../lib/cloud/service.ts";
+import { forgetAgent } from "../lib/cloud/inbox.ts";
 import { approveWork, jobOf, listWorks, readWork, refuseWork, tidyWorks } from "../lib/cloud/works.ts";
 
 const USAGE = `usage: nrv cloud <command>
@@ -348,6 +349,7 @@ switch (command) {
     const agent = needAgent(door, words[0]);
     door.agents = door.agents.filter(item => item !== agent);
     saveDoor(door, dir);
+    forgetAgent(agent.uid, dir);
     const running = listWorks(dir).filter(work => work.agent === agent.uid && jobOf(work)?.status === "running");
     say(`${agent.id} is out: its key and its sign-ins stopped now.`);
     for (const work of running) say(`Its work "${work.title}" goes on. To stop it: nrv job cancel ${work.jobs.at(-1)!.id}`);

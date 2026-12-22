@@ -15,8 +15,9 @@ process.env.NIRVANA_JOB_DB = path.join(root, "jobs.db");
 const { activityCsv, checkAddress, checkBind, loadDoor, nameProjects, newDoor, newKey, parseRate, readActivity, saveDoor } = await import("../lib/cloud/store.ts");
 const { agentsOfRedirect } = await import("../lib/cloud/signin.ts");
 const { DoorServer, listen } = await import("../lib/cloud/server.ts");
-const { approveWork, listWorks, readWork, tidyWorks, withJobs } = await import("../lib/cloud/works.ts");
-const { callDoorTool, DOOR_TOOLS } = await import("../lib/cloud/tools.ts");
+const { approveWork, listWorks, readWork, refuseWork, tidyWorks, withJobs } = await import("../lib/cloud/works.ts");
+const { callDoorTool, DOOR_INSTRUCTIONS, DOOR_TOOLS } = await import("../lib/cloud/tools.ts");
+const { forgetAgent, INBOX_MAX, pushNotice, readInbox, saveInbox } = await import("../lib/cloud/inbox.ts");
 const { createJob, finishJob, newJobId, noteJob } = await import("../../_shared/lib/job-store.ts");
 const { askQuestion, readAnswer } = await import("../../_shared/lib/run-questions.ts");
 
@@ -89,11 +90,11 @@ describe("who may come in", () => {
     }
   });
 
-  test("a key works in each header the agents use, and lists the nine tools", async () => {
+  test("a key works in each header the agents use, and lists the ten tools", async () => {
     for (const headers of [{ Authorization: `Bearer ${keys.grok}` }, { "x-api-key": keys.grok! }, { "x-auth-token": keys.grok! }] as Record<string, string>[]) {
       const { result } = await (await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, headers)).json() as any;
       expect(result.tools.map((tool: any) => tool.name)).toEqual(DOOR_TOOLS.map(tool => tool.name));
-      expect(result.tools).toHaveLength(9);
+      expect(result.tools).toHaveLength(10);
     }
   });
 
@@ -290,8 +291,8 @@ describe("what an agent may do", () => {
     saved.agents.find(agent => agent.id === "mine")!.can = ["start"];
     saveDoor(saved, dir);
     const offered = async (agent: string) => ((await (await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { Authorization: `Bearer ${keys[agent]}` })).json()) as any).result.tools.map((tool: any) => tool.name);
-    expect(await offered("grok")).toEqual(["project_list", "library_list", "work_status", "work_result", "work_list"]);
-    expect(await offered("mine")).toEqual(["project_list", "library_list", "work_start", "work_status", "work_result", "work_list"]);
+    expect(await offered("grok")).toEqual(["project_list", "library_list", "work_status", "work_result", "work_list", "inbox_read"]);
+    expect(await offered("mine")).toEqual(["project_list", "library_list", "work_start", "work_status", "work_result", "work_list", "inbox_read"]);
     // One added before there were powers may do all of it, as before.
     expect(await offered("muse")).toEqual(DOOR_TOOLS.map(tool => tool.name));
     // Called anyway, through a list it kept from before: refused, with who allows it, and nothing starts.
@@ -338,7 +339,7 @@ describe("what an agent may do", () => {
     expect(stop.refused).toBe(true);
     expect(stop.text).toContain("in the project site");
     // Grok's one project allows only starting, whatever the agent may do elsewhere: so only that is offered.
-    expect(await offered("grok")).toEqual(["project_list", "library_list", "work_start", "work_status", "work_result", "work_list"]);
+    expect(await offered("grok")).toEqual(["project_list", "library_list", "work_start", "work_status", "work_result", "work_list", "inbox_read"]);
   });
 
   test("each key has its calls a minute: past them it waits, told how long, noted once, and the others go on", async () => {
@@ -562,6 +563,182 @@ describe("what an agent may do", () => {
     await call("grok", "work_start", { brief: BRIEF, project: "shop" });
     const seen = readActivity(10, dir);
     expect(seen.map(entry => [entry.agent, entry.what, entry.ok])).toEqual([["grok", "library_list", true], ["grok", "work_start", false]]);
+  });
+});
+
+describe("the inbox", () => {
+  const HINT_ONE = "\n\n(You have 1 new notice from Nirvana: read it with inbox_read.)";
+  const finish = (job: string, state = "delivered", code = 0) => withJobs((db) => finishJob(db, job, { exit_code: code, state }));
+  const inbox = () => readInbox(dir);
+
+  test("a work's end waits for its agent, even after the door restarts: told once, and every answer says so until it is read", async () => {
+    const work = await startWork("muse");
+    expect((await call("muse", "project_list")).text).not.toContain("notice");
+    finish(jobsOf(work)[0]!);
+    // Another door on the same folder, as after a restart: the works asked for are followed from the file.
+    new DoorServer({ dir, now: () => clock, tools: { start, earlyMs: 0 } }).followRound();
+    const listed = (await call("muse", "project_list")).text;
+    expect(listed.endsWith(HINT_ONE)).toBe(true);
+    // A refusal says nothing of the inbox: only an answer that went through does.
+    const refused = await call("muse", "work_status", { id: "w-aaaaaa-000000" });
+    expect(refused.refused).toBe(true);
+    expect(refused.text).not.toContain("inbox_read");
+    const read = (await call("muse", "inbox_read")).text;
+    expect(read).toContain("1 new notice:");
+    expect(read).toMatch(new RegExp(`UTC · site · Your work ${work} "[^"]+" \\(delivered\\):`));
+    expect(read).toContain("It ended after");
+    expect(read).toContain(`work_result (id "${work}") gives what it delivered.`);
+    expect(read).not.toContain(root);
+    expect(read).not.toContain("inbox_read.)");
+    expect((await call("muse", "inbox_read")).text).toBe("Nothing new.");
+    expect((await call("muse", "project_list")).text).not.toContain("notice");
+    // Another agent's inbox holds none of it, and the person's log names what was told to whom.
+    expect((await call("grok", "inbox_read")).text).toBe("Nothing new.");
+    expect(readActivity(50, dir).filter(entry => entry.what === "notice").map(entry => entry.agent)).toEqual(["muse"]);
+    // Ended and told, the work is no longer followed; the file is the person's alone.
+    expect(inbox().followed).toEqual([]);
+    if (process.platform !== "win32") expect(fs.statSync(path.join(dir, "inbox.json")).mode & 0o777).toBe(0o600);
+  });
+
+  test("a question of a running work is told once, with the id work_answer takes; an approval only the person gives", async () => {
+    const work = await startWork("muse");
+    const run = runOf(jobsOf(work)[0]!);
+    const plain = askQuestion(run, { question: "Blue or green?", options: ["Blue", "Green"], default: "Blue", timeoutMin: 10 })!;
+    door.followRound();
+    door.followRound();
+    const read = (await call("muse", "inbox_read")).text;
+    expect(read).toContain("1 new notice:");
+    expect(read).toContain("(asks):");
+    expect(read).toContain("Blue or green?");
+    expect(read).toContain(`Ask the person, then pass their answer with work_answer (id "${work}", question "${plain.id}").`);
+    const pay = askQuestion(run, { question: "Pay US$ 40 for the font?", default: "Approve", timeoutMin: 10 })!;
+    door.followRound();
+    const approval = (await call("muse", "inbox_read")).text;
+    expect(approval).toContain("1 new notice:");
+    expect(approval).toContain(pay.id);
+    expect(approval).toContain("only the person gives");
+    expect(approval).not.toContain("pass their answer with work_answer");
+    // Still running, it is still followed, and its end comes too.
+    finish(jobsOf(work)[0]!);
+    door.followRound();
+    expect((await call("muse", "inbox_read")).text).toContain("(delivered):");
+  });
+
+  test("the person's answer to a request: allowed, refused or lapsed; withdrawn, it was the agent's own doing", async () => {
+    const ask = async (more: string) => readWork(await startWork("careful", { brief: `${BRIEF} ${more}` }), dir)!;
+    const allowed = await ask("First.");
+    door.followRound();
+    expect((await call("careful", "inbox_read")).text).toBe("Nothing new.");
+    approveWork(allowed, dir, start);
+    door.followRound();
+    const yes = (await call("careful", "inbox_read", { kind: "request" })).text;
+    expect(yes).toMatch(new RegExp(`· site · Your request ${allowed.id} "[^"]+" \\(allowed\\):`));
+    expect(yes).toContain("The person allowed it: it started");
+    expect(yes).toContain(`Follow it with work_status (id "${allowed.id}").`);
+    finish(readWork(allowed.id, dir)!.jobs[0]!.id, "failed", 4);
+    door.followRound();
+    expect((await call("careful", "inbox_read", { kind: "work" })).text).toContain("(failed):");
+
+    const refused = await ask("Second.");
+    refuseWork(refused, dir);
+    const lapsed = await ask("Third.");
+    const file = path.join(dir, "works", `${lapsed.id}.json`);
+    const kept = JSON.parse(fs.readFileSync(file, "utf8"));
+    kept.waiting.since = new Date(Date.now() - 25 * 3600_000).toISOString();
+    fs.writeFileSync(file, JSON.stringify(kept));
+    const withdrawn = await ask("Fourth.");
+    expect((await call("careful", "work_cancel", { id: withdrawn.id })).text).toContain("withdrawn");
+    door.followRound();
+    const told = (await call("careful", "inbox_read")).text;
+    expect(told).toContain("2 new notices:");
+    expect(told).toContain(`Your request ${refused.id}`);
+    expect(told).toContain("(refused):");
+    expect(told).toContain("The person said no");
+    expect(told).toContain(`Your request ${lapsed.id}`);
+    expect(told).toContain("(expired):");
+    expect(told).toContain("within 24 hours");
+    expect(told).not.toContain(withdrawn.id);
+    expect(inbox().followed).toEqual([]);
+  });
+
+  test("wait_s waits for a notice, limit and the filters give part of them, and the rest stay", async () => {
+    expect((await call("muse", "inbox_read", { wait_s: 1 })).text).toBe("Nothing new after 1 s.");
+    const site = await startWork("muse", { project: "site" });
+    const shop = await startWork("muse", { project: "shop", brief: `${BRIEF} For the shop.` });
+    const waited = call("muse", "inbox_read", { wait_s: 10, project: "shop" });
+    setTimeout(() => finish(jobsOf(shop)[0]!), 300);
+    const shopRead = (await waited).text;
+    expect(shopRead).toContain("1 new notice:");
+    expect(shopRead).toContain(`· shop · Your work ${shop}`);
+    finish(jobsOf(site)[0]!);
+    door.followRound();
+    expect((await call("muse", "inbox_read", { kind: "request" })).text).toBe("Nothing new.");
+    expect((await call("muse", "inbox_read", { kind: "approval" })).refused).toBe(true);
+    expect((await call("muse", "inbox_read", { project: "secret" })).refused).toBe(true);
+    // Two more, one at a time: the first says another waits, and the answers keep saying so.
+    const again = await startWork("muse", { brief: `${BRIEF} Again.` });
+    finish(jobsOf(again)[0]!);
+    door.followRound();
+    expect((await call("muse", "work_list")).text).toContain("(You have 2 new notices from Nirvana: read them with inbox_read.)");
+    const first = (await call("muse", "inbox_read", { limit: 1 })).text;
+    expect(first).toContain("1 new notice; 1 more wait: call inbox_read again:");
+    expect(first).toContain(site);
+    const second = (await call("muse", "inbox_read", { limit: 1 })).text;
+    expect(second).toContain(again);
+    expect(second).not.toContain("more wait");
+  }, 20_000);
+
+  test("a notice of a project taken from the agent is dropped as read, and a removed agent leaves nothing behind", async () => {
+    const work = await startWork("muse", { project: "shop" });
+    finish(jobsOf(work)[0]!);
+    door.followRound();
+    const saved = loadDoor(dir)!;
+    const muse = saved.agents.find(agent => agent.id === "muse")!;
+    const shop = muse.projects.pop()!;
+    saveDoor(saved, dir);
+    expect((await call("muse", "project_list")).text).not.toContain("notice");
+    expect((await call("muse", "inbox_read")).text).toBe("Nothing new.");
+    // Given back, the project does not bring the notice back: it was dropped, not kept.
+    muse.projects.push(shop);
+    saveDoor(saved, dir);
+    expect((await call("muse", "inbox_read")).text).toBe("Nothing new.");
+    // Grok's notices and works go when the door reads that Grok is gone, or at once with forgetAgent (nrv cloud remove).
+    const grokWork = await startWork("grok");
+    finish(jobsOf(grokWork)[0]!);
+    const museWork = await startWork("muse", { brief: `${BRIEF} Muse's own.` });
+    door.followRound();
+    expect(inbox().notices.map(notice => notice.agent)).toContain("uid-grok");
+    const without = loadDoor(dir)!;
+    without.agents = without.agents.filter(agent => agent.id !== "grok");
+    saveDoor(without, dir);
+    door.followRound();
+    expect(inbox().notices.map(notice => notice.agent)).not.toContain("uid-grok");
+    expect(inbox().followed.map(item => item.work)).toEqual([museWork]);
+    forgetAgent("uid-muse", dir);
+    expect(inbox()).toEqual({ notices: [], followed: [] });
+  });
+
+  test("an agent keeps its newest 200 notices, for a week", () => {
+    fs.mkdirSync(dir, { recursive: true });
+    const kept = readInbox(dir);
+    const old = { project: projects.site, work: "w-aaaaaa-000000", title: "Old", kind: "work" as const, text: "x" };
+    for (let i = 0; i < INBOX_MAX + 5; i++) pushNotice(kept, { id: "muse", uid: "uid-muse" }, { ...old, title: `Notice ${i}` }, dir);
+    pushNotice(kept, { id: "grok", uid: "uid-grok" }, old, dir);
+    expect(kept.notices.filter(notice => notice.agent === "uid-muse")).toHaveLength(INBOX_MAX);
+    expect(kept.notices.find(notice => notice.agent === "uid-muse")!.title).toBe("Notice 5");
+    expect(kept.notices.filter(notice => notice.agent === "uid-grok")).toHaveLength(1);
+    kept.notices[0]!.at = new Date(Date.now() - 8 * 24 * 3600_000).toISOString();
+    saveInbox(kept, dir);
+    expect(readInbox(dir).notices).toHaveLength(INBOX_MAX);
+  });
+
+  test("the door tells the agent of its inbox and of a scheduled check on its side", () => {
+    expect(DOOR_INSTRUCTIONS).toContain("inbox_read");
+    expect(DOOR_INSTRUCTIONS).toContain("every 15 minutes");
+    const tool = DOOR_TOOLS.find(item => item.name === "inbox_read")!;
+    expect(Object.keys((tool.inputSchema as any).properties)).toEqual(["wait_s", "limit", "kind", "project"]);
+    expect((tool.inputSchema as any).properties.wait_s.maximum).toBe(45);
+    expect((tool.inputSchema as any).properties.kind.enum).toEqual(["request", "work"]);
   });
 });
 

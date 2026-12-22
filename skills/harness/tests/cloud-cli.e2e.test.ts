@@ -86,8 +86,16 @@ describe("the person's side", () => {
     expect(JSON.parse(cloud(["status", "--json"]).out).agents[0].can).toEqual([]);
     expect(cloud(["set", "grok", "--can", "all"]).out).toContain("may start, change and stop work");
     expect(JSON.parse(cloud(["status", "--json"]).out).agents[0].can).toBeUndefined();
+    // What waits in its inbox goes with it.
+    const cloudDir = path.join(root, "cloud");
+    const uid = JSON.parse(fs.readFileSync(path.join(cloudDir, "door.json"), "utf8")).agents[0].uid;
+    const notice = { id: "n-1", agent: uid, at: new Date().toISOString(), kind: "work", project, work: "w-aaaaaa-000000", title: "Spring", text: "It ended." };
+    fs.writeFileSync(path.join(cloudDir, "inbox.json"), JSON.stringify({ notices: [notice, { ...notice, id: "n-2", agent: "someone-else" }], followed: [{ work: "w-aaaaaa-000000", agent: uid, job: null, waiting: true, since: notice.at, told: [] }] }));
     expect(cloud(["remove", "grok"]).out).toContain("is out");
     expect(JSON.parse(cloud(["status", "--json"]).out).agents).toEqual([]);
+    const left = JSON.parse(fs.readFileSync(path.join(cloudDir, "inbox.json"), "utf8"));
+    expect(left.notices.map((item: { id: string }) => item.id)).toEqual(["n-2"]);
+    expect(left.followed).toEqual([]);
   });
 
   test("a project may have powers of its own and a key its calls a minute; a project kept in the list keeps its powers", () => {
@@ -164,6 +172,12 @@ test("one work, from the agent's request to the text it reads back", async () =>
     for (let i = 0; i < 12 && !/ended|stopped/.test(seen); i++) seen = (await call("work_status", { id, wait_s: 5 })).content[0]!.text;
     expect(seen).toContain("It ended");
     expect(seen).not.toContain(root);
+    // Its end also waits in the agent's inbox, read once.
+    const told = (await call("inbox_read", {})).content[0]!.text;
+    expect(told).toContain(`Your work ${id}`);
+    expect(told).toContain(`work_result (id "${id}")`);
+    expect(told).not.toContain(root);
+    expect((await call("inbox_read", {})).content[0]!.text).toBe("Nothing new.");
     const result = (await call("work_result", { id })).content[0]!.text;
     const calls = fs.readFileSync(path.join(root, "calls.jsonl"), "utf8").trim().split("\n").map(line => JSON.parse(line) as { secret: string | null; prompt: string });
     // The brief arrived (the generalist gets it as a file), and the server's own secrets did not.
