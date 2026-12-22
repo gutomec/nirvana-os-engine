@@ -180,12 +180,21 @@ Pide al agente, con tus palabras:
 | `work_change` | Pide una corrección al mismo trabajo, en curso o ya entregado. |
 | `work_cancel` | Detiene un trabajo. |
 | `work_list` | Lista los trabajos que pidió **él**. |
+| `inbox_read` | Da lo que pasó después de que pidió: un pedido que respondiste, un trabajo que terminó o que te pregunta algo. |
 
 Un agente ve solo los trabajos que él mismo pidió, nunca los de otro agente ni los que empezaste tú.
 
 Un archivo que no es texto, como un PDF o una imagen, viene como un **enlace** que se abre durante 30 minutos. Quien tenga el enlace descarga el archivo, así que no lo reenvíes.
 
 Los agentes no crean programaciones por esta puerta. Para un trabajo que se repite, usa la tarea programada del propio agente, o `nrv schedule add` en el servidor.
+
+### La bandeja de entrada
+
+Lo que pasa después de que un agente pidió lo espera en su bandeja de entrada durante una semana: un pedido que permitiste, rechazaste o dejaste vencer, un trabajo que terminó y una pregunta que un trabajo te hace, con el id que recibe `work_answer`. `inbox_read` da cada aviso una vez. Mientras haya avisos esperando, cada respuesta de la puerta termina con una línea como "(You have 1 new notice from Nirvana: read it with inbox_read.)". La puerta mira los trabajos que pidieron sus agentes una vez por minuto, y sigue después de reiniciarse.
+
+Nadie llama al agente: solo lee su bandeja de entrada mientras habla contigo o cuando corre una tarea suya. Para enterarte de un trabajo terminado mientras no estás, pide al agente una tarea programada, por ejemplo: "Cada 15 minutos, llama a inbox_read en mi servidor Nirvana y cuéntame lo que llegó."
+
+Cada agente guarda hasta 200 avisos. Un aviso de un proyecto que le quitaste se descarta, y `nrv cloud remove` borra todos sus avisos. El registro muestra cada uno como `notice`.
 
 ## Define los límites de cada uno
 
@@ -231,7 +240,7 @@ nrv cloud refuse <id>
 
 El archivo se escribe solo para ti y nunca encima de uno que ya existe. En el CSV, una celda que una hoja de cálculo ejecutaría como fórmula empieza con un apóstrofo, así que abrirlo no ejecuta nada.
 
-Cortar a un agente o cambiar su clave vale desde el pedido siguiente y termina también las sesiones iniciadas en la página. Un trabajo que ya estaba en curso continúa: el comando muestra cómo detenerlo. Después de `close`, `nrv cloud open` abre de nuevo con los mismos agentes y las mismas claves.
+Cortar a un agente o cambiar su clave vale desde el pedido siguiente y termina también las sesiones iniciadas en la página. Cortarlo borra también lo que esperaba en su bandeja de entrada. Un trabajo que ya estaba en curso continúa: el comando muestra cómo detenerlo. Después de `close`, `nrv cloud open` abre de nuevo con los mismos agentes y las mismas claves.
 
 ## Qué te protege
 

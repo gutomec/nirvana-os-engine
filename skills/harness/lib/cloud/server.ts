@@ -9,10 +9,11 @@
 import { randomBytes } from "node:crypto";
 import { McpServer, PROTOCOL_LEGACY, PROTOCOL_MODERN } from "../mcp-server.ts";
 import { contentTypeFor } from "../serve/artifacts.ts";
+import { INBOX_POLL_MS } from "./inbox.ts";
 import { signInPage } from "./page.ts";
 import { agentOrigin, OAuthProblem, SCOPE, SignIn } from "./signin.ts";
 import { cloudDir, loadDoor, noteActivity, rateOf, sha256, signed, type Door, type DoorAgent } from "./store.ts";
-import { callDoorTool, DOOR_INSTRUCTIONS, doorToolsFor, type DoorTools } from "./tools.ts";
+import { callDoorTool, DOOR_INSTRUCTIONS, doorToolsFor, followWorks, type DoorTools } from "./tools.ts";
 
 const BODY_MAX = 1024 * 1024;
 const FORM_MAX = 16 * 1024;
@@ -31,6 +32,8 @@ export interface DoorServerOptions {
   door?: () => Door | null;
   now?: () => number;
   tools?: Pick<DoorTools, "start" | "library" | "earlyMs">;
+  /** How often the open door looks at the works its agents asked for (a minute). */
+  pollMs?: number;
 }
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", ...headers } });
@@ -84,6 +87,17 @@ export class DoorServer {
     this.readDoor = options.door ?? (() => loadDoor(this.dir));
     this.now = options.now ?? Date.now;
     this.signIn = new SignIn(() => this.door(), this.dir, this.now);
+  }
+
+  /**
+   * One look at the works the agents asked for, and what changed goes to their inboxes. With no door to read,
+   * nothing is let go: a removed agent's notices go at the next look that reads the door.
+   */
+  followRound(): void {
+    try {
+      const door = this.readDoor();
+      if (door) followWorks(door.agents, this.dir);
+    } catch (error) { console.error(`the door could not look at the works: ${(error as Error).message}`); }
   }
 
   private door(): Door {
@@ -289,5 +303,7 @@ export function listen(door: Door, options: DoorServerOptions = {}): { server: R
     idleTimeout: 120,
     fetch: request => handler.handle(request),
   });
+  // An agent's works are followed while nobody asks: what changed waits in its inbox.
+  setInterval(() => handler.followRound(), options.pollMs ?? INBOX_POLL_MS).unref();
   return { server, door: handler };
 }
