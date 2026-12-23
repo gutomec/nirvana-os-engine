@@ -10,7 +10,7 @@ import { spawn, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { Database } from "bun:sqlite";
-import { cancelJob, createJob, finishJob, getJob, JOB_ID_RE, jobStoreFile, newJobId, noteJob, openJobStore, stateFromExit, type Job } from "../../_shared/lib/job-store.ts";
+import { cancelJob, cancelJobsOfPids, createJob, finishJob, getJob, JOB_ID_RE, jobStoreFile, newJobId, noteJob, openJobStore, stateFromExit, type Job } from "../../_shared/lib/job-store.ts";
 import { killProcessTree, pidAlive } from "./run-ledger.ts";
 import { releaseHostForJob } from "./host-session.ts";
 
@@ -100,9 +100,11 @@ export function adoptJob(command: string[], outputs: () => string | null, runDir
 /** End a running job: its processes (TERM, then KILL for the ones left), and
  *  its run in the ledger the way `nrv run-track stop` closes one, so the
  *  supervisor does not take the stopped run for a crash and resume it. */
-export function endJob(db: Database, job: Job): { job: Job | null; cancelled: boolean } {
+export function endJob(db: Database, job: Job): { job: Job | null; cancelled: boolean; inside: Job[] } {
+  let tree: number[] = [];
   const r = cancelJob(db, job.id, (pid) => {
     const ended = killProcessTree(pid);
+    tree = ended;
     let deadline = Date.now() + 5_000;
     while (ended.some(pidAlive) && Date.now() < deadline) Bun.sleepSync(100);
     for (const p of ended.filter(pidAlive)) killProcessTree(p, "SIGKILL");
@@ -111,12 +113,15 @@ export function endJob(db: Database, job: Job): { job: Job | null; cancelled: bo
   });
   // Its processes are gone: what the runs opened on this computer closes now when no other run is left.
   if (r.cancelled && job.pid != null) releaseHostForJob(job.pid);
-  if (r.cancelled && job.project) {
-    spawnSync(process.execPath, [path.join(import.meta.dir, "..", "scripts", "run-track.ts"), "stop", job.project], {
-      cwd: fs.existsSync(job.cwd) ? job.cwd : process.cwd(), stdio: "ignore", windowsHide: true, timeout: 30_000,
+  // A job that ran inside them (a plan's part) stopped with it: cancelled, and its run closed the same way.
+  const inside = r.cancelled ? cancelJobsOfPids(db, tree.filter((pid) => pid !== job.pid)) : [];
+  for (const stopped of r.cancelled ? [job, ...inside] : []) {
+    if (!stopped.project) continue;
+    spawnSync(process.execPath, [path.join(import.meta.dir, "..", "scripts", "run-track.ts"), "stop", stopped.project], {
+      cwd: fs.existsSync(stopped.cwd) ? stopped.cwd : process.cwd(), stdio: "ignore", windowsHide: true, timeout: 30_000,
     });
   }
-  return r;
+  return { ...r, inside };
 }
 
 /** The last lines of a job's output, for a caller that needs to see why it stopped. */

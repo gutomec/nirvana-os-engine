@@ -164,7 +164,9 @@ if (cmd === "cancel") {
   }
   // Its processes, then its run in the ledger, closed the way `nrv run-track stop` closes one.
   const r = endJob(db, job);
-  if (json) emit(r.job ?? job); else say(`Job ${job.id} cancelled: its processes were ended${job.project ? ` and its run ${job.project} closed` : ""}. Files it already wrote stay where they are.`);
+  const inside = r.inside.map((part) => part.project ?? part.id);
+  if (json) emit(r.job ?? job, { inside: r.inside.map((part) => part.id) });
+  else say(`Job ${job.id} cancelled: its processes were ended${job.project ? ` and its run ${job.project} closed` : ""}${inside.length ? `; stopped with it: ${inside.join(", ")}` : ""}. Files it already wrote stay where they are.`);
   process.exit(EXIT.OK);
 }
 

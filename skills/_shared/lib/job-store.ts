@@ -241,6 +241,17 @@ export function cancelJob(db: Database, id: string, kill: (pid: number) => void,
   return { job: getJob(db, id), cancelled: true };
 }
 
+/** The jobs that ran inside a stopped job's processes (a plan's parts, stopped with the plan): cancelled with it,
+ *  not lost. Only rows still running whose pid was among the processes ended. */
+export function cancelJobsOfPids(db: Database, pids: number[], now: Date = new Date()): Job[] {
+  const wanted = [...new Set(pids.filter((pid) => Number.isInteger(pid) && pid > 1))];
+  if (!wanted.length) return [];
+  const rows = db.query(`SELECT id FROM jobs WHERE status = 'running' AND pid IN (${wanted.map(() => "?").join(", ")})`).all(...wanted) as Array<{ id: string }>;
+  const update = db.query("UPDATE jobs SET status = 'cancelled', ended_at = ?, exit_code = ?, state = 'cancelled' WHERE id = ? AND status = 'running'");
+  for (const row of rows) update.run(now.toISOString(), JOB_CANCELLED_EXIT, row.id);
+  return rows.map((row) => getJob(db, row.id)).filter((job): job is Job => job != null);
+}
+
 /** The exit code a caller gets for a job, and one line saying what it means. */
 export function jobOutcome(job: Job): { code: number; line: string } {
   if (job.status === "running") {

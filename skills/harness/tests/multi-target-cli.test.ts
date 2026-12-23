@@ -14,7 +14,7 @@ import type { MultiTargetCoordinatorSnapshot as MultiTargetSnapshotLike } from "
 import { multiTargetRunId, validatePlanFile } from "../scripts/multi-target.ts";
 import { writeFakeDispatch } from "./helpers/fake-dispatch.ts";
 import { removeDir } from "./helpers/temp-dirs.ts";
-import { listJobs, openJobStore, waitJob } from "../../_shared/lib/job-store.ts";
+import { listJobs, openJobStore, refreshJob, waitJob } from "../../_shared/lib/job-store.ts";
 import { spawnBudgetMs } from "./helpers/test-budgets.ts";
 
 const REPO = path.resolve(import.meta.dir, "..", "..", "..");
@@ -286,6 +286,33 @@ describe("nrv multi-target run", () => {
       db.close();
     }
     withKernel(setup, (kernel) => expect(getRun(kernel, setup.projectId, multiTargetRunId(setup.projectId))!.state).toBe("completed"));
+  }, spawnBudgetMs(8));
+
+  test("cancelling the plan's job stops the parts at work, and no part starts after it", async () => {
+    const setup = fixture();
+    const started = nrv(setup, ["run", setup.planFile, "--detach", "--json"], { FAKE_DISPATCH_SLEEP_MS: "2500" });
+    expect(started.status).toBe(0);
+    const { job_id: jobId } = JSON.parse(started.stdout.trim());
+    const db = openJobStore(path.join(setup.root, "jobs.sqlite"));
+    try {
+      const atWork = () => listJobs(db, { limit: 50 }).map((job) => refreshJob(db, job)).filter((job) => job.command[0] === "dispatch" && job.status === "running");
+      const until = Date.now() + 20_000;
+      while (atWork().length < 2 && Date.now() < until) await Bun.sleep(100);
+      expect(atWork().length).toBe(2);
+      const cancel = spawnSync(process.execPath, [path.join(import.meta.dir, "..", "scripts", "job.ts"), "cancel", jobId], { cwd: setup.projectRoot, encoding: "utf8", env: env(setup) });
+      expect(cancel.status, cancel.stderr).toBe(0);
+      expect(cancel.stdout).toContain(`stopped with it: ${setup.projectId}-business-`);
+      // Longer than a part takes: a part the plan would start next has had time to.
+      await Bun.sleep(4000);
+      expect(refreshJob(db, listJobs(db, { limit: 50 }).find((job) => job.id === jobId)!).status).toBe("cancelled");
+      expect(atWork()).toEqual([]);
+      expect(spawns(setup).sort()).toEqual(["business-a", "business-b"]);
+      // Each part says it was stopped, not that it was lost.
+      const parts = listJobs(db, { limit: 50 }).map((job) => refreshJob(db, job)).filter((job) => job.command[0] === "dispatch");
+      expect(parts.map((job) => job.status).sort()).toEqual(["cancelled", "cancelled"]);
+    } finally {
+      db.close();
+    }
   }, spawnBudgetMs(8));
 
   test("is on by default: the kill switch and NIRVANA_MULTI_TARGET_ENGINE=0 refuse with exit 4, name the variable, audit it and touch nothing", () => {

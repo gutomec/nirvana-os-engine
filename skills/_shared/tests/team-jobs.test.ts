@@ -10,7 +10,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import {
-  cancelJob, createJob, finishJob, getJob, JOB_CANCELLED_EXIT, JOB_STILL_RUNNING_EXIT, JOB_WAIT_MAX_S, jobOutcome, jobStoreFile, listJobs,
+  cancelJob, cancelJobsOfPids, createJob, finishJob, getJob, JOB_CANCELLED_EXIT, JOB_STILL_RUNNING_EXIT, JOB_WAIT_MAX_S, jobOutcome, jobStoreFile, listJobs,
   noteJob, openJobStore, refreshJob, stateFromExit, waitJob,
 } from "../lib/job-store.ts";
 import { compileMember, loadTeam, sharedRules, teamFileOf, type TeamLibrary } from "../lib/team.ts";
@@ -154,6 +154,20 @@ describe("the job store", () => {
     expect(jobOutcome(r.job!).code).toBe(JOB_CANCELLED_EXIT);
     expect(cancelJob(db, live.id, () => { throw new Error("not again"); }).cancelled).toBe(false);
     expect(listJobs(db, { status: "cancelled" }).map((j) => j.id)).toContain(live.id);
+    db.close();
+  });
+
+  test("the jobs that ran inside a stopped job's processes are cancelled with it; a finished one and one outside are left as they are", () => {
+    const db = openJobStore(path.join(root, "unit-jobs-inside.sqlite"));
+    const inside = createJob(db, { command: ["dispatch"], cwd: root, pid: 5001 });
+    const done = createJob(db, { command: ["dispatch"], cwd: root, pid: 5002 });
+    finishJob(db, done.id, { exit_code: 0, state: "delivered" });
+    const outside = createJob(db, { command: ["dispatch"], cwd: root, pid: 5003 });
+    expect(cancelJobsOfPids(db, [5001, 5002, 1, -4]).map((job) => job.id)).toEqual([inside.id]);
+    expect(getJob(db, inside.id)).toMatchObject({ status: "cancelled", state: "cancelled", exit_code: JOB_CANCELLED_EXIT });
+    expect(getJob(db, done.id)).toMatchObject({ status: "finished", state: "delivered" });
+    expect(getJob(db, outside.id)!.status).toBe("running");
+    expect(cancelJobsOfPids(db, [])).toEqual([]);
     db.close();
   });
 
