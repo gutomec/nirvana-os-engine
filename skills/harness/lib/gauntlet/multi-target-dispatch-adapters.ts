@@ -37,6 +37,8 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
+import { getJob, jobOutcome, jobStoreFile, openJobStore, waitJob } from "../../../_shared/lib/job-store.ts";
+import { jobLogTail, startDetachedJob } from "../job-launch.ts";
 import { harnessLogsDir } from "../../../_shared/lib/log-paths.ts";
 import { scopeGuard } from "../../../_shared/lib/scope-guard.ts";
 import { settingsEnvForChild } from "../../../_shared/lib/settings.ts";
@@ -55,12 +57,19 @@ export interface DispatchSpawnRequest {
   cwd: string;
   env: Record<string, string>;
   signal?: AbortSignal;
+  /** The part's own name in the job store, the `--project` of its dispatch. */
+  project?: string;
+  /** Where the part's job is noted, with `key`: a resumed plan waits on that job instead of starting another. */
+  jobFile?: string;
+  key?: string;
 }
 
 export interface DispatchSpawnResult {
   exitCode: number | null;
   stdout: string;
   stderr: string;
+  /** The job the part ran as, when it ran as one. */
+  jobId?: string;
 }
 
 export type DispatchSpawn = (request: DispatchSpawnRequest) => Promise<DispatchSpawnResult>;
@@ -107,7 +116,60 @@ export interface MultiTargetResultMarker {
 const DEFAULT_DISPATCH_SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "scripts", "dispatch.ts");
 const BUSINESS_ALLOWLIST_ENV = "NIRVANA_BUSINESS_GAUNTLET_ALLOWLIST";
 
-const defaultSpawn: DispatchSpawn = async (request) => {
+const JOB_SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "scripts", "job.ts");
+
+/** Where a part notes the job it runs as. */
+export const MULTI_TARGET_JOB_FILE = ".multi-target-job.json";
+
+/**
+ * Each part as a job of its own, as `nrv dispatch --detach` starts one: it shows in `nrv job list` and in the
+ * app with its log, its questions and the messages sent to it, outlives the plan's own process, and a resumed
+ * plan finds it running and waits on it instead of starting the part again.
+ */
+export const jobSpawn: DispatchSpawn = async (request) => {
+  const db = openJobStore(jobStoreFile(request.env));
+  try {
+    let noted: { key?: string; jobId?: string } = {};
+    if (request.jobFile) { try { noted = JSON.parse(fs.readFileSync(request.jobFile, "utf8")); } catch { /* none yet */ } }
+    let job = noted.jobId && noted.key === request.key ? getJob(db, noted.jobId) : null;
+    if (!job) {
+      const [, script, ...args] = request.command;
+      const started = startDetachedJob(db, { script, args, command: ["dispatch", ...args], cwd: request.cwd, env: request.env, project: request.project ?? null });
+      if (!started.ok) return { exitCode: 1, stdout: "", stderr: started.error, jobId: started.job.id };
+      job = started.job;
+      if (request.jobFile) fs.writeFileSync(request.jobFile, JSON.stringify({ key: request.key, jobId: job.id }, null, 2), "utf8");
+    }
+    const id = job.id;
+    // `nrv job cancel` in a process of its own: this one keeps reaping the part's process while it ends,
+    // which a wait in this process would hold up (an unreaped process still reads as alive).
+    const stop = () => {
+      Bun.spawn([process.execPath, JOB_SCRIPT, "cancel", id], { cwd: request.cwd, env: request.env, stdin: "ignore", stdout: "ignore", stderr: "ignore", windowsHide: true });
+    };
+    if (request.signal?.aborted) stop();
+    else request.signal?.addEventListener("abort", stop, { once: true });
+    try {
+      for (;;) {
+        const waited = await waitJob(db, id, 60_000, { pollMs: 250 });
+        if (waited.job && !waited.timedOut) {
+          return { exitCode: jobOutcome(waited.job).code, stdout: "", stderr: jobLogTail(waited.job, 20), jobId: id };
+        }
+        if (!waited.job) return { exitCode: 1, stdout: "", stderr: `job ${id} is gone from the job store`, jobId: id };
+      }
+    } finally {
+      request.signal?.removeEventListener("abort", stop);
+    }
+  } finally {
+    db.close();
+  }
+};
+
+/** A part's own name: the plan's, then the part's id, in the characters `--project` takes. */
+export function partProjectId(projectId: string, nodeId: string): string {
+  return `${projectId}-${nodeId}`.replace(/[^A-Za-z0-9._-]+/g, "-");
+}
+
+/** The part's process tied to the plan's own: kept for callers that need it to end with the plan. */
+export const directSpawn: DispatchSpawn = async (request) => {
   const child = Bun.spawn(request.command, {
     windowsHide: true,
     cwd: request.cwd, env: request.env, stdin: "ignore", stdout: "pipe", stderr: "pipe",
@@ -290,7 +352,7 @@ export function createDispatchMultiTargetAdapters(input: DispatchMultiTargetAdap
   const projectRoot = path.resolve(input.projectRoot);
   const workspaceRoot = path.resolve(input.workspaceRoot ?? path.join(projectRoot, ".nirvana", "outputs", input.projectId));
   const dispatchScript = path.resolve(input.dispatchScriptPath ?? DEFAULT_DISPATCH_SCRIPT);
-  const spawn = input.spawn ?? defaultSpawn;
+  const spawn = input.spawn ?? jobSpawn;
   const phases = new Map(input.plan.manifest.phases.map((phase) => [phase.id, phase]));
   const supportPaths = new Set(input.plan.decisions
     .filter((decision) => decision.targetKind === "support")
@@ -356,7 +418,9 @@ Read ${instructionFile} before producing anything: it names the upstream summari
     // the dispatch parses that grammar, so the id travels verbatim.
     else if (adapterInput.target.kind === "squad") command.push("--squad", adapterInput.target.id);
     else command.push("--agent-x");
-    command.push("--brief-file", briefFile, "--exec", "--project", input.projectId,
+    // Each part has a name of its own: it is revised, told and stopped alone. `--part-of` keeps them one work.
+    const partProject = partProjectId(input.projectId, adapterInput.nodeId);
+    command.push("--brief-file", briefFile, "--exec", "--project", partProject,
       "--run-id", nodeRunId(input.projectId, adapterInput.nodeId, adapterInput.attempt), "--outputs-root", outputsDir,
       // One plan is one work: its nodes are judged together, at the end (multi-target.ts).
       "--part-of", input.projectId);
@@ -390,10 +454,13 @@ Read ${instructionFile} before producing anything: it names the upstream summari
     const logsDir = env.HARNESS_LOGS_DIR ? path.resolve(env.HARNESS_LOGS_DIR) : harnessLogsDir({ projectRoot });
     env.HARNESS_LOGS_DIR = logsDir;
 
-    const spawned = await spawn({ windowsHide: true, command, cwd: projectRoot, env, signal: adapterInput.signal });
+    const spawned = await spawn({
+      windowsHide: true, command, cwd: projectRoot, env, signal: adapterInput.signal,
+      project: partProject, jobFile: path.join(nodeDir, MULTI_TARGET_JOB_FILE), key: adapterInput.idempotencyKey,
+    } as DispatchSpawnRequest);
     if (adapterInput.signal?.aborted) return failed(`aborted: ${String(adapterInput.signal.reason)}`);
 
-    const { costUsd: reportedCostUsd, observed: costObserved } = observeCost(logsDir, input.projectId, costMatcher({ ...adapterInput.target, nodeId: adapterInput.nodeId }));
+    const { costUsd: reportedCostUsd, observed: costObserved } = observeCost(logsDir, partProject, costMatcher({ ...adapterInput.target, nodeId: adapterInput.nodeId }));
     const outcome = mapExitCode(spawned.exitCode, spawned.stderr);
     const record: MultiTargetResultMarker = {
       idempotencyKey: adapterInput.idempotencyKey, state: outcome.state, exitCode: spawned.exitCode, reportedCostUsd, costObserved,

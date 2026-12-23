@@ -5,7 +5,7 @@ import { isAbsolute, join } from "node:path";
 import type { DependencyGraph } from "../../_shared/lib/dependency-graph.ts";
 import { reserveAggregateGauntletBudget } from "../lib/gauntlet/aggregate-budget.ts";
 import { coordinateMultiTargetPlan, type MultiTargetAdapterInput } from "../lib/gauntlet/multi-target-coordinator.ts";
-import { costMatcher, createDispatchMultiTargetAdapters, MULTI_TARGET_INSTRUCTION_FILE, MULTI_TARGET_RESULT_MARKER, nodeRunId, type DispatchSpawn, type MultiTargetNodeOptions } from "../lib/gauntlet/multi-target-dispatch-adapters.ts";
+import { costMatcher, createDispatchMultiTargetAdapters, MULTI_TARGET_INSTRUCTION_FILE, MULTI_TARGET_RESULT_MARKER, nodeRunId, partProjectId, type DispatchSpawn, type MultiTargetNodeOptions } from "../lib/gauntlet/multi-target-dispatch-adapters.ts";
 import { createRunKernelMultiTargetPorts } from "../lib/gauntlet/run-kernel-multi-target-ports.ts";
 import { compileMultiTargetGauntletPolicy, type CompiledMultiTargetPlan } from "../lib/plan-compiler.ts";
 import { createRun, listEvents } from "../lib/run-kernel/store.ts";
@@ -137,7 +137,9 @@ describe("multi-target dispatch adapters", () => {
     expect(flag(captured, "--business")).toBe("business-a");
     expect(captured.argv).not.toContain("--auto");
     expect(captured.argv).toContain("--exec");
-    expect(flag(captured, "--project")).toBe(setup.projectId);
+    // Each part has a name of its own, to be revised, told and stopped alone; --part-of keeps them one work.
+    expect(flag(captured, "--project")).toBe(partProjectId(setup.projectId, "business-a"));
+    expect(flag(captured, "--project")).toBe("trace-multi-business-a");
     expect(isAbsolute(flag(captured, "--outputs-root")!)).toBeTrue();
     expect(flag(captured, "--outputs-root")).toBe(join(setup.workspaceRoot, "businesses", "business-a", "outputs"));
     // The plan is one work: no node of it is judged alone.
@@ -295,7 +297,7 @@ describe("multi-target dispatch adapters", () => {
         dispatchScriptPath: setup.dispatchScriptPath, env: { FAKE_DISPATCH_SPAWN_LOG: setup.spawnLog, ...env }, ...(spawn ? { spawn } : {}),
       });
       const projectLogs = join(setup.projectRoot, ".nirvana", "logs", "harness");
-      const scaffoldLogs = join(setup.projectRoot, "outputs", setup.projectId, ".nirvana", "logs", "harness");
+      const scaffoldLogs = join(setup.projectRoot, "outputs", partProjectId(setup.projectId, "business-b"), ".nirvana", "logs", "harness");
 
       const observed = await build({ FAKE_DISPATCH_COST_USD: "2.15" }).standard.run(nodeInput(plan, "business-a"));
       expect(observed).toEqual({ state: "delivered", reportedCostUsd: 2.15, costObserved: true, outputPaths: ["businesses/business-a/outputs/"] });

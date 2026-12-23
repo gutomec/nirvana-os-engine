@@ -14,6 +14,7 @@ import type { MultiTargetCoordinatorSnapshot as MultiTargetSnapshotLike } from "
 import { multiTargetRunId, validatePlanFile } from "../scripts/multi-target.ts";
 import { writeFakeDispatch } from "./helpers/fake-dispatch.ts";
 import { removeDir } from "./helpers/temp-dirs.ts";
+import { listJobs, openJobStore, waitJob } from "../../_shared/lib/job-store.ts";
 import { spawnBudgetMs } from "./helpers/test-budgets.ts";
 
 const REPO = path.resolve(import.meta.dir, "..", "..", "..");
@@ -113,7 +114,7 @@ function env(setup: Fixture, extra: Record<string, string> = {}): Record<string,
   return {
     ...out,
     NIRVANA_SKILLS_DIR: path.join(REPO, "skills"), NIRVANA_NO_UPDATE_CHECK: "1", NIRVANA_SCOPE_QUIET: "1",
-    NIRVANA_STATE_DB: path.join(setup.root, "state.db"),
+    NIRVANA_STATE_DB: path.join(setup.root, "state.db"), NIRVANA_JOB_DB: path.join(setup.root, "jobs.sqlite"),
     NIRVANA_DISPATCH_SCRIPT: setup.fake, FAKE_DISPATCH_SPAWN_LOG: setup.spawnLog,
     ...extra,
   };
@@ -210,6 +211,28 @@ describe("nrv multi-target plan", () => {
 });
 
 describe("nrv multi-target run", () => {
+  test("--detach runs the plan as a job of its own, returns its id at once, refuses a second start while it runs, and each part is a job", async () => {
+    const setup = fixture();
+    const started = nrv(setup, ["run", setup.planFile, "--detach", "--json"], { FAKE_DISPATCH_SLEEP_MS: "300" });
+    expect(started.status).toBe(0);
+    const { job_id: jobId, project_id: projectId } = JSON.parse(started.stdout.trim());
+    expect(projectId).toBe(setup.projectId);
+    const again = nrv(setup, ["run", setup.planFile, "--detach"]);
+    expect(again.status).toBe(4);
+    expect(again.stderr).toContain(`already running as job ${jobId}`);
+    const db = openJobStore(path.join(setup.root, "jobs.sqlite"));
+    try {
+      const waited = await waitJob(db, jobId, 60_000, { pollMs: 100 });
+      expect(waited.job).toMatchObject({ status: "finished", exit_code: 0, project: setup.projectId });
+      const parts = listJobs(db, { limit: 50 }).filter((job) => job.command[0] === "dispatch");
+      expect(parts.map((job) => job.project).sort()).toEqual(["business-a", "business-b", "final-output", "squad-c"].map((node) => `${setup.projectId}-${node}`));
+      expect(parts.every((job) => job.status === "finished" && job.exit_code === 0 && job.command.includes("--part-of"))).toBeTrue();
+    } finally {
+      db.close();
+    }
+    withKernel(setup, (kernel) => expect(getRun(kernel, setup.projectId, multiTargetRunId(setup.projectId))!.state).toBe("completed"));
+  }, spawnBudgetMs(8));
+
   test("is on by default: the kill switch and NIRVANA_MULTI_TARGET_ENGINE=0 refuse with exit 4, name the variable, audit it and touch nothing", () => {
     // The kill switch wins over the legacy opt-in flag; the flag only counts when it says off.
     const off: Array<Record<string, string>> = [
@@ -296,8 +319,9 @@ describe("nrv multi-target run", () => {
     const terminal = events.filter((event) => event.event === "x_multi_target_terminal");
     expect(terminal).toHaveLength(1);
     expect(terminal[0]).toMatchObject({ trace_id: setup.projectId, run_id: runId, state: "delivered", kernel_state: "completed", cost_usd: 1, exit: 0 });
-    // Each node's subprocess keeps writing its own legacy chain into the same log.
-    expect(events.filter((event) => event.event === "agent_executed" && event.trace_id === setup.projectId)).toHaveLength(4);
+    // Each node's subprocess keeps writing its own legacy chain into the same log, under the part's own name.
+    expect(events.filter((event) => event.event === "agent_executed").map((event) => event.trace_id).sort())
+      .toEqual(["business-a", "business-b", "final-output", "squad-c"].map((node) => `${setup.projectId}-${node}`));
 
     // Repeating the command: the Run is terminal, nothing spawns, --json is parseable.
     const again = nrv(setup, ["run", setup.planFile, "--json"]);
@@ -363,14 +387,15 @@ describe("nrv multi-target run", () => {
       ]);
     });
 
-    // Same owner, inside the lease window: the running node resumes, the rest continues.
+    // Same owner, inside the lease window: the running node resumes, the rest continues. squad-c ran as a job
+    // of its own and outlived the engine: the resumed plan takes that job's result and does not start it again.
     const resumed = nrv(setup, ["run", setup.planFile, "--owner", "worker-crash"]);
     expect(resumed.status).toBe(0);
     expect(resumed.stdout).toContain(`▶ Resuming Run ${runId} (state running, owner worker-crash)`);
     const all = spawns(setup);
     expect(all.filter((node) => node === "business-a")).toHaveLength(1);
     expect(all.filter((node) => node === "business-b")).toHaveLength(1);
-    expect(all.filter((node) => node === "squad-c")).toHaveLength(2);
+    expect(all.filter((node) => node === "squad-c")).toHaveLength(1);
     expect(all.filter((node) => node === "final-output")).toHaveLength(1);
     withKernel(setup, (kernel) => {
       expect(getRun(kernel, setup.projectId, runId)!.state).toBe("completed");
@@ -707,7 +732,8 @@ describe("nrv multi-target run with a standard node and a Gauntlet synthesis in 
     const synthesis = captureOf("deliverables", "final-output");
     expect(synthesis.argv).toContain("--agent-x");
     expect(synthesis.argv).toContain("--execution-mode=gauntlet");
-    expect(synthesis.argv[synthesis.argv.indexOf("--project") + 1]).toBe(setup.projectId);
+    expect(synthesis.argv[synthesis.argv.indexOf("--project") + 1]).toBe(`${setup.projectId}-final-output`);
+    expect(synthesis.argv[synthesis.argv.indexOf("--part-of") + 1]).toBe(setup.projectId);
     expect(synthesis.env.NIRVANA_PROJECT_ROOT).toBe(setup.projectRoot);
     withKernel(setup, (kernel) => {
       expect(getRun(kernel, setup.projectId, r1)!.state).toBe("failed");

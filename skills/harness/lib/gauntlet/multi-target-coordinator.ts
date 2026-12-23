@@ -274,6 +274,10 @@ export async function coordinateMultiTargetPlan(input: {
     );
   };
 
+  // A failure of the coordinator itself (its journal, its snapshot) surfaces only once the parts already
+  // running have ended: each records its own result, which a resumed plan reads instead of starting the part
+  // again, and none is left renewing a lease the resumed plan holds.
+  try {
   for (;;) {
     let progressed = false;
     let held = false;
@@ -382,6 +386,10 @@ export async function coordinateMultiTargetPlan(input: {
     snapshot.reportedCostUsd = snapshot.nodes.reduce((sum, item) => sum + item.reportedCostUsd, 0);
     snapshot.version++;
     await input.ports.state?.save(cloneSnapshot(snapshot));
+  }
+  } catch (error) {
+    await Promise.allSettled(running.values());
+    throw error;
   }
 
   // Nothing runs and nothing can start: a node still waiting never had what it waits for.

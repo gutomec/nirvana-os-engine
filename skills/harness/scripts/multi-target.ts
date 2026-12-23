@@ -11,7 +11,7 @@
 // canaries, and no existing dispatch route changes.
 //
 //   nrv multi-target plan   <file> [--project <id>]                       compile and print, no execution
-//   nrv multi-target run    <file> [--project <id>] [--runtime <rt>] [--owner <id>] [--retry-failed] [--json]
+//   nrv multi-target run    <file> [--project <id>] [--runtime <rt>] [--owner <id>] [--retry-failed] [--detach] [--json]
 //   nrv multi-target status <file|runId> [--project <id>] [--json]        read-only projection
 //
 // `run` is on by default: the `multi_target.enabled` setting (settings.ts).
@@ -33,6 +33,13 @@
 // markers untouched) and every other terminal node back to `pending`, so only
 // what is missing executes. `run` and `status` always address the latest Run
 // of that chain.
+//
+// Each part starts as soon as every part it waits for is delivered, up to
+// `multi_target.max_parallel` at once and one more only while the computer has
+// room (lib/machine-room.ts). Each runs as a job of its own (`nrv job list`),
+// named `<project>-<part>`, so it is told, revised and stopped alone, outlives
+// this process, and a resumed plan waits on it instead of starting it again.
+// `--detach` runs the plan itself as a job and returns its id at once.
 //
 // The nodes are parts of one work (`--part-of <project>`): none is judged alone.
 // Once all of them are delivered, `nrv work judge <project>` judges the whole
@@ -57,6 +64,8 @@ import { coordinateMultiTargetPlan, retryMultiTargetSnapshot, type MultiTargetCo
 import { createRunKernelMultiTargetPorts, type RunKernelMultiTargetPorts } from "../lib/gauntlet/run-kernel-multi-target-ports.ts";
 import { createDispatchMultiTargetAdapters, type MultiTargetNodeOptions } from "../lib/gauntlet/multi-target-dispatch-adapters.ts";
 import { machineRoom } from "../lib/machine-room.ts";
+import { adoptJob, startDetachedJob } from "../lib/job-launch.ts";
+import { listJobs, openJobStore, refreshJob } from "../../_shared/lib/job-store.ts";
 import { projectMultiTargetRun } from "../lib/gauntlet/multi-target-projection.ts";
 import { appendEvent, createRun, getRun, openKernel, transitionRun, type KernelHandle } from "../lib/run-kernel/store.ts";
 import { canonicalJson } from "../lib/run-kernel/canonical-json.ts";
@@ -377,7 +386,7 @@ function usage(code: number): never {
   console.error([
     "usage:",
     "  nrv multi-target plan   <file> [--project <id>]",
-    "  nrv multi-target run    <file> [--project <id>] [--runtime <rt>] [--owner <id>] [--retry-failed] [--json]",
+    "  nrv multi-target run    <file> [--project <id>] [--runtime <rt>] [--owner <id>] [--retry-failed] [--detach] [--json]",
     "  nrv multi-target status <file|runId> [--project <id>] [--json]",
     "",
     `  run works without any variable; ${KILL_SWITCH}=1, ${ENGINE_FLAG}=0 or nrv config set multi_target.enabled false switch it off. plan and status always work.`,
@@ -420,6 +429,35 @@ function judgePlan(projectId: string, projectRoot: string, ws: string, json: boo
   return r.status ?? EXIT.failed;
 }
 
+/** The plan as a job of its own: its id at once, the plan running on after this command ends. One plan runs once at a time. */
+function detachRun(file: string, argv: string[], projectId: string, json: boolean): number {
+  const db = openJobStore();
+  try {
+    const already = listJobs(db, { status: "running", limit: 1000 })
+      .map((job) => refreshJob(db, job))
+      .find((job) => job.status === "running" && job.project === projectId && job.command[0] === "multi-target");
+    if (already) {
+      console.error(`✗ Plan ${projectId} is already running as job ${already.id}. Wait for it: nrv job wait ${already.id}`);
+      return EXIT.invalid;
+    }
+    const args = ["run", path.resolve(file), ...argv.filter((item) => item !== "--detach" && item !== "--json")];
+    const started = startDetachedJob(db, { script: import.meta.path, args, command: ["multi-target", ...args], cwd: process.cwd(), project: projectId });
+    if (!started.ok) {
+      console.error(`✗ ${started.error}`);
+      return EXIT.failed;
+    }
+    emit("x_multi_target_detached", { job_id: started.job.id, plan_file: path.resolve(file) });
+    if (json) console.log(JSON.stringify({ job_id: started.job.id, project_id: projectId, log_file: started.job.log_file }));
+    else {
+      console.log(`▶ Plan ${projectId} running in the background as job ${started.job.id}.`);
+      console.log(`  Wait: nrv job wait ${started.job.id}   Parts: nrv multi-target status ${path.resolve(file)}   Stop: nrv job cancel ${started.job.id}`);
+    }
+    return EXIT.delivered;
+  } finally {
+    db.close();
+  }
+}
+
 async function commandRun(file: string, argv: string[]): Promise<number> {
   const json = argv.includes("--json");
   const retryFailed = argv.includes("--retry-failed");
@@ -436,6 +474,8 @@ async function commandRun(file: string, argv: string[]): Promise<number> {
   const projectRoot = resolveProjectRoot();
   const projectId = resolveProjectId(file, loaded.file, flag(argv, "project"));
   auditContext = { projectRoot, projectId };
+  if (argv.includes("--detach")) return detachRun(file, argv, projectId, json);
+  adoptJob(["multi-target", "run", path.resolve(file), ...argv], () => null);
   const ws = writeWorkspace(projectRoot, projectId, loaded);
   emitPlanCompiled(loaded, ws, file);
   if (!json) printPlan(projectId, loaded, ws);
