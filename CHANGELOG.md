@@ -14,7 +14,8 @@ Work of several parts runs as one plan: side by side what can, and each other pa
 - **Side by side where it can.** A part starts as soon as everything it waits for is delivered. Up to `multi_target.max_parallel` parts run at once (3), and one more starts only while the computer has room for it (`multi_target.machine_check`). When a part does not deliver, the parts that needed it are left out at once and the others go on.
 - **What came before, by path.** A part that waits is handed every file the others delivered, with its size, to read first.
 - **Each part a job.** Each part runs as a job of its own, named after the plan and the part, that can be followed, told, revised or stopped alone. `--detach` runs the whole plan in the background, and `nrv multi-target status --json` lists each part with who does it, what it waits for and where it stands.
-- **Judged once, accounted once.** The whole work is judged once, as a job of its own, after the last part. The plan's folder ends with `_STATUS.json` and `_SUMMARY.md`, each part with where its delivery is.
+- **Judged once, accounted once.** The whole work is judged once, as a job of its own, after the last part. The plan's folder ends with `_STATUS.json` and `_SUMMARY.md`, each part with where its delivery is. That folder is `outputs/<plan>` in the project, beside the parts' runs and the judgment, and the plan's job records what the whole cost.
+- **Stopped and taken up again.** `nrv job cancel` on a plan stops it and the parts at work, which read as cancelled, not lost; the plan's status and account say which parts stopped and which never started. `--retry-failed` goes on after a cancel as after a failure: what was delivered stays.
 
 ## 0.19.49 — 2026-12-21
 
