@@ -12,6 +12,8 @@ Dependencies come exclusively from the manifest phases' `depends_on`. A node wai
 
 Two limits decide how many run at once. `maxParallel` (from `multi_target.max_parallel` in `nrv multi-target run`, unbounded when omitted) caps the running nodes. The `capacity` port, when given, is asked before each start past the first: `canStart(running)` false holds the node, and the coordinator asks again when a node ends or after `recheckMs` (30 s by default). The command wires it to `lib/machine-room.ts`, which holds while less than 20% of memory is free or the load passes 2 per core, unless `multi_target.machine_check` is false. The first node always starts.
 
+`maxCostUsd`, when given, is the most this run may cost: the coordinator adds what each node that ends in this run reports, and once that reaches the limit it starts no other node (a node resumed as running still finishes). Each node starts with `remainingCostUsd`, what is left of the limit, which the dispatch adapter turns into `--max-budget`. The nodes left are skipped with the limit as their reason; a plan that did not deliver ends with `costLimitReachedUsd` in its snapshot and, when withheld, the limit as its `terminalReason`. A resumed or retried plan counts from zero again.
+
 A failure of the coordinator itself (its journal, its snapshot) surfaces only after the nodes already running have ended: each records its own result, which a resumed plan reads, and none is left renewing a lease the resumed plan holds.
 
 An executable node receives:

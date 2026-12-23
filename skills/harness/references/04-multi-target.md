@@ -153,7 +153,11 @@ that blocked it, while the others go on. At most `multi_target.max_parallel`
 parts run at once (3), and past the first one more starts only while the
 computer has room (`lib/machine-room.ts`: 20% of memory free and a load under
 2 per core; it says why it waits; `multi_target.machine_check: false` turns
-that look off). Each part is a job of its own named
+that look off). A plan may have a cost limit (`max_cost_usd` in the plan,
+`--max-cost <usd>`, or `multi_target.max_cost_usd`): once what its parts cost
+reaches it, no other part starts, the plan ends withheld with
+`stop_reason: "cost_limit"` in `_STATUS.json`, and `--retry-failed` (with a
+higher `--max-cost` when the person agrees) goes on with what did not start. Each part is a job of its own named
 `<project>-<part>` (`nrv job list`, `nrv job cancel`, `nrv revise`), with
 `--part-of <project>`; it goes on if the plan's process ends, and a resumed
 plan waits on that job instead of starting it again. `run --detach` runs the

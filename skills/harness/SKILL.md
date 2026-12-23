@@ -249,7 +249,9 @@ name its own runtime, model, skills, intake, ask_person and safe; a runtime at
 the top is for every part. A brief file is read from beside the plan file. Brand and copy above start together; the page starts when both are
 delivered and its instruction lists every file they delivered. A few parts run
 at once (`multi_target.max_parallel`, 3) and one more only while the computer
-has memory and processor to spare. Each part is a job of its own, named
+has memory and processor to spare. When the person names what the whole may
+cost, put it in the plan as `max_cost_usd`: no part starts once the parts
+reached it, and the plan stops to be taken up with `--retry-failed`. Each part is a job of its own, named
 `<work>-<part>`: `nrv job list` shows it, `nrv revise <work>-<part> "<change>"`
 corrects it, and it goes on if the plan's own process ends. The plan judges the
 whole once, after its last part; it takes the place of `nrv work judge`. A

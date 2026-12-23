@@ -11,7 +11,7 @@
 // canaries, and no existing dispatch route changes.
 //
 //   nrv multi-target plan   <file> [--project <id>]                       compile and print, no execution
-//   nrv multi-target run    <file> [--project <id>] [--runtime <rt>] [--owner <id>] [--retry-failed] [--detach] [--json]
+//   nrv multi-target run    <file> [--project <id>] [--runtime <rt>] [--owner <id>] [--max-cost <usd>] [--retry-failed] [--detach] [--json]
 //   nrv multi-target status <file|runId> [--project <id>] [--json]        read-only projection
 //
 // `run` is on by default: the `multi_target.enabled` setting (settings.ts).
@@ -128,6 +128,8 @@ const PlanFileSchema = z.strictObject({
   policy: z.record(z.string(), z.unknown()).optional(),
   runtime: z.string().min(1).optional(),
   budgetUsd: z.record(z.string(), z.number().nonnegative()).optional(),
+  // The most one run of the plan may cost: no part starts once what the parts reported reaches it.
+  maxCostUsd: z.number().positive().optional(),
 });
 export type MultiTargetPlanFile = z.infer<typeof PlanFileSchema>;
 
@@ -383,6 +385,21 @@ function report(args: {
 
 // ── commands ────────────────────────────────────────────────────────────────
 
+/**
+ * The most one run of the plan may cost (USD): `--max-cost`, else the plan's own maxCostUsd, else
+ * `multi_target.max_cost_usd` when it is above 0; null with none. "invalid" for a --max-cost that is no amount.
+ */
+function planCostLimit(argv: string[], plan: MultiTargetPlanFile): number | null | "invalid" {
+  const given = flag(argv, "max-cost");
+  if (given !== undefined) {
+    const value = Number(given);
+    return Number.isFinite(value) && value > 0 ? value : "invalid";
+  }
+  if (plan.maxCostUsd !== undefined) return plan.maxCostUsd;
+  const setting = Number(resolveSetting("multi_target.max_cost_usd").value);
+  return Number.isFinite(setting) && setting > 0 ? setting : null;
+}
+
 function flag(argv: string[], name: string): string | undefined {
   const i = argv.findIndex((a) => a === `--${name}` || a.startsWith(`--${name}=`));
   if (i === -1) return undefined;
@@ -394,7 +411,9 @@ function usage(code: number): never {
   console.error([
     "usage:",
     "  nrv multi-target plan   <file> [--project <id>]",
-    "  nrv multi-target run    <file> [--project <id>] [--runtime <rt>] [--owner <id>] [--retry-failed] [--detach] [--json]",
+    "  nrv multi-target run    <file> [--project <id>] [--runtime <rt>] [--owner <id>] [--max-cost <usd>] [--retry-failed] [--detach] [--json]",
+    "  --max-cost is the most one run of the plan may cost (USD): no part starts once what the parts reported reaches it, the ones",
+    "  under way finish, and each part is given what is left as its own limit. Default: the plan's maxCostUsd, else multi_target.max_cost_usd.",
     "  nrv multi-target status <file|runId> [--project <id>] [--json]",
     "",
     `  run works without any variable; ${KILL_SWITCH}=1, ${ENGINE_FLAG}=0 or nrv config set multi_target.enabled false switch it off. plan and status always work.`,
@@ -492,6 +511,11 @@ async function commandRun(file: string, argv: string[]): Promise<number> {
   const projectRoot = resolveProjectRoot();
   const projectId = resolveProjectId(file, loaded.file, flag(argv, "project"));
   auditContext = { projectRoot, projectId };
+  const costLimit = planCostLimit(argv, loaded.file);
+  if (costLimit === "invalid") {
+    console.error("--max-cost takes an amount in USD above 0.");
+    return EXIT.invalid;
+  }
   if (argv.includes("--detach")) return detachRun(file, argv, projectId, json);
   // Started as a job, the plan records how it ended; its folder holds the account of the whole (writePlanAccount).
   let account: string | null = null;
@@ -502,7 +526,7 @@ async function commandRun(file: string, argv: string[]): Promise<number> {
   if (jobId) {
     try {
       const jobs = openJobStore();
-      noteJob(jobs, jobId, { outputs_dir: ws });
+      noteJob(jobs, jobId, { outputs_dir: ws, cost_limit_usd: costLimit });
       jobs.close();
     } catch { /* the folder is recorded when the plan ends */ }
   }
@@ -671,7 +695,10 @@ async function commandRun(file: string, argv: string[]): Promise<number> {
           return room.room;
         },
       };
-      snapshot = await coordinateMultiTargetPlan({ plan: loaded.compiled, reservation: loaded.reservation, maxParallel, ports: { ...ports, journal, ...(machineCheck ? { capacity } : {}) } });
+      snapshot = await coordinateMultiTargetPlan({
+        plan: loaded.compiled, reservation: loaded.reservation, maxParallel, ...(costLimit !== null ? { maxCostUsd: costLimit } : {}),
+        ports: { ...ports, journal, ...(machineCheck ? { capacity } : {}) },
+      });
     } catch (error) {
       const message = (error as Error).message;
       emit("x_multi_target_terminal", { run_id: runId, state: "error", error: message, exit: EXIT.failed });
@@ -783,6 +810,7 @@ export function writePlanAccount(ws: string, args: { projectId: string; runId: s
     fs.writeFileSync(path.join(ws, "_STATUS.json"), JSON.stringify({
       state, work: args.projectId, run_id: args.runId, cost_usd: args.snapshot.reportedCostUsd, judged: args.judged,
       reason: args.snapshot.terminalReason ?? null,
+      ...(args.snapshot.costLimitReachedUsd !== undefined ? { stop_reason: "cost_limit", cost_limit_usd: args.snapshot.costLimitReachedUsd } : {}),
       parts: args.parts.map((part) => ({ id: part.id, kind: part.kind, slug: part.slug, after: part.after, state: part.state, reason: part.reason, outputs: part.outputs, summary: summaryOf(part) })),
     }, null, 2) + "\n", "utf8");
     const who = (part: PlanPartStatus) => (part.slug ? `${part.kind} ${part.slug}` : part.kind === "agent-x" ? "agent-x" : part.kind);

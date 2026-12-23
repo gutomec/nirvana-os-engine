@@ -33,6 +33,8 @@ export interface MultiTargetCoordinatorSnapshot {
   version: number;
   /** Execution attempt of the plan: absent or 1 at first, incremented by `retryMultiTargetSnapshot`. */
   attempt?: number;
+  /** Set when this run of the plan stopped starting parts because what they cost reached its limit (USD). */
+  costLimitReachedUsd?: number;
 }
 
 export interface MultiTargetAdapterInput {
@@ -47,6 +49,8 @@ export interface MultiTargetAdapterInput {
   attempt: number;
   idempotencyKey: string;
   resume: boolean;
+  /** What is left of this run's cost limit when the node starts (USD): the most the node may spend. Absent with no limit. */
+  remainingCostUsd?: number;
   /** Aborted by the port when the node lease is lost mid-run; adapters must stop their side effect. */
   signal?: AbortSignal;
 }
@@ -229,6 +233,11 @@ export async function coordinateMultiTargetPlan(input: {
   ports: MultiTargetCoordinatorPorts;
   /** The most nodes under way at once; unbounded when omitted. */
   maxParallel?: number;
+  /**
+   * The most this run of the plan may cost (USD): once what its nodes reported reaches it, no other node starts, the
+   * ones under way finish, and each node is given what is left as its own limit. A resumed plan counts from zero again.
+   */
+  maxCostUsd?: number;
 }): Promise<MultiTargetCoordinatorSnapshot> {
   validateDigests(input.plan, input.reservation);
   const hasGauntlet = [...input.plan.decisions, ...(input.plan.synthesis ? [input.plan.synthesis] : [])]
@@ -252,6 +261,11 @@ export async function coordinateMultiTargetPlan(input: {
   const terminal = (state: MultiTargetNodeState) => ["delivered", "withheld", "failed", "skipped", "stalled"].includes(state);
   type Finished = { nodeId: string; result: MultiTargetAdapterResult };
   const running = new Map<string, Promise<Finished>>();
+  const limit = input.maxCostUsd !== undefined && Number.isFinite(input.maxCostUsd) && input.maxCostUsd > 0 ? input.maxCostUsd : null;
+  // What the nodes that ended in this run reported: the limit is this run's, never the earlier attempts'.
+  let spent = 0;
+  let limited = false;
+  delete snapshot.costLimitReachedUsd;
   const startNode = (node: MultiTargetNodeProjection, decision: CompiledGauntletDecision, phase: ManifestPhase, resume: boolean): Promise<Finished> => {
     const upstreamPaths = phase.depends_on.flatMap((dependencyId) =>
       snapshot.nodes.find((item) => item.nodeId === dependencyId)?.outputPaths ?? []
@@ -268,6 +282,7 @@ export async function coordinateMultiTargetPlan(input: {
       attempt: snapshot.attempt ?? 1,
       idempotencyKey: nodeIdempotencyKey(input.plan.digest, node.nodeId, snapshot.attempt),
       resume,
+      ...(limit !== null ? { remainingCostUsd: Math.max(0, Number((limit - spent).toFixed(6))) } : {}),
     }).then(
       (result) => ({ nodeId: node.nodeId, result }),
       (error: unknown) => ({ nodeId: node.nodeId, result: { state: "failed" as const, reportedCostUsd: 0, reason: String((error as Error).message) } }),
@@ -327,6 +342,11 @@ export async function coordinateMultiTargetPlan(input: {
       }
       const busy = running.size + starting.length;
       if (busy >= maxParallel) continue;
+      // The limit reached: no other node starts, and the ones under way finish their step.
+      if (!resume && limit !== null && spent >= limit) {
+        limited = true;
+        continue;
+      }
       if (busy > 0 && input.ports.capacity && !(await input.ports.capacity.canStart(busy))) {
         held = true;
         continue;
@@ -366,6 +386,7 @@ export async function coordinateMultiTargetPlan(input: {
     const invalidCost = !Number.isFinite(result.reportedCostUsd) || result.reportedCostUsd < 0;
     const overBudget = node.mode === "gauntlet" && result.reportedCostUsd > node.grantedCostUsd;
     node.reportedCostUsd = invalidCost ? 0 : result.reportedCostUsd;
+    spent += node.reportedCostUsd;
     if (result.costObserved !== undefined) node.costObserved = result.costObserved;
     node.outputPaths = result.outputPaths?.length ? [...result.outputPaths].sort() : [phase.outputs_path];
     if (invalidCost || overBudget) {
@@ -392,15 +413,20 @@ export async function coordinateMultiTargetPlan(input: {
     throw error;
   }
 
-  // Nothing runs and nothing can start: a node still waiting never had what it waits for.
+  // Nothing runs and nothing can start: a node still waiting never had what it waits for, or the limit was reached.
+  const limitReason = `the plan reached its cost limit of USD ${limit} (USD ${Number(spent.toFixed(6))} in this run)`;
   for (const node of snapshot.nodes) {
     if (terminal(node.state)) continue;
     node.state = "skipped";
     node.blockedBy = (phases.get(node.nodeId)?.depends_on ?? []).filter((id) => snapshot.nodes.find((item) => item.nodeId === id)?.state !== "delivered").sort();
-    node.reason = node.blockedBy.length ? `blocked by incomplete dependencies: ${node.blockedBy.join(", ")}` : "never became ready";
+    node.reason = limited ? limitReason : node.blockedBy.length ? `blocked by incomplete dependencies: ${node.blockedBy.join(", ")}` : "never became ready";
     await input.ports.journal?.emit({ type: "multi_target.node_skipped", nodeId: node.nodeId, waveIndex: node.waveIndex, payload: { node: cloneSnapshot(node) } });
   }
   Object.assign(snapshot, terminalState(snapshot));
+  if (limited && limit !== null && snapshot.state !== "delivered") {
+    snapshot.costLimitReachedUsd = limit;
+    if (snapshot.state === "withheld") snapshot.terminalReason = limitReason;
+  }
   snapshot.version++;
   await input.ports.state?.save(cloneSnapshot(snapshot));
   await input.ports.journal?.emit({ type: "multi_target.plan_terminal", payload: { state: snapshot.state, reason: snapshot.terminalReason } });

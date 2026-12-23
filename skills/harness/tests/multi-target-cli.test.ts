@@ -262,6 +262,50 @@ describe("nrv multi-target run", () => {
     expect(summary).toContain("- **page** (squad web-squad:landing, after brand): delivered.");
   }, spawnBudgetMs(4));
 
+  test("a cost limit stops starting parts once what they cost reaches it, gives each part what is left, and a retry with more goes on", () => {
+    const setup = fixture("cafe-capped");
+    fs.writeFileSync(setup.planFile, JSON.stringify({
+      request: "Launch my café in three steps.",
+      max_cost_usd: 1.5,
+      parts: [
+        { id: "brand", business: "brandcraft", brief: "Draw the brand." },
+        { id: "page", squad: "web-squad", brief: "Build the landing page with the brand.", after: ["brand"] },
+        { id: "ads", squad: "ads-squad", brief: "Write the ads from the page.", after: ["page"] },
+      ],
+    }));
+    const budgetOf = (node: string, kind: string) => {
+      const argv = (JSON.parse(fs.readFileSync(path.join(setup.workspace, kind, node, "outputs", "dispatch-capture.json"), "utf8")) as { argv: string[] }).argv;
+      return argv.includes("--max-budget") ? argv[argv.indexOf("--max-budget") + 1] : null;
+    };
+    const accountOf = () => JSON.parse(fs.readFileSync(path.join(setup.workspace, "_STATUS.json"), "utf8"));
+
+    // Each part costs USD 1: the brand may spend the whole 1.5, the page what is left, and the ads never start.
+    const capped = nrv(setup, ["run", setup.planFile], { FAKE_DISPATCH_COST_USD: "1" });
+    expect(capped.status).toBe(2);
+    expect(spawns(setup)).toEqual(["brand", "page"]);
+    expect(budgetOf("brand", "businesses")).toBe("1.5");
+    expect(budgetOf("page", "squads")).toBe("0.5");
+    const account = accountOf();
+    expect(account).toMatchObject({ state: "withheld", stop_reason: "cost_limit", cost_limit_usd: 1.5, cost_usd: 2 });
+    expect(account.reason).toContain("cost limit of USD 1.5");
+    expect(account.parts.find((part: { id: string }) => part.id === "ads")).toMatchObject({ state: "skipped" });
+    expect(fs.readFileSync(path.join(setup.workspace, "_SUMMARY.md"), "utf8")).toContain("cost limit of USD 1.5");
+
+    // A limit that is no amount is refused before anything runs.
+    const wrong = nrv(setup, ["run", setup.planFile, "--retry-failed", "--max-cost", "zero"]);
+    expect(wrong.status).toBe(4);
+    expect(wrong.stderr).toContain("--max-cost");
+
+    // Retried with a higher limit, which is this run's own, only the part that did not start runs, and the plan delivers.
+    const retried = nrv(setup, ["run", setup.planFile, "--retry-failed", "--max-cost", "5"], { FAKE_DISPATCH_COST_USD: "1" });
+    expect(retried.status).toBe(0);
+    expect(spawns(setup)).toEqual(["brand", "page", "ads"]);
+    expect(budgetOf("ads", "squads")).toBe("5");
+    const after = accountOf();
+    expect(after.state).toBe("delivered");
+    expect(after.stop_reason).toBeUndefined();
+  }, spawnBudgetMs(6));
+
   test("--detach runs the plan as a job of its own, returns its id at once, refuses a second start while it runs, and each part is a job", async () => {
     const setup = fixture();
     const started = nrv(setup, ["run", setup.planFile, "--detach", "--json"], { FAKE_DISPATCH_SLEEP_MS: "300" });

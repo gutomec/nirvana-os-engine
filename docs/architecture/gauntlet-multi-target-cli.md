@@ -123,6 +123,8 @@ Does everything `plan` does and then:
 
 Parts run at most `multi_target.max_parallel` at once (3 by default, `NIRVANA_MULTI_TARGET_MAX_PARALLEL`), and past the first one more starts only while `lib/machine-room.ts` finds room; while it holds, `run` prints why and emits `x_multi_target_held` once per reason. `multi_target.machine_check: false` (`NIRVANA_MULTI_TARGET_MACHINE_CHECK=0`) leaves the computer out of it: only `max_parallel` limits the parts.
 
+A run of the plan may have a cost limit in USD: `--max-cost <usd>`, else the plan's `max_cost_usd` (`maxCostUsd` in the engine's shape), else `multi_target.max_cost_usd` when above 0 (`NIRVANA_MULTI_TARGET_MAX_COST_USD`). Once what the parts of this run reported reaches it, no other part starts, the ones under way finish, and each part is given what is left as its `--max-budget`. The parts that did not start are skipped with the limit as their reason, the plan ends withheld (exit 2), and `_STATUS.json` carries `stop_reason: "cost_limit"` and `cost_limit_usd`. `--retry-failed`, with a higher `--max-cost` when needed, goes on with them; the limit counts each run from zero. A plan started as a job records its limit in the job (`cost_limit_usd`). A part whose cost was not observed counts as zero, so the limit is only as good as what the parts report.
+
 The `run` summary shows the reported cost per node; a node that ran without leaving a cost event in the audit shows `cost not observed`, and the footer lists those nodes. Their real cost is unknown, not zero: the Gauntlet budget guard was blind for that node. A `run` that ends `failed` or `withheld` prints the resume command.
 
 #### `--retry-failed`

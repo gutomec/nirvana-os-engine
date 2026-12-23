@@ -482,7 +482,8 @@ Read ${instructionFile} before producing anything: it names the upstream summari
     for (const [name, value] of Object.entries(options.intake ?? {})) if (value.trim()) command.push("--intake", `${name}=${value.trim()}`);
     if (options.askPerson) command.push("--ask-person");
     if (options.safe) command.push("--safe");
-    const budgets = [adapterInput.mode === "gauntlet" ? adapterInput.grantedCostUsd : NaN, input.budgetUsd?.[adapterInput.nodeId] ?? NaN]
+    // What is left of the plan run's cost limit is the most this node may spend too.
+    const budgets = [adapterInput.mode === "gauntlet" ? adapterInput.grantedCostUsd : NaN, input.budgetUsd?.[adapterInput.nodeId] ?? NaN, adapterInput.remainingCostUsd ?? NaN]
       .filter((value) => Number.isFinite(value) && value > 0);
     if (budgets.length) command.push("--max-budget", String(Math.min(...budgets)));
     const env: Record<string, string> = {};
