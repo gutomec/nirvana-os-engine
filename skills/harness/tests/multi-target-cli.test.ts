@@ -238,6 +238,17 @@ describe("nrv multi-target run", () => {
     expect(delivered).toContain(`\`${path.join(setup.workspace, "businesses", "brand", "outputs", "_SUMMARY.md")}\` (`);
     expect(delivered).toContain(`\`${path.join(setup.workspace, "businesses", "brand", "outputs", "dispatch-capture.json")}\` (`);
     expect(delivered.indexOf("_SUMMARY.md")).toBeLessThan(delivered.indexOf("dispatch-capture.json"));
+
+    // The status names each part for a reader that shows them: who, what it waits for, its state and its job.
+    const status = nrv(setup, ["status", setup.planFile, "--json"]);
+    expect(status.status).toBe(0);
+    const parts = JSON.parse(status.stdout).parts as Array<Record<string, unknown>>;
+    expect(parts.map(({ id, kind, slug, after, state, project }) => ({ id, kind, slug, after, state, project }))).toEqual([
+      { id: "brand", kind: "business", slug: "brandcraft", after: [], state: "delivered", project: "cafe-plain-brand" },
+      { id: "page", kind: "squad", slug: "web-squad:landing", after: ["brand"], state: "delivered", project: "cafe-plain-page" },
+    ]);
+    expect(parts.every((part) => typeof part.jobId === "string" && String(part.jobId).length > 0)).toBeTrue();
+    expect(parts[0].outputs).toBe(path.join(setup.workspace, "businesses", "brand", "outputs"));
   }, spawnBudgetMs(4));
 
   test("--detach runs the plan as a job of its own, returns its id at once, refuses a second start while it runs, and each part is a job", async () => {

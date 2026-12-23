@@ -62,7 +62,7 @@ import { compileMultiTargetGauntletPolicy, type CompiledMultiTargetPlan, type Mu
 import { reserveAggregateGauntletBudget, type AggregateGauntletBudgetReservation } from "../lib/gauntlet/aggregate-budget.ts";
 import { coordinateMultiTargetPlan, retryMultiTargetSnapshot, type MultiTargetCoordinatorSnapshot, type MultiTargetNodeProjection } from "../lib/gauntlet/multi-target-coordinator.ts";
 import { createRunKernelMultiTargetPorts, type RunKernelMultiTargetPorts } from "../lib/gauntlet/run-kernel-multi-target-ports.ts";
-import { createDispatchMultiTargetAdapters, type MultiTargetNodeOptions } from "../lib/gauntlet/multi-target-dispatch-adapters.ts";
+import { createDispatchMultiTargetAdapters, MULTI_TARGET_JOB_FILE, partProjectId, type MultiTargetNodeOptions } from "../lib/gauntlet/multi-target-dispatch-adapters.ts";
 import { machineRoom } from "../lib/machine-room.ts";
 import { isWorkPlan, workPlanToPlan } from "../lib/work-plan.ts";
 import { adoptJob, startDetachedJob } from "../lib/job-launch.ts";
@@ -656,9 +656,11 @@ function commandStatus(target: string, argv: string[]): number {
   let projectId: string;
   // By plan file the status is the latest Run of the chain; a run id addresses that Run alone.
   let runId: string | null = null;
+  let planned: LoadedPlan | null = null;
   if (fs.existsSync(target) && fs.statSync(target).isFile()) {
     const { loaded, issues } = loadPlanFile(target);
     if (!loaded) return reportIssues(issues);
+    planned = loaded;
     projectId = resolveProjectId(target, loaded.file, flag(argv, "project"));
   } else {
     const project = flag(argv, "project");
@@ -688,9 +690,48 @@ function commandStatus(target: string, argv: string[]): number {
     console.error(`Run ${runId} not found in project ${projectId}.`);
     return EXIT.failed;
   }
-  if (json) console.log(JSON.stringify({ projectId, runId, run, projection }, null, 2));
+  const parts = planned ? planParts(planned, projectId, projection) : undefined;
+  if (json) console.log(JSON.stringify({ projectId, runId, run, projection, ...(parts ? { parts } : {}) }, null, 2));
   else printStatus(run, projection);
   return EXIT.delivered;
+}
+
+export interface PlanPartStatus {
+  id: string;
+  /** Who does it: `business`, `squad`, `agent-x` or `synthesis`, and the slug when there is one. */
+  kind: string;
+  slug: string | null;
+  /** The parts it waits for. */
+  after: string[];
+  state: string;
+  reason: string | null;
+  blockedBy: string[];
+  /** The part's own name, its job's `--project`, and its job once it started. */
+  project: string;
+  jobId: string | null;
+  outputs: string;
+}
+
+/** Each part of the plan for a reader that shows them: who does it, what it waits for, where it stands, its job. */
+export function planParts(loaded: LoadedPlan, projectId: string, projection: MultiTargetCoordinatorSnapshot | null, projectRoot = resolveProjectRoot()): PlanPartStatus[] {
+  const ws = path.join(projectRoot, ".nirvana", "outputs", projectId);
+  const options = nodeOptionsOf(loaded.file);
+  const decisions = new Map([...loaded.compiled.decisions, ...(loaded.compiled.synthesis ? [loaded.compiled.synthesis] : [])].map((decision) => [decision.nodeId, decision]));
+  const support = new Set(loaded.file.graph.nodes.filter((node) => node.type === "brief").map((node) => node.id));
+  return loaded.compiled.manifest.phases.filter((phase) => !support.has(phase.id)).map((phase) => {
+    const node = projection?.nodes.find((item) => item.nodeId === phase.id);
+    const kind = decisions.get(phase.id)?.targetKind ?? "support";
+    let jobId: string | null = null;
+    try { jobId = JSON.parse(fs.readFileSync(path.join(ws, path.dirname(phase.outputs_path), MULTI_TARGET_JOB_FILE), "utf8")).jobId ?? null; } catch { /* not started */ }
+    return {
+      id: phase.id, kind,
+      slug: kind === "business" || kind === "squad" ? options[phase.id]?.slug ?? phase.id : null,
+      after: phase.depends_on.filter((id) => !support.has(id)),
+      state: node?.state ?? "pending", reason: node?.reason ?? null, blockedBy: node?.blockedBy ?? [],
+      project: partProjectId(projectId, phase.id), jobId,
+      outputs: path.join(ws, phase.outputs_path).replace(/[\\/]+$/, ""),
+    };
+  });
 }
 
 if (import.meta.main) {
