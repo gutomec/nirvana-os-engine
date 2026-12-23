@@ -52,9 +52,15 @@ export const MULTI_TARGET_INSTRUCTION_FILE = "DISPATCH-INSTRUCTION.md";
 export const MULTI_TARGET_BRIEF_FILE = "dispatch-brief.md";
 /**
  * A plan's folder: under the project's outputs, where its parts' runs and the judgment of the whole are too, so
- * everything one plan made is in one place (`<project>/outputs/<plan>`).
+ * everything one plan made is in one place (`<project>/outputs/<plan>`). A plan an engine before 0.19.50 began
+ * keeps the folder that engine gave it, `<project>/.nirvana/outputs/<plan>`, so resuming or retrying it finds what
+ * its parts delivered there.
  */
-export const planWorkspace = (projectRoot: string, projectId: string): string => path.join(outputsBaseDir(projectRoot), projectId);
+export const planWorkspace = (projectRoot: string, projectId: string): string => {
+  const current = path.join(outputsBaseDir(projectRoot), projectId);
+  const earlier = path.join(projectRoot, ".nirvana", "outputs", projectId);
+  return !fs.existsSync(path.join(current, "manifest.json")) && fs.existsSync(path.join(earlier, "manifest.json")) ? earlier : current;
+};
 /** Set on every child; an agent-x child copies it as `node_id` onto its `agent_executed` event. */
 export const MULTI_TARGET_NODE_ID_ENV = "NIRVANA_MULTI_TARGET_NODE_ID";
 

@@ -518,6 +518,28 @@ describe("nrv multi-target run", () => {
 });
 
 describe("nrv multi-target run --retry-failed", () => {
+  test("a plan an engine before 0.19.50 began keeps its folder under .nirvana/outputs: retried, it finds what its parts delivered there and adds nothing beside", () => {
+    const setup = fixture();
+    const failed = nrv(setup, ["run", setup.planFile], { FAKE_DISPATCH_EXIT_CODE_FOR: "squad-c=1" });
+    expect(failed.status).toBe(1);
+    // The folder where the earlier engine put it.
+    const earlier = path.join(setup.projectRoot, ".nirvana", "outputs", setup.projectId);
+    fs.mkdirSync(path.dirname(earlier), { recursive: true });
+    fs.renameSync(setup.workspace, earlier);
+    const retried = nrv(setup, ["run", setup.planFile, "--retry-failed"]);
+    expect(retried.status, retried.stderr).toBe(0);
+    expect(retried.stdout).toContain(`workspace: ${earlier}`);
+    // Only the parts not delivered ran again, and the one that waited was handed the deliveries in the earlier folder.
+    expect(spawns(setup).sort()).toEqual(["business-a", "business-b", "final-output", "squad-c", "squad-c"]);
+    const instruction = fs.readFileSync(path.join(earlier, "squads", "squad-c", "DISPATCH-INSTRUCTION.md"), "utf8");
+    expect(instruction).toContain(path.join(earlier, "businesses", "business-a", "outputs"));
+    expect(JSON.parse(fs.readFileSync(path.join(earlier, "_STATUS.json"), "utf8")).state).toBe("delivered");
+    expect(fs.existsSync(path.join(setup.workspace, "manifest.json"))).toBeFalse();
+    // Status reads it there too.
+    const status = JSON.parse(nrv(setup, ["status", setup.planFile, "--json"]).stdout);
+    expect(status.parts.find((part: { id: string }) => part.id === "squad-c").outputs).toBe(path.join(earlier, "squads", "squad-c", "outputs"));
+  }, spawnBudgetMs(8));
+
   test("reopens a failed plan in a chained Run: wave 1 is not respawned, waves 2 and 3 execute, the Run completes", () => {
     const setup = fixture();
     const first = multiTargetRunId(setup.projectId);
