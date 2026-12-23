@@ -158,13 +158,15 @@ that look off). Each part is a job of its own named
 `--part-of <project>`; it goes on if the plan's process ends, and a resumed
 plan waits on that job instead of starting it again. `run --detach` runs the
 plan itself as a job and prints its id; a second start of the same plan is
-refused while it runs.
+refused while it runs. `nrv job cancel` on the plan's job stops the plan and
+the parts at work, and its account says `cancelled`: which parts stopped and
+which never started.
 
 ```bash
 nrv multi-target plan .nirvana/plans/<trace_id>.json     # compile: waves, decisions, reservation, workspace
 nrv multi-target run .nirvana/plans/<trace_id>.json      # execute over the Run Kernel; repeat to resume
 nrv multi-target run .nirvana/plans/<trace_id>.json --detach   # the same, as a job: its id at once
-nrv multi-target run .nirvana/plans/<trace_id>.json --retry-failed   # after fixing the cause of a failed/withheld Run: delivered nodes stay, the rest runs again
+nrv multi-target run .nirvana/plans/<trace_id>.json --retry-failed   # after a failed/withheld Run is fixed, or to go on after a cancel: delivered nodes stay, the rest runs again
 nrv multi-target status .nirvana/plans/<trace_id>.json   # read-only projection of the Run
 ```
 
@@ -187,7 +189,7 @@ executes every part through `nrv dispatch` jobs with explicit targets
 (`--business`, `--squad`, `--agent-x`), and exits `0` delivered, `1` failed,
 `2` withheld, `4` invalid plan or engine switched off.
 Repeating `run` after a crash resumes: completed nodes never spawn twice. A
-Run that ended `failed` or `withheld` is terminal; once its cause is fixed,
+Run that ended `failed`, `withheld` or `cancelled` is terminal; once its cause is fixed (or to go on after a cancel),
 `--retry-failed` opens a new Run chained to it (`parentRunId`) that keeps the
 delivered nodes and executes only the ones that failed, stalled or were skipped.
 

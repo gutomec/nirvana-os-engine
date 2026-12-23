@@ -66,11 +66,11 @@ import { createDispatchMultiTargetAdapters, MULTI_TARGET_JOB_FILE, partProjectId
 import { machineRoom } from "../lib/machine-room.ts";
 import { isWorkPlan, workPlanToPlan } from "../lib/work-plan.ts";
 import { adoptJob, JOB_ID_ENV, startDetachedJob } from "../lib/job-launch.ts";
-import { createJob, listJobs, openJobStore, refreshJob } from "../../_shared/lib/job-store.ts";
+import { createJob, JOB_CANCELLED_EXIT, listJobs, openJobStore, refreshJob } from "../../_shared/lib/job-store.ts";
 import { projectMultiTargetRun } from "../lib/gauntlet/multi-target-projection.ts";
 import { appendEvent, createRun, getRun, openKernel, transitionRun, type KernelHandle } from "../lib/run-kernel/store.ts";
 import { canonicalJson } from "../lib/run-kernel/canonical-json.ts";
-import { TERMINAL_RUN_STATES } from "../lib/run-kernel/lifecycle.ts";
+import { canTransition, TERMINAL_RUN_STATES } from "../lib/run-kernel/lifecycle.ts";
 import type { CanonicalRunState, RunProjection } from "../lib/run-kernel/types.ts";
 import { detectExecutionRuntime } from "../lib/control-plane/execution-runner.ts";
 import { canonicalRuntimeName } from "../lib/runtime-rules.ts";
@@ -508,6 +508,7 @@ async function commandRun(file: string, argv: string[]): Promise<number> {
   const actor = { kind: "cli", id: owner };
   const logsDir = process.env.HARNESS_LOGS_DIR ? path.resolve(process.env.HARNESS_LOGS_DIR) : harnessLogsDir({ projectRoot });
   const kernel = openKernel(path.join(projectRoot, ".nirvana", "run-kernel.sqlite"));
+  let onStop: ((signal: NodeJS.Signals) => void) | null = null;
   try {
     const chain = resolveMultiTargetRun(kernel, projectId);
     let run = chain.run;
@@ -524,7 +525,7 @@ async function commandRun(file: string, argv: string[]): Promise<number> {
       const refuse = (message: string): number => { console.error(`✗ ${message}`); return EXIT.invalid; };
       if (!run) return refuse(`Nothing to reopen: plan ${projectId} never ran. Use nrv multi-target run without --retry-failed.`);
       if (!TERMINAL_RUN_STATES.has(run.state)) return refuse(`Run ${runId} is not terminal (${run.state}); repeat the command without --retry-failed to resume.`);
-      if (run.state !== "failed" && run.state !== "withheld") return refuse(`Run ${runId} is ${run.state}: only a failed or withheld Run can be reopened.`);
+      if (!REOPENABLE_RUN_STATES.has(run.state)) return refuse(`Run ${runId} is ${run.state}: only a failed, withheld or cancelled Run can be reopened.`);
       const previous = projectMultiTargetRun(kernel, projectId, runId);
       if (!previous) return refuse(`Run ${runId} has no coordinator snapshot; nothing to reopen.`);
       let reopened: ReturnType<typeof retryMultiTargetSnapshot>;
@@ -539,7 +540,7 @@ async function commandRun(file: string, argv: string[]): Promise<number> {
     } else if (run && TERMINAL_RUN_STATES.has(run.state)) {
       if (!json) {
         console.log(`Run ${runId} is already terminal (${run.state}); nothing was executed.`);
-        if (run.state === "failed" || run.state === "withheld") console.log(`  Once the cause is fixed, reopen only what is missing: nrv multi-target run ${file} --retry-failed`);
+        if (REOPENABLE_RUN_STATES.has(run.state)) console.log(`  ${run.state === "cancelled" ? "To go on" : "Once the cause is fixed"}, reopen only what is missing: nrv multi-target run ${file} --retry-failed`);
       }
       return report({ json, projectId, runId, run, projection: projectMultiTargetRun(kernel, projectId, runId), ws, file, code: exitForRunState(run.state) });
     }
@@ -584,6 +585,31 @@ async function commandRun(file: string, argv: string[]): Promise<number> {
       dispatchScriptPath: process.env[DISPATCH_SCRIPT_ENV] || undefined, budgetUsd: loaded.file.budgetUsd,
     });
     const ports = createRunKernelMultiTargetPorts({ kernel, projectId, runId, ownerId: owner, actor, correlationId: runId, ...adapters });
+    // Stopped from outside (nrv job cancel, Ctrl+C): before the process ends, the snapshot, the Run and the account
+    // say the plan was cancelled, so nobody reads it as running and a retry goes on from what was delivered. The parts
+    // at work got the same signal and stop with it.
+    const why = (signal: NodeJS.Signals) => `cancelled (${signal})`;
+    onStop = (signal: NodeJS.Signals): void => {
+      try {
+        const now = projectMultiTargetRun(kernel, projectId, runId);
+        const snapshot = now ? stoppedSnapshot(now, why(signal)) : null;
+        if (snapshot) ports.state.save(snapshot);
+        let current = getRun(kernel, projectId, runId);
+        if (current && canTransition(current.state, "cancelling")) current = transition(kernel, projectId, runId, "cancelling", actor, { reason: why(signal) });
+        if (current && canTransition(current.state, "cancelled")) {
+          current = transition(kernel, projectId, runId, "cancelled", actor, { reason: why(signal), cost_usd: snapshot?.reportedCostUsd ?? null });
+        } else if (current && canTransition(current.state, "failed")) {
+          // Stopped while the whole was being judged: the Run cannot pass through cancelling from there.
+          current = transition(kernel, projectId, runId, "failed", actor, { reason: why(signal), cost_usd: snapshot?.reportedCostUsd ?? null });
+        }
+        if (snapshot) writePlanAccount(ws, { projectId, runId, kernelState: "cancelled", snapshot, judged: false, parts: planParts(loaded, projectId, snapshot, projectRoot) });
+        emit("x_multi_target_terminal", { run_id: runId, state: "cancelled", kernel_state: current?.state ?? null, cost_usd: snapshot?.reportedCostUsd ?? null, reason: why(signal), exit: JOB_CANCELLED_EXIT });
+      } catch { /* the job's row already says it was cancelled */ }
+      try { kernel.close(); } catch { /* it ends here anyway */ }
+      process.exit(JOB_CANCELLED_EXIT);
+    };
+    process.once("SIGTERM", onStop);
+    process.once("SIGINT", onStop);
     // Every node's terminal projection also reaches the legacy audit chain, and so does
     // a node whose cost the adapter could not observe.
     const journal: RunKernelMultiTargetPorts["journal"] = {
@@ -662,8 +688,31 @@ async function commandRun(file: string, argv: string[]): Promise<number> {
     });
     return report({ json, projectId, runId, run: current, projection: snapshot, ws, file, code });
   } finally {
+    if (onStop) {
+      process.off("SIGTERM", onStop);
+      process.off("SIGINT", onStop);
+    }
     kernel.close();
   }
+}
+
+/** Run states a `--retry-failed` reopens: what was delivered stays, the rest goes back to pending. */
+const REOPENABLE_RUN_STATES: ReadonlySet<string> = new Set(["failed", "withheld", "cancelled"]);
+
+/**
+ * The snapshot a plan stopped from outside leaves: the parts at work stopped with it, the ones not started left out,
+ * the plan ended with the reason, and the version one past the last, so it is the one every reader replays.
+ */
+export function stoppedSnapshot(current: MultiTargetCoordinatorSnapshot, reason: string): MultiTargetCoordinatorSnapshot {
+  const snapshot = structuredClone(current);
+  for (const node of snapshot.nodes) {
+    if (node.state === "running") Object.assign(node, { state: "failed", reason: "stopped with the plan" });
+    else if (node.state === "pending") Object.assign(node, { state: "skipped", reason: "the plan was cancelled" });
+  }
+  snapshot.state = "failed";
+  snapshot.terminalReason = reason;
+  snapshot.version = current.version + 1;
+  return snapshot;
 }
 
 function commandStatus(target: string, argv: string[]): number {
@@ -716,7 +765,7 @@ function commandStatus(target: string, argv: string[]): number {
  * (each part with where its delivery is), as a single dispatch leaves them, for whoever reads the plan's job.
  */
 export function writePlanAccount(ws: string, args: { projectId: string; runId: string; kernelState: string; snapshot: MultiTargetCoordinatorSnapshot; judged: boolean; parts: PlanPartStatus[] }): void {
-  const state = args.kernelState === "completed" ? "delivered" : args.kernelState === "withheld" ? "withheld" : "failed";
+  const state = args.kernelState === "completed" ? "delivered" : args.kernelState === "withheld" ? "withheld" : args.kernelState === "cancelled" ? "cancelled" : "failed";
   const delivered = args.parts.filter((part) => part.state === "delivered").length;
   const summaryOf = (part: PlanPartStatus): string | null => {
     const file = path.join(part.outputs, "_SUMMARY.md");
@@ -731,7 +780,7 @@ export function writePlanAccount(ws: string, args: { projectId: string; runId: s
     const who = (part: PlanPartStatus) => (part.slug ? `${part.kind} ${part.slug}` : part.kind === "agent-x" ? "agent-x" : part.kind);
     const lines = [
       `# ${args.projectId}`, "",
-      `${state === "delivered" ? "Delivered" : state === "withheld" ? "Withheld" : "Not delivered"}: ${delivered} of ${args.parts.length} parts delivered${args.judged ? ", then judged as a whole" : ""}.${args.snapshot.terminalReason ? ` ${args.snapshot.terminalReason}` : ""}`, "",
+      `${state === "delivered" ? "Delivered" : state === "withheld" ? "Withheld" : state === "cancelled" ? "Cancelled" : "Not delivered"}: ${delivered} of ${args.parts.length} parts delivered${args.judged ? ", then judged as a whole" : ""}.${args.snapshot.terminalReason ? ` ${args.snapshot.terminalReason}` : ""}`, "",
       "## Parts", "",
       ...args.parts.flatMap((part) => {
         const summary = summaryOf(part);

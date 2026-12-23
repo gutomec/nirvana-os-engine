@@ -313,7 +313,23 @@ describe("nrv multi-target run", () => {
     } finally {
       db.close();
     }
-  }, spawnBudgetMs(8));
+    // The plan says it was cancelled, in its Run, its parts and its account: the parts at work stopped, the rest left out.
+    const status = JSON.parse(nrv(setup, ["status", setup.planFile, "--json"]).stdout);
+    expect(status.run.state).toBe("cancelled");
+    const states = Object.fromEntries(status.parts.map((part: { id: string; state: string; reason: string | null }) => [part.id, `${part.state}: ${part.reason}`]));
+    expect(states).toEqual({
+      "business-a": "failed: stopped with the plan", "business-b": "failed: stopped with the plan",
+      "squad-c": "skipped: the plan was cancelled", "final-output": "skipped: the plan was cancelled",
+    });
+    const account = JSON.parse(fs.readFileSync(path.join(setup.workspace, "_STATUS.json"), "utf8"));
+    expect(account).toMatchObject({ state: "cancelled", reason: "cancelled (SIGTERM)", judged: false });
+    expect(fs.readFileSync(path.join(setup.workspace, "_SUMMARY.md"), "utf8")).toContain("Cancelled: 0 of 4 parts delivered.");
+    // Run again, it says how to go on; going on runs every part and delivers.
+    expect(nrv(setup, ["run", setup.planFile]).stdout).toContain("To go on, reopen only what is missing");
+    const again = nrv(setup, ["run", setup.planFile, "--retry-failed"]);
+    expect(again.status, again.stderr).toBe(0);
+    expect(spawns(setup).sort()).toEqual(["business-a", "business-a", "business-b", "business-b", "final-output", "squad-c"]);
+  }, spawnBudgetMs(14));
 
   test("is on by default: the kill switch and NIRVANA_MULTI_TARGET_ENGINE=0 refuse with exit 4, name the variable, audit it and touch nothing", () => {
     // The kill switch wins over the legacy opt-in flag; the flag only counts when it says off.
@@ -574,7 +590,7 @@ describe("nrv multi-target run --retry-failed", () => {
     expect(nrv(setup, ["run", setup.planFile]).status).toBe(0);
     const done = nrv(setup, ["run", setup.planFile, "--retry-failed"]);
     expect(done.status).toBe(4);
-    expect(done.stderr).toContain(`Run ${second} is completed: only a failed or withheld Run can be reopened`);
+    expect(done.stderr).toContain(`Run ${second} is completed: only a failed, withheld or cancelled Run can be reopened`);
     expect(spawns(setup)).toHaveLength(5);
   }, spawnBudgetMs(12));
 

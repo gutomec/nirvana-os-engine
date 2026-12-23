@@ -117,7 +117,9 @@ Does everything `plan` does and then:
 
 `--owner` identifies the owner of the per-node leases; the default is `hostname:pid`. `--json` prints only `{ projectId, runId, run, projection, exitCode }` to stdout.
 
-`--detach` runs the same command as a job (`startDetachedJob`, command `multi-target run <file> …`, project `<projectId>`) and prints its id at once (`--json`: `{ job_id, project_id, log_file }`); `nrv job wait <id>` waits for it and exits as `run` would. A second `--detach` of the same plan while its job runs is refused with exit 4, naming that job. The plan's job records its own end, and each node is a job of its own beside it.
+`--detach` runs the same command as a job (`startDetachedJob`, command `multi-target run <file> …`, project `<projectId>`) and prints its id at once (`--json`: `{ job_id, project_id, log_file }`); `nrv job wait <id>` waits for it and exits as `run` would. A second `--detach` of the same plan while its job runs is refused with exit 4, naming that job. The plan's job records its own end and the plan's cost, and each node is a job of its own beside it.
+
+`nrv job cancel` on the plan's job (or SIGTERM/SIGINT to `run`) stops the plan and the parts at work, which are cancelled with it (`cancelJobsOfPids`) rather than read as lost. Before it exits (code 130), `run` saves a last snapshot (`stoppedSnapshot`: parts at work `failed`, "stopped with the plan"; parts not started `skipped`, "the plan was cancelled"), moves the Run to `cancelled` (`failed` when it was being judged, which cannot pass through `cancelling`) and writes the account with `state: "cancelled"`. `--retry-failed` goes on from there.
 
 Parts run at most `multi_target.max_parallel` at once (3 by default, `NIRVANA_MULTI_TARGET_MAX_PARALLEL`), and past the first one more starts only while `lib/machine-room.ts` finds room; while it holds, `run` prints why and emits `x_multi_target_held` once per reason. `multi_target.machine_check: false` (`NIRVANA_MULTI_TARGET_MACHINE_CHECK=0`) leaves the computer out of it: only `max_parallel` limits the parts.
 
@@ -125,7 +127,7 @@ The `run` summary shows the reported cost per node; a node that ran without leav
 
 #### `--retry-failed`
 
-Reopens a plan whose most recent Run ended `failed` or `withheld`, once the cause is fixed (an invalid manifest, a runtime off the PATH, a missing credential). Without the flag, behavior is as before: a terminal Run returns the result without executing anything.
+Reopens a plan whose most recent Run ended `failed`, `withheld` or `cancelled`, once the cause is fixed (an invalid manifest, a runtime off the PATH, a missing credential). Without the flag, behavior is as before: a terminal Run returns the result without executing anything.
 
 What the retry does, in this order:
 
@@ -160,7 +162,7 @@ Reads the Run and `projectMultiTargetRun` without side effects: Run state, plan 
 | 0 | plan `delivered`, Run `completed` | compiled | Run found |
 | 1 | plan `failed`, coordinator or kernel error | | kernel or Run missing |
 | 2 | plan `withheld` | | |
-| 4 | invalid plan, engine off, existing Run with another plan, `--retry-failed` refused (nothing to reopen, Run not terminal or not `failed`/`withheld`, plan or reservation changed) | invalid plan | invalid plan or `--project` missing |
+| 4 | invalid plan, engine off, existing Run with another plan, `--retry-failed` refused (nothing to reopen, Run not terminal or not `failed`/`withheld`/`cancelled`, plan or reservation changed) | invalid plan | invalid plan or `--project` missing |
 
 ## Kill switch
 
