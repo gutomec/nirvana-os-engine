@@ -6,6 +6,16 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.50 — 2026-12-23
+
+Work of several parts runs as one plan: side by side what can, and each other part as soon as what it needs is delivered.
+
+- **One plan for the whole work.** `nrv multi-target run` takes a plain plan: the parts, who does each (a business, a squad or the generalist, each with its own runtime, model and skills) and what each waits for. Every problem in it is told at once, with where it is, a circle of parts included.
+- **Side by side where it can.** A part starts as soon as everything it waits for is delivered. Up to `multi_target.max_parallel` parts run at once (3), and one more starts only while the computer has room for it (`multi_target.machine_check`). When a part does not deliver, the parts that needed it are left out at once and the others go on.
+- **What came before, by path.** A part that waits is handed every file the others delivered, with its size, to read first.
+- **Each part a job.** Each part runs as a job of its own, named after the plan and the part, that can be followed, told, revised or stopped alone. `--detach` runs the whole plan in the background, and `nrv multi-target status --json` lists each part with who does it, what it waits for and where it stands.
+- **Judged once, accounted once.** The whole work is judged once, as a job of its own, after the last part. The plan's folder ends with `_STATUS.json` and `_SUMMARY.md`, each part with where its delivery is.
+
 ## 0.19.49 — 2026-12-21
 
 An agent in the cloud learns what happened after it asked, also when it was not looking.
