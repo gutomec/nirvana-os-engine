@@ -86,6 +86,20 @@ describe("the sweep and a quota stop", () => {
     expect(getRun(h, row.run_id)!.retries).toBe(1);
   });
 
+  test("a part of a plan stopped on a quota is left to its plan, also after the reset", () => {
+    const h = ledger();
+    const root = project();
+    const row = openRun(h, { projectRoot: root, runtime: "claude-code", childPid: deadPid(), initialLeaseSec: -60, meta: { part_of: "cafe", plan_node: "brand" } });
+    markState(h, row.run_id, "failed", { error: "Claude AI usage limit reached" });
+    const at = new Date(Date.now() + 60_000).toISOString();
+    patchMeta(h, row.run_id, { stop_reason: "quota", quota_reset_at: at, quota_reset_named: true });
+    const resumed: RunRow[] = [];
+    const s = sweep({ handle: h, allProjects: true, now: Date.parse(at) + 10 * 60_000, notifyImpl: () => {}, resumeImpl: (r) => { resumed.push(r); return { ok: true, finalState: "delivered" }; } });
+    expect(resumed).toHaveLength(0);
+    expect(s.quotaWaiting).toBe(1);
+    expect(getRun(h, row.run_id)!.retries).toBe(0);
+  });
+
   test("the reset the delivery recorded wins over the text", () => {
     const h = ledger();
     const root = project();
