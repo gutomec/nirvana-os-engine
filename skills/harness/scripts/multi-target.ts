@@ -66,7 +66,7 @@ import { createDispatchMultiTargetAdapters, MULTI_TARGET_JOB_FILE, partProjectId
 import { machineRoom } from "../lib/machine-room.ts";
 import { isWorkPlan, workPlanToPlan } from "../lib/work-plan.ts";
 import { adoptJob, JOB_ID_ENV, startDetachedJob } from "../lib/job-launch.ts";
-import { createJob, JOB_CANCELLED_EXIT, listJobs, openJobStore, refreshJob } from "../../_shared/lib/job-store.ts";
+import { createJob, JOB_CANCELLED_EXIT, listJobs, noteJob, openJobStore, refreshJob } from "../../_shared/lib/job-store.ts";
 import { projectMultiTargetRun } from "../lib/gauntlet/multi-target-projection.ts";
 import { appendEvent, createRun, getRun, openKernel, transitionRun, type KernelHandle } from "../lib/run-kernel/store.ts";
 import { canonicalJson } from "../lib/run-kernel/canonical-json.ts";
@@ -495,9 +495,17 @@ async function commandRun(file: string, argv: string[]): Promise<number> {
   if (argv.includes("--detach")) return detachRun(file, argv, projectId, json);
   // Started as a job, the plan records how it ended; its folder holds the account of the whole (writePlanAccount).
   let account: string | null = null;
-  adoptJob(["multi-target", "run", path.resolve(file), ...argv], () => account);
+  const jobId = adoptJob(["multi-target", "run", path.resolve(file), ...argv], () => account);
   const ws = writeWorkspace(projectRoot, projectId, loaded);
   account = ws;
+  // Known from here: whoever reads the job finds the plan's folder while it runs, and once it was stopped.
+  if (jobId) {
+    try {
+      const jobs = openJobStore();
+      noteJob(jobs, jobId, { outputs_dir: ws });
+      jobs.close();
+    } catch { /* the folder is recorded when the plan ends */ }
+  }
   emitPlanCompiled(loaded, ws, file);
   if (!json) printPlan(projectId, loaded, ws);
 

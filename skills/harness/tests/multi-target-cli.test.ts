@@ -304,7 +304,8 @@ describe("nrv multi-target run", () => {
       expect(cancel.stdout).toContain(`stopped with it: ${setup.projectId}-business-`);
       // Longer than a part takes: a part the plan would start next has had time to.
       await Bun.sleep(4000);
-      expect(refreshJob(db, listJobs(db, { limit: 50 }).find((job) => job.id === jobId)!).status).toBe("cancelled");
+      // Stopped, the plan's job still says where its folder is, with the account in it.
+      expect(refreshJob(db, listJobs(db, { limit: 50 }).find((job) => job.id === jobId)!)).toMatchObject({ status: "cancelled", outputs_dir: setup.workspace });
       expect(atWork()).toEqual([]);
       expect(spawns(setup).sort()).toEqual(["business-a", "business-b"]);
       // Each part says it was stopped, not that it was lost.
