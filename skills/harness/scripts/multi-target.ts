@@ -65,8 +65,8 @@ import { createRunKernelMultiTargetPorts, type RunKernelMultiTargetPorts } from 
 import { createDispatchMultiTargetAdapters, MULTI_TARGET_JOB_FILE, partProjectId, type MultiTargetNodeOptions } from "../lib/gauntlet/multi-target-dispatch-adapters.ts";
 import { machineRoom } from "../lib/machine-room.ts";
 import { isWorkPlan, workPlanToPlan } from "../lib/work-plan.ts";
-import { adoptJob, startDetachedJob } from "../lib/job-launch.ts";
-import { listJobs, openJobStore, refreshJob } from "../../_shared/lib/job-store.ts";
+import { adoptJob, JOB_ID_ENV, startDetachedJob } from "../lib/job-launch.ts";
+import { createJob, listJobs, openJobStore, refreshJob } from "../../_shared/lib/job-store.ts";
 import { projectMultiTargetRun } from "../lib/gauntlet/multi-target-projection.ts";
 import { appendEvent, createRun, getRun, openKernel, transitionRun, type KernelHandle } from "../lib/run-kernel/store.ts";
 import { canonicalJson } from "../lib/run-kernel/canonical-json.ts";
@@ -432,8 +432,18 @@ function commandPlan(file: string, argv: string[]): number {
 
 /** The one judgment of the plan, after its last node (scripts/work.ts). Returns its exit code. */
 function judgePlan(projectId: string, projectRoot: string, ws: string, json: boolean): number {
-  const r = spawnSync(process.execPath, [path.join(import.meta.dir, "work.ts"), "judge", projectId, `--request-file=${path.join(ws, "brief-enriched.md")}`],
-    { windowsHide: true, cwd: projectRoot, env: { ...process.env, NIRVANA_PROJECT_ROOT: projectRoot }, stdio: ["ignore", json ? 2 : "inherit", "inherit"] });
+  const args = ["judge", projectId, `--request-file=${path.join(ws, "brief-enriched.md")}`];
+  // The judgment is a job of its own, as `nrv work judge` is: listed beside the parts, in the job store and in an app that shows jobs.
+  let jobEnv: Record<string, string> = {};
+  try {
+    const db = openJobStore();
+    try {
+      const job = createJob(db, { command: ["work", ...args], cwd: projectRoot, project: projectId, detached: true });
+      jobEnv = { [JOB_ID_ENV]: job.id };
+    } finally { db.close(); }
+  } catch { /* no job store: the judgment runs, unlisted */ }
+  const r = spawnSync(process.execPath, [path.join(import.meta.dir, "work.ts"), ...args],
+    { windowsHide: true, cwd: projectRoot, env: { ...process.env, NIRVANA_PROJECT_ROOT: projectRoot, ...jobEnv }, stdio: ["ignore", json ? 2 : "inherit", "inherit"] });
   return r.status ?? EXIT.failed;
 }
 
