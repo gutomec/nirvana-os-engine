@@ -5,7 +5,7 @@ Loaded on demand by the maestro when Phase 4 dispatches **2+ businesses/squads t
 When the cascade picks multiple targets that need to collaborate, create a shared project workspace with coordination artifacts:
 
 ```
-.nirvana/outputs/<trace_id>/
+outputs/<trace_id>/
 ├── brief-enriched.md           ← FULL context, immutable, read by everyone
 ├── manifest.json               ← live DAG state (phases, deps, waves, status)
 ├── businesses/<slug>/

@@ -99,7 +99,7 @@ The synthesis (the `deliverable` node in `synthesisNodeId`) asks the aggregate r
 
 ### `plan <file> [--project <id>]`
 
-Compiles and prints waves, per-node decisions, reservation allocations and the digests of the plan and the reservation. Writes `manifest.json` and `brief-enriched.md` to `<projectRoot>/.nirvana/outputs/<projectId>/` and emits `x_multi_target_plan_compiled`. Executes nothing. Exit 0, or 4 for an invalid plan or a rejected reservation.
+Compiles and prints waves, per-node decisions, reservation allocations and the digests of the plan and the reservation. Writes `manifest.json` and `brief-enriched.md` to `<projectRoot>/outputs/<projectId>/`, the outputs folder every run of the project uses and emits `x_multi_target_plan_compiled`. Executes nothing. Exit 0, or 4 for an invalid plan or a rejected reservation.
 
 ### The plain shape
 

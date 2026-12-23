@@ -34,6 +34,7 @@
 // in the project kernel beside the plan's own `run_mt_<project>`, and NIRVANA_PROJECT_ROOT is
 // pinned to the root the adapter runs in so that kernel is the one the child opens.
 
+import { outputsBaseDir } from "../../../_shared/lib/project-root.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -49,6 +50,11 @@ import { parseAuditLine } from "../../../_shared/lib/cloudevents.js";
 export const MULTI_TARGET_RESULT_MARKER = ".multi-target-result.json";
 export const MULTI_TARGET_INSTRUCTION_FILE = "DISPATCH-INSTRUCTION.md";
 export const MULTI_TARGET_BRIEF_FILE = "dispatch-brief.md";
+/**
+ * A plan's folder: under the project's outputs, where its parts' runs and the judgment of the whole are too, so
+ * everything one plan made is in one place (`<project>/outputs/<plan>`).
+ */
+export const planWorkspace = (projectRoot: string, projectId: string): string => path.join(outputsBaseDir(projectRoot), projectId);
 /** Set on every child; an agent-x child copies it as `node_id` onto its `agent_executed` event. */
 export const MULTI_TARGET_NODE_ID_ENV = "NIRVANA_MULTI_TARGET_NODE_ID";
 
@@ -387,7 +393,7 @@ export function createDispatchMultiTargetAdapters(input: DispatchMultiTargetAdap
   gauntlet: MultiTargetCoordinatorPorts["gauntlet"];
 } {
   const projectRoot = path.resolve(input.projectRoot);
-  const workspaceRoot = path.resolve(input.workspaceRoot ?? path.join(projectRoot, ".nirvana", "outputs", input.projectId));
+  const workspaceRoot = path.resolve(input.workspaceRoot ?? planWorkspace(projectRoot, input.projectId));
   const dispatchScript = path.resolve(input.dispatchScriptPath ?? DEFAULT_DISPATCH_SCRIPT);
   const spawn = input.spawn ?? jobSpawn;
   const phases = new Map(input.plan.manifest.phases.map((phase) => [phase.id, phase]));

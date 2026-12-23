@@ -104,7 +104,7 @@ describe("the multi-target dispatch adapters", () => {
     });
     expect(compiled.issues).toEqual([]);
     const plan = compiled.plan!;
-    const workspaceRoot = path.join(setup.projectRoot, ".nirvana", "outputs", "trace-pin");
+    const workspaceRoot = path.join(setup.projectRoot, "outputs", "trace-pin");
     fs.mkdirSync(workspaceRoot, { recursive: true });
     const adapters = createDispatchMultiTargetAdapters({
       projectRoot: setup.projectRoot, projectId: "trace-pin", plan, dispatchScriptPath: setup.fake, env: setup.env,

@@ -9,7 +9,7 @@
 - `projectRoot`: the directory where the subprocess runs (`cwd`).
 - `projectId`: the plan's trace. Each node runs as `--project <projectId>-<nodeId>` (`partProjectId`), so it is told, revised and stopped alone and its cost is read under its own trace, and as `--part-of <projectId>`, which keeps the nodes one work judged once.
 - `nodeOptions`: per node, from the plan node's `payload`: `slug` (who does the node when its id is not the slug, so one business may do several nodes), `runtime`, `model`, `skills`, `skillsMode`, `intake`, `askPerson` and `safe`, passed to the dispatch as its own flags.
-- `workspaceRoot`: defaults to `<projectRoot>/.nirvana/outputs/<projectId>`, the layout in `references/04-multi-target.md`.
+- `workspaceRoot`: defaults to `<projectRoot>/outputs/<projectId>` (`planWorkspace`), beside the parts' own runs and the judgment of the whole, the layout in `references/04-multi-target.md`.
 - `plan`: the already compiled `CompiledMultiTargetPlan`; it supplies phases, dependencies and consumers.
 - `nodeBriefs`: the sub-brief text per node. A business, squad or agent node without a sub-brief fails without a spawn; the synthesis gets a default text.
 - `runtime`, `dispatchScriptPath`, `env`, `spawn` and `budgetUsd` are optional and injectable.

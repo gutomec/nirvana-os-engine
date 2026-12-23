@@ -62,7 +62,7 @@ import { compileMultiTargetGauntletPolicy, type CompiledMultiTargetPlan, type Mu
 import { reserveAggregateGauntletBudget, type AggregateGauntletBudgetReservation } from "../lib/gauntlet/aggregate-budget.ts";
 import { coordinateMultiTargetPlan, retryMultiTargetSnapshot, type MultiTargetCoordinatorSnapshot, type MultiTargetNodeProjection } from "../lib/gauntlet/multi-target-coordinator.ts";
 import { createRunKernelMultiTargetPorts, type RunKernelMultiTargetPorts } from "../lib/gauntlet/run-kernel-multi-target-ports.ts";
-import { createDispatchMultiTargetAdapters, MULTI_TARGET_JOB_FILE, partProjectId, type MultiTargetNodeOptions } from "../lib/gauntlet/multi-target-dispatch-adapters.ts";
+import { createDispatchMultiTargetAdapters, MULTI_TARGET_JOB_FILE, partProjectId, planWorkspace, type MultiTargetNodeOptions } from "../lib/gauntlet/multi-target-dispatch-adapters.ts";
 import { machineRoom } from "../lib/machine-room.ts";
 import { isWorkPlan, workPlanToPlan } from "../lib/work-plan.ts";
 import { adoptJob, JOB_ID_ENV, startDetachedJob } from "../lib/job-launch.ts";
@@ -294,7 +294,7 @@ function emit(event: string, payload: Record<string, unknown>): void {
 // ── workspace and output ────────────────────────────────────────────────────
 
 function workspaceRoot(projectRoot: string, projectId: string): string {
-  return path.join(projectRoot, ".nirvana", "outputs", projectId);
+  return planWorkspace(projectRoot, projectId);
 }
 
 function writeWorkspace(projectRoot: string, projectId: string, loaded: LoadedPlan): string {
@@ -764,7 +764,7 @@ export interface PlanPartStatus {
 
 /** Each part of the plan for a reader that shows them: who does it, what it waits for, where it stands, its job. */
 export function planParts(loaded: LoadedPlan, projectId: string, projection: MultiTargetCoordinatorSnapshot | null, projectRoot = resolveProjectRoot()): PlanPartStatus[] {
-  const ws = path.join(projectRoot, ".nirvana", "outputs", projectId);
+  const ws = planWorkspace(projectRoot, projectId);
   const options = nodeOptionsOf(loaded.file);
   const decisions = new Map([...loaded.compiled.decisions, ...(loaded.compiled.synthesis ? [loaded.compiled.synthesis] : [])].map((decision) => [decision.nodeId, decision]));
   const support = new Set(loaded.file.graph.nodes.filter((node) => node.type === "brief").map((node) => node.id));

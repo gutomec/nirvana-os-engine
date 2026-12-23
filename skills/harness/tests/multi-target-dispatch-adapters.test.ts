@@ -52,7 +52,7 @@ function fixture() {
   roots.push(root);
   const projectRoot = join(root, "project");
   const projectId = "trace-multi";
-  const workspaceRoot = join(projectRoot, ".nirvana", "outputs", projectId);
+  const workspaceRoot = join(projectRoot, "outputs", projectId);
   mkdirSync(workspaceRoot, { recursive: true });
   writeFileSync(join(workspaceRoot, "brief-enriched.md"), "# Brief\n", "utf8");
   const dispatchScriptPath = writeFakeDispatch(root);
