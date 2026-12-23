@@ -101,7 +101,11 @@ The synthesis (the `deliverable` node in `synthesisNodeId`) asks the aggregate r
 
 Compiles and prints waves, per-node decisions, reservation allocations and the digests of the plan and the reservation. Writes `manifest.json` and `brief-enriched.md` to `<projectRoot>/.nirvana/outputs/<projectId>/` and emits `x_multi_target_plan_compiled`. Executes nothing. Exit 0, or 4 for an invalid plan or a rejected reservation.
 
-### `run <file> [--project <id>] [--runtime <rt>] [--owner <id>] [--retry-failed] [--json]`
+### The plain shape
+
+A file with `parts` and no engine schema (or `schemaVersion: "nirvana.work-plan/v1"`) is converted first by `lib/work-plan.ts`: one `company`, `squad` or `agent` node per part, `briefs` edges from `brief-main` to the parts that wait for nothing, a `depends_on` edge per id under `after`, and the part's options in the node's `payload` (`slug`, `runtime`, `model`, `skills`, `skills_mode`, `intake`, `ask_person`, `safe`). `work` becomes the project id, as a slug. A part's `brief_file` is read from the plan file's folder. A plain brief becomes the part of a six-section brief carrying the whole request; a brief with three or more `## ` sections goes as written. Every problem is reported at once with its path (`/parts/2/after/0: no part is called nobody`), a circle of parts waiting for each other included, and nothing is written.
+
+### `run <file> [--project <id>] [--runtime <rt>] [--owner <id>] [--retry-failed] [--detach] [--json]`
 
 Does everything `plan` does and then:
 
@@ -112,6 +116,10 @@ Does everything `plan` does and then:
 5. transitions `running → verifying → completed|withheld|failed` according to the coordinator's terminal state.
 
 `--owner` identifies the owner of the per-node leases; the default is `hostname:pid`. `--json` prints only `{ projectId, runId, run, projection, exitCode }` to stdout.
+
+`--detach` runs the same command as a job (`startDetachedJob`, command `multi-target run <file> …`, project `<projectId>`) and prints its id at once (`--json`: `{ job_id, project_id, log_file }`); `nrv job wait <id>` waits for it and exits as `run` would. A second `--detach` of the same plan while its job runs is refused with exit 4, naming that job. The plan's job records its own end, and each node is a job of its own beside it.
+
+Parts run at most `multi_target.max_parallel` at once (3 by default, `NIRVANA_MULTI_TARGET_MAX_PARALLEL`), and past the first one more starts only while `lib/machine-room.ts` finds room; while it holds, `run` prints why and emits `x_multi_target_held` once per reason.
 
 The `run` summary shows the reported cost per node; a node that ran without leaving a cost event in the audit shows `cost not observed`, and the footer lists those nodes. Their real cost is unknown, not zero: the Gauntlet budget guard was blind for that node. A `run` that ends `failed` or `withheld` prints the resume command.
 
@@ -180,6 +188,8 @@ The command writes to the legacy audit (`lib/audit.js`) with `trace_id` and `pro
 | `x_multi_target_node_terminal` | per terminal node | node, wave, target kind (`target_kind`; `null` in snapshots older than the field), mode, state, reported and granted cost, `cost_observed` (`false` when the adapter found no cost event; `null` for support nodes), reason, blockers |
 | `x_multi_target_cost_unobserved` | per node that ran without a cost event | node, wave, mode, state, the `logs_dir` the coordinator read |
 | `x_multi_target_terminal` | end of `run` | plan state, Run state, total cost, `cost_unobserved_nodes`, reason, exit |
+| `x_multi_target_held` | a part held back for want of room | `run_id`, parts running, reason, free memory percent, load per core |
+| `x_multi_target_detached` | `run --detach` | `job_id`, `plan_file` |
 
 Each node's subprocesses keep emitting their own legacy chain (`dispatch_business`, `dispatch_squad`, `dispatch_agent_x`, `gate_passed`, `delivered`) in the same log: the adapters pass `HARNESS_LOGS_DIR` to the child pointing at the directory the coordinator reads, so each node's `agent_executed` arrives where the cost is summed ([adapters](gauntlet-multi-target-adapters.md)). A node that finds an already terminal Run under the `--run-id` it received records `x_run_id_collision` and exits with 1 before the producer ([Run Kernel operations](run-kernel-operations.md)). The canonical journal (`multi_target.*`, `run.transitioned`), the plan's Run and each node's Run live in the same kernel and show up in Glance.
 
@@ -187,7 +197,7 @@ Each node's subprocesses keep emitting their own legacy chain (`dispatch_busines
 
 Repeating `run` with the same plan resumes. The coordinator loads the last snapshot from the kernel and reapplies later events; terminal nodes do not run again, and the adapter's `.multi-target-result.json` marker prevents a second spawn for the same idempotency key. A terminal Run returns the result without executing anything; if it ended `failed` or `withheld`, the command points to `--retry-failed`.
 
-A node that was `running` at the time of the crash is resubmitted only when the lease still belongs to the same owner and is within its deadline (30 s by default, renewed while the adapter runs). So to resume right after a crash, repeat the command with the same `--owner`. An expired lease, or one held by another owner, marks the node `stalled` and the plan `failed`, with no automatic takeover; `--retry-failed` reopens that plan and runs the `stalled` node again, along with whatever depended on it.
+A node runs as a job of its own and goes on when the plan's process dies. A resumed plan with the same idempotency key waits on that job, or takes its outcome when it already ended, and never starts the node a second time. A node that was `running` at the time of the crash is resubmitted only when the lease still belongs to the same owner and is within its deadline (30 s by default, renewed while the adapter runs). So to resume right after a crash, repeat the command with the same `--owner`. An expired lease, or one held by another owner, marks the node `stalled` and the plan `failed`, with no automatic takeover; `--retry-failed` reopens that plan and runs the `stalled` node again, along with whatever depended on it.
 
 A different plan under the same `projectId` is refused with exit 4, because the existing Run points at another `policySnapshotRef`. This applies to the retry too: it only reopens the plan that originated the Run.
 

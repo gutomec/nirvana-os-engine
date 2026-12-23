@@ -128,15 +128,41 @@ notification (a headless run, a runtime whose only delegation primitive is a
 shell, a run you need to pick up after a crash), the same DAG runs through the
 typed engine instead.
 
-**Choosing the path.** Take the scripted engine when the user asks for Gauntlet
-per node, for a canonical Run in the kernel, or to resume after a failure, and
-whenever the session is headless or the runtime delegates only through a
-shell. In every other case run the in-process protocol above: one `Agent(...)`
-per target, each return checked as it lands. Do not mix the two on the same plan.
+**Choosing the path.** Two or more parts go through the scripted engine, written
+as a plan (SKILL.md §4): it starts each part as soon as every part it waits for
+is delivered, keeps a few running at once, hands each part the list of files
+the others delivered and judges the whole once. Run the in-process protocol
+above only when the user asks to watch each part inside the session: one
+`Agent(...)` per target, each return checked as it lands. Do not mix the two on
+the same plan.
+
+**The plain shape.** A plan file with `parts` is read in the shape whoever
+organizes the work writes (`lib/work-plan.ts`): `work`, `request`, an optional
+`runtime`, and per part an `id` (3 to 40 lowercase letters, digits or hyphens),
+exactly one of `business`, `squad` or `agent`, its brief inline or in a file
+beside the plan, the ids it waits for under `after`, and optionally its own
+runtime, model, skills, intake, ask_person and safe. A plain brief becomes the
+part of a six-section brief carrying the whole request; a brief with sections
+of its own goes as written. Every problem (an unknown id, a part waiting for
+itself, a circle of parts waiting for each other, two names for who does it)
+is reported at once, with the part it is in, before anything runs.
+
+**How the parts run.** A part starts when everything it waits for is
+delivered; a part whose dependency failed is skipped at once, with the part
+that blocked it, while the others go on. At most `multi_target.max_parallel`
+parts run at once (3), and past the first one more starts only while the
+computer has room (`lib/machine-room.ts`: 20% of memory free and a load under
+2 per core; it says why it waits). Each part is a job of its own named
+`<project>-<part>` (`nrv job list`, `nrv job cancel`, `nrv revise`), with
+`--part-of <project>`; it goes on if the plan's process ends, and a resumed
+plan waits on that job instead of starting it again. `run --detach` runs the
+plan itself as a job and prints its id; a second start of the same plan is
+refused while it runs.
 
 ```bash
 nrv multi-target plan .nirvana/plans/<trace_id>.json     # compile: waves, decisions, reservation, workspace
 nrv multi-target run .nirvana/plans/<trace_id>.json      # execute over the Run Kernel; repeat to resume
+nrv multi-target run .nirvana/plans/<trace_id>.json --detach   # the same, as a job: its id at once
 nrv multi-target run .nirvana/plans/<trace_id>.json --retry-failed   # after fixing the cause of a failed/withheld Run: delivered nodes stay, the rest runs again
 nrv multi-target status .nirvana/plans/<trace_id>.json   # read-only projection of the Run
 ```
@@ -156,7 +182,7 @@ and gated like a squad and run by the generalist as `--agent-x` under
 nothing. `run` needs no variable (`NIRVANA_MULTI_TARGET_KILL_SWITCH=1` switches
 the engine off, and so does the legacy `NIRVANA_MULTI_TARGET_ENGINE=0`; `=1`
 is accepted and changes nothing), creates one Run in the project's kernel,
-executes every wave through `nrv dispatch` subprocesses with explicit targets
+executes every part through `nrv dispatch` jobs with explicit targets
 (`--business`, `--squad`, `--agent-x`), and exits `0` delivered, `1` failed,
 `2` withheld, `4` invalid plan or engine switched off.
 Repeating `run` after a crash resumes: completed nodes never spawn twice. A
