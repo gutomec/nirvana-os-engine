@@ -493,8 +493,11 @@ async function commandRun(file: string, argv: string[]): Promise<number> {
   const projectId = resolveProjectId(file, loaded.file, flag(argv, "project"));
   auditContext = { projectRoot, projectId };
   if (argv.includes("--detach")) return detachRun(file, argv, projectId, json);
-  adoptJob(["multi-target", "run", path.resolve(file), ...argv], () => null);
+  // Started as a job, the plan records how it ended; its folder holds the account of the whole (writePlanAccount).
+  let account: string | null = null;
+  adoptJob(["multi-target", "run", path.resolve(file), ...argv], () => account);
   const ws = writeWorkspace(projectRoot, projectId, loaded);
+  account = ws;
   emitPlanCompiled(loaded, ws, file);
   if (!json) printPlan(projectId, loaded, ws);
 
@@ -651,6 +654,7 @@ async function commandRun(file: string, argv: string[]): Promise<number> {
       current = transition(kernel, projectId, runId, terminal, actor, { reason: snapshot.terminalReason ?? null, cost_usd: snapshot.reportedCostUsd });
     }
     const code = exitForRunState(current.state);
+    writePlanAccount(ws, { projectId, runId, kernelState: current.state, snapshot, judged: snapshot.state === "delivered" && !!findWork(projectId, projectRoot), parts: planParts(loaded, projectId, snapshot, projectRoot) });
     emit("x_multi_target_terminal", {
       run_id: runId, state: snapshot.state, kernel_state: current.state, cost_usd: snapshot.reportedCostUsd,
       cost_unobserved_nodes: costUnobservedNodes(snapshot), reason: snapshot.terminalReason ?? null, exit: code,
@@ -704,6 +708,41 @@ function commandStatus(target: string, argv: string[]): number {
   if (json) console.log(JSON.stringify({ projectId, runId, run, projection, ...(parts ? { parts } : {}) }, null, 2));
   else printStatus(run, projection);
   return EXIT.delivered;
+}
+
+/**
+ * The account of the whole plan, in its folder: `_STATUS.json` (how it ended and each part) and `_SUMMARY.md`
+ * (each part with where its delivery is), as a single dispatch leaves them, for whoever reads the plan's job.
+ */
+export function writePlanAccount(ws: string, args: { projectId: string; runId: string; kernelState: string; snapshot: MultiTargetCoordinatorSnapshot; judged: boolean; parts: PlanPartStatus[] }): void {
+  const state = args.kernelState === "completed" ? "delivered" : args.kernelState === "withheld" ? "withheld" : "failed";
+  const delivered = args.parts.filter((part) => part.state === "delivered").length;
+  const summaryOf = (part: PlanPartStatus): string | null => {
+    const file = path.join(part.outputs, "_SUMMARY.md");
+    return fs.existsSync(file) ? file : null;
+  };
+  try {
+    fs.writeFileSync(path.join(ws, "_STATUS.json"), JSON.stringify({
+      state, work: args.projectId, run_id: args.runId, cost_usd: args.snapshot.reportedCostUsd, judged: args.judged,
+      reason: args.snapshot.terminalReason ?? null,
+      parts: args.parts.map((part) => ({ id: part.id, kind: part.kind, slug: part.slug, after: part.after, state: part.state, reason: part.reason, outputs: part.outputs, summary: summaryOf(part) })),
+    }, null, 2) + "\n", "utf8");
+    const who = (part: PlanPartStatus) => (part.slug ? `${part.kind} ${part.slug}` : part.kind === "agent-x" ? "agent-x" : part.kind);
+    const lines = [
+      `# ${args.projectId}`, "",
+      `${state === "delivered" ? "Delivered" : state === "withheld" ? "Withheld" : "Not delivered"}: ${delivered} of ${args.parts.length} parts delivered${args.judged ? ", then judged as a whole" : ""}.${args.snapshot.terminalReason ? ` ${args.snapshot.terminalReason}` : ""}`, "",
+      "## Parts", "",
+      ...args.parts.flatMap((part) => {
+        const summary = summaryOf(part);
+        const head = (summary ? fs.readFileSync(summary, "utf8") : "").split("\n").map((line) => line.trim()).filter((line) => line && !line.startsWith("#")).slice(0, 3);
+        return [
+          `- **${part.id}** (${who(part)}${part.after.length ? `, after ${part.after.join(", ")}` : ""}): ${part.state}${part.reason ? ` (${part.reason})` : ""}. Delivery: \`${part.outputs}\``,
+          ...head.map((line) => `  > ${line.length > 200 ? line.slice(0, 197) + "..." : line}`),
+        ];
+      }), "",
+    ];
+    fs.writeFileSync(path.join(ws, "_SUMMARY.md"), lines.join("\n"), "utf8");
+  } catch { /* the plan's own end is told by its exit code */ }
 }
 
 export interface PlanPartStatus {

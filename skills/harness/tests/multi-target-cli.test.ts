@@ -249,6 +249,17 @@ describe("nrv multi-target run", () => {
     ]);
     expect(parts.every((part) => typeof part.jobId === "string" && String(part.jobId).length > 0)).toBeTrue();
     expect(parts[0].outputs).toBe(path.join(setup.workspace, "businesses", "brand", "outputs"));
+
+    // The plan's folder holds the account of the whole, as a single dispatch's does.
+    const account = JSON.parse(fs.readFileSync(path.join(setup.workspace, "_STATUS.json"), "utf8"));
+    expect(account).toMatchObject({ state: "delivered", work: "cafe-plain" });
+    expect(account.parts.map((part: { id: string; state: string; summary: string }) => [part.id, part.state, part.summary])).toEqual([
+      ["brand", "delivered", path.join(setup.workspace, "businesses", "brand", "outputs", "_SUMMARY.md")],
+      ["page", "delivered", path.join(setup.workspace, "squads", "page", "outputs", "_SUMMARY.md")],
+    ]);
+    const summary = fs.readFileSync(path.join(setup.workspace, "_SUMMARY.md"), "utf8");
+    expect(summary).toContain("Delivered: 2 of 2 parts delivered.");
+    expect(summary).toContain("- **page** (squad web-squad:landing, after brand): delivered.");
   }, spawnBudgetMs(4));
 
   test("--detach runs the plan as a job of its own, returns its id at once, refuses a second start while it runs, and each part is a job", async () => {
@@ -263,7 +274,7 @@ describe("nrv multi-target run", () => {
     const db = openJobStore(path.join(setup.root, "jobs.sqlite"));
     try {
       const waited = await waitJob(db, jobId, 60_000, { pollMs: 100 });
-      expect(waited.job).toMatchObject({ status: "finished", exit_code: 0, project: setup.projectId });
+      expect(waited.job).toMatchObject({ status: "finished", exit_code: 0, project: setup.projectId, state: "delivered", outputs_dir: setup.workspace });
       const parts = listJobs(db, { limit: 50 }).filter((job) => job.command[0] === "dispatch");
       expect(parts.map((job) => job.project).sort()).toEqual(["business-a", "business-b", "final-output", "squad-c"].map((node) => `${setup.projectId}-${node}`));
       expect(parts.every((job) => job.status === "finished" && job.exit_code === 0 && job.command.includes("--part-of"))).toBeTrue();
