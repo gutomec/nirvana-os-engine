@@ -326,7 +326,9 @@ describe("nrv multi-target run", () => {
     expect(account).toMatchObject({ state: "cancelled", reason: "cancelled (SIGTERM)", judged: false });
     expect(fs.readFileSync(path.join(setup.workspace, "_SUMMARY.md"), "utf8")).toContain("Cancelled: 0 of 4 parts delivered.");
     // Run again, it says how to go on; going on runs every part and delivers.
-    expect(nrv(setup, ["run", setup.planFile]).stdout).toContain("To go on, reopen only what is missing");
+    const repeated = nrv(setup, ["run", setup.planFile]).stdout;
+    expect(repeated).toContain("To go on, reopen only what is missing");
+    expect(repeated).toContain("--retry-failed (to go on; delivered nodes do not run again)");
     const again = nrv(setup, ["run", setup.planFile, "--retry-failed"]);
     expect(again.status, again.stderr).toBe(0);
     expect(spawns(setup).sort()).toEqual(["business-a", "business-a", "business-b", "business-b", "final-output", "squad-c"]);

@@ -377,7 +377,7 @@ function report(args: {
   }
   console.log(`  Workspace:  ${args.ws}`);
   console.log(`  Status:     nrv multi-target status ${args.file}`);
-  if (args.code !== EXIT.delivered) console.log(`  Reopen:     nrv multi-target run ${args.file} --retry-failed (after fixing the cause; delivered nodes do not run again)`);
+  if (args.code !== EXIT.delivered) console.log(`  Reopen:     nrv multi-target run ${args.file} --retry-failed (${args.run.state === "cancelled" ? "to go on" : "after fixing the cause"}; delivered nodes do not run again)`);
   return args.code;
 }
 
