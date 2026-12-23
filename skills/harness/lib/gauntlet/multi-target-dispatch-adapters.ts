@@ -270,6 +270,34 @@ export function observedCostUsd(logsDir: string, projectId: string, matches: (ev
 
 /** The per-node DISPATCH-INSTRUCTION.md. Exported so the scope-guard gate and
  * the tests render it without spawning a dispatch. */
+export interface DeliveredFile { path: string; bytes: number }
+
+const DELIVERED_FILES_SHOWN = 40;
+
+const formatSize = (bytes: number): string =>
+  bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+
+/** The files a phase delivered: its outputs folder, deepest first by path, without the engine's own hidden files. */
+export function deliveredFiles(outputsDir: string, limit = 500): DeliveredFile[] {
+  const out: DeliveredFile[] = [];
+  const walk = (dir: string, depth: number) => {
+    if (out.length >= limit || depth > 6) return;
+    let entries: fs.Dirent[];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      if (out.length >= limit) return;
+      if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full, depth + 1);
+      else if (entry.isFile()) { try { out.push({ path: full, bytes: fs.statSync(full).size }); } catch { /* gone meanwhile */ } }
+    }
+  };
+  walk(outputsDir, 0);
+  // The summary first, then the deliverables, then the engine's own _STATUS and the like.
+  const rank = (file: DeliveredFile) => (path.basename(file.path) === "_SUMMARY.md" ? 0 : path.basename(file.path).startsWith("_") ? 2 : 1);
+  return out.sort((a, b) => rank(a) - rank(b) || a.path.localeCompare(b.path));
+}
+
 export function renderInstruction(args: {
   phase: ManifestPhase;
   input: MultiTargetAdapterInput;
@@ -279,12 +307,21 @@ export function renderInstruction(args: {
   outputsDir: string;
   deliverable: string;
   upstreamSummaries: string[];
+  /** What each upstream phase delivered, by its summary's path: the files in its outputs folder. */
+  upstreamFiles?: Record<string, DeliveredFile[]>;
   downstreams: ManifestPhase[];
 }): string {
   const { phase, input } = args;
   const mode = input.mode === "gauntlet" ? `gauntlet (intensity ${input.intensity ?? "light"})` : "standard";
+  const filesOf = (summary: string): string => {
+    const files = args.upstreamFiles?.[summary];
+    if (!files?.length) return "";
+    const shown = files.slice(0, DELIVERED_FILES_SHOWN).map((file) => `  - \`${file.path}\` (${formatSize(file.bytes)})`);
+    const more = files.length > DELIVERED_FILES_SHOWN ? [`  - and ${files.length - DELIVERED_FILES_SHOWN} more under \`${path.dirname(summary)}/\``] : [];
+    return ["", "  What it delivered, on disk:", ...shown, ...more].join("\n");
+  };
   const upstream = args.upstreamSummaries.length
-    ? args.upstreamSummaries.map((summary) => `- Read first: \`${summary}\` (1-page exec summary). Read deeper under \`${path.dirname(summary)}/\` only if you need it.`).join("\n")
+    ? args.upstreamSummaries.map((summary) => `- Read first: \`${summary}\` (1-page exec summary). Read deeper under \`${path.dirname(summary)}/\` only if you need it.${filesOf(summary)}`).join("\n")
     : "This is the first wave. Nothing ran before you; produce from `brief-enriched.md` alone.";
   const downstream = args.downstreams.length
     ? args.downstreams.map((consumer) => `- **${consumer.id}** (\`${consumer.target}\`) reads your \`outputs/\` and starts from \`outputs/_SUMMARY.md\`. Produce shapes it can consume.`).join("\n")
@@ -404,12 +441,13 @@ export function createDispatchMultiTargetAdapters(input: DispatchMultiTargetAdap
     const instructionFile = path.join(nodeDir, MULTI_TARGET_INSTRUCTION_FILE);
     fs.writeFileSync(instructionFile, renderInstruction({
       phase, input: adapterInput, projectId: input.projectId, workspaceRoot, nodeDir, outputsDir, deliverable, upstreamSummaries,
+      upstreamFiles: Object.fromEntries(upstreamSummaries.map((summary) => [summary, deliveredFiles(path.dirname(summary))])),
       downstreams: phase.consumed_by.map((id) => phases.get(id)).filter((consumer): consumer is ManifestPhase => !!consumer),
     }), "utf8");
     const briefFile = path.join(nodeDir, MULTI_TARGET_BRIEF_FILE);
     fs.writeFileSync(briefFile, `${deliverable}
 
-Read ${instructionFile} before producing anything: it names the upstream summaries to read first and fixes your output path (${outputsDir}). Write ${path.join(outputsDir, "_SUMMARY.md")} last.
+Read ${instructionFile} before producing anything: it names the upstream summaries to read first and every file they delivered, and fixes your output path (${outputsDir}). Write ${path.join(outputsDir, "_SUMMARY.md")} last.
 `, "utf8");
 
     const command = ["bun", dispatchScript];

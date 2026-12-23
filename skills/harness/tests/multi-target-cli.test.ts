@@ -211,6 +211,35 @@ describe("nrv multi-target plan", () => {
 });
 
 describe("nrv multi-target run", () => {
+  test("a plan in the plain shape runs: who does each part comes from the part, the part that waits reads the other's delivery", () => {
+    const setup = fixture("cafe-plain");
+    fs.writeFileSync(setup.planFile, JSON.stringify({
+      request: "Launch my café: a brand and a landing page that uses it.",
+      parts: [
+        { id: "page", squad: "web-squad:landing", brief: "Build the landing page with the brand.", after: ["brand"], model: "gpt-5.5" },
+        { id: "brand", business: "brandcraft", brief: "Draw the brand." },
+      ],
+    }));
+    const r = nrv(setup, ["run", setup.planFile]);
+    expect(r.status).toBe(0);
+    expect(spawns(setup)).toEqual(["brand", "page"]);
+    const captured = (node: string, kind: string) => JSON.parse(fs.readFileSync(path.join(setup.workspace, kind, node, "outputs", "dispatch-capture.json"), "utf8")) as { argv: string[] };
+    const brand = captured("brand", "businesses").argv;
+    expect(brand[brand.indexOf("--business") + 1]).toBe("brandcraft");
+    expect(brand[brand.indexOf("--project") + 1]).toBe("cafe-plain-brand");
+    const page = captured("page", "squads").argv;
+    expect(page[page.indexOf("--squad") + 1]).toBe("web-squad:landing");
+    expect(page[page.indexOf("--model") + 1]).toBe("gpt-5.5");
+    expect(page[page.indexOf("--part-of") + 1]).toBe("cafe-plain");
+    const instruction = fs.readFileSync(path.join(setup.workspace, "squads", "page", "DISPATCH-INSTRUCTION.md"), "utf8");
+    expect(instruction).toContain(path.join(setup.workspace, "businesses", "brand", "outputs", "_SUMMARY.md"));
+    // Every file the brand delivered is named with its full path and size, the summary first.
+    const delivered = instruction.slice(instruction.indexOf("What it delivered, on disk:"));
+    expect(delivered).toContain(`\`${path.join(setup.workspace, "businesses", "brand", "outputs", "_SUMMARY.md")}\` (`);
+    expect(delivered).toContain(`\`${path.join(setup.workspace, "businesses", "brand", "outputs", "dispatch-capture.json")}\` (`);
+    expect(delivered.indexOf("_SUMMARY.md")).toBeLessThan(delivered.indexOf("dispatch-capture.json"));
+  }, spawnBudgetMs(4));
+
   test("--detach runs the plan as a job of its own, returns its id at once, refuses a second start while it runs, and each part is a job", async () => {
     const setup = fixture();
     const started = nrv(setup, ["run", setup.planFile, "--detach", "--json"], { FAKE_DISPATCH_SLEEP_MS: "300" });

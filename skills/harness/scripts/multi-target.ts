@@ -64,6 +64,7 @@ import { coordinateMultiTargetPlan, retryMultiTargetSnapshot, type MultiTargetCo
 import { createRunKernelMultiTargetPorts, type RunKernelMultiTargetPorts } from "../lib/gauntlet/run-kernel-multi-target-ports.ts";
 import { createDispatchMultiTargetAdapters, type MultiTargetNodeOptions } from "../lib/gauntlet/multi-target-dispatch-adapters.ts";
 import { machineRoom } from "../lib/machine-room.ts";
+import { isWorkPlan, workPlanToPlan } from "../lib/work-plan.ts";
 import { adoptJob, startDetachedJob } from "../lib/job-launch.ts";
 import { listJobs, openJobStore, refreshJob } from "../../_shared/lib/job-store.ts";
 import { projectMultiTargetRun } from "../lib/gauntlet/multi-target-projection.ts";
@@ -193,6 +194,13 @@ export function loadPlanFile(file: string): { loaded: LoadedPlan | null; issues:
     raw = JSON.parse(fs.readFileSync(file, "utf8"));
   } catch (error) {
     return { loaded: null, issues: [{ path: "/", message: `cannot read plan file: ${(error as Error).message}` }] };
+  }
+  // The plain shape (parts, who does each, what each waits for) becomes the engine's plan first.
+  if (isWorkPlan(raw)) {
+    const dir = path.dirname(path.resolve(file));
+    const converted = workPlanToPlan(raw, (briefFile) => fs.readFileSync(path.resolve(dir, briefFile), "utf8"));
+    if (!converted.plan) return { loaded: null, issues: converted.issues };
+    raw = converted.plan;
   }
   const validated = validatePlanFile(raw);
   if (!validated.plan) return { loaded: null, issues: validated.issues };
