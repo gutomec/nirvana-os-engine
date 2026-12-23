@@ -51,6 +51,8 @@ describe("a work plan in the plain shape", () => {
     const written = "## Request\nThe café.\n\n## Your part\nThe brand.\n\n## Done when\n- A logo. (blocking)\n";
     const { plan } = workPlanToPlan({ request: "The café.", parts: [{ id: "brand", business: "brandcraft", brief: written }] }, noFiles);
     expect(plan!.briefs.brand).toBe(written);
+    const slim = "Goal: the café's brand, for its first customers.\nRequest: /p/.nirvana/requests/request-1.md\nDecisions:\n- None.\nInputs: none\nDeliver: logo.svg\nDone when:\n- A logo. (blocking)\nSession: new\n";
+    expect(workPlanToPlan({ request: "The café.", parts: [{ id: "brand", business: "brandcraft", brief: slim }] }, noFiles).plan!.briefs.brand).toBe(slim);
   });
 
   test("every problem is reported at once, each where it is", () => {

@@ -143,7 +143,7 @@ exactly one of `business`, `squad` or `agent`, its brief inline or in a file
 beside the plan, the ids it waits for under `after`, and optionally its own
 runtime, model, skills, intake, ask_person and safe. A plain brief becomes the
 part of a six-section brief carrying the whole request; a brief with sections
-of its own goes as written. Every problem (an unknown id, a part waiting for
+of its own (`## ` sections, or the slim template's Goal and Done when) goes as written. Every problem (an unknown id, a part waiting for
 itself, a circle of parts waiting for each other, two names for who does it)
 is reported at once, with the part it is in, before anything runs.
 

@@ -79,9 +79,14 @@ export function workName(raw: unknown): string | undefined {
 const who = (part: WorkPlanPart): string =>
   part.business ? `business ${part.business}` : part.squad ? `squad ${part.squad}` : `agent-x as ${typeof part.agent === "string" ? part.agent : part.id}`;
 
-/** A brief with sections of its own goes as written; plain words become the part of a six-section brief. */
+/** A brief written in a template: three or more `## ` sections, or the slim template's labels (Goal, Done when). */
+export function isWrittenBrief(text: string): boolean {
+  return (text.match(/^## \S/gm) ?? []).length >= 3 || (/^goal\s*:/im.test(text) && /^done when\s*:/im.test(text));
+}
+
+/** A brief written in a template goes as written; plain words become the part of a six-section brief. */
 export function partBriefOf(plan: WorkPlan, part: WorkPlanPart, text: string): string {
-  if ((text.match(/^## \S/gm) ?? []).length >= 3) return text.trim() + "\n";
+  if (isWrittenBrief(text)) return text.trim() + "\n";
   const after = part.after ?? [];
   const others = plan.parts.filter((other) => other !== part).map((other) => {
     const first = (other.brief ?? "").split("\n").map((line) => line.trim()).find(Boolean) ?? "its part of the request";
