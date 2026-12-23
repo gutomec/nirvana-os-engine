@@ -97,7 +97,7 @@ function fixture(projectId = "proj-multi") {
     fake: writeFakeDispatch(root),
     spawnLog: path.join(root, "spawns.log"),
     kernel: path.join(projectRoot, ".nirvana", "run-kernel.sqlite"),
-    workspace: path.join(projectRoot, ".nirvana", "outputs", projectId),
+    workspace: path.join(projectRoot, "outputs", projectId),
   };
 }
 type Fixture = ReturnType<typeof fixture>;
@@ -204,7 +204,7 @@ describe("nrv multi-target plan", () => {
   test("--project overrides the plan's id; without it the file name is the trace id", () => {
     const setup = fixture();
     expect(nrv(setup, ["plan", setup.planFile, "--project", "proj-other"]).stdout).toContain("Multi-target plan: proj-other");
-    expect(fs.existsSync(path.join(setup.projectRoot, ".nirvana", "outputs", "proj-other", "manifest.json"))).toBeTrue();
+    expect(fs.existsSync(path.join(setup.projectRoot, "outputs", "proj-other", "manifest.json"))).toBeTrue();
     fs.writeFileSync(setup.planFile, JSON.stringify({ ...PLAN, projectId: "proj-declared" }));
     expect(nrv(setup, ["plan", setup.planFile]).stdout).toContain("Multi-target plan: proj-declared");
   }, spawnBudgetMs(2));
@@ -275,6 +275,10 @@ describe("nrv multi-target run", () => {
     try {
       const waited = await waitJob(db, jobId, 60_000, { pollMs: 100 });
       expect(waited.job).toMatchObject({ status: "finished", exit_code: 0, project: setup.projectId, state: "delivered", outputs_dir: setup.workspace });
+      // The plan's job says what the whole cost, as its account does.
+      const account = JSON.parse(fs.readFileSync(path.join(setup.workspace, "_STATUS.json"), "utf8"));
+      expect(typeof account.cost_usd).toBe("number");
+      expect(waited.job!.cost_usd).toBe(account.cost_usd);
       const parts = listJobs(db, { limit: 50 }).filter((job) => job.command[0] === "dispatch");
       expect(parts.map((job) => job.project).sort()).toEqual(["business-a", "business-b", "final-output", "squad-c"].map((node) => `${setup.projectId}-${node}`));
       expect(parts.every((job) => job.status === "finished" && job.exit_code === 0 && job.command.includes("--part-of"))).toBeTrue();

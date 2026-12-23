@@ -82,8 +82,16 @@ export function adoptJob(command: string[], outputs: () => string | null, runDir
     process.on("exit", (code) => {
       const dir = outputs();
       let state: string | null = null;
-      if (dir) { try { state = JSON.parse(fs.readFileSync(path.join(dir, "_STATUS.json"), "utf8"))?.state ?? null; } catch { /* no status file */ } }
-      try { finishJob(db, id, { exit_code: code ?? 0, state: state ?? stateFromExit(code ?? 0), outputs_dir: dir }); } catch { /* the job then reads as lost */ }
+      // A status file that says what the work cost (a plan's account of the whole does) gives the job its cost.
+      let cost: number | null = null;
+      if (dir) {
+        try {
+          const status = JSON.parse(fs.readFileSync(path.join(dir, "_STATUS.json"), "utf8"));
+          state = status?.state ?? null;
+          cost = typeof status?.cost_usd === "number" ? status.cost_usd : null;
+        } catch { /* no status file */ }
+      }
+      try { finishJob(db, id, { exit_code: code ?? 0, state: state ?? stateFromExit(code ?? 0), outputs_dir: dir, cost_usd: cost }); } catch { /* the job then reads as lost */ }
     });
   } catch { /* no job store: the work runs, unrecorded */ }
   return id;
