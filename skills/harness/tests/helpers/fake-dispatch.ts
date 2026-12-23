@@ -16,6 +16,8 @@
 //   FAKE_DISPATCH_COST_USD         cost_usd of the audit event (0 = no event)
 //   FAKE_DISPATCH_EXIT_CODE        exit code for every node (default 0)
 //   FAKE_DISPATCH_EXIT_CODE_FOR    "<nodeId>=<code>[,...]" exit code per node
+//   FAKE_DISPATCH_QUOTA_RESET_AT   with exit 75, the reset time the node's
+//                                  _STATUS.json names, as a spent quota leaves it
 //   FAKE_DISPATCH_KILL_PARENT_FOR  "<nodeId>": SIGKILL the parent process, then
 //                                  carry on to the end, simulating the engine
 //                                  crashing while that node is running
@@ -104,6 +106,9 @@ if ((process.env.FAKE_DISPATCH_SCORECARD || process.env.FAKE_DISPATCH_SCORECARD_
 fs.writeFileSync(path.join(outputsRoot, "_SUMMARY.md"), "# Summary\n\n" + nodeId + "\n");
 const perNode = (process.env.FAKE_DISPATCH_EXIT_CODE_FOR ?? "").split(",").map((item) => item.split("=")).find(([id]) => id === nodeId);
 const code = Number(perNode?.[1] ?? process.env.FAKE_DISPATCH_EXIT_CODE ?? 0);
+if (code === 75 && process.env.FAKE_DISPATCH_QUOTA_RESET_AT) {
+  fs.writeFileSync(path.join(outputsRoot, "_STATUS.json"), JSON.stringify({ state: "quota_wait", exit_code: 75, quota_reset_at: process.env.FAKE_DISPATCH_QUOTA_RESET_AT, quota_step: "worker" }));
+}
 if (code !== 0) console.error("fake dispatch stopped with exit " + code);
 process.exit(code);
 `;

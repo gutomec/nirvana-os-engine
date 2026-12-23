@@ -806,23 +806,38 @@ export function writePlanAccount(ws: string, args: { projectId: string; runId: s
     const file = path.join(part.outputs, "_SUMMARY.md");
     return fs.existsSync(file) ? file : null;
   };
+  // A part that stopped on a spent quota says when it resets in its own account: the plan can go on after the latest.
+  const quotaOf = (part: PlanPartStatus): string | null => {
+    if (part.state !== "failed") return null;
+    try {
+      const status = JSON.parse(fs.readFileSync(path.join(part.outputs, "_STATUS.json"), "utf8")) as { state?: unknown; quota_reset_at?: unknown };
+      return status.state === "quota_wait" && typeof status.quota_reset_at === "string" && Number.isFinite(Date.parse(status.quota_reset_at)) ? status.quota_reset_at : null;
+    } catch { return null; }
+  };
+  const resets = state === "failed" ? args.parts.map(quotaOf).filter((at): at is string => at !== null) : [];
+  const quotaResetAt = resets.length ? resets.reduce((latest, at) => (Date.parse(at) > Date.parse(latest) ? at : latest)) : null;
+  // A plan stopped at its cost limit is not taken up on its own, whatever quota a part met.
+  const stop = args.snapshot.costLimitReachedUsd !== undefined
+    ? { stop_reason: "cost_limit", cost_limit_usd: args.snapshot.costLimitReachedUsd }
+    : quotaResetAt ? { stop_reason: "quota", quota_reset_at: quotaResetAt } : {};
   try {
     fs.writeFileSync(path.join(ws, "_STATUS.json"), JSON.stringify({
       state, work: args.projectId, run_id: args.runId, cost_usd: args.snapshot.reportedCostUsd, judged: args.judged,
       reason: args.snapshot.terminalReason ?? null,
-      ...(args.snapshot.costLimitReachedUsd !== undefined ? { stop_reason: "cost_limit", cost_limit_usd: args.snapshot.costLimitReachedUsd } : {}),
-      parts: args.parts.map((part) => ({ id: part.id, kind: part.kind, slug: part.slug, after: part.after, state: part.state, reason: part.reason, outputs: part.outputs, summary: summaryOf(part) })),
+      ...stop,
+      parts: args.parts.map((part) => ({ id: part.id, kind: part.kind, slug: part.slug, after: part.after, state: part.state, reason: quotaOf(part) ? `stopped on a spent quota, which resets at ${quotaOf(part)}` : part.reason, outputs: part.outputs, summary: summaryOf(part) })),
     }, null, 2) + "\n", "utf8");
     const who = (part: PlanPartStatus) => (part.slug ? `${part.kind} ${part.slug}` : part.kind === "agent-x" ? "agent-x" : part.kind);
     const lines = [
       `# ${args.projectId}`, "",
-      `${state === "delivered" ? "Delivered" : state === "withheld" ? "Withheld" : state === "cancelled" ? "Cancelled" : "Not delivered"}: ${delivered} of ${args.parts.length} parts delivered${args.judged ? ", then judged as a whole" : ""}.${args.snapshot.terminalReason ? ` ${args.snapshot.terminalReason}` : ""}`, "",
+      `${state === "delivered" ? "Delivered" : state === "withheld" ? "Withheld" : state === "cancelled" ? "Cancelled" : "Not delivered"}: ${delivered} of ${args.parts.length} parts delivered${args.judged ? ", then judged as a whole" : ""}.${args.snapshot.terminalReason ? ` ${args.snapshot.terminalReason}` : ""}`,
+      ...("stop_reason" in stop && stop.stop_reason === "quota" ? ["", `A part stopped on a spent quota. The plan can go on with --retry-failed after ${quotaResetAt}.`] : []), "",
       "## Parts", "",
       ...args.parts.flatMap((part) => {
         const summary = summaryOf(part);
         const head = (summary ? fs.readFileSync(summary, "utf8") : "").split("\n").map((line) => line.trim()).filter((line) => line && !line.startsWith("#")).slice(0, 3);
         return [
-          `- **${part.id}** (${who(part)}${part.after.length ? `, after ${part.after.join(", ")}` : ""}): ${part.state}${part.reason ? ` (${part.reason})` : ""}. Delivery: \`${part.outputs}\``,
+          `- **${part.id}** (${who(part)}${part.after.length ? `, after ${part.after.join(", ")}` : ""}): ${part.state}${quotaOf(part) ? ` (stopped on a spent quota, which resets at ${quotaOf(part)})` : part.reason ? ` (${part.reason})` : ""}. Delivery: \`${part.outputs}\``,
           ...head.map((line) => `  > ${line.length > 200 ? line.slice(0, 197) + "..." : line}`),
         ];
       }), "",

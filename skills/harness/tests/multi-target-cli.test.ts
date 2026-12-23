@@ -306,6 +306,32 @@ describe("nrv multi-target run", () => {
     expect(after.stop_reason).toBeUndefined();
   }, spawnBudgetMs(6));
 
+  test("a part stopped on a spent quota: the plan's account says so with the latest reset, so whoever follows it can go on after it", () => {
+    const setup = fixture("cafe-quota");
+    fs.writeFileSync(setup.planFile, JSON.stringify({
+      request: "Launch my café: a brand and a page.",
+      parts: [
+        { id: "brand", business: "brandcraft", brief: "Draw the brand." },
+        { id: "page", squad: "web-squad", brief: "Build the landing page.", after: ["brand"] },
+      ],
+    }));
+    const reset = "2026-12-24T03:00:00.000Z";
+    const r = nrv(setup, ["run", setup.planFile], { FAKE_DISPATCH_EXIT_CODE_FOR: "brandcraft=75", FAKE_DISPATCH_QUOTA_RESET_AT: reset });
+    expect(r.status).toBe(1);
+    const account = JSON.parse(fs.readFileSync(path.join(setup.workspace, "_STATUS.json"), "utf8"));
+    expect(account).toMatchObject({ state: "failed", stop_reason: "quota", quota_reset_at: reset });
+    expect(account.parts.find((part: { id: string }) => part.id === "brand").reason).toBe(`stopped on a spent quota, which resets at ${reset}`);
+    expect(fs.readFileSync(path.join(setup.workspace, "_SUMMARY.md"), "utf8")).toContain(`The plan can go on with --retry-failed after ${reset}.`);
+
+    // A failure that is no quota names none.
+    const other = fixture("cafe-broken");
+    fs.writeFileSync(other.planFile, fs.readFileSync(setup.planFile));
+    expect(nrv(other, ["run", other.planFile], { FAKE_DISPATCH_EXIT_CODE_FOR: "brandcraft=1" }).status).toBe(1);
+    const broken = JSON.parse(fs.readFileSync(path.join(other.workspace, "_STATUS.json"), "utf8"));
+    expect(broken.state).toBe("failed");
+    expect(broken.stop_reason).toBeUndefined();
+  }, spawnBudgetMs(4));
+
   test("--detach runs the plan as a job of its own, returns its id at once, refuses a second start while it runs, and each part is a job", async () => {
     const setup = fixture();
     const started = nrv(setup, ["run", setup.planFile, "--detach", "--json"], { FAKE_DISPATCH_SLEEP_MS: "300" });

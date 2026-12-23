@@ -157,7 +157,10 @@ that look off). A plan may have a cost limit (`max_cost_usd` in the plan,
 `--max-cost <usd>`, or `multi_target.max_cost_usd`): once what its parts cost
 reaches it, no other part starts, the plan ends withheld with
 `stop_reason: "cost_limit"` in `_STATUS.json`, and `--retry-failed` (with a
-higher `--max-cost` when the person agrees) goes on with what did not start. Each part is a job of its own named
+higher `--max-cost` when the person agrees) goes on with what did not start.
+A part that stopped on a spent quota makes the plan fail with
+`stop_reason: "quota"` and `quota_reset_at` in `_STATUS.json`: go on with
+`--retry-failed` after that time. Each part is a job of its own named
 `<project>-<part>` (`nrv job list`, `nrv job cancel`, `nrv revise`), with
 `--part-of <project>`; it goes on if the plan's process ends, and a resumed
 plan waits on that job instead of starting it again. `run --detach` runs the
