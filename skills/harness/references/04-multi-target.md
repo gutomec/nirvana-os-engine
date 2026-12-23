@@ -152,7 +152,8 @@ delivered; a part whose dependency failed is skipped at once, with the part
 that blocked it, while the others go on. At most `multi_target.max_parallel`
 parts run at once (3), and past the first one more starts only while the
 computer has room (`lib/machine-room.ts`: 20% of memory free and a load under
-2 per core; it says why it waits). Each part is a job of its own named
+2 per core; it says why it waits; `multi_target.machine_check: false` turns
+that look off). Each part is a job of its own named
 `<project>-<part>` (`nrv job list`, `nrv job cancel`, `nrv revise`), with
 `--part-of <project>`; it goes on if the plan's process ends, and a resumed
 plan waits on that job instead of starting it again. `run --detach` runs the

@@ -623,6 +623,7 @@ async function commandRun(file: string, argv: string[]): Promise<number> {
     try {
       // Parts that wait for nothing go out together, a few at a time, and one more only while the computer has room.
       const maxParallel = Number(resolveSetting("multi_target.max_parallel").value) || 3;
+      const machineCheck = resolveSetting("multi_target.machine_check").value !== false;
       let heldFor: string | null = null;
       const capacity = {
         canStart(running: number): boolean {
@@ -636,7 +637,7 @@ async function commandRun(file: string, argv: string[]): Promise<number> {
           return room.room;
         },
       };
-      snapshot = await coordinateMultiTargetPlan({ plan: loaded.compiled, reservation: loaded.reservation, maxParallel, ports: { ...ports, journal, capacity } });
+      snapshot = await coordinateMultiTargetPlan({ plan: loaded.compiled, reservation: loaded.reservation, maxParallel, ports: { ...ports, journal, ...(machineCheck ? { capacity } : {}) } });
     } catch (error) {
       const message = (error as Error).message;
       emit("x_multi_target_terminal", { run_id: runId, state: "error", error: message, exit: EXIT.failed });

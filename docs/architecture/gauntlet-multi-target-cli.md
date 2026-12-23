@@ -119,7 +119,7 @@ Does everything `plan` does and then:
 
 `--detach` runs the same command as a job (`startDetachedJob`, command `multi-target run <file> …`, project `<projectId>`) and prints its id at once (`--json`: `{ job_id, project_id, log_file }`); `nrv job wait <id>` waits for it and exits as `run` would. A second `--detach` of the same plan while its job runs is refused with exit 4, naming that job. The plan's job records its own end, and each node is a job of its own beside it.
 
-Parts run at most `multi_target.max_parallel` at once (3 by default, `NIRVANA_MULTI_TARGET_MAX_PARALLEL`), and past the first one more starts only while `lib/machine-room.ts` finds room; while it holds, `run` prints why and emits `x_multi_target_held` once per reason.
+Parts run at most `multi_target.max_parallel` at once (3 by default, `NIRVANA_MULTI_TARGET_MAX_PARALLEL`), and past the first one more starts only while `lib/machine-room.ts` finds room; while it holds, `run` prints why and emits `x_multi_target_held` once per reason. `multi_target.machine_check: false` (`NIRVANA_MULTI_TARGET_MACHINE_CHECK=0`) leaves the computer out of it: only `max_parallel` limits the parts.
 
 The `run` summary shows the reported cost per node; a node that ran without leaving a cost event in the audit shows `cost not observed`, and the footer lists those nodes. Their real cost is unknown, not zero: the Gauntlet budget guard was blind for that node. A `run` that ends `failed` or `withheld` prints the resume command.
 

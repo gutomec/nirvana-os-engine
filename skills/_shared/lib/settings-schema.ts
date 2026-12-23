@@ -195,6 +195,9 @@ export const SETTINGS = {
   "multi_target.max_parallel": numberSetting("multi_target.max_parallel",
     "Parts of one plan that may run at the same time, when none waits for another. One more starts only while the computer has room for it.",
     { default: 3, type: z.number().int().min(1), env: "NIRVANA_MULTI_TARGET_MAX_PARALLEL", expects: "integer >= 1" }),
+  "multi_target.machine_check": booleanSetting("multi_target.machine_check",
+    "Whether a plan looks at the computer's free memory and load before it starts one more part beside those at work (false = only multi_target.max_parallel limits them).",
+    { default: true, env: "NIRVANA_MULTI_TARGET_MACHINE_CHECK" }),
 
   "gauntlet.default_mode": enumSetting("gauntlet.default_mode",
     "Execution mode when the dispatch gets no --execution-mode.",
