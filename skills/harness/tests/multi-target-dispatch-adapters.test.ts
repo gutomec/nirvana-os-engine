@@ -5,7 +5,7 @@ import { isAbsolute, join } from "node:path";
 import type { DependencyGraph } from "../../_shared/lib/dependency-graph.ts";
 import { reserveAggregateGauntletBudget } from "../lib/gauntlet/aggregate-budget.ts";
 import { coordinateMultiTargetPlan, type MultiTargetAdapterInput } from "../lib/gauntlet/multi-target-coordinator.ts";
-import { costMatcher, createDispatchMultiTargetAdapters, MULTI_TARGET_RESULT_MARKER, nodeRunId, type DispatchSpawn } from "../lib/gauntlet/multi-target-dispatch-adapters.ts";
+import { costMatcher, createDispatchMultiTargetAdapters, MULTI_TARGET_INSTRUCTION_FILE, MULTI_TARGET_RESULT_MARKER, nodeRunId, type DispatchSpawn, type MultiTargetNodeOptions } from "../lib/gauntlet/multi-target-dispatch-adapters.ts";
 import { createRunKernelMultiTargetPorts } from "../lib/gauntlet/run-kernel-multi-target-ports.ts";
 import { compileMultiTargetGauntletPolicy, type CompiledMultiTargetPlan } from "../lib/plan-compiler.ts";
 import { createRun, listEvents } from "../lib/run-kernel/store.ts";
@@ -61,7 +61,7 @@ function fixture() {
 
 type Fixture = ReturnType<typeof fixture>;
 
-function adapters(setup: Fixture, plan: CompiledMultiTargetPlan, env: Record<string, string> = {}, extra: { runtime?: string; budgetUsd?: Record<string, number> } = {}) {
+function adapters(setup: Fixture, plan: CompiledMultiTargetPlan, env: Record<string, string> = {}, extra: { runtime?: string; budgetUsd?: Record<string, number>; nodeOptions?: Record<string, MultiTargetNodeOptions> } = {}) {
   return createDispatchMultiTargetAdapters({
     projectRoot: setup.projectRoot, projectId: setup.projectId, plan,
     nodeBriefs: {
@@ -104,6 +104,27 @@ function spawnCount(setup: Fixture): number {
 }
 
 describe("multi-target dispatch adapters", () => {
+  test("a part's own options reach its dispatch: who does it, runtime, model, skills, intake, questions and safe mode", async () => {
+    const setup = fixture();
+    const { plan } = compile();
+    const result = await adapters(setup, plan, {}, {
+      runtime: "codex",
+      nodeOptions: { "business-a": { slug: "acme-studio", runtime: "claude-code", model: "opus", skills: ["pdf", "brand-voice"], skillsMode: "declared", intake: { audience: "teachers" }, askPerson: true, safe: true } },
+    }).standard.run(nodeInput(plan, "business-a"));
+    expect(result.state).toBe("delivered");
+    const captured = capture(setup, "businesses/business-a/outputs/");
+    expect(flag(captured, "--business")).toBe("acme-studio");
+    expect(flag(captured, "--runtime")).toBe("claude-code");
+    expect(flag(captured, "--model")).toBe("opus");
+    expect(captured.argv.filter((_, index) => captured.argv[index - 1] === "--skill")).toEqual(["pdf", "brand-voice"]);
+    expect(captured.argv).toContain("--skills=declared");
+    expect(flag(captured, "--intake")).toBe("audience=teachers");
+    expect(captured.argv).toContain("--ask-person");
+    expect(captured.argv).toContain("--safe");
+    const instruction = readFileSync(join(setup.workspaceRoot, "businesses", "business-a", MULTI_TARGET_INSTRUCTION_FILE), "utf8");
+    expect(instruction).toContain("You are **acme-studio**");
+  }, spawnBudgetMs(1));
+
   test("standard business selects the slug explicitly with --business, exec, project and an absolute outputs root", async () => {
     const setup = fixture();
     const { plan } = compile();

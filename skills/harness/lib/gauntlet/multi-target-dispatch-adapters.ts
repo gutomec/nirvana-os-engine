@@ -65,12 +65,27 @@ export interface DispatchSpawnResult {
 
 export type DispatchSpawn = (request: DispatchSpawnRequest) => Promise<DispatchSpawnResult>;
 
+/** What one part of a plan asks of its dispatch beyond its brief: from the node's `payload` in the plan file. */
+export interface MultiTargetNodeOptions {
+  /** The business or squad that does the part, when the part's id is not its slug: one business may do several parts. */
+  slug?: string;
+  runtime?: string;
+  model?: string;
+  skills?: string[];
+  skillsMode?: "auto" | "fill" | "declared" | "off";
+  intake?: Record<string, string>;
+  /** The worker may ask the person (`--ask-person`): the caller follows the part and passes the answers. */
+  askPerson?: boolean;
+  safe?: boolean;
+}
+
 export interface DispatchMultiTargetAdaptersInput {
   projectRoot: string;
   projectId: string;
   workspaceRoot?: string;
   plan: CompiledMultiTargetPlan;
   nodeBriefs: Record<string, string>;
+  nodeOptions?: Record<string, MultiTargetNodeOptions>;
   runtime?: string;
   dispatchScriptPath?: string;
   env?: Record<string, string>;
@@ -290,7 +305,12 @@ export function createDispatchMultiTargetAdapters(input: DispatchMultiTargetAdap
     return resolved;
   };
 
-  const run = async (adapterInput: MultiTargetAdapterInput): Promise<MultiTargetAdapterResult> => {
+  const run = async (planned: MultiTargetAdapterInput): Promise<MultiTargetAdapterResult> => {
+    const options = input.nodeOptions?.[planned.nodeId] ?? {};
+    // The part's id names it in the plan; who does it is its slug, when the plan gave one.
+    const adapterInput: MultiTargetAdapterInput = options.slug && (planned.target.kind === "business" || planned.target.kind === "squad")
+      ? { ...planned, target: { ...planned.target, id: options.slug } }
+      : planned;
     const phase = phases.get(adapterInput.nodeId);
     if (!phase) return failed(`no manifest phase for node ${adapterInput.nodeId}`);
     const outputsDir = resolveWorkspacePath(adapterInput.outputPath);
@@ -340,7 +360,14 @@ Read ${instructionFile} before producing anything: it names the upstream summari
       "--run-id", nodeRunId(input.projectId, adapterInput.nodeId, adapterInput.attempt), "--outputs-root", outputsDir,
       // One plan is one work: its nodes are judged together, at the end (multi-target.ts).
       "--part-of", input.projectId);
-    if (input.runtime) command.push("--runtime", input.runtime);
+    const runtime = options.runtime ?? input.runtime;
+    if (runtime) command.push("--runtime", runtime);
+    if (options.model) command.push("--model", options.model);
+    for (const skill of options.skills ?? []) command.push("--skill", skill);
+    if (options.skillsMode) command.push(`--skills=${options.skillsMode}`);
+    for (const [name, value] of Object.entries(options.intake ?? {})) if (value.trim()) command.push("--intake", `${name}=${value.trim()}`);
+    if (options.askPerson) command.push("--ask-person");
+    if (options.safe) command.push("--safe");
     const budgets = [adapterInput.mode === "gauntlet" ? adapterInput.grantedCostUsd : NaN, input.budgetUsd?.[adapterInput.nodeId] ?? NaN]
       .filter((value) => Number.isFinite(value) && value > 0);
     if (budgets.length) command.push("--max-budget", String(Math.min(...budgets)));

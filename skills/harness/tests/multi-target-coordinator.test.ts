@@ -364,3 +364,123 @@ describe("multi-target wave coordinator with agent nodes", () => {
     ]);
   });
 });
+
+describe("multi-target coordinator: each node starts when what it needs is ready", () => {
+  // a and b wait for nothing; c needs a only; d needs b only.
+  const fanGraph: DependencyGraph = {
+    nodes: [
+      { id: "brief-main", type: "brief" },
+      { id: "part-a", type: "company" },
+      { id: "part-b", type: "company" },
+      { id: "part-c", type: "company" },
+      { id: "part-d", type: "squad" },
+    ],
+    edges: [
+      { id: "brief-part-a", source: "brief-main", target: "part-a", type: "briefs" },
+      { id: "brief-part-b", source: "brief-main", target: "part-b", type: "briefs" },
+      { id: "part-c-after-a", source: "part-c", target: "part-a", type: "depends_on" },
+      { id: "part-d-after-b", source: "part-d", target: "part-b", type: "depends_on" },
+    ],
+  };
+  const compileFan = () => {
+    const compiled = compileMultiTargetGauntletPolicy(fanGraph);
+    expect(compiled.issues).toEqual([]);
+    return { plan: compiled.plan!, reservation: null };
+  };
+  const deferred = () => {
+    let resolve!: () => void;
+    const promise = new Promise<void>((r) => { resolve = r; });
+    return { promise, resolve };
+  };
+
+  test("a node whose dependency ended starts while an unrelated node of the earlier wave still runs", async () => {
+    const setup = compileFan();
+    const bDone = deferred();
+    const cStarted = deferred();
+    const order: string[] = [];
+    const run = async (input: MultiTargetAdapterInput) => {
+      order.push(`start:${input.nodeId}`);
+      if (input.nodeId === "part-b") await bDone.promise;
+      if (input.nodeId === "part-c") cStarted.resolve();
+      order.push(`end:${input.nodeId}`);
+      return { state: "delivered" as const, reportedCostUsd: 0 };
+    };
+    const finished = coordinateMultiTargetPlan({ ...setup, ports: ports(run) });
+    await cStarted.promise;
+    expect(order).not.toContain("end:part-b");
+    bDone.resolve();
+    const snapshot = await finished;
+    expect(snapshot.state).toBe("delivered");
+    expect(order.indexOf("start:part-c")).toBeLessThan(order.indexOf("end:part-b"));
+    expect(order.indexOf("start:part-d")).toBeGreaterThan(order.indexOf("end:part-b"));
+  });
+
+  test("never more than maxParallel at once, and every node still delivered", async () => {
+    const wide: DependencyGraph = {
+      nodes: [{ id: "brief-main", type: "brief" }, ...["part-1", "part-2", "part-3", "part-4", "part-5"].map((id) => ({ id, type: "company" as const }))],
+      edges: ["part-1", "part-2", "part-3", "part-4", "part-5"].map((id) => ({ id: `brief-${id}`, source: "brief-main", target: id, type: "briefs" })),
+    };
+    const compiled = compileMultiTargetGauntletPolicy(wide);
+    let active = 0;
+    let most = 0;
+    const snapshot = await coordinateMultiTargetPlan({
+      plan: compiled.plan!, reservation: null, maxParallel: 2,
+      ports: ports(async () => {
+        active++;
+        most = Math.max(most, active);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        active--;
+        return { state: "delivered", reportedCostUsd: 0 };
+      }),
+    });
+    expect(most).toBe(2);
+    expect(snapshot.nodes.filter((node) => node.targetKind === "business").every((node) => node.state === "delivered")).toBe(true);
+  });
+
+  test("while the computer has no room one node runs at a time, and the rest wait instead of failing", async () => {
+    const setup = compileFan();
+    let active = 0;
+    let most = 0;
+    const asked: number[] = [];
+    const snapshot = await coordinateMultiTargetPlan({
+      ...setup,
+      ports: {
+        ...ports(async () => {
+          active++;
+          most = Math.max(most, active);
+          await new Promise((resolve) => setTimeout(resolve, 5));
+          active--;
+          return { state: "delivered", reportedCostUsd: 0 };
+        }),
+        capacity: { canStart: (runningNow) => { asked.push(runningNow); return false; }, recheckMs: 2 },
+      },
+    });
+    expect(most).toBe(1);
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.every((count) => count >= 1)).toBe(true);
+    expect(snapshot.state).toBe("delivered");
+  });
+
+  test("a failed node blocks only what depends on it, at once, and names itself as the cause", async () => {
+    const setup = compileFan();
+    const bDone = deferred();
+    const called: string[] = [];
+    const finished = coordinateMultiTargetPlan({
+      ...setup,
+      ports: ports(async (input) => {
+        called.push(input.nodeId);
+        if (input.nodeId === "part-a") return { state: "failed", reportedCostUsd: 0, reason: "broke" };
+        if (input.nodeId === "part-b") await bDone.promise;
+        return { state: "delivered", reportedCostUsd: 0 };
+      }),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    bDone.resolve();
+    const snapshot = await finished;
+    expect(called).not.toContain("part-c");
+    expect(called).toContain("part-d");
+    expect(snapshot.nodes.find((node) => node.nodeId === "part-c")).toMatchObject({ state: "skipped", blockedBy: ["part-a"] });
+    expect(snapshot.nodes.find((node) => node.nodeId === "part-d")!.state).toBe("delivered");
+    expect(snapshot.state).toBe("failed");
+  });
+});

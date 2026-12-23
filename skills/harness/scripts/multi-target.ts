@@ -55,7 +55,8 @@ import { compileMultiTargetGauntletPolicy, type CompiledMultiTargetPlan, type Mu
 import { reserveAggregateGauntletBudget, type AggregateGauntletBudgetReservation } from "../lib/gauntlet/aggregate-budget.ts";
 import { coordinateMultiTargetPlan, retryMultiTargetSnapshot, type MultiTargetCoordinatorSnapshot, type MultiTargetNodeProjection } from "../lib/gauntlet/multi-target-coordinator.ts";
 import { createRunKernelMultiTargetPorts, type RunKernelMultiTargetPorts } from "../lib/gauntlet/run-kernel-multi-target-ports.ts";
-import { createDispatchMultiTargetAdapters } from "../lib/gauntlet/multi-target-dispatch-adapters.ts";
+import { createDispatchMultiTargetAdapters, type MultiTargetNodeOptions } from "../lib/gauntlet/multi-target-dispatch-adapters.ts";
+import { machineRoom } from "../lib/machine-room.ts";
 import { projectMultiTargetRun } from "../lib/gauntlet/multi-target-projection.ts";
 import { appendEvent, createRun, getRun, openKernel, transitionRun, type KernelHandle } from "../lib/run-kernel/store.ts";
 import { canonicalJson } from "../lib/run-kernel/canonical-json.ts";
@@ -96,6 +97,17 @@ const EdgeSchema = z.strictObject({
   type: z.string().min(1),
   meta: z.record(z.string(), z.unknown()).optional(),
 });
+// A node's payload may carry other keys (a composition's own); these are the ones a dispatch reads.
+const NodeOptionsSchema = z.object({
+  slug: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*(:[A-Za-z0-9._-]+)?$/, "a business or squad slug (a squad may add :<capability>)").optional(),
+  runtime: z.string().regex(/^[a-z0-9][a-z0-9-]*$/, "a runtime id, such as claude-code or codex").optional(),
+  model: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:\/\[\]-]*$/, "a model id").optional(),
+  skills: z.array(z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:@\/-]*$/, "a skill name of the catalog")).optional(),
+  skills_mode: z.enum(["auto", "fill", "declared", "off"]).optional(),
+  intake: z.record(z.string().regex(/^[A-Za-z0-9_-]+$/), z.string()).optional(),
+  ask_person: z.boolean().optional(),
+  safe: z.boolean().optional(),
+});
 const PlanFileSchema = z.strictObject({
   schemaVersion: z.literal(PLAN_SCHEMA_VERSION),
   projectId: z.string().min(1).optional(),
@@ -132,7 +144,27 @@ export function validatePlanFile(raw: unknown): { plan: MultiTargetPlanFile | nu
     }
   }
   for (const id of Object.keys(plan.budgetUsd ?? {})) if (!nodeIds.has(id)) issues.push({ path: `/budgetUsd/${id}`, message: "node not found in graph" });
+  plan.graph.nodes.forEach((node, index) => {
+    const parsed = NodeOptionsSchema.safeParse(node.payload ?? {});
+    if (!parsed.success) for (const issue of parsed.error.issues) issues.push({ path: `/graph/nodes/${index}/payload/${issue.path.join("/")}`, message: issue.message });
+  });
   return { plan: issues.length ? null : plan, issues };
+}
+
+/** What each part asks of its dispatch beyond its brief: who does it, on which runtime and model, with which skills. */
+export function nodeOptionsOf(plan: MultiTargetPlanFile): Record<string, MultiTargetNodeOptions> {
+  const options: Record<string, MultiTargetNodeOptions> = {};
+  for (const node of plan.graph.nodes) {
+    const parsed = NodeOptionsSchema.safeParse(node.payload ?? {});
+    if (!parsed.success) continue;
+    const { slug, runtime, model, skills, skills_mode: skillsMode, intake, ask_person: askPerson, safe } = parsed.data;
+    const picked: MultiTargetNodeOptions = {
+      ...(slug ? { slug } : {}), ...(runtime ? { runtime } : {}), ...(model ? { model } : {}), ...(skills?.length ? { skills } : {}),
+      ...(skillsMode ? { skillsMode } : {}), ...(intake && Object.keys(intake).length ? { intake } : {}), ...(askPerson ? { askPerson } : {}), ...(safe ? { safe } : {}),
+    };
+    if (Object.keys(picked).length) options[node.id] = picked;
+  }
+  return options;
 }
 
 export function compilePlanFile(plan: MultiTargetPlanFile): { loaded: LoadedPlan | null; issues: PlanIssue[] } {
@@ -487,7 +519,7 @@ async function commandRun(file: string, argv: string[]): Promise<number> {
     if (run.state === "prepared") run = transition(kernel, projectId, runId, "running", actor);
 
     const adapters = createDispatchMultiTargetAdapters({
-      projectRoot, projectId, plan: loaded.compiled, nodeBriefs: loaded.file.briefs, runtime,
+      projectRoot, projectId, plan: loaded.compiled, nodeBriefs: loaded.file.briefs, nodeOptions: nodeOptionsOf(loaded.file), runtime,
       dispatchScriptPath: process.env[DISPATCH_SCRIPT_ENV] || undefined, budgetUsd: loaded.file.budgetUsd,
     });
     const ports = createRunKernelMultiTargetPorts({ kernel, projectId, runId, ownerId: owner, actor, correlationId: runId, ...adapters });
@@ -528,7 +560,22 @@ async function commandRun(file: string, argv: string[]): Promise<number> {
 
     let snapshot: MultiTargetCoordinatorSnapshot;
     try {
-      snapshot = await coordinateMultiTargetPlan({ plan: loaded.compiled, reservation: loaded.reservation, ports: { ...ports, journal } });
+      // Parts that wait for nothing go out together, a few at a time, and one more only while the computer has room.
+      const maxParallel = Number(resolveSetting("multi_target.max_parallel").value) || 3;
+      let heldFor: string | null = null;
+      const capacity = {
+        canStart(running: number): boolean {
+          const room = machineRoom();
+          if (!room.room && room.reason !== heldFor) {
+            heldFor = room.reason ?? null;
+            emit("x_multi_target_held", { run_id: runId, running, reason: room.reason ?? null, free_percent: room.freePercent, load_per_core: room.loadPerCore });
+            if (!json) console.log(`  · waiting to start another part: ${room.reason} (${running} running)`);
+          }
+          if (room.room) heldFor = null;
+          return room.room;
+        },
+      };
+      snapshot = await coordinateMultiTargetPlan({ plan: loaded.compiled, reservation: loaded.reservation, maxParallel, ports: { ...ports, journal, capacity } });
     } catch (error) {
       const message = (error as Error).message;
       emit("x_multi_target_terminal", { run_id: runId, state: "error", error: message, exit: EXIT.failed });

@@ -189,6 +189,13 @@ export const SETTINGS = {
       toEnv: (enabled) => (enabled ? "0" : "1"),
     }),
 
+  // A plan's parts run side by side when none waits for another; each is a whole
+  // agent session, so the computer holds only a few at once (harness/lib/machine-room.ts
+  // holds one more back while memory or the processor is short).
+  "multi_target.max_parallel": numberSetting("multi_target.max_parallel",
+    "Parts of one plan that may run at the same time, when none waits for another. One more starts only while the computer has room for it.",
+    { default: 3, type: z.number().int().min(1), env: "NIRVANA_MULTI_TARGET_MAX_PARALLEL", expects: "integer >= 1" }),
+
   "gauntlet.default_mode": enumSetting("gauntlet.default_mode",
     "Execution mode when the dispatch gets no --execution-mode.",
     ["standard", "gauntlet", "auto"], { default: "standard", env: "NIRVANA_EXECUTION_MODE" }),

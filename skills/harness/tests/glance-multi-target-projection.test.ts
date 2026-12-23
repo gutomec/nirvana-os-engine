@@ -158,7 +158,9 @@ describe("Glance multi-target projection", () => {
 
     const events = listEvents(kernel, projectId).filter(event => event.runId === runId);
     const lastSnapshot = (events.filter(event => event.type === "multi_target.snapshot_saved").at(-1)!.payload as { snapshot: MultiTargetCoordinatorSnapshot }).snapshot;
-    expect(lastSnapshot.nodes.filter(node => node.nodeId.startsWith("business-")).map(node => node.state)).toEqual(["running", "running"]);
+    // Each node's end is saved as it comes: the first business's delivery is in the last snapshot,
+    // the second one's only in the events after it, which the projection replays.
+    expect(lastSnapshot.nodes.filter(node => node.nodeId.startsWith("business-")).map(node => node.state)).toEqual(["delivered", "running"]);
     expect(events.filter(event => event.type === "multi_target.node_delivered").length).toBe(2);
 
     const projected = projectMultiTargetRun(kernel, projectId, runId)!;
