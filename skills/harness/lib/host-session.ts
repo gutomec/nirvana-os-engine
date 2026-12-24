@@ -10,13 +10,20 @@
 // container is left running and a person did not open it themselves (macOS
 // names the app that opened it: the Dock, the Finder, a launcher).
 //
+// The temporary folders WeasyPrint makes for the fonts of each PDF it renders go
+// then too: it never removes them, and on 2026-12-24 136 of them (194 MB) were
+// left in the temporary folder by the runs of two days. So do the browser builds
+// of Playwright no installation needs any more (playwright-builds.ts).
+//
 // Best effort: it never throws, never fails a run, and every command it runs has
 // a deadline. The session lives in ~/.nirvana/state/host-session.json.
 
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
-import { nirvanaHome } from "../../_shared/lib/deps-home.ts";
+import { depsCache, nirvanaHome } from "../../_shared/lib/deps-home.ts";
+import { pruneBrowserBuilds } from "../../_shared/lib/playwright-builds.ts";
 import { withLock } from "../../_shared/lib/file-lock.ts";
 import { pidAlive } from "./run-ledger.ts";
 
@@ -38,6 +45,10 @@ export interface Released {
   quitDocker: boolean;
   /** Why Docker Desktop was left open, when it was opened during the session. */
   keptDocker?: string;
+  /** The temporary folders WeasyPrint left during the session, removed: how many, and their bytes. */
+  removedTemp?: { count: number; bytes: number };
+  /** The browser builds of Playwright no installation needs, removed from the engine's cache. */
+  removedBrowsers?: { removed: string[]; bytes: number };
 }
 
 export interface Command { status: number | null; stdout: string }
@@ -49,6 +60,10 @@ export interface HostDeps {
   now: () => number;
   alive: (pid: number) => boolean;
   file: string;
+  /** The temporary folder the runs' programs write in. */
+  tmp: string;
+  /** The engine's cache of Playwright's browsers. */
+  browsers: string;
 }
 
 const realRun: Run = (cmd, args, timeoutMs) => {
@@ -63,7 +78,37 @@ export function defaultHostDeps(): HostDeps {
     now: Date.now,
     alive: pidAlive,
     file: process.env.NIRVANA_HOST_SESSION || path.join(nirvanaHome(), "state", "host-session.json"),
+    tmp: os.tmpdir(),
+    browsers: depsCache("playwright"),
   };
+}
+
+/** A folder of the fonts of one render, as WeasyPrint names it (Python's tempfile). */
+const WEASYPRINT_TEMP = /^weasyprint-[a-z0-9_]{8}$/i;
+/** One written to this recently may belong to a render still going on, outside the runs. */
+const TEMP_BUSY_MS = 10_000;
+
+/** Removes the folders WeasyPrint made since the session began; one that cannot be read or removed stays. */
+export function removeTempSince(s: Pick<HostSession, "started">, d: Pick<HostDeps, "tmp" | "now">): { count: number; bytes: number } {
+  const out = { count: 0, bytes: 0 };
+  let names: string[];
+  try { names = fs.readdirSync(d.tmp).filter((name) => WEASYPRINT_TEMP.test(name)); } catch { return out; }
+  for (const name of names) {
+    const dir = path.join(d.tmp, name);
+    try {
+      const st = fs.lstatSync(dir);
+      if (!st.isDirectory()) continue;
+      // Linux may give no birth time: the last write stands in for it.
+      const born = st.birthtimeMs > 0 ? st.birthtimeMs : st.mtimeMs;
+      if (born < s.started - 5_000 || d.now() - st.mtimeMs < TEMP_BUSY_MS) continue;
+      let bytes = 0;
+      for (const item of fs.readdirSync(dir, { withFileTypes: true })) if (item.isFile()) bytes += fs.statSync(path.join(dir, item.name)).size;
+      fs.rmSync(dir, { recursive: true, force: true });
+      out.count += 1;
+      out.bytes += bytes;
+    } catch { /* tried again by the next session that sees it */ }
+  }
+  return out;
 }
 
 /** Closing takes up to two minutes (containers stopped, Docker quit): a run that starts meanwhile waits for it, and the lock is not taken for stale while it lasts. */
@@ -118,6 +163,10 @@ function write(file: string, s: HostSession | null): void {
  */
 export function closeSince(s: HostSession, d: HostDeps): Released {
   const out: Released = { stopped: [], quitDocker: false };
+  const temp = removeTempSince(s, d);
+  if (temp.count) out.removedTemp = temp;
+  const builds = pruneBrowserBuilds(d.browsers);
+  if (builds.removed.length) out.removedBrowsers = builds;
   const before = new Set(s.containers);
   const all = containers(d);
   if (all) {
@@ -184,6 +233,8 @@ export function releasedLine(r: Released | null): string | null {
   if (r.stopped.length) parts.push(`stopped ${r.stopped.length === 1 ? "the container" : `${r.stopped.length} containers`} the runs started (${r.stopped.join(", ")})`);
   if (r.quitDocker) parts.push("quit Docker Desktop, which the runs opened");
   if (r.keptDocker) parts.push(`left Docker Desktop open: ${r.keptDocker}`);
+  if (r.removedBrowsers) parts.push(`removed the browser builds no installation uses (${r.removedBrowsers.removed.join(", ")}; ${(r.removedBrowsers.bytes / 1e6).toFixed(0)} MB)`);
+  if (r.removedTemp) parts.push(`removed ${r.removedTemp.count === 1 ? "the temporary folder" : `${r.removedTemp.count} temporary folders`} WeasyPrint left (${(r.removedTemp.bytes / 1e6).toFixed(1)} MB)`);
   return parts.length ? `  host: ${parts.join("; ")}` : null;
 }
 

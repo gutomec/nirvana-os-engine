@@ -18,6 +18,7 @@ Work of several parts runs as one plan: side by side what can, and each other pa
 - **A limit for what it costs.** A plan may say what one run of it may cost (`max_cost_usd`, `--max-cost`, or `multi_target.max_cost_usd` for every plan). Once its parts reach it, no other part starts, each part may spend only what is left, and the plan stops withheld with the limit as its reason; `--retry-failed` goes on with a new limit.
 - **A spent quota says when.** A part that stops on a spent quota names its reset, and the plan's account says it stopped on a quota and when it can go on (`stop_reason: "quota"`, `quota_reset_at`). Such a part goes on with its plan, never alone in a sweep beside it.
 - **Stopped and taken up again.** `nrv job cancel` on a plan stops it and the parts at work, which read as cancelled, not lost; the plan's status and account say which parts stopped and which never started. `--retry-failed` goes on after a cancel as after a failure: what was delivered stays.
+- **Nothing left behind.** When the last run on the computer ends, the engine removes the temporary folders WeasyPrint left while making PDFs, and the browser builds of Playwright that no installation needs any more, and says what it freed. The PDF of a report keeps its work files in a folder of its own, removed after. The engine's own tests keep their temporary files in one folder per run, removed when the run ends or by the next run once its process is gone.
 
 ## 0.19.49 — 2026-12-21
 

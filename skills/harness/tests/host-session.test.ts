@@ -5,10 +5,13 @@ import { afterAll, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { closeSince, holdHost, releaseHost, releasedLine, type HostDeps } from "../lib/host-session.ts";
+import { closeSince, holdHost, releaseHost, releasedLine, removeTempSince, type HostDeps } from "../lib/host-session.ts";
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "host-session-"));
 afterAll(() => fs.rmSync(ROOT, { recursive: true, force: true }));
+/** A temporary folder with nothing WeasyPrint left in it, for the Docker cases. */
+const EMPTY_TMP = path.join(ROOT, "tmp-empty");
+fs.mkdirSync(EMPTY_TMP);
 
 interface Box { name: string; created: number; running: boolean; keep?: boolean }
 
@@ -32,6 +35,8 @@ function world(platform: NodeJS.Platform = "darwin") {
     now: () => clock,
     alive: (pid) => w.live.has(pid),
     file: path.join(ROOT, `session-${platform}-${++n}-${Math.random().toString(36).slice(2)}.json`),
+    tmp: EMPTY_TMP,
+    browsers: EMPTY_TMP,
     run: (cmd, args) => {
       w.ran.push([cmd, ...args].join(" "));
       const ok = (stdout = "") => ({ status: 0, stdout });
@@ -223,4 +228,46 @@ test("a session with nothing new says nothing", () => {
   holdHost(100, deps);
   expect(releasedLine(releaseHost(100, deps))).toBeNull();
   expect(releasedLine(closeSince({ started: 0, dockerUp: true, containers: [], runs: [] }, deps))).toBeNull();
+});
+
+describe("the temporary folders WeasyPrint leaves", () => {
+  // The real clock: a folder's birth time cannot be set back on every system.
+  const folder = (tmp: string, name: string, at?: number) => {
+    const dir = path.join(tmp, name);
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, "0b761632584d024df63be0f168748c70"), "x".repeat(2048));
+    if (at !== undefined) fs.utimesSync(dir, new Date(at), new Date(at));
+    return dir;
+  };
+
+  test("go when the session closes; one of before it, one still written to and anything else stay", () => {
+    const tmp = fs.mkdtempSync(path.join(ROOT, "tmp-"));
+    const later = Date.now() + 60_000;
+    const made = folder(tmp, "weasyprint-_trw4atm");
+    const busy = folder(tmp, "weasyprint-rnhenfkx", later - 5_000);
+    const unlike = folder(tmp, "weasyprint-notours");
+    const other = folder(tmp, "nrv-report-pdf-abc123");
+    const removed = removeTempSince({ started: Date.now() - 60_000 }, { tmp, now: () => later });
+    expect(removed).toEqual({ count: 1, bytes: 2048 });
+    expect(fs.existsSync(made)).toBe(false);
+    for (const dir of [busy, unlike, other]) expect(fs.existsSync(dir)).toBe(true);
+
+    // Made before the session began: another program's, or the last session's to remove.
+    const before = folder(tmp, "weasyprint-uwyw1ruo");
+    expect(removeTempSince({ started: Date.now() + 3_600_000 }, { tmp, now: () => Date.now() + 7_200_000 })).toEqual({ count: 0, bytes: 0 });
+    expect(fs.existsSync(before)).toBe(true);
+  });
+
+  test("the run's log says how many went and their size", () => {
+    expect(releasedLine({ stopped: [], quitDocker: false, removedTemp: { count: 3, bytes: 4_500_000 } })).toBe("  host: removed 3 temporary folders WeasyPrint left (4.5 MB)");
+    expect(releasedLine({ stopped: [], quitDocker: false, removedTemp: { count: 1, bytes: 1_500_000 } })).toBe("  host: removed the temporary folder WeasyPrint left (1.5 MB)");
+  });
+
+  test("the browser builds no installation uses are told with them", () => {
+    expect(releasedLine({ stopped: [], quitDocker: false, removedBrowsers: { removed: ["chromium-1194", "firefox-1495"], bytes: 571_000_000 } })).toBe("  host: removed the browser builds no installation uses (chromium-1194, firefox-1495; 571 MB)");
+  });
+
+  test("a temporary folder that cannot be read closes the session all the same", () => {
+    expect(removeTempSince({ started: 0 }, { tmp: path.join(ROOT, "no-such-folder"), now: Date.now })).toEqual({ count: 0, bytes: 0 });
+  });
 });
