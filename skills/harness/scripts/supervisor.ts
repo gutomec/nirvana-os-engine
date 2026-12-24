@@ -1034,11 +1034,31 @@ function sweepOne(h: LedgerHandle, row: RunRow, now: number, deps: SweepDeps, su
   // Lease expired and the driving process is DEAD: the run was orphaned.
   if (row.retries >= row.max_retries) { escalate(h, row, deps, summary, "orphaned run; retries exhausted"); return; }
   incrementRetries(h, row.run_id);
+  markResumed(row, new Date(now).toISOString());
   toRunning(h, row.run_id, "supervisor auto-resume attempt");
   emitAudit("x_ledger_auto_resumed", { run_id: row.run_id, attempt: row.retries + 1, session_id: row.session_id }, row);
   summary.resumed++;
   const res = recovering(h, row.run_id, () => (deps.resumeImpl ?? ((r: RunRow) => defaultResume(h, r)))(getRun(h, row.run_id)!));
   finalize(h, row.run_id, res, summary);
+}
+
+/** Taking up again a run whose account says it waits on a spent quota: `resumed_at`
+ *  in its `_STATUS.json` says when, at once, so whoever follows the run (the
+ *  desktop's bell) can tell it goes on now, and not only once it ended. The rest
+ *  stays as the stop wrote it until the resumed run writes its own account at its
+ *  end. Any other account is left as it is. */
+export function markResumed(row: Pick<RunRow, "meta">, at: string): boolean {
+  const root = outputsRootOf(row);
+  if (!root) return false;
+  const file = path.join(root, "_STATUS.json");
+  try {
+    const status = JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown> | null;
+    if (!status || status.state !== "quota_wait") return false;
+    fs.writeFileSync(file, JSON.stringify({ ...status, resumed_at: at }, null, 2) + "\n", "utf8");
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Run a recovery with the row saying which process is recovering it, so

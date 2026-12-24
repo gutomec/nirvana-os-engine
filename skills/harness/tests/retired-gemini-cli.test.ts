@@ -67,7 +67,8 @@ describe("USE_* / NOT_USE_* rules", () => {
       'NOT_USE_GEMINI_CLI="When it is a codebase analysis"',
       'USE_AGY="Deep research"',
     ].join("\n"));
-    const rules = loadRuntimeRules(root, {});
+    // The project as its own home: a host app's runtime-policy.json on this computer would set the rules aside.
+    const rules = loadRuntimeRules(root, { NIRVANA_HOME: root });
     expect(rules.map((r) => r.envKey)).toEqual(["USE_AGY"]);
     const said = errors.join("\n");
     expect(said).toContain(`USE_GEMINI (${path.join(root, ".env")}): ${NOTICE}`);

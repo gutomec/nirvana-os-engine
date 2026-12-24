@@ -116,6 +116,8 @@ function env(setup: Fixture, extra: Record<string, string> = {}): Record<string,
     NIRVANA_SKILLS_DIR: path.join(REPO, "skills"), NIRVANA_NO_UPDATE_CHECK: "1", NIRVANA_SCOPE_QUIET: "1",
     NIRVANA_STATE_DB: path.join(setup.root, "state.db"), NIRVANA_JOB_DB: path.join(setup.root, "jobs.sqlite"),
     NIRVANA_DISPATCH_SCRIPT: setup.fake, FAKE_DISPATCH_SPAWN_LOG: setup.spawnLog,
+    // Parts start by what the plan says, not by how busy the computer running the tests is.
+    NIRVANA_MULTI_TARGET_MACHINE_CHECK: "0",
     ...extra,
   };
 }
