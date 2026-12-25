@@ -120,6 +120,13 @@ export function endJob(db: Database, job: Job): { job: Job | null; cancelled: bo
   // A job that ran inside them (a plan's part) stopped with it: cancelled, and its run closed the same way.
   const within = before && job.pid != null ? descendants(before, job.pid) : [];
   const inside = r.cancelled ? cancelJobsOfPids(db, [...tree, ...within].filter((pid) => pid !== job.pid)) : [];
+  // A plan that could not close itself (Windows' taskkill reaches no handler; elsewhere one killed after its TERM) is
+  // closed here the way it closes itself; one that did is left as it is.
+  if (r.cancelled && job.command[0] === "multi-target" && job.command[1] === "run" && job.command[2]) {
+    spawnSync(process.execPath, [path.join(import.meta.dir, "..", "scripts", "multi-target.ts"), "stopped", job.command[2], ...(job.project ? ["--project", job.project] : []), "--reason", "cancelled (SIGTERM)"], {
+      cwd: fs.existsSync(job.cwd) ? job.cwd : process.cwd(), stdio: "ignore", windowsHide: true, timeout: 30_000,
+    });
+  }
   for (const stopped of r.cancelled ? [job, ...inside] : []) {
     if (!stopped.project) continue;
     spawnSync(process.execPath, [path.join(import.meta.dir, "..", "scripts", "run-track.ts"), "stop", stopped.project], {

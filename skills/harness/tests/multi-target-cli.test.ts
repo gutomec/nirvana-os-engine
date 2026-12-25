@@ -406,6 +406,41 @@ describe("nrv multi-target run", () => {
     expect(spawns(setup).sort()).toEqual(["business-a", "business-a", "business-b", "business-b", "final-output", "squad-c"]);
   }, spawnBudgetMs(14));
 
+  test("a plan whose process ended before it could close itself, as taskkill ends one on Windows, is closed by its canceller", async () => {
+    const setup = fixture();
+    const started = nrv(setup, ["run", setup.planFile, "--detach", "--json"], { FAKE_DISPATCH_SLEEP_MS: "2500" });
+    expect(started.status).toBe(0);
+    const { job_id: jobId } = JSON.parse(started.stdout.trim());
+    const db = openJobStore(path.join(setup.root, "jobs.sqlite"));
+    try {
+      const atWork = () => listJobs(db, { limit: 50 }).map((job) => refreshJob(db, job)).filter((job) => job.command[0] === "dispatch" && job.status === "running");
+      const until = Date.now() + 20_000;
+      while (atWork().length < 2 && Date.now() < until) await Bun.sleep(100);
+      expect(atWork().length).toBe(2);
+      // No handler of the plan runs: the plan and its parts end at once, as taskkill /F ends them.
+      const plan = listJobs(db, { limit: 50 }).find((job) => job.id === jobId)!;
+      for (const pid of [...atWork().map((job) => job.pid!), plan.pid!]) { try { process.kill(pid, "SIGKILL"); } catch { /* gone */ } }
+    } finally {
+      db.close();
+    }
+    expect(JSON.parse(nrv(setup, ["status", setup.planFile, "--json"]).stdout).run.state).toBe("running");
+    const stopped = nrv(setup, ["stopped", setup.planFile, "--reason", "cancelled (SIGTERM)"]);
+    expect(stopped.status, stopped.stderr).toBe(0);
+    const status = JSON.parse(nrv(setup, ["status", setup.planFile, "--json"]).stdout);
+    expect(status.run.state).toBe("cancelled");
+    expect(Object.fromEntries(status.parts.map((part: { id: string; state: string; reason: string | null }) => [part.id, `${part.state}: ${part.reason}`]))).toEqual({
+      "business-a": "failed: stopped with the plan", "business-b": "failed: stopped with the plan",
+      "squad-c": "skipped: the plan was cancelled", "final-output": "skipped: the plan was cancelled",
+    });
+    const account = JSON.parse(fs.readFileSync(path.join(setup.workspace, "_STATUS.json"), "utf8"));
+    expect(account).toMatchObject({ state: "cancelled", reason: "cancelled (SIGTERM)", judged: false });
+    // Closed once: asked again, the closed Run is left as it is.
+    const events = () => withKernel(setup, (kernel) => listEvents(kernel, setup.projectId).length);
+    const before = events();
+    expect(nrv(setup, ["stopped", setup.planFile]).status).toBe(0);
+    expect(events()).toBe(before);
+  }, spawnBudgetMs(10));
+
   test("is on by default: the kill switch and NIRVANA_MULTI_TARGET_ENGINE=0 refuse with exit 4, name the variable, audit it and touch nothing", () => {
     // The kill switch wins over the legacy opt-in flag; the flag only counts when it says off.
     const off: Array<Record<string, string>> = [
@@ -758,7 +793,8 @@ describe("nrv multi-target run --retry-failed", () => {
         ["brief-main", undefined], ["business-a", false], ["business-b", false], ["squad-c", false], ["final-output", false],
       ]);
       const journaled = listEvents(kernel, setup.projectId).filter((event) => event.type === "multi_target.cost_unobserved");
-      expect(journaled.map((event) => (event.payload as { nodeId: string }).nodeId)).toEqual(["business-a", "business-b", "squad-c", "final-output"]);
+      // business-a and business-b run side by side: either may end first.
+      expect(journaled.map((event) => (event.payload as { nodeId: string }).nodeId).sort()).toEqual(["business-a", "business-b", "final-output", "squad-c"]);
     });
     const status = nrv(setup, ["status", setup.planFile]);
     expect(status.stdout).toContain("cost not observed");

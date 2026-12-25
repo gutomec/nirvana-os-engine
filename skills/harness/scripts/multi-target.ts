@@ -623,19 +623,7 @@ async function commandRun(file: string, argv: string[]): Promise<number> {
     const why = (signal: NodeJS.Signals) => `cancelled (${signal})`;
     onStop = (signal: NodeJS.Signals): void => {
       try {
-        const now = projectMultiTargetRun(kernel, projectId, runId);
-        const snapshot = now ? stoppedSnapshot(now, why(signal)) : null;
-        if (snapshot) ports.state.save(snapshot);
-        let current = getRun(kernel, projectId, runId);
-        if (current && canTransition(current.state, "cancelling")) current = transition(kernel, projectId, runId, "cancelling", actor, { reason: why(signal) });
-        if (current && canTransition(current.state, "cancelled")) {
-          current = transition(kernel, projectId, runId, "cancelled", actor, { reason: why(signal), cost_usd: snapshot?.reportedCostUsd ?? null });
-        } else if (current && canTransition(current.state, "failed")) {
-          // Stopped while the whole was being judged: the Run cannot pass through cancelling from there.
-          current = transition(kernel, projectId, runId, "failed", actor, { reason: why(signal), cost_usd: snapshot?.reportedCostUsd ?? null });
-        }
-        if (snapshot) writePlanAccount(ws, { projectId, runId, kernelState: "cancelled", snapshot, judged: false, parts: planParts(loaded, projectId, snapshot, projectRoot) });
-        emit("x_multi_target_terminal", { run_id: runId, state: "cancelled", kernel_state: current?.state ?? null, cost_usd: snapshot?.reportedCostUsd ?? null, reason: why(signal), exit: JOB_CANCELLED_EXIT });
+        closeStopped({ kernel, projectId, runId, actor, ws, loaded, projectRoot, save: (snapshot) => ports.state.save(snapshot), reason: why(signal) });
       } catch { /* the job's row already says it was cancelled */ }
       try { kernel.close(); } catch { /* it ends here anyway */ }
       process.exit(JOB_CANCELLED_EXIT);
@@ -733,6 +721,64 @@ async function commandRun(file: string, argv: string[]): Promise<number> {
 
 /** Run states a `--retry-failed` reopens: what was delivered stays, the rest goes back to pending. */
 const REOPENABLE_RUN_STATES: ReadonlySet<string> = new Set(["failed", "withheld", "cancelled"]);
+
+/** What closing a stopped plan needs: its kernel and Run, who closes it, where its account goes and why it stopped. */
+interface StopContext {
+  kernel: KernelHandle;
+  projectId: string;
+  runId: string;
+  actor: { kind: string; id: string };
+  ws: string;
+  loaded: LoadedPlan;
+  projectRoot: string;
+  save: (snapshot: MultiTargetCoordinatorSnapshot) => void;
+  reason: string;
+}
+
+/** A plan stopped from outside, closed: its snapshot, its Run and its account say it was cancelled. */
+function closeStopped(c: StopContext): void {
+  const now = projectMultiTargetRun(c.kernel, c.projectId, c.runId);
+  const snapshot = now ? stoppedSnapshot(now, c.reason) : null;
+  if (snapshot) c.save(snapshot);
+  let current = getRun(c.kernel, c.projectId, c.runId);
+  if (current && canTransition(current.state, "cancelling")) current = transition(c.kernel, c.projectId, c.runId, "cancelling", c.actor, { reason: c.reason });
+  if (current && canTransition(current.state, "cancelled")) {
+    current = transition(c.kernel, c.projectId, c.runId, "cancelled", c.actor, { reason: c.reason, cost_usd: snapshot?.reportedCostUsd ?? null });
+  } else if (current && canTransition(current.state, "failed")) {
+    // Stopped while the whole was being judged: the Run cannot pass through cancelling from there.
+    current = transition(c.kernel, c.projectId, c.runId, "failed", c.actor, { reason: c.reason, cost_usd: snapshot?.reportedCostUsd ?? null });
+  }
+  if (snapshot) writePlanAccount(c.ws, { projectId: c.projectId, runId: c.runId, kernelState: "cancelled", snapshot, judged: false, parts: planParts(c.loaded, c.projectId, snapshot, c.projectRoot) });
+  emit("x_multi_target_terminal", { run_id: c.runId, state: "cancelled", kernel_state: current?.state ?? null, cost_usd: snapshot?.reportedCostUsd ?? null, reason: c.reason, exit: JOB_CANCELLED_EXIT });
+}
+
+/**
+ * `stopped <file>`: a plan whose process ended before it could close itself is closed by whoever cancelled it, the
+ * way it closes itself. Windows ends a job with taskkill, which no handler of the plan sees; elsewhere a plan still
+ * there after its TERM is killed. A Run already closed is left as it is. Called by `nrv job cancel`, not by people.
+ */
+function commandStopped(file: string, argv: string[]): number {
+  const { loaded, issues } = loadPlanFile(file);
+  if (!loaded) return reportIssues(issues);
+  const projectRoot = resolveProjectRoot();
+  const projectId = resolveProjectId(file, loaded.file, flag(argv, "project"));
+  auditContext = { projectRoot, projectId };
+  const kernelPath = path.join(projectRoot, ".nirvana", "run-kernel.sqlite");
+  if (!fs.existsSync(kernelPath)) return EXIT.delivered;
+  const kernel = openKernel(kernelPath);
+  try {
+    const { run, runId } = resolveMultiTargetRun(kernel, projectId);
+    if (!run || TERMINAL_RUN_STATES.has(run.state)) return EXIT.delivered;
+    const owner = `${os.hostname()}:${process.pid}`;
+    const actor = { kind: "cli", id: owner };
+    const none = { run: async () => { throw new Error("a stopped plan starts no part"); } } as unknown as RunKernelMultiTargetPorts["standard"];
+    const ports = createRunKernelMultiTargetPorts({ kernel, projectId, runId, ownerId: owner, actor, correlationId: runId, standard: none, gauntlet: none });
+    closeStopped({ kernel, projectId, runId, actor, ws: workspaceRoot(projectRoot, projectId), loaded, projectRoot, save: (snapshot) => ports.state.save(snapshot), reason: flag(argv, "reason") || "cancelled" });
+    return EXIT.delivered;
+  } finally {
+    kernel.close();
+  }
+}
 
 /**
  * The snapshot a plan stopped from outside leaves: the parts at work stopped with it, the ones not started left out,
@@ -895,6 +941,7 @@ if (import.meta.main) {
   if (sub === "plan") code = commandPlan(target, rest);
   else if (sub === "run") code = await commandRun(target, rest);
   else if (sub === "status") code = commandStatus(target, rest);
+  else if (sub === "stopped") code = commandStopped(target, rest);
   else usage(EXIT.invalid);
   process.exit(code);
 }
