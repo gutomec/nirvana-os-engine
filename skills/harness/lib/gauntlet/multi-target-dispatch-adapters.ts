@@ -34,9 +34,12 @@
 // in the project kernel beside the plan's own `run_mt_<project>`, and NIRVANA_PROJECT_ROOT is
 // pinned to the root the adapter runs in so that kernel is the one the child opens.
 
+import { outputsBaseDir } from "../../../_shared/lib/project-root.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
+import { getJob, jobOutcome, jobStoreFile, openJobStore, waitJob } from "../../../_shared/lib/job-store.ts";
+import { jobLogTail, startDetachedJob } from "../job-launch.ts";
 import { harnessLogsDir } from "../../../_shared/lib/log-paths.ts";
 import { scopeGuard } from "../../../_shared/lib/scope-guard.ts";
 import { settingsEnvForChild } from "../../../_shared/lib/settings.ts";
@@ -47,6 +50,17 @@ import { parseAuditLine } from "../../../_shared/lib/cloudevents.js";
 export const MULTI_TARGET_RESULT_MARKER = ".multi-target-result.json";
 export const MULTI_TARGET_INSTRUCTION_FILE = "DISPATCH-INSTRUCTION.md";
 export const MULTI_TARGET_BRIEF_FILE = "dispatch-brief.md";
+/**
+ * A plan's folder: under the project's outputs, where its parts' runs and the judgment of the whole are too, so
+ * everything one plan made is in one place (`<project>/outputs/<plan>`). A plan an engine before 0.19.50 began
+ * keeps the folder that engine gave it, `<project>/.nirvana/outputs/<plan>`, so resuming or retrying it finds what
+ * its parts delivered there.
+ */
+export const planWorkspace = (projectRoot: string, projectId: string): string => {
+  const current = path.join(outputsBaseDir(projectRoot), projectId);
+  const earlier = path.join(projectRoot, ".nirvana", "outputs", projectId);
+  return !fs.existsSync(path.join(current, "manifest.json")) && fs.existsSync(path.join(earlier, "manifest.json")) ? earlier : current;
+};
 /** Set on every child; an agent-x child copies it as `node_id` onto its `agent_executed` event. */
 export const MULTI_TARGET_NODE_ID_ENV = "NIRVANA_MULTI_TARGET_NODE_ID";
 
@@ -55,15 +69,36 @@ export interface DispatchSpawnRequest {
   cwd: string;
   env: Record<string, string>;
   signal?: AbortSignal;
+  /** The part's own name in the job store, the `--project` of its dispatch. */
+  project?: string;
+  /** Where the part's job is noted, with `key`: a resumed plan waits on that job instead of starting another. */
+  jobFile?: string;
+  key?: string;
 }
 
 export interface DispatchSpawnResult {
   exitCode: number | null;
   stdout: string;
   stderr: string;
+  /** The job the part ran as, when it ran as one. */
+  jobId?: string;
 }
 
 export type DispatchSpawn = (request: DispatchSpawnRequest) => Promise<DispatchSpawnResult>;
+
+/** What one part of a plan asks of its dispatch beyond its brief: from the node's `payload` in the plan file. */
+export interface MultiTargetNodeOptions {
+  /** The business or squad that does the part, when the part's id is not its slug: one business may do several parts. */
+  slug?: string;
+  runtime?: string;
+  model?: string;
+  skills?: string[];
+  skillsMode?: "auto" | "fill" | "declared" | "off";
+  intake?: Record<string, string>;
+  /** The worker may ask the person (`--ask-person`): the caller follows the part and passes the answers. */
+  askPerson?: boolean;
+  safe?: boolean;
+}
 
 export interface DispatchMultiTargetAdaptersInput {
   projectRoot: string;
@@ -71,6 +106,7 @@ export interface DispatchMultiTargetAdaptersInput {
   workspaceRoot?: string;
   plan: CompiledMultiTargetPlan;
   nodeBriefs: Record<string, string>;
+  nodeOptions?: Record<string, MultiTargetNodeOptions>;
   runtime?: string;
   dispatchScriptPath?: string;
   env?: Record<string, string>;
@@ -92,7 +128,60 @@ export interface MultiTargetResultMarker {
 const DEFAULT_DISPATCH_SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "scripts", "dispatch.ts");
 const BUSINESS_ALLOWLIST_ENV = "NIRVANA_BUSINESS_GAUNTLET_ALLOWLIST";
 
-const defaultSpawn: DispatchSpawn = async (request) => {
+const JOB_SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "scripts", "job.ts");
+
+/** Where a part notes the job it runs as. */
+export const MULTI_TARGET_JOB_FILE = ".multi-target-job.json";
+
+/**
+ * Each part as a job of its own, as `nrv dispatch --detach` starts one: it shows in `nrv job list` and in the
+ * app with its log, its questions and the messages sent to it, outlives the plan's own process, and a resumed
+ * plan finds it running and waits on it instead of starting the part again.
+ */
+export const jobSpawn: DispatchSpawn = async (request) => {
+  const db = openJobStore(jobStoreFile(request.env));
+  try {
+    let noted: { key?: string; jobId?: string } = {};
+    if (request.jobFile) { try { noted = JSON.parse(fs.readFileSync(request.jobFile, "utf8")); } catch { /* none yet */ } }
+    let job = noted.jobId && noted.key === request.key ? getJob(db, noted.jobId) : null;
+    if (!job) {
+      const [, script, ...args] = request.command;
+      const started = startDetachedJob(db, { script, args, command: ["dispatch", ...args], cwd: request.cwd, env: request.env, project: request.project ?? null });
+      if (!started.ok) return { exitCode: 1, stdout: "", stderr: started.error, jobId: started.job.id };
+      job = started.job;
+      if (request.jobFile) fs.writeFileSync(request.jobFile, JSON.stringify({ key: request.key, jobId: job.id }, null, 2), "utf8");
+    }
+    const id = job.id;
+    // `nrv job cancel` in a process of its own: this one keeps reaping the part's process while it ends,
+    // which a wait in this process would hold up (an unreaped process still reads as alive).
+    const stop = () => {
+      Bun.spawn([process.execPath, JOB_SCRIPT, "cancel", id], { cwd: request.cwd, env: request.env, stdin: "ignore", stdout: "ignore", stderr: "ignore", windowsHide: true });
+    };
+    if (request.signal?.aborted) stop();
+    else request.signal?.addEventListener("abort", stop, { once: true });
+    try {
+      for (;;) {
+        const waited = await waitJob(db, id, 60_000, { pollMs: 250 });
+        if (waited.job && !waited.timedOut) {
+          return { exitCode: jobOutcome(waited.job).code, stdout: "", stderr: jobLogTail(waited.job, 20), jobId: id };
+        }
+        if (!waited.job) return { exitCode: 1, stdout: "", stderr: `job ${id} is gone from the job store`, jobId: id };
+      }
+    } finally {
+      request.signal?.removeEventListener("abort", stop);
+    }
+  } finally {
+    db.close();
+  }
+};
+
+/** A part's own name: the plan's, then the part's id, in the characters `--project` takes. */
+export function partProjectId(projectId: string, nodeId: string): string {
+  return `${projectId}-${nodeId}`.replace(/[^A-Za-z0-9._-]+/g, "-");
+}
+
+/** The part's process tied to the plan's own: kept for callers that need it to end with the plan. */
+export const directSpawn: DispatchSpawn = async (request) => {
   const child = Bun.spawn(request.command, {
     windowsHide: true,
     cwd: request.cwd, env: request.env, stdin: "ignore", stdout: "pipe", stderr: "pipe",
@@ -193,6 +282,34 @@ export function observedCostUsd(logsDir: string, projectId: string, matches: (ev
 
 /** The per-node DISPATCH-INSTRUCTION.md. Exported so the scope-guard gate and
  * the tests render it without spawning a dispatch. */
+export interface DeliveredFile { path: string; bytes: number }
+
+const DELIVERED_FILES_SHOWN = 40;
+
+const formatSize = (bytes: number): string =>
+  bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+
+/** The files a phase delivered: its outputs folder, deepest first by path, without the engine's own hidden files. */
+export function deliveredFiles(outputsDir: string, limit = 500): DeliveredFile[] {
+  const out: DeliveredFile[] = [];
+  const walk = (dir: string, depth: number) => {
+    if (out.length >= limit || depth > 6) return;
+    let entries: fs.Dirent[];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      if (out.length >= limit) return;
+      if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full, depth + 1);
+      else if (entry.isFile()) { try { out.push({ path: full, bytes: fs.statSync(full).size }); } catch { /* gone meanwhile */ } }
+    }
+  };
+  walk(outputsDir, 0);
+  // The summary first, then the deliverables, then the engine's own _STATUS and the like.
+  const rank = (file: DeliveredFile) => (path.basename(file.path) === "_SUMMARY.md" ? 0 : path.basename(file.path).startsWith("_") ? 2 : 1);
+  return out.sort((a, b) => rank(a) - rank(b) || a.path.localeCompare(b.path));
+}
+
 export function renderInstruction(args: {
   phase: ManifestPhase;
   input: MultiTargetAdapterInput;
@@ -202,12 +319,21 @@ export function renderInstruction(args: {
   outputsDir: string;
   deliverable: string;
   upstreamSummaries: string[];
+  /** What each upstream phase delivered, by its summary's path: the files in its outputs folder. */
+  upstreamFiles?: Record<string, DeliveredFile[]>;
   downstreams: ManifestPhase[];
 }): string {
   const { phase, input } = args;
   const mode = input.mode === "gauntlet" ? `gauntlet (intensity ${input.intensity ?? "light"})` : "standard";
+  const filesOf = (summary: string): string => {
+    const files = args.upstreamFiles?.[summary];
+    if (!files?.length) return "";
+    const shown = files.slice(0, DELIVERED_FILES_SHOWN).map((file) => `  - \`${file.path}\` (${formatSize(file.bytes)})`);
+    const more = files.length > DELIVERED_FILES_SHOWN ? [`  - and ${files.length - DELIVERED_FILES_SHOWN} more under \`${path.dirname(summary)}/\``] : [];
+    return ["", "  What it delivered, on disk:", ...shown, ...more].join("\n");
+  };
   const upstream = args.upstreamSummaries.length
-    ? args.upstreamSummaries.map((summary) => `- Read first: \`${summary}\` (1-page exec summary). Read deeper under \`${path.dirname(summary)}/\` only if you need it.`).join("\n")
+    ? args.upstreamSummaries.map((summary) => `- Read first: \`${summary}\` (1-page exec summary). Read deeper under \`${path.dirname(summary)}/\` only if you need it.${filesOf(summary)}`).join("\n")
     : "This is the first wave. Nothing ran before you; produce from `brief-enriched.md` alone.";
   const downstream = args.downstreams.length
     ? args.downstreams.map((consumer) => `- **${consumer.id}** (\`${consumer.target}\`) reads your \`outputs/\` and starts from \`outputs/_SUMMARY.md\`. Produce shapes it can consume.`).join("\n")
@@ -273,9 +399,9 @@ export function createDispatchMultiTargetAdapters(input: DispatchMultiTargetAdap
   gauntlet: MultiTargetCoordinatorPorts["gauntlet"];
 } {
   const projectRoot = path.resolve(input.projectRoot);
-  const workspaceRoot = path.resolve(input.workspaceRoot ?? path.join(projectRoot, ".nirvana", "outputs", input.projectId));
+  const workspaceRoot = path.resolve(input.workspaceRoot ?? planWorkspace(projectRoot, input.projectId));
   const dispatchScript = path.resolve(input.dispatchScriptPath ?? DEFAULT_DISPATCH_SCRIPT);
-  const spawn = input.spawn ?? defaultSpawn;
+  const spawn = input.spawn ?? jobSpawn;
   const phases = new Map(input.plan.manifest.phases.map((phase) => [phase.id, phase]));
   const supportPaths = new Set(input.plan.decisions
     .filter((decision) => decision.targetKind === "support")
@@ -290,7 +416,12 @@ export function createDispatchMultiTargetAdapters(input: DispatchMultiTargetAdap
     return resolved;
   };
 
-  const run = async (adapterInput: MultiTargetAdapterInput): Promise<MultiTargetAdapterResult> => {
+  const run = async (planned: MultiTargetAdapterInput): Promise<MultiTargetAdapterResult> => {
+    const options = input.nodeOptions?.[planned.nodeId] ?? {};
+    // The part's id names it in the plan; who does it is its slug, when the plan gave one.
+    const adapterInput: MultiTargetAdapterInput = options.slug && (planned.target.kind === "business" || planned.target.kind === "squad")
+      ? { ...planned, target: { ...planned.target, id: options.slug } }
+      : planned;
     const phase = phases.get(adapterInput.nodeId);
     if (!phase) return failed(`no manifest phase for node ${adapterInput.nodeId}`);
     const outputsDir = resolveWorkspacePath(adapterInput.outputPath);
@@ -322,12 +453,13 @@ export function createDispatchMultiTargetAdapters(input: DispatchMultiTargetAdap
     const instructionFile = path.join(nodeDir, MULTI_TARGET_INSTRUCTION_FILE);
     fs.writeFileSync(instructionFile, renderInstruction({
       phase, input: adapterInput, projectId: input.projectId, workspaceRoot, nodeDir, outputsDir, deliverable, upstreamSummaries,
+      upstreamFiles: Object.fromEntries(upstreamSummaries.map((summary) => [summary, deliveredFiles(path.dirname(summary))])),
       downstreams: phase.consumed_by.map((id) => phases.get(id)).filter((consumer): consumer is ManifestPhase => !!consumer),
     }), "utf8");
     const briefFile = path.join(nodeDir, MULTI_TARGET_BRIEF_FILE);
     fs.writeFileSync(briefFile, `${deliverable}
 
-Read ${instructionFile} before producing anything: it names the upstream summaries to read first and fixes your output path (${outputsDir}). Write ${path.join(outputsDir, "_SUMMARY.md")} last.
+Read ${instructionFile} before producing anything: it names the upstream summaries to read first and every file they delivered, and fixes your output path (${outputsDir}). Write ${path.join(outputsDir, "_SUMMARY.md")} last.
 `, "utf8");
 
     const command = ["bun", dispatchScript];
@@ -336,12 +468,22 @@ Read ${instructionFile} before producing anything: it names the upstream summari
     // the dispatch parses that grammar, so the id travels verbatim.
     else if (adapterInput.target.kind === "squad") command.push("--squad", adapterInput.target.id);
     else command.push("--agent-x");
-    command.push("--brief-file", briefFile, "--exec", "--project", input.projectId,
+    // Each part has a name of its own: it is revised, told and stopped alone. `--part-of` keeps them one work.
+    const partProject = partProjectId(input.projectId, adapterInput.nodeId);
+    command.push("--brief-file", briefFile, "--exec", "--project", partProject,
       "--run-id", nodeRunId(input.projectId, adapterInput.nodeId, adapterInput.attempt), "--outputs-root", outputsDir,
       // One plan is one work: its nodes are judged together, at the end (multi-target.ts).
       "--part-of", input.projectId);
-    if (input.runtime) command.push("--runtime", input.runtime);
-    const budgets = [adapterInput.mode === "gauntlet" ? adapterInput.grantedCostUsd : NaN, input.budgetUsd?.[adapterInput.nodeId] ?? NaN]
+    const runtime = options.runtime ?? input.runtime;
+    if (runtime) command.push("--runtime", runtime);
+    if (options.model) command.push("--model", options.model);
+    for (const skill of options.skills ?? []) command.push("--skill", skill);
+    if (options.skillsMode) command.push(`--skills=${options.skillsMode}`);
+    for (const [name, value] of Object.entries(options.intake ?? {})) if (value.trim()) command.push("--intake", `${name}=${value.trim()}`);
+    if (options.askPerson) command.push("--ask-person");
+    if (options.safe) command.push("--safe");
+    // What is left of the plan run's cost limit is the most this node may spend too.
+    const budgets = [adapterInput.mode === "gauntlet" ? adapterInput.grantedCostUsd : NaN, input.budgetUsd?.[adapterInput.nodeId] ?? NaN, adapterInput.remainingCostUsd ?? NaN]
       .filter((value) => Number.isFinite(value) && value > 0);
     if (budgets.length) command.push("--max-budget", String(Math.min(...budgets)));
     const env: Record<string, string> = {};
@@ -363,10 +505,13 @@ Read ${instructionFile} before producing anything: it names the upstream summari
     const logsDir = env.HARNESS_LOGS_DIR ? path.resolve(env.HARNESS_LOGS_DIR) : harnessLogsDir({ projectRoot });
     env.HARNESS_LOGS_DIR = logsDir;
 
-    const spawned = await spawn({ windowsHide: true, command, cwd: projectRoot, env, signal: adapterInput.signal });
+    const spawned = await spawn({
+      windowsHide: true, command, cwd: projectRoot, env, signal: adapterInput.signal,
+      project: partProject, jobFile: path.join(nodeDir, MULTI_TARGET_JOB_FILE), key: adapterInput.idempotencyKey,
+    } as DispatchSpawnRequest);
     if (adapterInput.signal?.aborted) return failed(`aborted: ${String(adapterInput.signal.reason)}`);
 
-    const { costUsd: reportedCostUsd, observed: costObserved } = observeCost(logsDir, input.projectId, costMatcher({ ...adapterInput.target, nodeId: adapterInput.nodeId }));
+    const { costUsd: reportedCostUsd, observed: costObserved } = observeCost(logsDir, partProject, costMatcher({ ...adapterInput.target, nodeId: adapterInput.nodeId }));
     const outcome = mapExitCode(spawned.exitCode, spawned.stderr);
     const record: MultiTargetResultMarker = {
       idempotencyKey: adapterInput.idempotencyKey, state: outcome.state, exitCode: spawned.exitCode, reportedCostUsd, costObserved,

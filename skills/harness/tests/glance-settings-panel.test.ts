@@ -66,7 +66,8 @@ describe("Glance settings panel module", () => {
   });
 
   test("a key missing from values falls back to its default; a malformed payload renders nothing", () => {
-    const partial = buildSettingsPanel({ schema: schema.slice(0, 2), values: {}, allow_actions: true });
+    // Two keys of different groups, by name: their place in the schema is not what this checks.
+    const partial = buildSettingsPanel({ schema: ["multi_target.enabled", "gauntlet.default_mode"].map((key) => schema.find((spec: any) => spec.key === key)), values: {}, allow_actions: true });
     expect(partial.groups.flatMap((group: any) => group.fields).map((field: any) => [field.key, field.value, field.source])).toEqual([
       ["multi_target.enabled", true, "default"], ["gauntlet.default_mode", "standard", "default"],
     ]);

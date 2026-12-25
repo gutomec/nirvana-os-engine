@@ -2,13 +2,19 @@
 
 ## Status and boundary
 
-`coordinateMultiTargetPlan` is the internal boundary that consumes `CompiledMultiTargetPlan` and `AggregateGauntletBudgetReservation`. It runs the existing manifest wave by wave. The `nrv multi-target run` command connects it to the CLI and the dispatch adapters ([Multi-target command](gauntlet-multi-target-cli.md)); no existing dispatch route calls it.
+`coordinateMultiTargetPlan` is the internal boundary that consumes `CompiledMultiTargetPlan` and `AggregateGauntletBudgetReservation`. It runs the existing manifest by its dependencies: each node starts as soon as every node it depends on is delivered. The `nrv multi-target run` command connects it to the CLI and the dispatch adapters ([Multi-target command](gauntlet-multi-target-cli.md)); no existing dispatch route calls it.
 
 The coordinator does not recompile policy, recompute the reservation or build another DAG. Before any side effect, it recomputes the snapshot digests, requires `reservation.policyDigest` to match `plan.digest` and refuses rejected reservations. A plan with Gauntlet decisions cannot start without an aggregate reservation.
 
-## Execution by waves
+## Execution by dependencies
 
-Waves come exclusively from `manifest.parallel_waves`. Inside a wave, independent adapters run with `Promise.all`. The coordinator marks and persists every started node before the calls. Results are applied in ID order, so the projection and the terminal events do not depend on the order in which adapters finish.
+Dependencies come exclusively from the manifest phases' `depends_on`. A node waits for no wave: it starts as soon as every node it depends on is delivered, so a short branch of the graph never waits for a long one beside it. Each pass over the nodes records every node it starts as running in one saved snapshot before any adapter is called, then waits for the first running node to end and applies its result at once (budget, cost, lease release, snapshot). `waveIndex` stays in the events and the projection as the node's depth in the graph.
+
+Two limits decide how many run at once. `maxParallel` (from `multi_target.max_parallel` in `nrv multi-target run`, unbounded when omitted) caps the running nodes. The `capacity` port, when given, is asked before each start past the first: `canStart(running)` false holds the node, and the coordinator asks again when a node ends or after `recheckMs` (30 s by default). The command wires it to `lib/machine-room.ts`, which holds while less than 20% of memory is free or the load passes 2 per core, unless `multi_target.machine_check` is false. The first node always starts.
+
+`maxCostUsd`, when given, is the most this run may cost: the coordinator adds what each node that ends in this run reports, and once that reaches the limit it starts no other node (a node resumed as running still finishes). Each node starts with `remainingCostUsd`, what is left of the limit, which the dispatch adapter turns into `--max-budget`. The nodes left are skipped with the limit as their reason; a plan that did not deliver ends with `costLimitReachedUsd` in its snapshot and, when withheld, the limit as its `terminalReason`. A resumed or retried plan counts from zero again.
+
+A failure of the coordinator itself (its journal, its snapshot) surfaces only after the nodes already running have ended: each records its own result, which a resumed plan reads, and none is left renewing a lease the resumed plan holds.
 
 An executable node receives:
 
@@ -25,7 +31,7 @@ An executable node receives:
 
 ## Failures and budget
 
-Only `delivered` satisfies a dependency. `withheld`, `failed`, `stalled` or `skipped` block consumers. Siblings already started in the same wave continue until their result, because joint cancellation is not yet part of the policy.
+Only `delivered` satisfies a dependency. A node one of whose dependencies ended `withheld`, `failed`, `stalled` or `skipped` is skipped at once, with `blockedBy` naming only the dependencies that ended without delivering; nodes that do not depend on it go on. Nodes already running continue until their result, because joint cancellation is not yet part of the policy. When nothing runs and nothing can start, every node left is skipped: blocked by its dependencies, or `never became ready`.
 
 The cost reported by a Gauntlet decision must be finite, non-negative and less than or equal to the grant. Exceeding it produces `failed`, the `multi_target.budget_exceeded` event and a block on consumers. Costs from `standard` adapters are recorded but not debited from the Gauntlet reservation.
 

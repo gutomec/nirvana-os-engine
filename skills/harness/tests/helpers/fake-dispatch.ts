@@ -16,8 +16,10 @@
 //   FAKE_DISPATCH_COST_USD         cost_usd of the audit event (0 = no event)
 //   FAKE_DISPATCH_EXIT_CODE        exit code for every node (default 0)
 //   FAKE_DISPATCH_EXIT_CODE_FOR    "<nodeId>=<code>[,...]" exit code per node
-//   FAKE_DISPATCH_KILL_PARENT_FOR  "<nodeId>": SIGKILL the parent process before
-//                                  doing anything else, simulating the engine
+//   FAKE_DISPATCH_QUOTA_RESET_AT   with exit 75, the reset time the node's
+//                                  _STATUS.json names, as a spent quota leaves it
+//   FAKE_DISPATCH_KILL_PARENT_FOR  "<nodeId>": SIGKILL the parent process, then
+//                                  carry on to the end, simulating the engine
 //                                  crashing while that node is running
 //   FAKE_DISPATCH_SCORECARD        act as a Gauntlet evaluator: read the
 //                                  evaluation-request.json the adapter wrote
@@ -35,12 +37,18 @@
 // `business_slug`, or `employee` "agent-x" / "judge-x" (`--judge-x`). Like
 // runAgentX, an agent-x cost event copies NIRVANA_MULTI_TARGET_NODE_ID as
 // `node_id` when the parent set it.
+//
+// Started as a job (NIRVANA_JOB_ID set, as a plan's part is), it records its
+// end in the job store the way the real dispatch does (adoptJob).
 import * as fs from "node:fs";
 import * as path from "node:path";
+
+const JOB_LAUNCH = path.join(import.meta.dir, "..", "..", "lib", "job-launch.ts");
 
 export const FAKE_DISPATCH_SOURCE = String.raw`
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { adoptJob } from ${JSON.stringify(JOB_LAUNCH)};
 const argv = Bun.argv.slice(2);
 const VALUE_FLAGS = new Set(["--brief-file", "--project", "--outputs-root", "--runtime", "--max-budget", "--business", "--squad", "--run-id", "--part-of"]);
 const value = (name) => {
@@ -51,12 +59,14 @@ const value = (name) => {
 const positional = argv.filter((item, index) => !item.startsWith("--") && !(index > 0 && VALUE_FLAGS.has(argv[index - 1])));
 const outputsRoot = value("--outputs-root");
 const nodeId = value("--business") ?? value("--squad") ?? path.basename(path.dirname(outputsRoot));
+adoptJob(["dispatch", ...argv], () => outputsRoot);
 const brief = fs.readFileSync(value("--brief-file"), "utf8");
 fs.mkdirSync(outputsRoot, { recursive: true });
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => /^(NIRVANA_|HARNESS_|FAKE_)/.test(key)));
 fs.writeFileSync(path.join(outputsRoot, "dispatch-capture.json"), JSON.stringify({ argv, positional, env, cwd: process.cwd(), brief }));
 if (process.env.FAKE_DISPATCH_SPAWN_LOG) fs.appendFileSync(process.env.FAKE_DISPATCH_SPAWN_LOG, outputsRoot + "\n");
-if (process.env.FAKE_DISPATCH_KILL_PARENT_FOR === nodeId) { process.kill(process.ppid, "SIGKILL"); process.exit(1); }
+// The plan's process dies under a running part; the part, a job of its own, goes on to its end.
+if (process.env.FAKE_DISPATCH_KILL_PARENT_FOR === nodeId) process.kill(process.ppid, "SIGKILL");
 const sleepMs = Number(process.env.FAKE_DISPATCH_SLEEP_MS ?? 0);
 if (sleepMs > 0) await Bun.sleep(sleepMs);
 const cost = Number(process.env.FAKE_DISPATCH_COST_USD ?? 0);
@@ -96,6 +106,9 @@ if ((process.env.FAKE_DISPATCH_SCORECARD || process.env.FAKE_DISPATCH_SCORECARD_
 fs.writeFileSync(path.join(outputsRoot, "_SUMMARY.md"), "# Summary\n\n" + nodeId + "\n");
 const perNode = (process.env.FAKE_DISPATCH_EXIT_CODE_FOR ?? "").split(",").map((item) => item.split("=")).find(([id]) => id === nodeId);
 const code = Number(perNode?.[1] ?? process.env.FAKE_DISPATCH_EXIT_CODE ?? 0);
+if (code === 75 && process.env.FAKE_DISPATCH_QUOTA_RESET_AT) {
+  fs.writeFileSync(path.join(outputsRoot, "_STATUS.json"), JSON.stringify({ state: "quota_wait", exit_code: 75, quota_reset_at: process.env.FAKE_DISPATCH_QUOTA_RESET_AT, quota_step: "worker" }));
+}
 if (code !== 0) console.error("fake dispatch stopped with exit " + code);
 process.exit(code);
 `;

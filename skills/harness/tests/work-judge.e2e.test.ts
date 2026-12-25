@@ -8,6 +8,7 @@
 //
 // Hermetic: a fake `claude` CLI that is worker and judge, a temporary HOME and
 // ledger, the repository skills, no LLM and no network.
+import { listJobs, openJobStore } from "../../_shared/lib/job-store.ts";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
@@ -79,7 +80,7 @@ beforeAll(() => {
   }
   Object.assign(env, {
     HOME: home, USERPROFILE: home, NIRVANA_HOME: home, NIRVANA_SKILLS_DIR: SKILLS, NIRVANA_PROJECT_ROOT: projectRoot,
-    NIRVANA_HOST_RUNTIME: "claude-code", NIRVANA_AGENT_RUNTIME: "claude-code", NIRVANA_RUN_LEDGER_DB: path.join(root, "ledger.sqlite"), NIRVANA_STATE_DB: path.join(root, "state.db"),
+    NIRVANA_HOST_RUNTIME: "claude-code", NIRVANA_AGENT_RUNTIME: "claude-code", NIRVANA_RUN_LEDGER_DB: path.join(root, "ledger.sqlite"), NIRVANA_STATE_DB: path.join(root, "state.db"), NIRVANA_JOB_DB: path.join(root, "jobs.sqlite"),
     HARNESS_LOGS_DIR: path.join(root, "logs"), NIRVANA_NO_UPDATE_CHECK: "1", NIRVANA_SCOPE_QUIET: "1", NRV_PREFLIGHT: "0",
     NIRVANA_JUDGE_ENABLED: "reports", NIRVANA_HTML_LAYOUT: "0", NRV_HOST_ANCESTRY: "0", FAKE_CAPTURE_DIR: capture,
     PATH: [bin, env.PATH ?? ""].join(path.delimiter),
@@ -208,6 +209,12 @@ describe("a plan of several targets", () => {
     expect(calls().slice(before).map((c) => (c.judging ? "judge" : c.resumed ?? "new"))).toEqual(["new", "new", "judge", "sess-role-copy", "judge"]);
     expect(calls()[before + 2].said).toContain("Launch the brand Acme: the copy, then the kit.");
     expect(r.out).toContain("Multi-target plan delivered");
+    // The judgment is a job of its own beside the parts, as `nrv work judge` is, so whoever lists jobs sees it.
+    const db = openJobStore(env.NIRVANA_JOB_DB);
+    try {
+      const judged = listJobs(db, { limit: 500 }).filter((job) => job.command[0] === "work" && job.command[1] === "judge" && job.command[2] === "launch");
+      expect(judged.map((job) => [job.status, job.exit_code, job.project])).toEqual([["finished", 0, "launch"]]);
+    } finally { db.close(); }
     // Run again, the plan is already delivered: nothing runs and nothing is paid twice.
     const after = calls().length;
     expect(run("multi-target", ["run", planFile]).code).toBe(0);

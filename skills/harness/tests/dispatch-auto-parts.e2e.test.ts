@@ -151,7 +151,7 @@ describe.skipIf(IS_WINDOWS)("dispatch --auto with a request in several parts", (
     expect(plan.runtime).toBe("codex");
 
     // The multi-target engine ran both nodes, and each child dispatch got --runtime codex.
-    const workspace = path.join(projectRoot, ".nirvana", "outputs", "auto-parts-codex", "businesses");
+    const workspace = path.join(projectRoot, "outputs", "auto-parts-codex", "businesses");
     for (const slug of ["token-house", "game-launch"]) {
       const captured = JSON.parse(fs.readFileSync(path.join(workspace, slug, "outputs", "dispatch-capture.json"), "utf8"));
       const at = captured.argv.indexOf("--runtime");

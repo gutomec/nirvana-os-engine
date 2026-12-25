@@ -12,6 +12,34 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { afterAll } from "bun:test";
+
+// Every temporary folder of a run goes under one of the run's own, removed when
+// the run ends. Measured 2026-12-24: 4,277 nrv-* folders in the system's
+// temporary folder, one nrv-test-logs per run (made below) and the rest the
+// fixtures of tests that never removed theirs. os.tmpdir() reads the variable at
+// each call, so every folder a test makes lands here, and so do those of the
+// programs it starts with this environment. A run stopped before its end leaves
+// its folder: the next run removes it once the run that made it is gone.
+const RUN_PREFIX = "nrv-test-run-";
+const RUN_OWNER = "run.pid";
+for (const name of fs.readdirSync(os.tmpdir()).filter((item) => item.startsWith(RUN_PREFIX))) {
+  try {
+    const owner = Number.parseInt(fs.readFileSync(path.join(os.tmpdir(), name, RUN_OWNER), "utf8"), 10);
+    let alive = false;
+    try { process.kill(owner, 0); alive = true; } catch (error) { alive = (error as NodeJS.ErrnoException).code === "EPERM"; }
+    if (!alive) fs.rmSync(path.join(os.tmpdir(), name), { recursive: true, force: true });
+  } catch { /* one being made, or that cannot be read now: the next run sees it */ }
+}
+const RUN_TMP = fs.mkdtempSync(path.join(os.tmpdir(), RUN_PREFIX));
+fs.writeFileSync(path.join(RUN_TMP, RUN_OWNER), String(process.pid));
+for (const key of ["TMPDIR", "TEMP", "TMP"]) process.env[key] = RUN_TMP;
+// A hook of the preload runs once, after the last test file. On Windows a file still open in the folder (a
+// store or a child process not yet closed) refuses the removal: the folder then stays, and the next run removes it
+// once this one is gone, as it does for a run stopped before its end.
+afterAll(() => {
+  try { fs.rmSync(RUN_TMP, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); } catch { /* left to the next run */ }
+});
 
 if (!process.env.HARNESS_LOGS_DIR) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-test-logs-"));

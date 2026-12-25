@@ -467,8 +467,12 @@ export function runOrcaWorker(opts: RunHeadlessOpts, hooks: OrcaWorkerHooks = {}
   const label = (opts.label ?? `${opts.runtime} worker`).slice(0, 80);
   const agent = ORCA_AGENT_ID[opts.runtime]!;
   const cwd = opts.cwd;
+  // The folder of the brief. A fallback comes before any worker took the brief (every one past the terminal
+  // closes it first), and the headless child gets the brief its own way: the folder goes with it.
+  let dir: string | undefined;
   const fallback = (stage: string, reason: string, extra: Record<string, unknown> = {}): null => {
     emit("x_orca_transport_fallback", { stage, reason, runtime: opts.runtime, label, ...extra }, cwd);
+    if (dir) try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* best-effort */ }
     return null;
   };
 
@@ -485,7 +489,6 @@ export function runOrcaWorker(opts: RunHeadlessOpts, hooks: OrcaWorkerHooks = {}
   };
 
   // 1. The brief, by reference.
-  let dir: string;
   try { dir = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-orca-")); }
   catch (e) { return fallback("brief", (e as Error)?.message ?? String(e)); }
   const briefFile = path.join(dir, "brief.md");

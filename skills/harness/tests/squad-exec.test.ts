@@ -584,8 +584,9 @@ describe("buildSquadPrompt — the resource map", () => {
     expect(map).toContain("`row-0000.csv`");
     expect(map).toContain("and 350 more");
     expect(map).toContain("`ls`");
-    // Bounded: the index cannot grow without limit with the directory.
-    expect(Buffer.byteLength(map, "utf8")).toBeLessThan(4_096);
+    // Bounded: the index cannot grow without limit with the directory. The temporary folder is measured as one path
+    // of fixed length: its own length is the machine's, not the map's.
+    expect(Buffer.byteLength(map.replaceAll(tmp, "/tmp/".padEnd(64, "t")), "utf8")).toBeLessThan(4_096);
     // And it never claims the listing is the content.
     expect(map).toContain("the file on disk is the content");
   });

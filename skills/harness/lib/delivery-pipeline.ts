@@ -968,6 +968,9 @@ export interface DeliveryStatus {
   quota_reset_at?: string;
   quota_step?: QuotaWait["step"];
   quota_hint?: string;
+  /** Only on a delivery waiting on quota that the supervisor took up again
+   *  after the reset: when. The state stays until that run writes its own. */
+  resumed_at?: string;
   /** The program checks of the last round. `not_measured` is never a pass. */
   checks?: Array<{ id: string; state: CheckResult["state"]; blocking: boolean }>;
   /** True when `_SEAL.json` records the hashes of what was delivered. */

@@ -28,6 +28,10 @@ import {
   type ProcessLookup,
 } from "../lib/runtime-rules.ts";
 import { listRuntimes, type Runtime } from "../../_shared/lib/host-agent-driver.ts";
+
+// An app folder with no runtime-policy.json: Nirvana Desktop's policy, when
+// this machine has one, prevails over every USE_* rule these tests write.
+const NO_APP = { NIRVANA_HOST_DIR: fs.mkdtempSync(path.join(os.tmpdir(), "roster-no-app-")) };
 import { forwardedEnv } from "../../_shared/lib/orca-worker.ts";
 
 /** The roster as it stands. A tenth adapter makes this list fail, which is the
@@ -141,7 +145,7 @@ describe("what the user called it", () => {
   test("a USE_ rule is accepted for every runtime on the roster", () => {
     const suffix = (r: Runtime) => r.toUpperCase().replace(/-/g, "_");
     const env = Object.fromEntries(ROSTER.map((r) => [`USE_${suffix(r)}`, `rule for ${r}`]));
-    const rules = loadRuntimeRules(null, env as NodeJS.ProcessEnv);
+    const rules = loadRuntimeRules(null, { ...NO_APP, ...env } as NodeJS.ProcessEnv);
     expect(rules.map((r) => r.runtime).sort()).toEqual([...ROSTER].sort());
   });
 
@@ -152,7 +156,7 @@ describe("what the user called it", () => {
   });
 
   test("an unknown suffix is still ignored, not guessed", () => {
-    expect(loadRuntimeRules(null, { USE_NOTHING: "x" } as NodeJS.ProcessEnv)).toEqual([]);
+    expect(loadRuntimeRules(null, { ...NO_APP, USE_NOTHING: "x" } as NodeJS.ProcessEnv)).toEqual([]);
   });
 });
 

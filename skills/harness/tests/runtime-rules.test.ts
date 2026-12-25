@@ -16,6 +16,10 @@ import {
   type RuntimeRule,
 } from "../lib/runtime-rules.ts";
 
+// An app folder with no runtime-policy.json: Nirvana Desktop's policy, when
+// this machine has one, prevails over every USE_* rule these tests write.
+const NO_APP = { NIRVANA_HOST_DIR: mkdtempSync(join(tmpdir(), "rr-no-app-")) };
+
 const RULES: RuntimeRule[] = [
   { runtime: "codex", rule: "When it needs to generate images or refine visuals", envKey: "USE_CODEX", sourceFile: null, negate: false },
   { runtime: "antigravity-cli", rule: "When it is deep research on the internet", envKey: "USE_ANTIGRAVITY", sourceFile: null, negate: false },
@@ -34,7 +38,7 @@ describe("loadRuntimeRules (parser + .env chain)", () => {
       'USE_FOO="a runtime that does not exist"',
       'USE_HERMES=""',
     ].join("\n"));
-    const rules = loadRuntimeRules(root, {});
+    const rules = loadRuntimeRules(root, { ...NO_APP });
     const byKey = Object.fromEntries(rules.map(r => [r.envKey, r]));
     expect(byKey.USE_CODEX.runtime).toBe("codex");
     expect(byKey.USE_CODEX.rule).toBe("When it needs to generate images");
@@ -48,7 +52,7 @@ describe("loadRuntimeRules (parser + .env chain)", () => {
   test("the project overrides global; process.env is the last resort", () => {
     const root = mkdtempSync(join(tmpdir(), "rr-"));
     writeFileSync(join(root, ".env"), 'USE_CODEX="project rule"');
-    const rules = loadRuntimeRules(root, { USE_CODEX: "process.env rule", USE_KIMI: "only in env" });
+    const rules = loadRuntimeRules(root, { ...NO_APP, USE_CODEX: "process.env rule", USE_KIMI: "only in env" });
     const byKey = Object.fromEntries(rules.map(r => [r.envKey, r]));
     expect(byKey.USE_CODEX.rule).toBe("project rule");
     expect(byKey.USE_KIMI.rule).toBe("only in env");
@@ -123,7 +127,7 @@ describe("NOT_USE_* vetoes (negative rules)", () => {
       'NOT_USE_KIMI="When it is a codebase analysis"',
       'NOT_USE_AGY="When it involves sensitive client data"',
     ].join("\n"));
-    const rules = loadRuntimeRules(root, {});
+    const rules = loadRuntimeRules(root, { ...NO_APP });
     const byKey = Object.fromEntries(rules.map(r => [r.envKey, r]));
     expect(byKey.USE_KIMI.negate).toBe(false);
     expect(byKey.NOT_USE_KIMI.negate).toBe(true);

@@ -2,13 +2,14 @@
 
 ## Status
 
-`createDispatchMultiTargetAdapters` returns the `standard` and `gauntlet` adapters that `MultiTargetCoordinatorPorts` expects. Each node runs `skills/harness/scripts/dispatch.ts` as a subprocess, so exit codes, artifacts, audit, session files and canaries of the legacy path still hold unchanged. The factory is consumed by `nrv multi-target run` ([Multi-target command](gauntlet-multi-target-cli.md)) and by the tests.
+`createDispatchMultiTargetAdapters` returns the `standard` and `gauntlet` adapters that `MultiTargetCoordinatorPorts` expects. Each node runs `skills/harness/scripts/dispatch.ts` as a job of its own (`jobSpawn`: `startDetachedJob`, then `waitJob`), so exit codes, artifacts, audit, session files and canaries of the legacy path still hold unchanged, and the node shows in `nrv job list` and in an app that lists jobs. The job outlives the plan's process: its id is noted in `<node dir>/.multi-target-job.json` with the idempotency key, and a resumed plan with the same key waits on that job, or takes its outcome when it ended, instead of starting the node again. The factory is consumed by `nrv multi-target run` ([Multi-target command](gauntlet-multi-target-cli.md)) and by the tests.
 
 ## Factory input
 
 - `projectRoot`: the directory where the subprocess runs (`cwd`).
-- `projectId`: the trace shared by every node, passed as `--project`.
-- `workspaceRoot`: defaults to `<projectRoot>/.nirvana/outputs/<projectId>`, the layout in `references/04-multi-target.md`.
+- `projectId`: the plan's trace. Each node runs as `--project <projectId>-<nodeId>` (`partProjectId`), so it is told, revised and stopped alone and its cost is read under its own trace, and as `--part-of <projectId>`, which keeps the nodes one work judged once.
+- `nodeOptions`: per node, from the plan node's `payload`: `slug` (who does the node when its id is not the slug, so one business may do several nodes), `runtime`, `model`, `skills`, `skillsMode`, `intake`, `askPerson` and `safe`, passed to the dispatch as its own flags.
+- `workspaceRoot`: defaults to `<projectRoot>/outputs/<projectId>` (`planWorkspace`), beside the parts' own runs and the judgment of the whole; a plan an engine before 0.19.50 began keeps `<projectRoot>/.nirvana/outputs/<projectId>` while that folder holds its `manifest.json` and the new one does not, the layout in `references/04-multi-target.md`.
 - `plan`: the already compiled `CompiledMultiTargetPlan`; it supplies phases, dependencies and consumers.
 - `nodeBriefs`: the sub-brief text per node. A business, squad or agent node without a sub-brief fails without a spawn; the synthesis gets a default text.
 - `runtime`, `dispatchScriptPath`, `env`, `spawn` and `budgetUsd` are optional and injectable.
@@ -80,7 +81,11 @@ Aborts do not write a marker: the execution was interrupted, so a future executi
 
 ## Abort
 
-A `signal` aborted before the spawn returns `failed` with no subprocess. Aborted during execution, the adapter kills the child and returns `failed` with reason `aborted: <reason>`. The Run Kernel port uses this channel when it loses the lease.
+A `signal` aborted before the spawn returns `failed` with no subprocess. Aborted during execution, the adapter ends the node's job with `nrv job cancel` in a process of its own (the plan's process keeps reaping the node's process meanwhile, which a wait inside it would hold up) and returns `failed` with reason `aborted: <reason>`. The Run Kernel port uses this channel when it loses the lease.
+
+## What a node reads from the nodes before it
+
+`DISPATCH-INSTRUCTION.md` names each delivered predecessor's `_SUMMARY.md` and, under it, every file that predecessor delivered (`deliveredFiles`): full path and size, the summary first, at most 40 shown and the rest counted, hidden files left out.
 
 ## Limitations
 

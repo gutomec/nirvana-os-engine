@@ -33,6 +33,8 @@ export interface MultiTargetCoordinatorSnapshot {
   version: number;
   /** Execution attempt of the plan: absent or 1 at first, incremented by `retryMultiTargetSnapshot`. */
   attempt?: number;
+  /** Set when this run of the plan stopped starting parts because what they cost reached its limit (USD). */
+  costLimitReachedUsd?: number;
 }
 
 export interface MultiTargetAdapterInput {
@@ -47,6 +49,8 @@ export interface MultiTargetAdapterInput {
   attempt: number;
   idempotencyKey: string;
   resume: boolean;
+  /** What is left of this run's cost limit when the node starts (USD): the most the node may spend. Absent with no limit. */
+  remainingCostUsd?: number;
   /** Aborted by the port when the node lease is lost mid-run; adapters must stop their side effect. */
   signal?: AbortSignal;
 }
@@ -75,6 +79,13 @@ export interface MultiTargetCoordinatorPorts {
     claim?(nodeId: string): Promise<boolean> | boolean;
     canResume(nodeId: string): Promise<boolean> | boolean;
     release?(nodeId: string): Promise<boolean> | boolean;
+  };
+  /** Whether the computer has room for one more node while `running` are under way. Asked only
+   *  when one already runs: with none running, a ready node always starts. */
+  capacity?: {
+    canStart(running: number): Promise<boolean> | boolean;
+    /** How long to wait before asking again when it said no and nothing ended meanwhile. */
+    recheckMs?: number;
   };
 }
 
@@ -220,6 +231,13 @@ export async function coordinateMultiTargetPlan(input: {
   plan: CompiledMultiTargetPlan;
   reservation: AggregateGauntletBudgetReservation | null;
   ports: MultiTargetCoordinatorPorts;
+  /** The most nodes under way at once; unbounded when omitted. */
+  maxParallel?: number;
+  /**
+   * The most this run of the plan may cost (USD): once what its nodes reported reaches it, no other node starts, the
+   * ones under way finish, and each node is given what is left as its own limit. A resumed plan counts from zero again.
+   */
+  maxCostUsd?: number;
 }): Promise<MultiTargetCoordinatorSnapshot> {
   validateDigests(input.plan, input.reservation);
   const hasGauntlet = [...input.plan.decisions, ...(input.plan.synthesis ? [input.plan.synthesis] : [])]
@@ -236,28 +254,82 @@ export async function coordinateMultiTargetPlan(input: {
   const decisions = decisionMap(input.plan);
   const phases = phaseMap(input.plan);
 
-  for (let waveIndex = 0; waveIndex < input.plan.manifest.parallel_waves.length; waveIndex++) {
-    const waveNodeIds = [...input.plan.manifest.parallel_waves[waveIndex]].sort();
-    const runnable: Array<{ node: MultiTargetNodeProjection; decision: CompiledGauntletDecision; phase: ManifestPhase; resume: boolean }> = [];
+  // A node starts as soon as every node it depends on is delivered, not when its whole wave
+  // is: a part that waits for one fast part never waits for a slow one it does not need.
+  // At most `maxParallel` run at once, fewer while the computer has no room (ports.capacity).
+  const maxParallel = Math.max(1, Math.floor(input.maxParallel ?? Number.POSITIVE_INFINITY));
+  const terminal = (state: MultiTargetNodeState) => ["delivered", "withheld", "failed", "skipped", "stalled"].includes(state);
+  type Finished = { nodeId: string; result: MultiTargetAdapterResult };
+  const running = new Map<string, Promise<Finished>>();
+  const limit = input.maxCostUsd !== undefined && Number.isFinite(input.maxCostUsd) && input.maxCostUsd > 0 ? input.maxCostUsd : null;
+  // What the nodes that ended in this run reported: the limit is this run's, never the earlier attempts'.
+  let spent = 0;
+  let limited = false;
+  delete snapshot.costLimitReachedUsd;
+  const startNode = (node: MultiTargetNodeProjection, decision: CompiledGauntletDecision, phase: ManifestPhase, resume: boolean): Promise<Finished> => {
+    const upstreamPaths = phase.depends_on.flatMap((dependencyId) =>
+      snapshot.nodes.find((item) => item.nodeId === dependencyId)?.outputPaths ?? []
+    );
+    const adapter = decision.mode === "gauntlet" ? input.ports.gauntlet : input.ports.standard;
+    return adapter.run({
+      nodeId: node.nodeId,
+      target: adapterTarget(decision),
+      mode: decision.mode,
+      intensity: decision.intensity,
+      grantedCostUsd: node.grantedCostUsd,
+      upstreamPaths: [...upstreamPaths].sort(),
+      outputPath: phase.outputs_path,
+      attempt: snapshot.attempt ?? 1,
+      idempotencyKey: nodeIdempotencyKey(input.plan.digest, node.nodeId, snapshot.attempt),
+      resume,
+      ...(limit !== null ? { remainingCostUsd: Math.max(0, Number((limit - spent).toFixed(6))) } : {}),
+    }).then(
+      (result) => ({ nodeId: node.nodeId, result }),
+      (error: unknown) => ({ nodeId: node.nodeId, result: { state: "failed" as const, reportedCostUsd: 0, reason: String((error as Error).message) } }),
+    );
+  };
 
-    for (const nodeId of waveNodeIds) {
-      const node = snapshot.nodes.find((item) => item.nodeId === nodeId)!;
-      if (["delivered", "withheld", "failed", "skipped", "stalled"].includes(node.state)) continue;
-      if (node.state === "running" && !(await input.ports.lease?.canResume(nodeId))) {
+  // A failure of the coordinator itself (its journal, its snapshot) surfaces only once the parts already
+  // running have ended: each records its own result, which a resumed plan reads instead of starting the part
+  // again, and none is left renewing a lease the resumed plan holds.
+  try {
+  for (;;) {
+    let progressed = false;
+    let held = false;
+    // Every node of this pass is recorded as running in one saved snapshot before any of them starts:
+    // after a crash each of them resumes, and none started without being recorded.
+    const starting: Array<{ node: MultiTargetNodeProjection; decision: CompiledGauntletDecision; phase: ManifestPhase; resume: boolean }> = [];
+    for (const node of snapshot.nodes) {
+      const nodeId = node.nodeId;
+      if (terminal(node.state) || running.has(nodeId) || starting.some((item) => item.node === node)) continue;
+      const waveIndex = node.waveIndex;
+      const resume = node.state === "running";
+      if (resume && !(await input.ports.lease?.canResume(nodeId))) {
         node.state = "stalled";
         node.reason = "running node has no recoverable lease";
         await input.ports.journal?.emit({ type: "multi_target.node_stalled", nodeId, waveIndex, payload: { node: cloneSnapshot(node) } });
+        progressed = true;
         continue;
       }
 
       const phase = phases.get(nodeId)!;
-      const blockedBy = phase.depends_on.filter((dependencyId) => snapshot.nodes.find((item) => item.nodeId === dependencyId)?.state !== "delivered");
-      if (blockedBy.length) {
-        node.state = "skipped";
-        node.blockedBy = blockedBy.sort();
-        node.reason = `blocked by incomplete dependencies: ${node.blockedBy.join(", ")}`;
-        await input.ports.journal?.emit({ type: "multi_target.node_skipped", nodeId, waveIndex, payload: { node: cloneSnapshot(node) } });
-        continue;
+      const dependencies = phase.depends_on.map((dependencyId) => snapshot.nodes.find((item) => item.nodeId === dependencyId));
+      if (!resume) {
+        const waiting = phase.depends_on.filter((_, index) => dependencies[index]?.state !== "delivered");
+        // A dependency that ended without a delivery blocks this node for good; one still under way makes it wait.
+        const blockedBy = phase.depends_on.filter((_, index) => {
+          const dependency = dependencies[index];
+          return !!dependency && terminal(dependency.state) && dependency.state !== "delivered";
+        });
+        if (blockedBy.length) {
+          node.state = "skipped";
+          node.blockedBy = blockedBy.sort();
+          node.reason = `blocked by incomplete dependencies: ${node.blockedBy.join(", ")}`;
+          await input.ports.journal?.emit({ type: "multi_target.node_skipped", nodeId, waveIndex, payload: { node: cloneSnapshot(node) } });
+          progressed = true;
+          continue;
+        }
+        if (waiting.length) continue;
       }
 
       const decision = decisions.get(nodeId);
@@ -265,79 +337,96 @@ export async function coordinateMultiTargetPlan(input: {
         node.state = "delivered";
         node.outputPaths = [phase.outputs_path];
         await input.ports.journal?.emit({ type: "multi_target.support_completed", nodeId, waveIndex, payload: { node: cloneSnapshot(node) } });
+        progressed = true;
         continue;
       }
-      const resume = node.state === "running";
+      const busy = running.size + starting.length;
+      if (busy >= maxParallel) continue;
+      // The limit reached: no other node starts, and the ones under way finish their step.
+      if (!resume && limit !== null && spent >= limit) {
+        limited = true;
+        continue;
+      }
+      if (busy > 0 && input.ports.capacity && !(await input.ports.capacity.canStart(busy))) {
+        held = true;
+        continue;
+      }
       if (!resume && input.ports.lease?.claim && !(await input.ports.lease.claim(nodeId))) {
         node.state = "stalled";
         node.reason = "node lease claim was not acquired";
         await input.ports.journal?.emit({ type: "multi_target.node_stalled", nodeId, waveIndex, payload: { node: cloneSnapshot(node) } });
+        progressed = true;
         continue;
       }
       node.state = "running";
-      runnable.push({ node, decision, phase, resume });
+      starting.push({ node, decision, phase, resume });
       await input.ports.journal?.emit({ type: "multi_target.node_started", nodeId, waveIndex, payload: { node: cloneSnapshot(node) } });
+      progressed = true;
+    }
+    if (starting.length) {
+      snapshot.state = "running";
+      snapshot.currentWave = Math.max(snapshot.currentWave, ...starting.map((item) => item.node.waveIndex));
+      snapshot.version++;
+      await input.ports.state?.save(cloneSnapshot(snapshot));
+      for (const { node, decision, phase, resume } of starting) running.set(node.nodeId, startNode(node, decision, phase, resume));
     }
 
-    snapshot.state = "running";
-    snapshot.currentWave = waveIndex;
-    snapshot.version++;
-    await input.ports.state?.save(cloneSnapshot(snapshot));
-
-    const results = await Promise.all(runnable.map(async ({ node, decision, phase, resume }) => {
-      const upstreamPaths = phase.depends_on.flatMap((dependencyId) =>
-        snapshot.nodes.find((item) => item.nodeId === dependencyId)?.outputPaths ?? []
-      );
-      const adapter = decision.mode === "gauntlet" ? input.ports.gauntlet : input.ports.standard;
-      try {
-        const result = await adapter.run({
-          nodeId: node.nodeId,
-          target: adapterTarget(decision),
-          mode: decision.mode,
-          intensity: decision.intensity,
-          grantedCostUsd: node.grantedCostUsd,
-          upstreamPaths: [...upstreamPaths].sort(),
-          outputPath: phase.outputs_path,
-          attempt: snapshot.attempt ?? 1,
-          idempotencyKey: nodeIdempotencyKey(input.plan.digest, node.nodeId, snapshot.attempt),
-          resume,
-        });
-        return { nodeId: node.nodeId, result };
-      } catch (error) {
-        return { nodeId: node.nodeId, result: { state: "failed" as const, reportedCostUsd: 0, reason: String((error as Error).message) } };
-      }
-    }));
-
-    for (const { nodeId, result } of results.sort((left, right) => left.nodeId.localeCompare(right.nodeId))) {
-      const node = snapshot.nodes.find((item) => item.nodeId === nodeId)!;
-      const phase = phases.get(nodeId)!;
-      const invalidCost = !Number.isFinite(result.reportedCostUsd) || result.reportedCostUsd < 0;
-      const overBudget = node.mode === "gauntlet" && result.reportedCostUsd > node.grantedCostUsd;
-      node.reportedCostUsd = invalidCost ? 0 : result.reportedCostUsd;
-      if (result.costObserved !== undefined) node.costObserved = result.costObserved;
-      node.outputPaths = result.outputPaths?.length ? [...result.outputPaths].sort() : [phase.outputs_path];
-      if (invalidCost || overBudget) {
-        node.state = "failed";
-        node.reason = invalidCost ? "adapter reported an invalid cost" : `reported cost ${result.reportedCostUsd} exceeds grant ${node.grantedCostUsd}`;
-        await input.ports.journal?.emit({ type: "multi_target.budget_exceeded", nodeId, waveIndex, payload: { node: cloneSnapshot(node) } });
-      } else {
-        node.state = result.state;
-        node.reason = result.reason;
-        await input.ports.journal?.emit({ type: `multi_target.node_${result.state}`, nodeId, waveIndex, payload: { node: cloneSnapshot(node) } });
-      }
-      if (result.costObserved === false) {
-        // No node payload: the projection replays nodes from the terminal event above; this one is the signal
-        // that the budget guard was blind for this node and the reported cost is unknown, not zero.
-        await input.ports.journal?.emit({ type: "multi_target.cost_unobserved", nodeId, waveIndex, payload: { nodeId, waveIndex, mode: node.mode, state: node.state } });
-      }
-      await input.ports.lease?.release?.(nodeId);
+    if (!running.size) {
+      if (progressed) continue;
+      break;
     }
-    snapshot.reportedCostUsd = snapshot.nodes.reduce((sum, node) => sum + node.reportedCostUsd, 0);
+    const recheck = held ? new Promise<null>((resolve) => setTimeout(() => resolve(null), input.ports.capacity?.recheckMs ?? 30_000)) : null;
+    const finished = await Promise.race<Finished | null>([...running.values(), ...(recheck ? [recheck] : [])]);
+    if (!finished) continue;
+    running.delete(finished.nodeId);
+    const { nodeId, result } = finished;
+    const node = snapshot.nodes.find((item) => item.nodeId === nodeId)!;
+    const waveIndex = node.waveIndex;
+    const phase = phases.get(nodeId)!;
+    const invalidCost = !Number.isFinite(result.reportedCostUsd) || result.reportedCostUsd < 0;
+    const overBudget = node.mode === "gauntlet" && result.reportedCostUsd > node.grantedCostUsd;
+    node.reportedCostUsd = invalidCost ? 0 : result.reportedCostUsd;
+    spent += node.reportedCostUsd;
+    if (result.costObserved !== undefined) node.costObserved = result.costObserved;
+    node.outputPaths = result.outputPaths?.length ? [...result.outputPaths].sort() : [phase.outputs_path];
+    if (invalidCost || overBudget) {
+      node.state = "failed";
+      node.reason = invalidCost ? "adapter reported an invalid cost" : `reported cost ${result.reportedCostUsd} exceeds grant ${node.grantedCostUsd}`;
+      await input.ports.journal?.emit({ type: "multi_target.budget_exceeded", nodeId, waveIndex, payload: { node: cloneSnapshot(node) } });
+    } else {
+      node.state = result.state;
+      node.reason = result.reason;
+      await input.ports.journal?.emit({ type: `multi_target.node_${result.state}`, nodeId, waveIndex, payload: { node: cloneSnapshot(node) } });
+    }
+    if (result.costObserved === false) {
+      // No node payload: the projection replays nodes from the terminal event above; this one is the signal
+      // that the budget guard was blind for this node and the reported cost is unknown, not zero.
+      await input.ports.journal?.emit({ type: "multi_target.cost_unobserved", nodeId, waveIndex, payload: { nodeId, waveIndex, mode: node.mode, state: node.state } });
+    }
+    await input.ports.lease?.release?.(nodeId);
+    snapshot.reportedCostUsd = snapshot.nodes.reduce((sum, item) => sum + item.reportedCostUsd, 0);
     snapshot.version++;
     await input.ports.state?.save(cloneSnapshot(snapshot));
   }
+  } catch (error) {
+    await Promise.allSettled(running.values());
+    throw error;
+  }
 
+  // Nothing runs and nothing can start: a node still waiting never had what it waits for, or the limit was reached.
+  const limitReason = `the plan reached its cost limit of USD ${limit} (USD ${Number(spent.toFixed(6))} in this run)`;
+  for (const node of snapshot.nodes) {
+    if (terminal(node.state)) continue;
+    node.state = "skipped";
+    node.blockedBy = (phases.get(node.nodeId)?.depends_on ?? []).filter((id) => snapshot.nodes.find((item) => item.nodeId === id)?.state !== "delivered").sort();
+    node.reason = limited ? limitReason : node.blockedBy.length ? `blocked by incomplete dependencies: ${node.blockedBy.join(", ")}` : "never became ready";
+    await input.ports.journal?.emit({ type: "multi_target.node_skipped", nodeId: node.nodeId, waveIndex: node.waveIndex, payload: { node: cloneSnapshot(node) } });
+  }
   Object.assign(snapshot, terminalState(snapshot));
+  if (limited && limit !== null && snapshot.state !== "delivered") {
+    snapshot.costLimitReachedUsd = limit;
+    if (snapshot.state === "withheld") snapshot.terminalReason = limitReason;
+  }
   snapshot.version++;
   await input.ports.state?.save(cloneSnapshot(snapshot));
   await input.ports.journal?.emit({ type: "multi_target.plan_terminal", payload: { state: snapshot.state, reason: snapshot.terminalReason } });

@@ -6,6 +6,22 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.50 — 2026-12-25
+
+Um trabalho de várias partes roda como um plano: lado a lado o que dá, e cada outra parte assim que o que ela precisa foi entregue.
+
+- **Um plano para o trabalho inteiro.** O `nrv multi-target run` aceita um plano simples: as partes, quem faz cada uma (uma empresa, um squad ou o generalista, cada um com seu runtime, modelo e skills) e o que cada uma espera. Todo problema do plano é dito de uma vez, com onde está, inclusive um círculo de partes.
+- **Lado a lado onde dá.** Uma parte começa assim que tudo o que ela espera foi entregue. Até `multi_target.max_parallel` partes rodam ao mesmo tempo (3), e mais uma só começa enquanto o computador tem folga para ela (`multi_target.machine_check`). Quando uma parte não entrega, as que precisavam dela ficam de fora na hora e as outras seguem.
+- **O que veio antes, pelo caminho.** Uma parte que espera recebe cada arquivo que as outras entregaram, com o tamanho, para ler primeiro.
+- **Cada parte, um job.** Cada parte roda como um job próprio, com o nome do plano e da parte, que dá para acompanhar, avisar, revisar ou parar sozinho. O `--detach` roda o plano inteiro em segundo plano, e o `nrv multi-target status --json` lista cada parte com quem faz, o que espera e como está.
+- **Julgado uma vez, contado uma vez.** O trabalho inteiro é julgado uma vez, como um job próprio, depois da última parte. A pasta do plano termina com `_STATUS.json` e `_SUMMARY.md`, cada parte com onde está sua entrega. Essa pasta é `outputs/<plano>` no projeto, ao lado das execuções das partes e do julgamento (um plano começado antes mantém sua pasta em `.nirvana/outputs` quando é retomado), e o job do plano registra o custo do todo.
+- **Um limite para o que custa.** Um plano pode dizer quanto uma execução dele pode custar (`max_cost_usd`, `--max-cost`, ou `multi_target.max_cost_usd` para todos os planos). Quando as partes chegam a ele, nenhuma outra parte começa, cada parte só pode gastar o que sobra, e o plano para retido com o limite como motivo; o `--retry-failed` continua com um limite novo.
+- **Cota esgotada diz quando volta.** Uma parte que para por cota esgotada diz quando ela volta, e o relato do plano diz que parou por cota e quando pode continuar (`stop_reason: "quota"`, `quota_reset_at`). Essa parte continua junto com o plano, nunca sozinha numa varredura ao lado dele.
+- **Parado e retomado.** O `nrv job cancel` num plano para o plano e as partes em andamento, que aparecem como canceladas, não perdidas; o estado e o relato do plano dizem quais partes pararam e quais nunca começaram. O `--retry-failed` continua depois de um cancelamento como depois de uma falha: o que foi entregue fica.
+- **Nada fica para trás.** Quando a última execução no computador termina, o motor remove as pastas temporárias que o WeasyPrint deixou ao fazer PDFs e as versões do navegador do Playwright que nenhuma instalação usa mais, e diz o que liberou. O PDF de um relatório guarda os arquivos de trabalho numa pasta própria, removida depois. Os testes do próprio motor guardam os arquivos temporários numa pasta por execução, removida quando ela termina ou pela execução seguinte, quando o processo dela já não existe.
+- **Retomado, avisado na hora.** Quando a varredura retoma, depois da renovação, uma execução que parou por cota esgotada, o `_STATUS.json` dessa execução diz isso na hora (`resumed_at`), para que quem acompanha a execução possa avisar que ela continua agora, e não só quando terminou. O resto desse relato fica como a parada o escreveu, até a execução retomada escrever o seu.
+- **Testes que leem só as próprias configurações.** Sete arquivos de teste liam as configurações do computador que os rodava (o `~/.nirvana/config.yaml` dele e o `runtime-policy.json` de um app anfitrião) e falhavam onde elas diferiam do padrão; agora cada um dá ao motor uma pasta de início vazia, só dele, e os testes do `nrv multi-target run` não esperam mais pela folga do computador. O `bun scripts/affected-tests.ts` lista os testes que uma mudança pede, com o porquê (novo ou mudado, importa um arquivo mudado, ou cita um pelo nome), e o `--run` os roda a partir da raiz.
+
 ## 0.19.49 — 2026-12-21
 
 Um agente na nuvem fica sabendo o que aconteceu depois que pediu, também quando não estava olhando.

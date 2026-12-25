@@ -116,7 +116,10 @@ function describe(job: Job): void {
   if (job.log_file) say(`  output: ${job.log_file}`);
   if (job.run_dir) say(`  run folder: ${job.run_dir} (events: nrv job events ${job.id})`);
   if (job.schedule_id) say(`  started by schedule: ${job.schedule_id} (nrv schedule show ${job.schedule_id})`);
-  if (job.status === "finished" && job.project) say(`  ask for changes: nrv revise ${job.project} "<change>"`);
+  // A plan is not revised: a change goes to the part it is about, a job of its own named after the plan and the part.
+  if (job.status === "finished" && job.project && job.command[0] === "multi-target") {
+    say(`  ask for changes: nrv revise ${job.project}-<part> "<change>" (the parts: nrv multi-target status ${job.command[2] ?? "<plan file>"})`);
+  } else if (job.status === "finished" && job.project) say(`  ask for changes: nrv revise ${job.project} "<change>"`);
 }
 
 function emit(job: Job, extra: Record<string, unknown> = {}): void {
@@ -161,7 +164,9 @@ if (cmd === "cancel") {
   }
   // Its processes, then its run in the ledger, closed the way `nrv run-track stop` closes one.
   const r = endJob(db, job);
-  if (json) emit(r.job ?? job); else say(`Job ${job.id} cancelled: its processes were ended${job.project ? ` and its run ${job.project} closed` : ""}. Files it already wrote stay where they are.`);
+  const inside = r.inside.map((part) => part.project ?? part.id);
+  if (json) emit(r.job ?? job, { inside: r.inside.map((part) => part.id) });
+  else say(`Job ${job.id} cancelled: its processes were ended${job.project ? ` and its run ${job.project} closed` : ""}${inside.length ? `; stopped with it: ${inside.join(", ")}` : ""}. Files it already wrote stay where they are.`);
   process.exit(EXIT.OK);
 }
 

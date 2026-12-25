@@ -11,7 +11,7 @@
 // consult it. The same held for a global `LLM_CASCADE`.
 //
 // One chain now, and `~/.env` is in it.
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -19,6 +19,10 @@ import { globalEnvFiles, readEnvFile } from "../lib/cascade.ts";
 import { loadRuntimeRules } from "../lib/runtime-rules.ts";
 
 const saved = process.env.NIRVANA_HOME;
+/** An empty home of the engine's own: a host app's runtime-policy.json on this computer would set every rule aside. */
+const ALONE_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-genv-home-"));
+afterAll(() => fs.rmSync(ALONE_HOME, { recursive: true, force: true }));
+const alone = { NIRVANA_HOME: ALONE_HOME } as NodeJS.ProcessEnv;
 afterEach(() => {
   if (saved === undefined) delete process.env.NIRVANA_HOME;
   else process.env.NIRVANA_HOME = saved;
@@ -65,13 +69,13 @@ describe("a rule written in the cockpit reaches the dispatch", () => {
 
   test("the project's own .env still wins over anything global", () => {
     const root = home({ ".env": 'USE_CODEX="from the project"\n' });
-    const rules = loadRuntimeRules(root, {} as NodeJS.ProcessEnv);
+    const rules = loadRuntimeRules(root, alone);
     expect(rules.map((r) => [r.envKey, r.rule])).toEqual([["USE_CODEX", "from the project"]]);
   });
 
   test("a key defined twice keeps the first file that claimed it", () => {
     const root = home({ ".env": 'USE_CODEX="from the project"\n', "other/.env": 'USE_CODEX="from somewhere else"\n' });
-    const rules = loadRuntimeRules(root, {} as NodeJS.ProcessEnv);
+    const rules = loadRuntimeRules(root, alone);
     expect(rules).toHaveLength(1);
     expect(rules[0].rule).toBe("from the project");
   });
@@ -82,7 +86,7 @@ describe("a rule written in the cockpit reaches the dispatch", () => {
     const root = home({ ".env": 'OPENAI_API_KEY="sk-secret"\nUSE_CODEX="images"\n' });
     const parsed = readEnvFile(path.join(root, ".env"));
     expect(parsed.OPENAI_API_KEY).toBe("sk-secret");   // readEnvFile parses it,
-    const rules = loadRuntimeRules(root, {} as NodeJS.ProcessEnv);
+    const rules = loadRuntimeRules(root, alone);
     expect(rules.map((r) => r.envKey)).toEqual(["USE_CODEX"]);   // the loader ignores it
   });
 });
@@ -102,16 +106,16 @@ describe("a USE_ variable that is not a rule", () => {
   }
 
   test("a stray one in the ambient environment is ignored in silence", () => {
-    const err = captureStderr(() => loadRuntimeRules(null, { USE_BAZEL_FALLBACK_VERSION: "8.1.0" }));
+    const err = captureStderr(() => loadRuntimeRules(null, { ...alone, USE_BAZEL_FALLBACK_VERSION: "8.1.0" }));
     expect(err).toBe("");
   });
 
   test("and it still produces no rule", () => {
-    expect(loadRuntimeRules(null, { USE_BAZEL_FALLBACK_VERSION: "8.1.0" })).toEqual([]);
+    expect(loadRuntimeRules(null, { ...alone, USE_BAZEL_FALLBACK_VERSION: "8.1.0" })).toEqual([]);
   });
 
   test("a real rule in the same environment is still read", () => {
-    const rules = loadRuntimeRules(null, { USE_BAZEL_FALLBACK_VERSION: "8.1.0", USE_CODEX: "for code review" });
+    const rules = loadRuntimeRules(null, { ...alone, USE_BAZEL_FALLBACK_VERSION: "8.1.0", USE_CODEX: "for code review" });
     expect(rules.map((r) => r.runtime)).toEqual(["codex"]);
   });
 
@@ -119,7 +123,7 @@ describe("a USE_ variable that is not a rule", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-rules-env-"));
     try {
       fs.writeFileSync(path.join(dir, ".env"), "USE_CLAUDE_KODE=for prose\n", "utf8");
-      const err = captureStderr(() => loadRuntimeRules(dir, {}));
+      const err = captureStderr(() => loadRuntimeRules(dir, alone));
       expect(err).toContain("USE_CLAUDE_KODE");
       expect(err).toContain("rule ignored");
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }

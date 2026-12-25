@@ -11,7 +11,7 @@
 // canaries, and no existing dispatch route changes.
 //
 //   nrv multi-target plan   <file> [--project <id>]                       compile and print, no execution
-//   nrv multi-target run    <file> [--project <id>] [--runtime <rt>] [--owner <id>] [--retry-failed] [--json]
+//   nrv multi-target run    <file> [--project <id>] [--runtime <rt>] [--owner <id>] [--max-cost <usd>] [--retry-failed] [--detach] [--json]
 //   nrv multi-target status <file|runId> [--project <id>] [--json]        read-only projection
 //
 // `run` is on by default: the `multi_target.enabled` setting (settings.ts).
@@ -34,6 +34,13 @@
 // what is missing executes. `run` and `status` always address the latest Run
 // of that chain.
 //
+// Each part starts as soon as every part it waits for is delivered, up to
+// `multi_target.max_parallel` at once and one more only while the computer has
+// room (lib/machine-room.ts). Each runs as a job of its own (`nrv job list`),
+// named `<project>-<part>`, so it is told, revised and stopped alone, outlives
+// this process, and a resumed plan waits on it instead of starting it again.
+// `--detach` runs the plan itself as a job and returns its id at once.
+//
 // The nodes are parts of one work (`--part-of <project>`): none is judged alone.
 // Once all of them are delivered, `nrv work judge <project>` judges the whole
 // and sends each problem to the session of the node that made it.
@@ -55,11 +62,15 @@ import { compileMultiTargetGauntletPolicy, type CompiledMultiTargetPlan, type Mu
 import { reserveAggregateGauntletBudget, type AggregateGauntletBudgetReservation } from "../lib/gauntlet/aggregate-budget.ts";
 import { coordinateMultiTargetPlan, retryMultiTargetSnapshot, type MultiTargetCoordinatorSnapshot, type MultiTargetNodeProjection } from "../lib/gauntlet/multi-target-coordinator.ts";
 import { createRunKernelMultiTargetPorts, type RunKernelMultiTargetPorts } from "../lib/gauntlet/run-kernel-multi-target-ports.ts";
-import { createDispatchMultiTargetAdapters } from "../lib/gauntlet/multi-target-dispatch-adapters.ts";
+import { createDispatchMultiTargetAdapters, MULTI_TARGET_JOB_FILE, partProjectId, planWorkspace, type MultiTargetNodeOptions } from "../lib/gauntlet/multi-target-dispatch-adapters.ts";
+import { machineRoom } from "../lib/machine-room.ts";
+import { isWorkPlan, workPlanToPlan } from "../lib/work-plan.ts";
+import { adoptJob, JOB_ID_ENV, startDetachedJob } from "../lib/job-launch.ts";
+import { createJob, JOB_CANCELLED_EXIT, listJobs, noteJob, openJobStore, refreshJob } from "../../_shared/lib/job-store.ts";
 import { projectMultiTargetRun } from "../lib/gauntlet/multi-target-projection.ts";
 import { appendEvent, createRun, getRun, openKernel, transitionRun, type KernelHandle } from "../lib/run-kernel/store.ts";
 import { canonicalJson } from "../lib/run-kernel/canonical-json.ts";
-import { TERMINAL_RUN_STATES } from "../lib/run-kernel/lifecycle.ts";
+import { canTransition, TERMINAL_RUN_STATES } from "../lib/run-kernel/lifecycle.ts";
 import type { CanonicalRunState, RunProjection } from "../lib/run-kernel/types.ts";
 import { detectExecutionRuntime } from "../lib/control-plane/execution-runner.ts";
 import { canonicalRuntimeName } from "../lib/runtime-rules.ts";
@@ -96,6 +107,17 @@ const EdgeSchema = z.strictObject({
   type: z.string().min(1),
   meta: z.record(z.string(), z.unknown()).optional(),
 });
+// A node's payload may carry other keys (a composition's own); these are the ones a dispatch reads.
+const NodeOptionsSchema = z.object({
+  slug: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*(:[A-Za-z0-9._-]+)?$/, "a business or squad slug (a squad may add :<capability>)").optional(),
+  runtime: z.string().regex(/^[a-z0-9][a-z0-9-]*$/, "a runtime id, such as claude-code or codex").optional(),
+  model: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:\/\[\]-]*$/, "a model id").optional(),
+  skills: z.array(z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:@\/-]*$/, "a skill name of the catalog")).optional(),
+  skills_mode: z.enum(["auto", "fill", "declared", "off"]).optional(),
+  intake: z.record(z.string().regex(/^[A-Za-z0-9_-]+$/), z.string()).optional(),
+  ask_person: z.boolean().optional(),
+  safe: z.boolean().optional(),
+});
 const PlanFileSchema = z.strictObject({
   schemaVersion: z.literal(PLAN_SCHEMA_VERSION),
   projectId: z.string().min(1).optional(),
@@ -106,6 +128,8 @@ const PlanFileSchema = z.strictObject({
   policy: z.record(z.string(), z.unknown()).optional(),
   runtime: z.string().min(1).optional(),
   budgetUsd: z.record(z.string(), z.number().nonnegative()).optional(),
+  // The most one run of the plan may cost: no part starts once what the parts reported reaches it.
+  maxCostUsd: z.number().positive().optional(),
 });
 export type MultiTargetPlanFile = z.infer<typeof PlanFileSchema>;
 
@@ -132,7 +156,27 @@ export function validatePlanFile(raw: unknown): { plan: MultiTargetPlanFile | nu
     }
   }
   for (const id of Object.keys(plan.budgetUsd ?? {})) if (!nodeIds.has(id)) issues.push({ path: `/budgetUsd/${id}`, message: "node not found in graph" });
+  plan.graph.nodes.forEach((node, index) => {
+    const parsed = NodeOptionsSchema.safeParse(node.payload ?? {});
+    if (!parsed.success) for (const issue of parsed.error.issues) issues.push({ path: `/graph/nodes/${index}/payload/${issue.path.join("/")}`, message: issue.message });
+  });
   return { plan: issues.length ? null : plan, issues };
+}
+
+/** What each part asks of its dispatch beyond its brief: who does it, on which runtime and model, with which skills. */
+export function nodeOptionsOf(plan: MultiTargetPlanFile): Record<string, MultiTargetNodeOptions> {
+  const options: Record<string, MultiTargetNodeOptions> = {};
+  for (const node of plan.graph.nodes) {
+    const parsed = NodeOptionsSchema.safeParse(node.payload ?? {});
+    if (!parsed.success) continue;
+    const { slug, runtime, model, skills, skills_mode: skillsMode, intake, ask_person: askPerson, safe } = parsed.data;
+    const picked: MultiTargetNodeOptions = {
+      ...(slug ? { slug } : {}), ...(runtime ? { runtime } : {}), ...(model ? { model } : {}), ...(skills?.length ? { skills } : {}),
+      ...(skillsMode ? { skillsMode } : {}), ...(intake && Object.keys(intake).length ? { intake } : {}), ...(askPerson ? { askPerson } : {}), ...(safe ? { safe } : {}),
+    };
+    if (Object.keys(picked).length) options[node.id] = picked;
+  }
+  return options;
 }
 
 export function compilePlanFile(plan: MultiTargetPlanFile): { loaded: LoadedPlan | null; issues: PlanIssue[] } {
@@ -152,6 +196,13 @@ export function loadPlanFile(file: string): { loaded: LoadedPlan | null; issues:
     raw = JSON.parse(fs.readFileSync(file, "utf8"));
   } catch (error) {
     return { loaded: null, issues: [{ path: "/", message: `cannot read plan file: ${(error as Error).message}` }] };
+  }
+  // The plain shape (parts, who does each, what each waits for) becomes the engine's plan first.
+  if (isWorkPlan(raw)) {
+    const dir = path.dirname(path.resolve(file));
+    const converted = workPlanToPlan(raw, (briefFile) => fs.readFileSync(path.resolve(dir, briefFile), "utf8"));
+    if (!converted.plan) return { loaded: null, issues: converted.issues };
+    raw = converted.plan;
   }
   const validated = validatePlanFile(raw);
   if (!validated.plan) return { loaded: null, issues: validated.issues };
@@ -245,7 +296,7 @@ function emit(event: string, payload: Record<string, unknown>): void {
 // ── workspace and output ────────────────────────────────────────────────────
 
 function workspaceRoot(projectRoot: string, projectId: string): string {
-  return path.join(projectRoot, ".nirvana", "outputs", projectId);
+  return planWorkspace(projectRoot, projectId);
 }
 
 function writeWorkspace(projectRoot: string, projectId: string, loaded: LoadedPlan): string {
@@ -328,11 +379,26 @@ function report(args: {
   }
   console.log(`  Workspace:  ${args.ws}`);
   console.log(`  Status:     nrv multi-target status ${args.file}`);
-  if (args.code !== EXIT.delivered) console.log(`  Reopen:     nrv multi-target run ${args.file} --retry-failed (after fixing the cause; delivered nodes do not run again)`);
+  if (args.code !== EXIT.delivered) console.log(`  Reopen:     nrv multi-target run ${args.file} --retry-failed (${args.run.state === "cancelled" ? "to go on" : "after fixing the cause"}; delivered nodes do not run again)`);
   return args.code;
 }
 
 // ── commands ────────────────────────────────────────────────────────────────
+
+/**
+ * The most one run of the plan may cost (USD): `--max-cost`, else the plan's own maxCostUsd, else
+ * `multi_target.max_cost_usd` when it is above 0; null with none. "invalid" for a --max-cost that is no amount.
+ */
+function planCostLimit(argv: string[], plan: MultiTargetPlanFile): number | null | "invalid" {
+  const given = flag(argv, "max-cost");
+  if (given !== undefined) {
+    const value = Number(given);
+    return Number.isFinite(value) && value > 0 ? value : "invalid";
+  }
+  if (plan.maxCostUsd !== undefined) return plan.maxCostUsd;
+  const setting = Number(resolveSetting("multi_target.max_cost_usd").value);
+  return Number.isFinite(setting) && setting > 0 ? setting : null;
+}
 
 function flag(argv: string[], name: string): string | undefined {
   const i = argv.findIndex((a) => a === `--${name}` || a.startsWith(`--${name}=`));
@@ -345,7 +411,9 @@ function usage(code: number): never {
   console.error([
     "usage:",
     "  nrv multi-target plan   <file> [--project <id>]",
-    "  nrv multi-target run    <file> [--project <id>] [--runtime <rt>] [--owner <id>] [--retry-failed] [--json]",
+    "  nrv multi-target run    <file> [--project <id>] [--runtime <rt>] [--owner <id>] [--max-cost <usd>] [--retry-failed] [--detach] [--json]",
+    "  --max-cost is the most one run of the plan may cost (USD): no part starts once what the parts reported reaches it, the ones",
+    "  under way finish, and each part is given what is left as its own limit. Default: the plan's maxCostUsd, else multi_target.max_cost_usd.",
     "  nrv multi-target status <file|runId> [--project <id>] [--json]",
     "",
     `  run works without any variable; ${KILL_SWITCH}=1, ${ENGINE_FLAG}=0 or nrv config set multi_target.enabled false switch it off. plan and status always work.`,
@@ -383,9 +451,48 @@ function commandPlan(file: string, argv: string[]): number {
 
 /** The one judgment of the plan, after its last node (scripts/work.ts). Returns its exit code. */
 function judgePlan(projectId: string, projectRoot: string, ws: string, json: boolean): number {
-  const r = spawnSync(process.execPath, [path.join(import.meta.dir, "work.ts"), "judge", projectId, `--request-file=${path.join(ws, "brief-enriched.md")}`],
-    { windowsHide: true, cwd: projectRoot, env: { ...process.env, NIRVANA_PROJECT_ROOT: projectRoot }, stdio: ["ignore", json ? 2 : "inherit", "inherit"] });
+  const args = ["judge", projectId, `--request-file=${path.join(ws, "brief-enriched.md")}`];
+  // The judgment is a job of its own, as `nrv work judge` is: listed beside the parts, in the job store and in an app that shows jobs.
+  let jobEnv: Record<string, string> = {};
+  try {
+    const db = openJobStore();
+    try {
+      const job = createJob(db, { command: ["work", ...args], cwd: projectRoot, project: projectId, detached: true });
+      jobEnv = { [JOB_ID_ENV]: job.id };
+    } finally { db.close(); }
+  } catch { /* no job store: the judgment runs, unlisted */ }
+  const r = spawnSync(process.execPath, [path.join(import.meta.dir, "work.ts"), ...args],
+    { windowsHide: true, cwd: projectRoot, env: { ...process.env, NIRVANA_PROJECT_ROOT: projectRoot, ...jobEnv }, stdio: ["ignore", json ? 2 : "inherit", "inherit"] });
   return r.status ?? EXIT.failed;
+}
+
+/** The plan as a job of its own: its id at once, the plan running on after this command ends. One plan runs once at a time. */
+function detachRun(file: string, argv: string[], projectId: string, json: boolean): number {
+  const db = openJobStore();
+  try {
+    const already = listJobs(db, { status: "running", limit: 1000 })
+      .map((job) => refreshJob(db, job))
+      .find((job) => job.status === "running" && job.project === projectId && job.command[0] === "multi-target");
+    if (already) {
+      console.error(`✗ Plan ${projectId} is already running as job ${already.id}. Wait for it: nrv job wait ${already.id}`);
+      return EXIT.invalid;
+    }
+    const args = ["run", path.resolve(file), ...argv.filter((item) => item !== "--detach" && item !== "--json")];
+    const started = startDetachedJob(db, { script: import.meta.path, args, command: ["multi-target", ...args], cwd: process.cwd(), project: projectId });
+    if (!started.ok) {
+      console.error(`✗ ${started.error}`);
+      return EXIT.failed;
+    }
+    emit("x_multi_target_detached", { job_id: started.job.id, plan_file: path.resolve(file) });
+    if (json) console.log(JSON.stringify({ job_id: started.job.id, project_id: projectId, log_file: started.job.log_file }));
+    else {
+      console.log(`▶ Plan ${projectId} running in the background as job ${started.job.id}.`);
+      console.log(`  Wait: nrv job wait ${started.job.id}   Parts: nrv multi-target status ${path.resolve(file)}   Stop: nrv job cancel ${started.job.id}`);
+    }
+    return EXIT.delivered;
+  } finally {
+    db.close();
+  }
 }
 
 async function commandRun(file: string, argv: string[]): Promise<number> {
@@ -404,7 +511,25 @@ async function commandRun(file: string, argv: string[]): Promise<number> {
   const projectRoot = resolveProjectRoot();
   const projectId = resolveProjectId(file, loaded.file, flag(argv, "project"));
   auditContext = { projectRoot, projectId };
+  const costLimit = planCostLimit(argv, loaded.file);
+  if (costLimit === "invalid") {
+    console.error("--max-cost takes an amount in USD above 0.");
+    return EXIT.invalid;
+  }
+  if (argv.includes("--detach")) return detachRun(file, argv, projectId, json);
+  // Started as a job, the plan records how it ended; its folder holds the account of the whole (writePlanAccount).
+  let account: string | null = null;
+  const jobId = adoptJob(["multi-target", "run", path.resolve(file), ...argv], () => account);
   const ws = writeWorkspace(projectRoot, projectId, loaded);
+  account = ws;
+  // Known from here: whoever reads the job finds the plan's folder while it runs, and once it was stopped.
+  if (jobId) {
+    try {
+      const jobs = openJobStore();
+      noteJob(jobs, jobId, { outputs_dir: ws, cost_limit_usd: costLimit });
+      jobs.close();
+    } catch { /* the folder is recorded when the plan ends */ }
+  }
   emitPlanCompiled(loaded, ws, file);
   if (!json) printPlan(projectId, loaded, ws);
 
@@ -415,6 +540,7 @@ async function commandRun(file: string, argv: string[]): Promise<number> {
   const actor = { kind: "cli", id: owner };
   const logsDir = process.env.HARNESS_LOGS_DIR ? path.resolve(process.env.HARNESS_LOGS_DIR) : harnessLogsDir({ projectRoot });
   const kernel = openKernel(path.join(projectRoot, ".nirvana", "run-kernel.sqlite"));
+  let onStop: ((signal: NodeJS.Signals) => void) | null = null;
   try {
     const chain = resolveMultiTargetRun(kernel, projectId);
     let run = chain.run;
@@ -431,7 +557,7 @@ async function commandRun(file: string, argv: string[]): Promise<number> {
       const refuse = (message: string): number => { console.error(`✗ ${message}`); return EXIT.invalid; };
       if (!run) return refuse(`Nothing to reopen: plan ${projectId} never ran. Use nrv multi-target run without --retry-failed.`);
       if (!TERMINAL_RUN_STATES.has(run.state)) return refuse(`Run ${runId} is not terminal (${run.state}); repeat the command without --retry-failed to resume.`);
-      if (run.state !== "failed" && run.state !== "withheld") return refuse(`Run ${runId} is ${run.state}: only a failed or withheld Run can be reopened.`);
+      if (!REOPENABLE_RUN_STATES.has(run.state)) return refuse(`Run ${runId} is ${run.state}: only a failed, withheld or cancelled Run can be reopened.`);
       const previous = projectMultiTargetRun(kernel, projectId, runId);
       if (!previous) return refuse(`Run ${runId} has no coordinator snapshot; nothing to reopen.`);
       let reopened: ReturnType<typeof retryMultiTargetSnapshot>;
@@ -446,7 +572,7 @@ async function commandRun(file: string, argv: string[]): Promise<number> {
     } else if (run && TERMINAL_RUN_STATES.has(run.state)) {
       if (!json) {
         console.log(`Run ${runId} is already terminal (${run.state}); nothing was executed.`);
-        if (run.state === "failed" || run.state === "withheld") console.log(`  Once the cause is fixed, reopen only what is missing: nrv multi-target run ${file} --retry-failed`);
+        if (REOPENABLE_RUN_STATES.has(run.state)) console.log(`  ${run.state === "cancelled" ? "To go on" : "Once the cause is fixed"}, reopen only what is missing: nrv multi-target run ${file} --retry-failed`);
       }
       return report({ json, projectId, runId, run, projection: projectMultiTargetRun(kernel, projectId, runId), ws, file, code: exitForRunState(run.state) });
     }
@@ -487,10 +613,23 @@ async function commandRun(file: string, argv: string[]): Promise<number> {
     if (run.state === "prepared") run = transition(kernel, projectId, runId, "running", actor);
 
     const adapters = createDispatchMultiTargetAdapters({
-      projectRoot, projectId, plan: loaded.compiled, nodeBriefs: loaded.file.briefs, runtime,
+      projectRoot, projectId, plan: loaded.compiled, nodeBriefs: loaded.file.briefs, nodeOptions: nodeOptionsOf(loaded.file), runtime,
       dispatchScriptPath: process.env[DISPATCH_SCRIPT_ENV] || undefined, budgetUsd: loaded.file.budgetUsd,
     });
     const ports = createRunKernelMultiTargetPorts({ kernel, projectId, runId, ownerId: owner, actor, correlationId: runId, ...adapters });
+    // Stopped from outside (nrv job cancel, Ctrl+C): before the process ends, the snapshot, the Run and the account
+    // say the plan was cancelled, so nobody reads it as running and a retry goes on from what was delivered. The parts
+    // at work got the same signal and stop with it.
+    const why = (signal: NodeJS.Signals) => `cancelled (${signal})`;
+    onStop = (signal: NodeJS.Signals): void => {
+      try {
+        closeStopped({ kernel, projectId, runId, actor, ws, loaded, projectRoot, save: (snapshot) => ports.state.save(snapshot), reason: why(signal) });
+      } catch { /* the job's row already says it was cancelled */ }
+      try { kernel.close(); } catch { /* it ends here anyway */ }
+      process.exit(JOB_CANCELLED_EXIT);
+    };
+    process.once("SIGTERM", onStop);
+    process.once("SIGINT", onStop);
     // Every node's terminal projection also reaches the legacy audit chain, and so does
     // a node whose cost the adapter could not observe.
     const journal: RunKernelMultiTargetPorts["journal"] = {
@@ -528,7 +667,26 @@ async function commandRun(file: string, argv: string[]): Promise<number> {
 
     let snapshot: MultiTargetCoordinatorSnapshot;
     try {
-      snapshot = await coordinateMultiTargetPlan({ plan: loaded.compiled, reservation: loaded.reservation, ports: { ...ports, journal } });
+      // Parts that wait for nothing go out together, a few at a time, and one more only while the computer has room.
+      const maxParallel = Number(resolveSetting("multi_target.max_parallel").value) || 3;
+      const machineCheck = resolveSetting("multi_target.machine_check").value !== false;
+      let heldFor: string | null = null;
+      const capacity = {
+        canStart(running: number): boolean {
+          const room = machineRoom();
+          if (!room.room && room.reason !== heldFor) {
+            heldFor = room.reason ?? null;
+            emit("x_multi_target_held", { run_id: runId, running, reason: room.reason ?? null, free_percent: room.freePercent, load_per_core: room.loadPerCore });
+            if (!json) console.log(`  · waiting to start another part: ${room.reason} (${running} running)`);
+          }
+          if (room.room) heldFor = null;
+          return room.room;
+        },
+      };
+      snapshot = await coordinateMultiTargetPlan({
+        plan: loaded.compiled, reservation: loaded.reservation, maxParallel, ...(costLimit !== null ? { maxCostUsd: costLimit } : {}),
+        ports: { ...ports, journal, ...(machineCheck ? { capacity } : {}) },
+      });
     } catch (error) {
       const message = (error as Error).message;
       emit("x_multi_target_terminal", { run_id: runId, state: "error", error: message, exit: EXIT.failed });
@@ -546,14 +704,96 @@ async function commandRun(file: string, argv: string[]): Promise<number> {
       current = transition(kernel, projectId, runId, terminal, actor, { reason: snapshot.terminalReason ?? null, cost_usd: snapshot.reportedCostUsd });
     }
     const code = exitForRunState(current.state);
+    writePlanAccount(ws, { projectId, runId, kernelState: current.state, snapshot, judged: snapshot.state === "delivered" && !!findWork(projectId, projectRoot), parts: planParts(loaded, projectId, snapshot, projectRoot) });
     emit("x_multi_target_terminal", {
       run_id: runId, state: snapshot.state, kernel_state: current.state, cost_usd: snapshot.reportedCostUsd,
       cost_unobserved_nodes: costUnobservedNodes(snapshot), reason: snapshot.terminalReason ?? null, exit: code,
     });
     return report({ json, projectId, runId, run: current, projection: snapshot, ws, file, code });
   } finally {
+    if (onStop) {
+      process.off("SIGTERM", onStop);
+      process.off("SIGINT", onStop);
+    }
     kernel.close();
   }
+}
+
+/** Run states a `--retry-failed` reopens: what was delivered stays, the rest goes back to pending. */
+const REOPENABLE_RUN_STATES: ReadonlySet<string> = new Set(["failed", "withheld", "cancelled"]);
+
+/** What closing a stopped plan needs: its kernel and Run, who closes it, where its account goes and why it stopped. */
+interface StopContext {
+  kernel: KernelHandle;
+  projectId: string;
+  runId: string;
+  actor: { kind: string; id: string };
+  ws: string;
+  loaded: LoadedPlan;
+  projectRoot: string;
+  save: (snapshot: MultiTargetCoordinatorSnapshot) => void;
+  reason: string;
+}
+
+/** A plan stopped from outside, closed: its snapshot, its Run and its account say it was cancelled. */
+function closeStopped(c: StopContext): void {
+  const now = projectMultiTargetRun(c.kernel, c.projectId, c.runId);
+  const snapshot = now ? stoppedSnapshot(now, c.reason) : null;
+  if (snapshot) c.save(snapshot);
+  let current = getRun(c.kernel, c.projectId, c.runId);
+  if (current && canTransition(current.state, "cancelling")) current = transition(c.kernel, c.projectId, c.runId, "cancelling", c.actor, { reason: c.reason });
+  if (current && canTransition(current.state, "cancelled")) {
+    current = transition(c.kernel, c.projectId, c.runId, "cancelled", c.actor, { reason: c.reason, cost_usd: snapshot?.reportedCostUsd ?? null });
+  } else if (current && canTransition(current.state, "failed")) {
+    // Stopped while the whole was being judged: the Run cannot pass through cancelling from there.
+    current = transition(c.kernel, c.projectId, c.runId, "failed", c.actor, { reason: c.reason, cost_usd: snapshot?.reportedCostUsd ?? null });
+  }
+  if (snapshot) writePlanAccount(c.ws, { projectId: c.projectId, runId: c.runId, kernelState: "cancelled", snapshot, judged: false, parts: planParts(c.loaded, c.projectId, snapshot, c.projectRoot) });
+  emit("x_multi_target_terminal", { run_id: c.runId, state: "cancelled", kernel_state: current?.state ?? null, cost_usd: snapshot?.reportedCostUsd ?? null, reason: c.reason, exit: JOB_CANCELLED_EXIT });
+}
+
+/**
+ * `stopped <file>`: a plan whose process ended before it could close itself is closed by whoever cancelled it, the
+ * way it closes itself. Windows ends a job with taskkill, which no handler of the plan sees; elsewhere a plan still
+ * there after its TERM is killed. A Run already closed is left as it is. Called by `nrv job cancel`, not by people.
+ */
+function commandStopped(file: string, argv: string[]): number {
+  const { loaded, issues } = loadPlanFile(file);
+  if (!loaded) return reportIssues(issues);
+  const projectRoot = resolveProjectRoot();
+  const projectId = resolveProjectId(file, loaded.file, flag(argv, "project"));
+  auditContext = { projectRoot, projectId };
+  const kernelPath = path.join(projectRoot, ".nirvana", "run-kernel.sqlite");
+  if (!fs.existsSync(kernelPath)) return EXIT.delivered;
+  const kernel = openKernel(kernelPath);
+  try {
+    const { run, runId } = resolveMultiTargetRun(kernel, projectId);
+    if (!run || TERMINAL_RUN_STATES.has(run.state)) return EXIT.delivered;
+    const owner = `${os.hostname()}:${process.pid}`;
+    const actor = { kind: "cli", id: owner };
+    const none = { run: async () => { throw new Error("a stopped plan starts no part"); } } as unknown as RunKernelMultiTargetPorts["standard"];
+    const ports = createRunKernelMultiTargetPorts({ kernel, projectId, runId, ownerId: owner, actor, correlationId: runId, standard: none, gauntlet: none });
+    closeStopped({ kernel, projectId, runId, actor, ws: workspaceRoot(projectRoot, projectId), loaded, projectRoot, save: (snapshot) => ports.state.save(snapshot), reason: flag(argv, "reason") || "cancelled" });
+    return EXIT.delivered;
+  } finally {
+    kernel.close();
+  }
+}
+
+/**
+ * The snapshot a plan stopped from outside leaves: the parts at work stopped with it, the ones not started left out,
+ * the plan ended with the reason, and the version one past the last, so it is the one every reader replays.
+ */
+export function stoppedSnapshot(current: MultiTargetCoordinatorSnapshot, reason: string): MultiTargetCoordinatorSnapshot {
+  const snapshot = structuredClone(current);
+  for (const node of snapshot.nodes) {
+    if (node.state === "running") Object.assign(node, { state: "failed", reason: "stopped with the plan" });
+    else if (node.state === "pending") Object.assign(node, { state: "skipped", reason: "the plan was cancelled" });
+  }
+  snapshot.state = "failed";
+  snapshot.terminalReason = reason;
+  snapshot.version = current.version + 1;
+  return snapshot;
 }
 
 function commandStatus(target: string, argv: string[]): number {
@@ -561,9 +801,11 @@ function commandStatus(target: string, argv: string[]): number {
   let projectId: string;
   // By plan file the status is the latest Run of the chain; a run id addresses that Run alone.
   let runId: string | null = null;
+  let planned: LoadedPlan | null = null;
   if (fs.existsSync(target) && fs.statSync(target).isFile()) {
     const { loaded, issues } = loadPlanFile(target);
     if (!loaded) return reportIssues(issues);
+    planned = loaded;
     projectId = resolveProjectId(target, loaded.file, flag(argv, "project"));
   } else {
     const project = flag(argv, "project");
@@ -593,9 +835,99 @@ function commandStatus(target: string, argv: string[]): number {
     console.error(`Run ${runId} not found in project ${projectId}.`);
     return EXIT.failed;
   }
-  if (json) console.log(JSON.stringify({ projectId, runId, run, projection }, null, 2));
+  const parts = planned ? planParts(planned, projectId, projection) : undefined;
+  if (json) console.log(JSON.stringify({ projectId, runId, run, projection, ...(parts ? { parts } : {}) }, null, 2));
   else printStatus(run, projection);
   return EXIT.delivered;
+}
+
+/**
+ * The account of the whole plan, in its folder: `_STATUS.json` (how it ended and each part) and `_SUMMARY.md`
+ * (each part with where its delivery is), as a single dispatch leaves them, for whoever reads the plan's job.
+ */
+export function writePlanAccount(ws: string, args: { projectId: string; runId: string; kernelState: string; snapshot: MultiTargetCoordinatorSnapshot; judged: boolean; parts: PlanPartStatus[] }): void {
+  const state = args.kernelState === "completed" ? "delivered" : args.kernelState === "withheld" ? "withheld" : args.kernelState === "cancelled" ? "cancelled" : "failed";
+  const delivered = args.parts.filter((part) => part.state === "delivered").length;
+  const summaryOf = (part: PlanPartStatus): string | null => {
+    const file = path.join(part.outputs, "_SUMMARY.md");
+    return fs.existsSync(file) ? file : null;
+  };
+  // A part that stopped on a spent quota says when it resets in its own account: the plan can go on after the latest.
+  const quotaOf = (part: PlanPartStatus): string | null => {
+    if (part.state !== "failed") return null;
+    try {
+      const status = JSON.parse(fs.readFileSync(path.join(part.outputs, "_STATUS.json"), "utf8")) as { state?: unknown; quota_reset_at?: unknown };
+      return status.state === "quota_wait" && typeof status.quota_reset_at === "string" && Number.isFinite(Date.parse(status.quota_reset_at)) ? status.quota_reset_at : null;
+    } catch { return null; }
+  };
+  const resets = state === "failed" ? args.parts.map(quotaOf).filter((at): at is string => at !== null) : [];
+  const quotaResetAt = resets.length ? resets.reduce((latest, at) => (Date.parse(at) > Date.parse(latest) ? at : latest)) : null;
+  // A plan stopped at its cost limit is not taken up on its own, whatever quota a part met.
+  const stop = args.snapshot.costLimitReachedUsd !== undefined
+    ? { stop_reason: "cost_limit", cost_limit_usd: args.snapshot.costLimitReachedUsd }
+    : quotaResetAt ? { stop_reason: "quota", quota_reset_at: quotaResetAt } : {};
+  try {
+    fs.writeFileSync(path.join(ws, "_STATUS.json"), JSON.stringify({
+      state, work: args.projectId, run_id: args.runId, cost_usd: args.snapshot.reportedCostUsd, judged: args.judged,
+      reason: args.snapshot.terminalReason ?? null,
+      ...stop,
+      parts: args.parts.map((part) => ({ id: part.id, kind: part.kind, slug: part.slug, after: part.after, state: part.state, reason: quotaOf(part) ? `stopped on a spent quota, which resets at ${quotaOf(part)}` : part.reason, outputs: part.outputs, summary: summaryOf(part) })),
+    }, null, 2) + "\n", "utf8");
+    const who = (part: PlanPartStatus) => (part.slug ? `${part.kind} ${part.slug}` : part.kind === "agent-x" ? "agent-x" : part.kind);
+    const lines = [
+      `# ${args.projectId}`, "",
+      `${state === "delivered" ? "Delivered" : state === "withheld" ? "Withheld" : state === "cancelled" ? "Cancelled" : "Not delivered"}: ${delivered} of ${args.parts.length} parts delivered${args.judged ? ", then judged as a whole" : ""}.${args.snapshot.terminalReason ? ` ${args.snapshot.terminalReason}` : ""}`,
+      ...("stop_reason" in stop && stop.stop_reason === "quota" ? ["", `A part stopped on a spent quota. The plan can go on with --retry-failed after ${quotaResetAt}.`] : []), "",
+      "## Parts", "",
+      ...args.parts.flatMap((part) => {
+        const summary = summaryOf(part);
+        const head = (summary ? fs.readFileSync(summary, "utf8") : "").split("\n").map((line) => line.trim()).filter((line) => line && !line.startsWith("#")).slice(0, 3);
+        return [
+          `- **${part.id}** (${who(part)}${part.after.length ? `, after ${part.after.join(", ")}` : ""}): ${part.state}${quotaOf(part) ? ` (stopped on a spent quota, which resets at ${quotaOf(part)})` : part.reason ? ` (${part.reason})` : ""}. Delivery: \`${part.outputs}\``,
+          ...head.map((line) => `  > ${line.length > 200 ? line.slice(0, 197) + "..." : line}`),
+        ];
+      }), "",
+    ];
+    fs.writeFileSync(path.join(ws, "_SUMMARY.md"), lines.join("\n"), "utf8");
+  } catch { /* the plan's own end is told by its exit code */ }
+}
+
+export interface PlanPartStatus {
+  id: string;
+  /** Who does it: `business`, `squad`, `agent-x` or `synthesis`, and the slug when there is one. */
+  kind: string;
+  slug: string | null;
+  /** The parts it waits for. */
+  after: string[];
+  state: string;
+  reason: string | null;
+  blockedBy: string[];
+  /** The part's own name, its job's `--project`, and its job once it started. */
+  project: string;
+  jobId: string | null;
+  outputs: string;
+}
+
+/** Each part of the plan for a reader that shows them: who does it, what it waits for, where it stands, its job. */
+export function planParts(loaded: LoadedPlan, projectId: string, projection: MultiTargetCoordinatorSnapshot | null, projectRoot = resolveProjectRoot()): PlanPartStatus[] {
+  const ws = planWorkspace(projectRoot, projectId);
+  const options = nodeOptionsOf(loaded.file);
+  const decisions = new Map([...loaded.compiled.decisions, ...(loaded.compiled.synthesis ? [loaded.compiled.synthesis] : [])].map((decision) => [decision.nodeId, decision]));
+  const support = new Set(loaded.file.graph.nodes.filter((node) => node.type === "brief").map((node) => node.id));
+  return loaded.compiled.manifest.phases.filter((phase) => !support.has(phase.id)).map((phase) => {
+    const node = projection?.nodes.find((item) => item.nodeId === phase.id);
+    const kind = decisions.get(phase.id)?.targetKind ?? "support";
+    let jobId: string | null = null;
+    try { jobId = JSON.parse(fs.readFileSync(path.join(ws, path.dirname(phase.outputs_path), MULTI_TARGET_JOB_FILE), "utf8")).jobId ?? null; } catch { /* not started */ }
+    return {
+      id: phase.id, kind,
+      slug: kind === "business" || kind === "squad" ? options[phase.id]?.slug ?? phase.id : null,
+      after: phase.depends_on.filter((id) => !support.has(id)),
+      state: node?.state ?? "pending", reason: node?.reason ?? null, blockedBy: node?.blockedBy ?? [],
+      project: partProjectId(projectId, phase.id), jobId,
+      outputs: path.join(ws, phase.outputs_path).replace(/[\\/]+$/, ""),
+    };
+  });
 }
 
 if (import.meta.main) {
@@ -609,6 +941,7 @@ if (import.meta.main) {
   if (sub === "plan") code = commandPlan(target, rest);
   else if (sub === "run") code = await commandRun(target, rest);
   else if (sub === "status") code = commandStatus(target, rest);
+  else if (sub === "stopped") code = commandStopped(target, rest);
   else usage(EXIT.invalid);
   process.exit(code);
 }

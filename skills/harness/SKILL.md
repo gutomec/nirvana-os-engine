@@ -139,7 +139,10 @@ that depends on arithmetic or dates. Reference: `../_shared/DECISION_MODELS.md`.
 
 Decide which run in parallel (independent parts) and which in sequence (one
 builds on another's output). There is no director and no router agent: this
-decision is yours, and it is the only planning in the run. When no business
+decision is yours, and it is the only planning in the run. Two or more parts
+are written down as one plan (§4) before anything goes out: the engine then
+starts together what waits for nothing, starts each other part as soon as what
+it builds on is delivered, and hands it those deliveries on disk. When no business
 covers the request but a squad does, dispatch the squad with the capability
 that fits (`--squad <slug>:<capability>`, an id `nrv find` printed);
 when nothing fits, `nrv dispatch --auto --exec` falls through to the generalist.
@@ -219,9 +222,44 @@ said to skip it; otherwise leave both out and `review.policy` decides. At most
 one reviewer checks the whole delivery.
 Pass `--html` or `--pdf` only when the user asked for a report; none is built by default.
 
-**Dispatch in the background.** Independent businesses go out at the same
-time as background processes of your runtime; a dependent one goes out after
-the one it builds on. A background dispatch returns a launch receipt, not the
+**Two or more parts: one plan.** Write the parts, who does each and what each
+waits for in `.nirvana/plans/<work>.json`, one brief per part (§3), then run it:
+
+```json
+{
+  "work": "20261001-acme-launch",
+  "request": "<the user's request, verbatim>",
+  "parts": [
+    { "id": "brand", "business": "brandcraft", "brief_file": "../briefs/brandcraft.md" },
+    { "id": "copy", "squad": "copy-squad:landing", "brief_file": "../briefs/copy.md" },
+    { "id": "page", "business": "web-studio", "brief_file": "../briefs/web-studio.md", "after": ["brand", "copy"] }
+  ]
+}
+```
+
+```bash
+nrv multi-target plan .nirvana/plans/<work>.json            # checks it and shows the order; runs nothing
+nrv multi-target run .nirvana/plans/<work>.json --detach    # a job id at once; nrv job wait <id> until it ends
+nrv multi-target status .nirvana/plans/<work>.json          # each part: waiting, running, delivered, failed, and why
+```
+
+Who does a part is exactly one of `business`, `squad` (`<slug>:<capability>`)
+or `agent` (a role no business or squad covers, in a few words). A part may
+name its own runtime, model, skills, intake, ask_person and safe; a runtime at
+the top is for every part. A brief file is read from beside the plan file. Brand and copy above start together; the page starts when both are
+delivered and its instruction lists every file they delivered. A few parts run
+at once (`multi_target.max_parallel`, 3) and one more only while the computer
+has memory and processor to spare. When the person names what the whole may
+cost, put it in the plan as `max_cost_usd`: no part starts once the parts
+reached it, and the plan stops to be taken up with `--retry-failed`. Each part is a job of its own, named
+`<work>-<part>`: `nrv job list` shows it, `nrv revise <work>-<part> "<change>"`
+corrects it, and it goes on if the plan's own process ends. The plan judges the
+whole once, after its last part; it takes the place of `nrv work judge`. A
+problem in the plan is refused before anything runs, each one with the part it
+is in. The same business may do several parts, each with its own id.
+
+**Dispatch in the background.** One part is one dispatch with `--detach`;
+several are one plan, run with `--detach`. A background dispatch returns a launch receipt, not the
 result. The result arrives when the process ends: a `<task-notification>`
 carrying `<result>` on runtimes that notify, a pollable handle on the others
 (OpenClaw: `bash background:true`, then `process poll`), or

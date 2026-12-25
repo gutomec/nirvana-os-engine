@@ -43,7 +43,8 @@ console.log(JSON.stringify({ squad: squad.block, grants: squad.personaDirs ?? []
 `;
 
 function run(mode: string | undefined): { squad: string; grants: string[]; direct: string; format: string | null } {
-  const env: Record<string, string> = { ...process.env as Record<string, string>, NIRVANA_STATE_DB: join(R, "state.db"), HARNESS_LOGS_DIR: join(R, "logs") };
+  // A home of its own: the person's ~/.nirvana/config.yaml never sets the mode under test.
+  const env: Record<string, string> = { ...process.env as Record<string, string>, NIRVANA_HOME: join(R, "home"), NIRVANA_STATE_DB: join(R, "state.db"), HARNESS_LOGS_DIR: join(R, "logs") };
   if (mode) env.NIRVANA_DNA_INJECTION = mode; else delete env.NIRVANA_DNA_INJECTION;
   const r = spawnSync(process.execPath, ["-e", SCRIPT], { cwd: R, env, encoding: "utf8" });
   expect(r.status, r.stderr).toBe(0);

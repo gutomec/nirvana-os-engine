@@ -14,6 +14,7 @@ import type { MultiTargetCoordinatorSnapshot as MultiTargetSnapshotLike } from "
 import { multiTargetRunId, validatePlanFile } from "../scripts/multi-target.ts";
 import { writeFakeDispatch } from "./helpers/fake-dispatch.ts";
 import { removeDir } from "./helpers/temp-dirs.ts";
+import { listJobs, openJobStore, refreshJob, waitJob } from "../../_shared/lib/job-store.ts";
 import { spawnBudgetMs } from "./helpers/test-budgets.ts";
 
 const REPO = path.resolve(import.meta.dir, "..", "..", "..");
@@ -96,7 +97,7 @@ function fixture(projectId = "proj-multi") {
     fake: writeFakeDispatch(root),
     spawnLog: path.join(root, "spawns.log"),
     kernel: path.join(projectRoot, ".nirvana", "run-kernel.sqlite"),
-    workspace: path.join(projectRoot, ".nirvana", "outputs", projectId),
+    workspace: path.join(projectRoot, "outputs", projectId),
   };
 }
 type Fixture = ReturnType<typeof fixture>;
@@ -113,8 +114,10 @@ function env(setup: Fixture, extra: Record<string, string> = {}): Record<string,
   return {
     ...out,
     NIRVANA_SKILLS_DIR: path.join(REPO, "skills"), NIRVANA_NO_UPDATE_CHECK: "1", NIRVANA_SCOPE_QUIET: "1",
-    NIRVANA_STATE_DB: path.join(setup.root, "state.db"),
+    NIRVANA_STATE_DB: path.join(setup.root, "state.db"), NIRVANA_JOB_DB: path.join(setup.root, "jobs.sqlite"),
     NIRVANA_DISPATCH_SCRIPT: setup.fake, FAKE_DISPATCH_SPAWN_LOG: setup.spawnLog,
+    // Parts start by what the plan says, not by how busy the computer running the tests is.
+    NIRVANA_MULTI_TARGET_MACHINE_CHECK: "0",
     ...extra,
   };
 }
@@ -203,13 +206,241 @@ describe("nrv multi-target plan", () => {
   test("--project overrides the plan's id; without it the file name is the trace id", () => {
     const setup = fixture();
     expect(nrv(setup, ["plan", setup.planFile, "--project", "proj-other"]).stdout).toContain("Multi-target plan: proj-other");
-    expect(fs.existsSync(path.join(setup.projectRoot, ".nirvana", "outputs", "proj-other", "manifest.json"))).toBeTrue();
+    expect(fs.existsSync(path.join(setup.projectRoot, "outputs", "proj-other", "manifest.json"))).toBeTrue();
     fs.writeFileSync(setup.planFile, JSON.stringify({ ...PLAN, projectId: "proj-declared" }));
     expect(nrv(setup, ["plan", setup.planFile]).stdout).toContain("Multi-target plan: proj-declared");
   }, spawnBudgetMs(2));
 });
 
 describe("nrv multi-target run", () => {
+  test("a plan in the plain shape runs: who does each part comes from the part, the part that waits reads the other's delivery", () => {
+    const setup = fixture("cafe-plain");
+    fs.writeFileSync(setup.planFile, JSON.stringify({
+      request: "Launch my café: a brand and a landing page that uses it.",
+      parts: [
+        { id: "page", squad: "web-squad:landing", brief: "Build the landing page with the brand.", after: ["brand"], model: "gpt-5.5" },
+        { id: "brand", business: "brandcraft", brief: "Draw the brand." },
+      ],
+    }));
+    const r = nrv(setup, ["run", setup.planFile]);
+    expect(r.status).toBe(0);
+    expect(spawns(setup)).toEqual(["brand", "page"]);
+    const captured = (node: string, kind: string) => JSON.parse(fs.readFileSync(path.join(setup.workspace, kind, node, "outputs", "dispatch-capture.json"), "utf8")) as { argv: string[] };
+    const brand = captured("brand", "businesses").argv;
+    expect(brand[brand.indexOf("--business") + 1]).toBe("brandcraft");
+    expect(brand[brand.indexOf("--project") + 1]).toBe("cafe-plain-brand");
+    const page = captured("page", "squads").argv;
+    expect(page[page.indexOf("--squad") + 1]).toBe("web-squad:landing");
+    expect(page[page.indexOf("--model") + 1]).toBe("gpt-5.5");
+    expect(page[page.indexOf("--part-of") + 1]).toBe("cafe-plain");
+    const instruction = fs.readFileSync(path.join(setup.workspace, "squads", "page", "DISPATCH-INSTRUCTION.md"), "utf8");
+    expect(instruction).toContain(path.join(setup.workspace, "businesses", "brand", "outputs", "_SUMMARY.md"));
+    // Every file the brand delivered is named with its full path and size, the summary first.
+    const delivered = instruction.slice(instruction.indexOf("What it delivered, on disk:"));
+    expect(delivered).toContain(`\`${path.join(setup.workspace, "businesses", "brand", "outputs", "_SUMMARY.md")}\` (`);
+    expect(delivered).toContain(`\`${path.join(setup.workspace, "businesses", "brand", "outputs", "dispatch-capture.json")}\` (`);
+    expect(delivered.indexOf("_SUMMARY.md")).toBeLessThan(delivered.indexOf("dispatch-capture.json"));
+
+    // The status names each part for a reader that shows them: who, what it waits for, its state and its job.
+    const status = nrv(setup, ["status", setup.planFile, "--json"]);
+    expect(status.status).toBe(0);
+    const parts = JSON.parse(status.stdout).parts as Array<Record<string, unknown>>;
+    expect(parts.map(({ id, kind, slug, after, state, project }) => ({ id, kind, slug, after, state, project }))).toEqual([
+      { id: "brand", kind: "business", slug: "brandcraft", after: [], state: "delivered", project: "cafe-plain-brand" },
+      { id: "page", kind: "squad", slug: "web-squad:landing", after: ["brand"], state: "delivered", project: "cafe-plain-page" },
+    ]);
+    expect(parts.every((part) => typeof part.jobId === "string" && String(part.jobId).length > 0)).toBeTrue();
+    expect(parts[0].outputs).toBe(path.join(setup.workspace, "businesses", "brand", "outputs"));
+
+    // The plan's folder holds the account of the whole, as a single dispatch's does.
+    const account = JSON.parse(fs.readFileSync(path.join(setup.workspace, "_STATUS.json"), "utf8"));
+    expect(account).toMatchObject({ state: "delivered", work: "cafe-plain" });
+    expect(account.parts.map((part: { id: string; state: string; summary: string }) => [part.id, part.state, part.summary])).toEqual([
+      ["brand", "delivered", path.join(setup.workspace, "businesses", "brand", "outputs", "_SUMMARY.md")],
+      ["page", "delivered", path.join(setup.workspace, "squads", "page", "outputs", "_SUMMARY.md")],
+    ]);
+    const summary = fs.readFileSync(path.join(setup.workspace, "_SUMMARY.md"), "utf8");
+    expect(summary).toContain("Delivered: 2 of 2 parts delivered.");
+    expect(summary).toContain("- **page** (squad web-squad:landing, after brand): delivered.");
+  }, spawnBudgetMs(4));
+
+  test("a cost limit stops starting parts once what they cost reaches it, gives each part what is left, and a retry with more goes on", () => {
+    const setup = fixture("cafe-capped");
+    fs.writeFileSync(setup.planFile, JSON.stringify({
+      request: "Launch my café in three steps.",
+      max_cost_usd: 1.5,
+      parts: [
+        { id: "brand", business: "brandcraft", brief: "Draw the brand." },
+        { id: "page", squad: "web-squad", brief: "Build the landing page with the brand.", after: ["brand"] },
+        { id: "ads", squad: "ads-squad", brief: "Write the ads from the page.", after: ["page"] },
+      ],
+    }));
+    const budgetOf = (node: string, kind: string) => {
+      const argv = (JSON.parse(fs.readFileSync(path.join(setup.workspace, kind, node, "outputs", "dispatch-capture.json"), "utf8")) as { argv: string[] }).argv;
+      return argv.includes("--max-budget") ? argv[argv.indexOf("--max-budget") + 1] : null;
+    };
+    const accountOf = () => JSON.parse(fs.readFileSync(path.join(setup.workspace, "_STATUS.json"), "utf8"));
+
+    // Each part costs USD 1: the brand may spend the whole 1.5, the page what is left, and the ads never start.
+    const capped = nrv(setup, ["run", setup.planFile], { FAKE_DISPATCH_COST_USD: "1" });
+    expect(capped.status).toBe(2);
+    expect(spawns(setup)).toEqual(["brand", "page"]);
+    expect(budgetOf("brand", "businesses")).toBe("1.5");
+    expect(budgetOf("page", "squads")).toBe("0.5");
+    const account = accountOf();
+    expect(account).toMatchObject({ state: "withheld", stop_reason: "cost_limit", cost_limit_usd: 1.5, cost_usd: 2 });
+    expect(account.reason).toContain("cost limit of USD 1.5");
+    expect(account.parts.find((part: { id: string }) => part.id === "ads")).toMatchObject({ state: "skipped" });
+    expect(fs.readFileSync(path.join(setup.workspace, "_SUMMARY.md"), "utf8")).toContain("cost limit of USD 1.5");
+
+    // A limit that is no amount is refused before anything runs.
+    const wrong = nrv(setup, ["run", setup.planFile, "--retry-failed", "--max-cost", "zero"]);
+    expect(wrong.status).toBe(4);
+    expect(wrong.stderr).toContain("--max-cost");
+
+    // Retried with a higher limit, which is this run's own, only the part that did not start runs, and the plan delivers.
+    const retried = nrv(setup, ["run", setup.planFile, "--retry-failed", "--max-cost", "5"], { FAKE_DISPATCH_COST_USD: "1" });
+    expect(retried.status).toBe(0);
+    expect(spawns(setup)).toEqual(["brand", "page", "ads"]);
+    expect(budgetOf("ads", "squads")).toBe("5");
+    const after = accountOf();
+    expect(after.state).toBe("delivered");
+    expect(after.stop_reason).toBeUndefined();
+  }, spawnBudgetMs(6));
+
+  test("a part stopped on a spent quota: the plan's account says so with the latest reset, so whoever follows it can go on after it", () => {
+    const setup = fixture("cafe-quota");
+    fs.writeFileSync(setup.planFile, JSON.stringify({
+      request: "Launch my café: a brand and a page.",
+      parts: [
+        { id: "brand", business: "brandcraft", brief: "Draw the brand." },
+        { id: "page", squad: "web-squad", brief: "Build the landing page.", after: ["brand"] },
+      ],
+    }));
+    const reset = "2026-12-24T03:00:00.000Z";
+    const r = nrv(setup, ["run", setup.planFile], { FAKE_DISPATCH_EXIT_CODE_FOR: "brandcraft=75", FAKE_DISPATCH_QUOTA_RESET_AT: reset });
+    expect(r.status).toBe(1);
+    const account = JSON.parse(fs.readFileSync(path.join(setup.workspace, "_STATUS.json"), "utf8"));
+    expect(account).toMatchObject({ state: "failed", stop_reason: "quota", quota_reset_at: reset });
+    expect(account.parts.find((part: { id: string }) => part.id === "brand").reason).toBe(`stopped on a spent quota, which resets at ${reset}`);
+    expect(fs.readFileSync(path.join(setup.workspace, "_SUMMARY.md"), "utf8")).toContain(`The plan can go on with --retry-failed after ${reset}.`);
+
+    // A failure that is no quota names none.
+    const other = fixture("cafe-broken");
+    fs.writeFileSync(other.planFile, fs.readFileSync(setup.planFile));
+    expect(nrv(other, ["run", other.planFile], { FAKE_DISPATCH_EXIT_CODE_FOR: "brandcraft=1" }).status).toBe(1);
+    const broken = JSON.parse(fs.readFileSync(path.join(other.workspace, "_STATUS.json"), "utf8"));
+    expect(broken.state).toBe("failed");
+    expect(broken.stop_reason).toBeUndefined();
+  }, spawnBudgetMs(4));
+
+  test("--detach runs the plan as a job of its own, returns its id at once, refuses a second start while it runs, and each part is a job", async () => {
+    const setup = fixture();
+    const started = nrv(setup, ["run", setup.planFile, "--detach", "--json"], { FAKE_DISPATCH_SLEEP_MS: "300" });
+    expect(started.status).toBe(0);
+    const { job_id: jobId, project_id: projectId } = JSON.parse(started.stdout.trim());
+    expect(projectId).toBe(setup.projectId);
+    const again = nrv(setup, ["run", setup.planFile, "--detach"]);
+    expect(again.status).toBe(4);
+    expect(again.stderr).toContain(`already running as job ${jobId}`);
+    const db = openJobStore(path.join(setup.root, "jobs.sqlite"));
+    try {
+      const waited = await waitJob(db, jobId, 60_000, { pollMs: 100 });
+      expect(waited.job).toMatchObject({ status: "finished", exit_code: 0, project: setup.projectId, state: "delivered", outputs_dir: setup.workspace });
+      // The plan's job says what the whole cost, as its account does.
+      const account = JSON.parse(fs.readFileSync(path.join(setup.workspace, "_STATUS.json"), "utf8"));
+      expect(typeof account.cost_usd).toBe("number");
+      expect(waited.job!.cost_usd).toBe(account.cost_usd);
+      const parts = listJobs(db, { limit: 50 }).filter((job) => job.command[0] === "dispatch");
+      expect(parts.map((job) => job.project).sort()).toEqual(["business-a", "business-b", "final-output", "squad-c"].map((node) => `${setup.projectId}-${node}`));
+      expect(parts.every((job) => job.status === "finished" && job.exit_code === 0 && job.command.includes("--part-of"))).toBeTrue();
+    } finally {
+      db.close();
+    }
+    withKernel(setup, (kernel) => expect(getRun(kernel, setup.projectId, multiTargetRunId(setup.projectId))!.state).toBe("completed"));
+  }, spawnBudgetMs(8));
+
+  test("cancelling the plan's job stops the parts at work, and no part starts after it", async () => {
+    const setup = fixture();
+    const started = nrv(setup, ["run", setup.planFile, "--detach", "--json"], { FAKE_DISPATCH_SLEEP_MS: "2500" });
+    expect(started.status).toBe(0);
+    const { job_id: jobId } = JSON.parse(started.stdout.trim());
+    const db = openJobStore(path.join(setup.root, "jobs.sqlite"));
+    try {
+      const atWork = () => listJobs(db, { limit: 50 }).map((job) => refreshJob(db, job)).filter((job) => job.command[0] === "dispatch" && job.status === "running");
+      const until = Date.now() + 20_000;
+      while (atWork().length < 2 && Date.now() < until) await Bun.sleep(100);
+      expect(atWork().length).toBe(2);
+      const cancel = spawnSync(process.execPath, [path.join(import.meta.dir, "..", "scripts", "job.ts"), "cancel", jobId], { cwd: setup.projectRoot, encoding: "utf8", env: env(setup) });
+      expect(cancel.status, cancel.stderr).toBe(0);
+      expect(cancel.stdout).toContain(`stopped with it: ${setup.projectId}-business-`);
+      // Longer than a part takes: a part the plan would start next has had time to.
+      await Bun.sleep(4000);
+      // Stopped, the plan's job still says where its folder is, with the account in it.
+      expect(refreshJob(db, listJobs(db, { limit: 50 }).find((job) => job.id === jobId)!)).toMatchObject({ status: "cancelled", outputs_dir: setup.workspace });
+      expect(atWork()).toEqual([]);
+      expect(spawns(setup).sort()).toEqual(["business-a", "business-b"]);
+      // Each part says it was stopped, not that it was lost.
+      const parts = listJobs(db, { limit: 50 }).map((job) => refreshJob(db, job)).filter((job) => job.command[0] === "dispatch");
+      expect(parts.map((job) => job.status).sort()).toEqual(["cancelled", "cancelled"]);
+    } finally {
+      db.close();
+    }
+    // The plan says it was cancelled, in its Run, its parts and its account: the parts at work stopped, the rest left out.
+    const status = JSON.parse(nrv(setup, ["status", setup.planFile, "--json"]).stdout);
+    expect(status.run.state).toBe("cancelled");
+    const states = Object.fromEntries(status.parts.map((part: { id: string; state: string; reason: string | null }) => [part.id, `${part.state}: ${part.reason}`]));
+    expect(states).toEqual({
+      "business-a": "failed: stopped with the plan", "business-b": "failed: stopped with the plan",
+      "squad-c": "skipped: the plan was cancelled", "final-output": "skipped: the plan was cancelled",
+    });
+    const account = JSON.parse(fs.readFileSync(path.join(setup.workspace, "_STATUS.json"), "utf8"));
+    expect(account).toMatchObject({ state: "cancelled", reason: "cancelled (SIGTERM)", judged: false });
+    expect(fs.readFileSync(path.join(setup.workspace, "_SUMMARY.md"), "utf8")).toContain("Cancelled: 0 of 4 parts delivered.");
+    // Run again, it says how to go on; going on runs every part and delivers.
+    const repeated = nrv(setup, ["run", setup.planFile]).stdout;
+    expect(repeated).toContain("To go on, reopen only what is missing");
+    expect(repeated).toContain("--retry-failed (to go on; delivered nodes do not run again)");
+    const again = nrv(setup, ["run", setup.planFile, "--retry-failed"]);
+    expect(again.status, again.stderr).toBe(0);
+    expect(spawns(setup).sort()).toEqual(["business-a", "business-a", "business-b", "business-b", "final-output", "squad-c"]);
+  }, spawnBudgetMs(14));
+
+  test("a plan whose process ended before it could close itself, as taskkill ends one on Windows, is closed by its canceller", async () => {
+    const setup = fixture();
+    const started = nrv(setup, ["run", setup.planFile, "--detach", "--json"], { FAKE_DISPATCH_SLEEP_MS: "2500" });
+    expect(started.status).toBe(0);
+    const { job_id: jobId } = JSON.parse(started.stdout.trim());
+    const db = openJobStore(path.join(setup.root, "jobs.sqlite"));
+    try {
+      const atWork = () => listJobs(db, { limit: 50 }).map((job) => refreshJob(db, job)).filter((job) => job.command[0] === "dispatch" && job.status === "running");
+      const until = Date.now() + 20_000;
+      while (atWork().length < 2 && Date.now() < until) await Bun.sleep(100);
+      expect(atWork().length).toBe(2);
+      // No handler of the plan runs: the plan and its parts end at once, as taskkill /F ends them.
+      const plan = listJobs(db, { limit: 50 }).find((job) => job.id === jobId)!;
+      for (const pid of [...atWork().map((job) => job.pid!), plan.pid!]) { try { process.kill(pid, "SIGKILL"); } catch { /* gone */ } }
+    } finally {
+      db.close();
+    }
+    expect(JSON.parse(nrv(setup, ["status", setup.planFile, "--json"]).stdout).run.state).toBe("running");
+    const stopped = nrv(setup, ["stopped", setup.planFile, "--reason", "cancelled (SIGTERM)"]);
+    expect(stopped.status, stopped.stderr).toBe(0);
+    const status = JSON.parse(nrv(setup, ["status", setup.planFile, "--json"]).stdout);
+    expect(status.run.state).toBe("cancelled");
+    expect(Object.fromEntries(status.parts.map((part: { id: string; state: string; reason: string | null }) => [part.id, `${part.state}: ${part.reason}`]))).toEqual({
+      "business-a": "failed: stopped with the plan", "business-b": "failed: stopped with the plan",
+      "squad-c": "skipped: the plan was cancelled", "final-output": "skipped: the plan was cancelled",
+    });
+    const account = JSON.parse(fs.readFileSync(path.join(setup.workspace, "_STATUS.json"), "utf8"));
+    expect(account).toMatchObject({ state: "cancelled", reason: "cancelled (SIGTERM)", judged: false });
+    // Closed once: asked again, the closed Run is left as it is.
+    const events = () => withKernel(setup, (kernel) => listEvents(kernel, setup.projectId).length);
+    const before = events();
+    expect(nrv(setup, ["stopped", setup.planFile]).status).toBe(0);
+    expect(events()).toBe(before);
+  }, spawnBudgetMs(10));
+
   test("is on by default: the kill switch and NIRVANA_MULTI_TARGET_ENGINE=0 refuse with exit 4, name the variable, audit it and touch nothing", () => {
     // The kill switch wins over the legacy opt-in flag; the flag only counts when it says off.
     const off: Array<Record<string, string>> = [
@@ -296,8 +527,9 @@ describe("nrv multi-target run", () => {
     const terminal = events.filter((event) => event.event === "x_multi_target_terminal");
     expect(terminal).toHaveLength(1);
     expect(terminal[0]).toMatchObject({ trace_id: setup.projectId, run_id: runId, state: "delivered", kernel_state: "completed", cost_usd: 1, exit: 0 });
-    // Each node's subprocess keeps writing its own legacy chain into the same log.
-    expect(events.filter((event) => event.event === "agent_executed" && event.trace_id === setup.projectId)).toHaveLength(4);
+    // Each node's subprocess keeps writing its own legacy chain into the same log, under the part's own name.
+    expect(events.filter((event) => event.event === "agent_executed").map((event) => event.trace_id).sort())
+      .toEqual(["business-a", "business-b", "final-output", "squad-c"].map((node) => `${setup.projectId}-${node}`));
 
     // Repeating the command: the Run is terminal, nothing spawns, --json is parseable.
     const again = nrv(setup, ["run", setup.planFile, "--json"]);
@@ -363,14 +595,15 @@ describe("nrv multi-target run", () => {
       ]);
     });
 
-    // Same owner, inside the lease window: the running node resumes, the rest continues.
+    // Same owner, inside the lease window: the running node resumes, the rest continues. squad-c ran as a job
+    // of its own and outlived the engine: the resumed plan takes that job's result and does not start it again.
     const resumed = nrv(setup, ["run", setup.planFile, "--owner", "worker-crash"]);
     expect(resumed.status).toBe(0);
     expect(resumed.stdout).toContain(`▶ Resuming Run ${runId} (state running, owner worker-crash)`);
     const all = spawns(setup);
     expect(all.filter((node) => node === "business-a")).toHaveLength(1);
     expect(all.filter((node) => node === "business-b")).toHaveLength(1);
-    expect(all.filter((node) => node === "squad-c")).toHaveLength(2);
+    expect(all.filter((node) => node === "squad-c")).toHaveLength(1);
     expect(all.filter((node) => node === "final-output")).toHaveLength(1);
     withKernel(setup, (kernel) => {
       expect(getRun(kernel, setup.projectId, runId)!.state).toBe("completed");
@@ -392,6 +625,28 @@ describe("nrv multi-target run", () => {
 });
 
 describe("nrv multi-target run --retry-failed", () => {
+  test("a plan an engine before 0.19.50 began keeps its folder under .nirvana/outputs: retried, it finds what its parts delivered there and adds nothing beside", () => {
+    const setup = fixture();
+    const failed = nrv(setup, ["run", setup.planFile], { FAKE_DISPATCH_EXIT_CODE_FOR: "squad-c=1" });
+    expect(failed.status).toBe(1);
+    // The folder where the earlier engine put it.
+    const earlier = path.join(setup.projectRoot, ".nirvana", "outputs", setup.projectId);
+    fs.mkdirSync(path.dirname(earlier), { recursive: true });
+    fs.renameSync(setup.workspace, earlier);
+    const retried = nrv(setup, ["run", setup.planFile, "--retry-failed"]);
+    expect(retried.status, retried.stderr).toBe(0);
+    expect(retried.stdout).toContain(`workspace: ${earlier}`);
+    // Only the parts not delivered ran again, and the one that waited was handed the deliveries in the earlier folder.
+    expect(spawns(setup).sort()).toEqual(["business-a", "business-b", "final-output", "squad-c", "squad-c"]);
+    const instruction = fs.readFileSync(path.join(earlier, "squads", "squad-c", "DISPATCH-INSTRUCTION.md"), "utf8");
+    expect(instruction).toContain(path.join(earlier, "businesses", "business-a", "outputs"));
+    expect(JSON.parse(fs.readFileSync(path.join(earlier, "_STATUS.json"), "utf8")).state).toBe("delivered");
+    expect(fs.existsSync(path.join(setup.workspace, "manifest.json"))).toBeFalse();
+    // Status reads it there too.
+    const status = JSON.parse(nrv(setup, ["status", setup.planFile, "--json"]).stdout);
+    expect(status.parts.find((part: { id: string }) => part.id === "squad-c").outputs).toBe(path.join(earlier, "squads", "squad-c", "outputs"));
+  }, spawnBudgetMs(8));
+
   test("reopens a failed plan in a chained Run: wave 1 is not respawned, waves 2 and 3 execute, the Run completes", () => {
     const setup = fixture();
     const first = multiTargetRunId(setup.projectId);
@@ -467,7 +722,7 @@ describe("nrv multi-target run --retry-failed", () => {
     expect(nrv(setup, ["run", setup.planFile]).status).toBe(0);
     const done = nrv(setup, ["run", setup.planFile, "--retry-failed"]);
     expect(done.status).toBe(4);
-    expect(done.stderr).toContain(`Run ${second} is completed: only a failed or withheld Run can be reopened`);
+    expect(done.stderr).toContain(`Run ${second} is completed: only a failed, withheld or cancelled Run can be reopened`);
     expect(spawns(setup)).toHaveLength(5);
   }, spawnBudgetMs(12));
 
@@ -538,7 +793,8 @@ describe("nrv multi-target run --retry-failed", () => {
         ["brief-main", undefined], ["business-a", false], ["business-b", false], ["squad-c", false], ["final-output", false],
       ]);
       const journaled = listEvents(kernel, setup.projectId).filter((event) => event.type === "multi_target.cost_unobserved");
-      expect(journaled.map((event) => (event.payload as { nodeId: string }).nodeId)).toEqual(["business-a", "business-b", "squad-c", "final-output"]);
+      // business-a and business-b run side by side: either may end first.
+      expect(journaled.map((event) => (event.payload as { nodeId: string }).nodeId).sort()).toEqual(["business-a", "business-b", "final-output", "squad-c"]);
     });
     const status = nrv(setup, ["status", setup.planFile]);
     expect(status.stdout).toContain("cost not observed");
@@ -707,7 +963,8 @@ describe("nrv multi-target run with a standard node and a Gauntlet synthesis in 
     const synthesis = captureOf("deliverables", "final-output");
     expect(synthesis.argv).toContain("--agent-x");
     expect(synthesis.argv).toContain("--execution-mode=gauntlet");
-    expect(synthesis.argv[synthesis.argv.indexOf("--project") + 1]).toBe(setup.projectId);
+    expect(synthesis.argv[synthesis.argv.indexOf("--project") + 1]).toBe(`${setup.projectId}-final-output`);
+    expect(synthesis.argv[synthesis.argv.indexOf("--part-of") + 1]).toBe(setup.projectId);
     expect(synthesis.env.NIRVANA_PROJECT_ROOT).toBe(setup.projectRoot);
     withKernel(setup, (kernel) => {
       expect(getRun(kernel, setup.projectId, r1)!.state).toBe("failed");

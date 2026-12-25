@@ -10,8 +10,9 @@ import { spawn, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { Database } from "bun:sqlite";
-import { cancelJob, createJob, finishJob, getJob, JOB_ID_RE, jobStoreFile, newJobId, noteJob, openJobStore, stateFromExit, type Job } from "../../_shared/lib/job-store.ts";
+import { cancelJob, cancelJobsOfPids, createJob, finishJob, getJob, JOB_ID_RE, jobStoreFile, newJobId, noteJob, openJobStore, stateFromExit, type Job } from "../../_shared/lib/job-store.ts";
 import { killProcessTree, pidAlive } from "./run-ledger.ts";
+import { descendants, processTable } from "./process-cpu.ts";
 import { releaseHostForJob } from "./host-session.ts";
 
 /** The variable a detached child reads to adopt the row its parent created. */
@@ -82,8 +83,16 @@ export function adoptJob(command: string[], outputs: () => string | null, runDir
     process.on("exit", (code) => {
       const dir = outputs();
       let state: string | null = null;
-      if (dir) { try { state = JSON.parse(fs.readFileSync(path.join(dir, "_STATUS.json"), "utf8"))?.state ?? null; } catch { /* no status file */ } }
-      try { finishJob(db, id, { exit_code: code ?? 0, state: state ?? stateFromExit(code ?? 0), outputs_dir: dir }); } catch { /* the job then reads as lost */ }
+      // A status file that says what the work cost (a plan's account of the whole does) gives the job its cost.
+      let cost: number | null = null;
+      if (dir) {
+        try {
+          const status = JSON.parse(fs.readFileSync(path.join(dir, "_STATUS.json"), "utf8"));
+          state = status?.state ?? null;
+          cost = typeof status?.cost_usd === "number" ? status.cost_usd : null;
+        } catch { /* no status file */ }
+      }
+      try { finishJob(db, id, { exit_code: code ?? 0, state: state ?? stateFromExit(code ?? 0), outputs_dir: dir, cost_usd: cost }); } catch { /* the job then reads as lost */ }
     });
   } catch { /* no job store: the work runs, unrecorded */ }
   return id;
@@ -92,9 +101,14 @@ export function adoptJob(command: string[], outputs: () => string | null, runDir
 /** End a running job: its processes (TERM, then KILL for the ones left), and
  *  its run in the ledger the way `nrv run-track stop` closes one, so the
  *  supervisor does not take the stopped run for a crash and resume it. */
-export function endJob(db: Database, job: Job): { job: Job | null; cancelled: boolean } {
+export function endJob(db: Database, job: Job): { job: Job | null; cancelled: boolean; inside: Job[] } {
+  let tree: number[] = [];
+  // Windows ends the tree with taskkill /T and names only its root: the processes inside it are read before, so
+  // the jobs that ran there are found as on the other systems. Only to find those jobs; nothing more is ended.
+  const before = process.platform === "win32" && job.pid != null ? processTable() : null;
   const r = cancelJob(db, job.id, (pid) => {
     const ended = killProcessTree(pid);
+    tree = ended;
     let deadline = Date.now() + 5_000;
     while (ended.some(pidAlive) && Date.now() < deadline) Bun.sleepSync(100);
     for (const p of ended.filter(pidAlive)) killProcessTree(p, "SIGKILL");
@@ -103,12 +117,23 @@ export function endJob(db: Database, job: Job): { job: Job | null; cancelled: bo
   });
   // Its processes are gone: what the runs opened on this computer closes now when no other run is left.
   if (r.cancelled && job.pid != null) releaseHostForJob(job.pid);
-  if (r.cancelled && job.project) {
-    spawnSync(process.execPath, [path.join(import.meta.dir, "..", "scripts", "run-track.ts"), "stop", job.project], {
+  // A job that ran inside them (a plan's part) stopped with it: cancelled, and its run closed the same way.
+  const within = before && job.pid != null ? descendants(before, job.pid) : [];
+  const inside = r.cancelled ? cancelJobsOfPids(db, [...tree, ...within].filter((pid) => pid !== job.pid)) : [];
+  // A plan that could not close itself (Windows' taskkill reaches no handler; elsewhere one killed after its TERM) is
+  // closed here the way it closes itself; one that did is left as it is.
+  if (r.cancelled && job.command[0] === "multi-target" && job.command[1] === "run" && job.command[2]) {
+    spawnSync(process.execPath, [path.join(import.meta.dir, "..", "scripts", "multi-target.ts"), "stopped", job.command[2], ...(job.project ? ["--project", job.project] : []), "--reason", "cancelled (SIGTERM)"], {
       cwd: fs.existsSync(job.cwd) ? job.cwd : process.cwd(), stdio: "ignore", windowsHide: true, timeout: 30_000,
     });
   }
-  return r;
+  for (const stopped of r.cancelled ? [job, ...inside] : []) {
+    if (!stopped.project) continue;
+    spawnSync(process.execPath, [path.join(import.meta.dir, "..", "scripts", "run-track.ts"), "stop", stopped.project], {
+      cwd: fs.existsSync(stopped.cwd) ? stopped.cwd : process.cwd(), stdio: "ignore", windowsHide: true, timeout: 30_000,
+    });
+  }
+  return { ...r, inside };
 }
 
 /** The last lines of a job's output, for a caller that needs to see why it stopped. */

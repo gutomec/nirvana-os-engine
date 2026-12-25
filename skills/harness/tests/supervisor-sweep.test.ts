@@ -6,6 +6,7 @@
 import { parseAuditLine } from "../../_shared/lib/cloudevents.js";
 import { describe, expect, test, afterAll } from "bun:test";
 import { acquireLockSync } from "../../_shared/lib/file-lock.ts";
+import { resolveSetting } from "../../_shared/lib/settings.ts";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -15,6 +16,12 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-supervisor-test-"));
 process.env.HARNESS_LOGS_DIR = path.join(TMP, "harness-logs");
 process.env.NIRVANA_STATE_DB = path.join(TMP, "state.db");
 process.env.NIRVANA_SKILLS_DIR = path.resolve(import.meta.dir, "..", "..");
+
+/**
+ * "Now" past the stall budget the supervisor read from this machine's settings, whatever they say: a run that
+ * just wrote its outputs, or was just opened, has stalled by then.
+ */
+const pastStall = () => Date.now() + Number(resolveSetting("supervisor.stall_threshold_ms").value) + 60_000;
 process.env.NIRVANA_RUN_LEDGER_DB = path.join(TMP, "maybe-sweep.sqlite");
 
 import {
@@ -79,8 +86,8 @@ describe("supervisor sweep — recovery paths", () => {
       meta: { outputs_root: path.join(TMP, "does-not-exist") },
     });
     markState(h, row.run_id, "running");
-    // Fake "now" 10 min ahead: lease long expired, heartbeat stale.
-    const future = Date.now() + 10 * 60_000;
+    // Fake "now" past the stall budget: lease long expired, heartbeat stale.
+    const future = pastStall();
     const redis: RunRow[] = [];
     const s = sweep({
       handle: h, now: future, notifyImpl: noNotify,
@@ -165,7 +172,7 @@ describe("supervisor sweep — recovery paths", () => {
     markState(h, row.run_id, "running");
     const killed: number[] = [];
     sweep({
-      handle: h, now: Date.now() + 10 * 60_000, notifyImpl: noNotify,
+      handle: h, now: pastStall(), notifyImpl: noNotify,
       killImpl: (p) => killed.push(p),
       redispatchImpl: () => ({ ok: false, finalState: "failed" }),
     });
@@ -408,7 +415,7 @@ describe("supervisor salvage — artifacts of an escalated run are judged, never
     markState(h, row.run_id, "running");
     const salvages: RunRow[] = [];
     const s = sweep({
-      handle: h, now: Date.now() + 10 * 60_000, pidExitWaitMs: 0, notifyImpl: noNotify,
+      handle: h, now: pastStall(), pidExitWaitMs: 0, notifyImpl: noNotify,
       killImpl: () => {},   // the child stays alive on purpose
       redispatchImpl: () => ({ ok: false, finalState: "failed", detail: "stub" }),
       salvageImpl: (r) => { salvages.push(r); return { judged: false, skipReason: null, artifacts: 0, gateable: 0, gate: null, delivered: false, ceiling: null, outputsRoot: null, finalState: null, detail: null }; },
@@ -429,7 +436,7 @@ describe("supervisor salvage — artifacts of an escalated run are judged, never
     markState(h, row.run_id, "running");
     const notices: SalvageVerdict[] = [];
     sweep({
-      handle: h, now: Date.now() + 10 * 60_000, pidExitWaitMs: 0,
+      handle: h, now: pastStall(), pidExitWaitMs: 0,
       killImpl: () => {},   // pid survives the "SIGTERM"
       salvageImpl: (r) => salvageStalledRun(h, r, { log: () => {}, warn: () => {} }),
       notifyImpl: (_r, _m, v) => { if (v) notices.push(v); },
@@ -767,7 +774,7 @@ describe("supervisor redispatch — the outcome goes through the delivery pipeli
     markState(h, row.run_id, "failed");
     markState(h, row.run_id, "running", { childPid: child.pid });
     const s = sweep({
-      handle: h, now: Date.now() + 10 * 60_000, pidExitWaitMs: 0, notifyImpl: noNotify,
+      handle: h, now: pastStall(), pidExitWaitMs: 0, notifyImpl: noNotify,
       killImpl: () => {},
       redispatchImpl: (r) => redispatchRun(h, r, quietDelivery()),
     });
@@ -803,7 +810,7 @@ describe("supervisor redispatch — the outcome goes through the delivery pipeli
     markState(h, row.run_id, "failed");
     markState(h, row.run_id, "running", { childPid: child.pid });
     const s = sweep({
-      handle: h, now: Date.now() + 10 * 60_000, pidExitWaitMs: 0, notifyImpl: noNotify,
+      handle: h, now: pastStall(), pidExitWaitMs: 0, notifyImpl: noNotify,
       killImpl: () => {},
       redispatchImpl: (r) => redispatchRun(h, r, quietDelivery()),
     });

@@ -280,7 +280,11 @@ describe("with canned Orca answers", () => {
     ["orchestration dispatch", "inject_rejected"],
   ])("a failure at %s (%s) falls back to the headless child", (stage, code) => {
     const c = canned({ ...HAPPY, [stage]: fail(code) });
+    const briefs = () => fs.readdirSync(os.tmpdir()).filter((name) => /^nrv-orca-[A-Za-z0-9]{6}$/.test(name)).length;
+    const before = briefs();
     expect(runOrcaWorker(base(), c.hooks)).toBeNull();
+    // The folder of the brief no worker took goes with the fallback.
+    expect(briefs()).toBe(before);
     const made = c.calls.map((a) => a.slice(0, 2).join(" "));
     expect(made[made.length - 1]).toBe(stage);
     // A terminal that was opened is closed again; a task that was created is failed.

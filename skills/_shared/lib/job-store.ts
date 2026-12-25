@@ -45,6 +45,8 @@ export interface Job {
   run_dir: string | null;
   /** The schedule that started it (`nrv schedule`), when one did. */
   schedule_id: string | null;
+  /** The most it may cost (USD), when it has a limit: a plan of several parts records its own. */
+  cost_limit_usd: number | null;
 }
 
 /** The exit code of `nrv job wait` while the run goes on: the one `timeout(1)` uses. */
@@ -90,7 +92,7 @@ export function openJobStore(file: string = jobStoreFile()): Database {
   try { db.exec("PRAGMA journal_mode = WAL"); } catch { /* a filesystem without WAL keeps the default */ }
   db.exec(SCHEMA);
   // Columns added after the first release: a store from before gets them here.
-  for (const column of ["run_dir TEXT", "schedule_id TEXT"]) {
+  for (const column of ["run_dir TEXT", "schedule_id TEXT", "cost_limit_usd REAL"]) {
     try { db.exec(`ALTER TABLE jobs ADD COLUMN ${column}`); } catch { /* already there */ }
   }
   return db;
@@ -112,6 +114,7 @@ function rowToJob(r: any): Job {
     state: r.state ?? null, started_at: r.started_at, ended_at: r.ended_at ?? null, exit_code: r.exit_code ?? null,
     outputs_dir: r.outputs_dir ?? null, cost_usd: typeof r.cost_usd === "number" ? r.cost_usd : null,
     detached: Boolean(r.detached), log_file: r.log_file ?? null, run_dir: r.run_dir ?? null, schedule_id: r.schedule_id ?? null,
+    cost_limit_usd: typeof r.cost_limit_usd === "number" ? r.cost_limit_usd : null,
   };
 }
 
@@ -158,10 +161,10 @@ export function listJobs(db: Database, opts: { limit?: number; status?: JobStatu
 }
 
 /** What a running job learned about itself: its project id, its outputs folder and its run folder; or the schedule that started it. */
-export function noteJob(db: Database, id: string, info: { project?: string | null; outputs_dir?: string | null; pid?: number | null; run_dir?: string | null; schedule_id?: string | null }): void {
+export function noteJob(db: Database, id: string, info: { project?: string | null; outputs_dir?: string | null; pid?: number | null; run_dir?: string | null; schedule_id?: string | null; cost_limit_usd?: number | null }): void {
   const sets: string[] = [];
   const vals: Array<string | number> = [];
-  for (const k of ["project", "outputs_dir", "pid", "run_dir", "schedule_id"] as const) {
+  for (const k of ["project", "outputs_dir", "pid", "run_dir", "schedule_id", "cost_limit_usd"] as const) {
     const v = info[k];
     if (v === undefined || v === null || v === "") continue;
     sets.push(`${k} = ?`);
@@ -239,6 +242,17 @@ export function cancelJob(db: Database, id: string, kill: (pid: number) => void,
     .run(now.toISOString(), JOB_CANCELLED_EXIT, id);
   if (job.pid != null) { try { kill(job.pid); } catch { /* already gone */ } }
   return { job: getJob(db, id), cancelled: true };
+}
+
+/** The jobs that ran inside a stopped job's processes (a plan's parts, stopped with the plan): cancelled with it,
+ *  not lost. Only rows still running whose pid was among the processes ended. */
+export function cancelJobsOfPids(db: Database, pids: number[], now: Date = new Date()): Job[] {
+  const wanted = [...new Set(pids.filter((pid) => Number.isInteger(pid) && pid > 1))];
+  if (!wanted.length) return [];
+  const rows = db.query(`SELECT id FROM jobs WHERE status = 'running' AND pid IN (${wanted.map(() => "?").join(", ")})`).all(...wanted) as Array<{ id: string }>;
+  const update = db.query("UPDATE jobs SET status = 'cancelled', ended_at = ?, exit_code = ?, state = 'cancelled' WHERE id = ? AND status = 'running'");
+  for (const row of rows) update.run(now.toISOString(), JOB_CANCELLED_EXIT, row.id);
+  return rows.map((row) => getJob(db, row.id)).filter((job): job is Job => job != null);
 }
 
 /** The exit code a caller gets for a job, and one line saying what it means. */

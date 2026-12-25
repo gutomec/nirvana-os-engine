@@ -86,15 +86,20 @@ beforeAll(() => {
 afterAll(() => { server.stop(true); });
 afterEach(() => { host.sse = true; host.allowed = false; host.calls = []; });
 
-/** The environment of a test process: the person's own NIRVANA_ variables never leak in. */
+/** The environment of a test process: the person's own NIRVANA_ variables, and their ~/.nirvana settings, never leak in. */
 function cleanEnv(extra: Record<string, string>): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (value === undefined || /^(NIRVANA_|HARNESS_|FAKE_|NRV_|LLM_CASCADE|SQUADS_DIR|BUSINESSES_DIR)/.test(key)) continue;
     env[key] = value;
   }
-  return { ...env, NIRVANA_NO_UPDATE_CHECK: "1", NIRVANA_SCOPE_QUIET: "1", NIRVANA_NOTIFY_ON_FINISH: "off", NIRVANA_NOTIFY: "off", ...extra };
+  return { ...env, NIRVANA_HOME: noPerson(), NIRVANA_NO_UPDATE_CHECK: "1", NIRVANA_SCOPE_QUIET: "1", NIRVANA_NOTIFY_ON_FINISH: "off", NIRVANA_NOTIFY: "off", ...extra };
 }
+let noPersonHome: string | null = null;
+/** An empty home, the engine's own: the person's ~/.nirvana settings (their approvals, their decisions) never leak in. */
+const noPerson = () => (noPersonHome ??= temp("nrv-no-person-"));
+// One per test, removed with its other folders.
+afterEach(() => { noPersonHome = null; });
 const lent = (extra: Record<string, string> = {}) => cleanEnv({ [HOST_SERVICES_URL_ENV]: url, [HOST_SERVICES_KEY_ENV]: KEY, ...extra });
 
 /** Runs `nrv service …` without blocking this process, which is also the host. */

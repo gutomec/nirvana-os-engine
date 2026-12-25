@@ -32,15 +32,20 @@ afterEach(() => {
 const store = (file: string) => { const db = openJobStore(file); stores.push(db); return db; };
 const temp = (prefix: string) => { const dir = makeTempRoot(prefix); roots.push(dir); return dir; };
 
-/** The environment of a test process: the person's own NIRVANA_ variables never leak in. */
+/** The environment of a test process: the person's own NIRVANA_ variables, and their ~/.nirvana settings, never leak in. */
 function cleanEnv(extra: Record<string, string>): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (value === undefined || /^(NIRVANA_|HARNESS_|FAKE_|NRV_|LLM_CASCADE|SQUADS_DIR|BUSINESSES_DIR)/.test(key)) continue;
     env[key] = value;
   }
-  return { ...env, NIRVANA_NO_UPDATE_CHECK: "1", NIRVANA_SCOPE_QUIET: "1", NIRVANA_NOTIFY_ON_FINISH: "off", ...extra };
+  return { ...env, NIRVANA_HOME: noPerson(), NIRVANA_NO_UPDATE_CHECK: "1", NIRVANA_SCOPE_QUIET: "1", NIRVANA_NOTIFY_ON_FINISH: "off", ...extra };
 }
+let noPersonHome: string | null = null;
+/** An empty home, the engine's own: no orchestrator.decisions or approvals of this computer's person. */
+const noPerson = () => (noPersonHome ??= temp("nrv-no-person-"));
+// One per test, removed with its other folders.
+afterEach(() => { noPersonHome = null; });
 
 describe("run events", () => {
   test("lines are appended in order and read from an offset; a line still being written waits", () => {

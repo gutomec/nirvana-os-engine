@@ -11,7 +11,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { spawnSync } from "node:child_process";
 import { parseAuditLine } from "../../_shared/lib/cloudevents.js";
-import { sweep, resumeOutcome, type RecoveryResult } from "../scripts/supervisor.ts";
+import { markResumed, sweep, resumeOutcome, type RecoveryResult } from "../scripts/supervisor.ts";
 import { openLedger, openRun, getRun, markState, patchMeta, quotaWaitOf, type RunRow } from "../lib/run-ledger.ts";
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-supervisor-quota-"));
@@ -84,6 +84,49 @@ describe("the sweep and a quota stop", () => {
     sweep({ handle: h, allProjects: true, now: reset.getTime() + 5 * 60_000, notifyImpl: () => {}, resumeImpl: (r) => { resumed.push(r); return { ok: true, finalState: "delivered" }; } });
     expect(resumed.map(r => r.run_id)).toEqual([row.run_id]);
     expect(getRun(h, row.run_id)!.retries).toBe(1);
+  });
+
+  test("taken up again after the reset, its account says when at once, and the rest stays until the run writes its own", () => {
+    const h = ledger();
+    const root = project();
+    const outputs = path.join(root, "outputs", "site");
+    fs.mkdirSync(outputs, { recursive: true });
+    const status = path.join(outputs, "_STATUS.json");
+    const at = new Date(Date.now() + 60_000).toISOString();
+    fs.writeFileSync(status, JSON.stringify({ state: "quota_wait", gate: "skipped", serious: [], reservations: null, exit_code: 75, quota_reset_at: at }));
+    const row = openRun(h, { projectRoot: root, runtime: "claude-code", childPid: deadPid(), initialLeaseSec: -60, meta: { outputs_root: outputs } });
+    markState(h, row.run_id, "failed", { error: "Claude AI usage limit reached" });
+    patchMeta(h, row.run_id, { stop_reason: "quota", quota_reset_at: at, quota_reset_named: true });
+    const now = Date.parse(at) + 2 * 60_000;
+    const seen: Array<Record<string, unknown>> = [];
+    sweep({ handle: h, allProjects: true, now, notifyImpl: () => {}, resumeImpl: () => { seen.push(JSON.parse(fs.readFileSync(status, "utf8"))); return { ok: true, finalState: "delivered" }; } });
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ state: "quota_wait", quota_reset_at: at, resumed_at: new Date(now).toISOString() });
+  });
+
+  test("only an account that waits on a quota is marked as taken up again", () => {
+    const outputs = fs.mkdtempSync(path.join(TMP, "out-"));
+    const status = path.join(outputs, "_STATUS.json");
+    const delivered = JSON.stringify({ state: "delivered", gate: "pass", serious: [], reservations: null, exit_code: 0 });
+    fs.writeFileSync(status, delivered);
+    expect(markResumed({ meta: { outputs_root: outputs } }, "2026-12-24T10:00:00.000Z")).toBe(false);
+    expect(fs.readFileSync(status, "utf8")).toBe(delivered);
+    expect(markResumed({ meta: {} }, "2026-12-24T10:00:00.000Z")).toBe(false);
+    expect(markResumed({ meta: { outputs_root: path.join(outputs, "missing") } }, "2026-12-24T10:00:00.000Z")).toBe(false);
+  });
+
+  test("a part of a plan stopped on a quota is left to its plan, also after the reset", () => {
+    const h = ledger();
+    const root = project();
+    const row = openRun(h, { projectRoot: root, runtime: "claude-code", childPid: deadPid(), initialLeaseSec: -60, meta: { part_of: "cafe", plan_node: "brand" } });
+    markState(h, row.run_id, "failed", { error: "Claude AI usage limit reached" });
+    const at = new Date(Date.now() + 60_000).toISOString();
+    patchMeta(h, row.run_id, { stop_reason: "quota", quota_reset_at: at, quota_reset_named: true });
+    const resumed: RunRow[] = [];
+    const s = sweep({ handle: h, allProjects: true, now: Date.parse(at) + 10 * 60_000, notifyImpl: () => {}, resumeImpl: (r) => { resumed.push(r); return { ok: true, finalState: "delivered" }; } });
+    expect(resumed).toHaveLength(0);
+    expect(s.quotaWaiting).toBe(1);
+    expect(getRun(h, row.run_id)!.retries).toBe(0);
   });
 
   test("the reset the delivery recorded wins over the text", () => {

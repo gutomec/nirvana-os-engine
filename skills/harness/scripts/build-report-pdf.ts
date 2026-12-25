@@ -200,7 +200,11 @@ ${sections.length > 1 ? `<nav class="toc"><h2>Contents</h2><ol>${toc}</ol></nav>
 ${body}
 </body></html>`;
 
-const tmpHtml = path.join(os.tmpdir(), `medwork-report-${Date.now()}.html`);
+// One folder for the page and for what the PDF programs leave in the temporary folder (WeasyPrint keeps a
+// folder of the fonts of each render and never removes it), removed once the PDF is made or not.
+const work = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-report-pdf-"));
+const tmpHtml = path.join(work, "report.html");
+const inWork = { ...process.env, TMPDIR: work, TEMP: work, TMP: work };
 fs.writeFileSync(tmpHtml, html, "utf8");
 fs.mkdirSync(path.dirname(path.resolve(outputPdf)), { recursive: true });
 
@@ -208,13 +212,13 @@ function render(): { ok: boolean; engine: string; error?: string } {
   // weasyprint first: best paged-media support (page numbers, TOC page refs).
   const wp = spawnSync(process.platform === "win32" ? "where" : "which", ["weasyprint"], { windowsHide: true, encoding: "utf8" });
   if (wp.status === 0) {
-    const r = spawnSync("weasyprint", [tmpHtml, path.resolve(outputPdf)], { windowsHide: true, encoding: "utf8" });
+    const r = spawnSync("weasyprint", [tmpHtml, path.resolve(outputPdf)], { windowsHide: true, encoding: "utf8", env: inWork });
     if (r.status === 0 && fs.existsSync(outputPdf)) return { ok: true, engine: "weasyprint" };
   }
   // Chrome fallback.
   const chrome = findChrome();
   if (chrome) {
-    const r = spawnSync(chrome, ["--headless=new", "--use-mock-keychain", "--password-store=basic", "--disable-gpu", "--no-pdf-header-footer", `--print-to-pdf=${path.resolve(outputPdf)}`, tmpHtml], { windowsHide: true, encoding: "utf8" });
+    const r = spawnSync(chrome, ["--headless=new", "--use-mock-keychain", "--password-store=basic", "--disable-gpu", "--no-pdf-header-footer", `--print-to-pdf=${path.resolve(outputPdf)}`, tmpHtml], { windowsHide: true, encoding: "utf8", env: inWork });
     if (r.status === 0 && fs.existsSync(outputPdf)) return { ok: true, engine: "chrome" };
     return { ok: false, engine: "chrome", error: r.stderr || "chrome print failed" };
   }
@@ -222,7 +226,7 @@ function render(): { ok: boolean; engine: string; error?: string } {
 }
 
 const res = render();
-try { fs.rmSync(tmpHtml, { force: true }); } catch { /* ignore */ }
+try { fs.rmSync(work, { recursive: true, force: true }); } catch { /* ignore */ }
 
 if (!res.ok) {
   console.error(`✗ Failed to render PDF (${res.engine}): ${res.error}`);

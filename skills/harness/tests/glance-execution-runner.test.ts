@@ -181,9 +181,13 @@ describe("default runtime detection shared with dispatch.ts", () => {
   });
 
   test("detectExecutionRuntime reads the host marker and the env default from the env it is given", () => {
-    expect(detectExecutionRuntime({ NIRVANA_HOST_RUNTIME: "codex" })).toMatchObject({ runtime: "codex", from: "host" });
-    expect(detectExecutionRuntime({ NIRVANA_DEFAULT_RUNTIME: "agy" })).toMatchObject({ runtime: "antigravity-cli", from: "env" });
-    expect(["path-scan", "fallback"]).toContain(detectExecutionRuntime({}).from);
+    // A home of its own: a host app's runtime-policy.json on this computer would answer first.
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-detect-home-"));
+    try {
+      expect(detectExecutionRuntime({ NIRVANA_HOME: home, NIRVANA_HOST_RUNTIME: "codex" })).toMatchObject({ runtime: "codex", from: "host" });
+      expect(detectExecutionRuntime({ NIRVANA_HOME: home, NIRVANA_DEFAULT_RUNTIME: "agy" })).toMatchObject({ runtime: "antigravity-cli", from: "env" });
+      expect(["path-scan", "fallback"]).toContain(detectExecutionRuntime({ NIRVANA_HOME: home }).from);
+    } finally { removeDir(home); }
   });
 });
 

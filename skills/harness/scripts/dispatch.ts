@@ -685,7 +685,9 @@ if (partOfWork !== null && !WORK_NAME_RE.test(partOfWork)) refuse(`--part-of tak
 // A dispatch started inside another run is a step of that run, and is judged
 // where that run's delivery is, at its end.
 const judgedWith = partOfWork ?? (NESTED_OUTPUTS_BASE ? path.basename(path.dirname(NESTED_OUTPUTS_BASE)) : null);
-const partMeta = judgedWith ? { part_of: judgedWith } : {};
+// A part a plan started says which node it is: the plan goes on with it, never a sweep alone (supervisor.ts).
+const planNode = partOfWork && process.env.NIRVANA_MULTI_TARGET_NODE_ID ? { plan_node: process.env.NIRVANA_MULTI_TARGET_NODE_ID } : {};
+const partMeta = judgedWith ? { part_of: judgedWith, ...planNode } : {};
 const lookFlag = process.argv.some(a => a === "--look" || a.startsWith("--look=")) ? arg("--look") ?? "" : undefined;
 if (lookFlag !== undefined && !isLook(lookFlag)) refuse("--look takes text (the judge reads), visual (it looks at images, PDFs and pictures of pages) or full (both)");
 if (lookFlag && process.argv.includes("--no-judge")) refuse("--look asks for a judgment and --no-judge refuses one: choose one");

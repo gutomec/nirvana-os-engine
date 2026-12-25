@@ -6,6 +6,22 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.50 — 2026-12-25
+
+Work of several parts runs as one plan: side by side what can, and each other part as soon as what it needs is delivered.
+
+- **One plan for the whole work.** `nrv multi-target run` takes a plain plan: the parts, who does each (a business, a squad or the generalist, each with its own runtime, model and skills) and what each waits for. Every problem in it is told at once, with where it is, a circle of parts included.
+- **Side by side where it can.** A part starts as soon as everything it waits for is delivered. Up to `multi_target.max_parallel` parts run at once (3), and one more starts only while the computer has room for it (`multi_target.machine_check`). When a part does not deliver, the parts that needed it are left out at once and the others go on.
+- **What came before, by path.** A part that waits is handed every file the others delivered, with its size, to read first.
+- **Each part a job.** Each part runs as a job of its own, named after the plan and the part, that can be followed, told, revised or stopped alone. `--detach` runs the whole plan in the background, and `nrv multi-target status --json` lists each part with who does it, what it waits for and where it stands.
+- **Judged once, accounted once.** The whole work is judged once, as a job of its own, after the last part. The plan's folder ends with `_STATUS.json` and `_SUMMARY.md`, each part with where its delivery is. That folder is `outputs/<plan>` in the project, beside the parts' runs and the judgment (a plan begun before keeps its folder under `.nirvana/outputs` when it is resumed or retried), and the plan's job records what the whole cost.
+- **A limit for what it costs.** A plan may say what one run of it may cost (`max_cost_usd`, `--max-cost`, or `multi_target.max_cost_usd` for every plan). Once its parts reach it, no other part starts, each part may spend only what is left, and the plan stops withheld with the limit as its reason; `--retry-failed` goes on with a new limit.
+- **A spent quota says when.** A part that stops on a spent quota names its reset, and the plan's account says it stopped on a quota and when it can go on (`stop_reason: "quota"`, `quota_reset_at`). Such a part goes on with its plan, never alone in a sweep beside it.
+- **Stopped and taken up again.** `nrv job cancel` on a plan stops it and the parts at work, which read as cancelled, not lost; the plan's status and account say which parts stopped and which never started. `--retry-failed` goes on after a cancel as after a failure: what was delivered stays.
+- **Nothing left behind.** When the last run on the computer ends, the engine removes the temporary folders WeasyPrint left while making PDFs, and the browser builds of Playwright that no installation needs any more, and says what it freed. The PDF of a report keeps its work files in a folder of its own, removed after. The engine's own tests keep their temporary files in one folder per run, removed when the run ends or by the next run once its process is gone.
+- **Taken up again, said at once.** When the sweep takes up a run that stopped on a spent quota, after its reset, the run's `_STATUS.json` says so at once (`resumed_at`), so whoever follows the run can tell it goes on now, and not only once it ended. The rest of that account stays as the stop wrote it until the resumed run writes its own.
+- **Tests that read only their own settings.** Seven test files read the settings of the computer that ran them (its `~/.nirvana/config.yaml` and a host app's `runtime-policy.json`), and failed wherever those differed from the defaults; each now gives the engine an empty home of its own, and the tests of `nrv multi-target run` no longer wait on how busy the computer is. `bun scripts/affected-tests.ts` lists the tests a change asks for, with why (new or changed, importing a changed file, or naming one), and `--run` runs them from the root.
+
 ## 0.19.49 — 2026-12-21
 
 An agent in the cloud learns what happened after it asked, also when it was not looking.

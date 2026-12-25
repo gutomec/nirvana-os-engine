@@ -94,7 +94,8 @@
 //
 // QUOTA. A row whose last stop was a spent quota (meta.quota_reset_at, or a
 // usage-limit message in last_error) is left alone until its reset, with one
-// x_ledger_quota_wait event per reset and no retry spent (quotaWaitOf).
+// x_ledger_quota_wait event per reset and no retry spent (quotaWaitOf). A
+// part of a plan (meta.plan_node) is left alone after it too: its plan goes on with it.
 //
 // Env: NRV_SUPERVISOR=0 disables maybeSweep; NRV_IN_SWEEP=1 is the recursion
 // guard (set for every child the sweep spawns).
@@ -986,6 +987,14 @@ function sweepOne(h: LedgerHandle, row: RunRow, now: number, deps: SweepDeps, su
   // meets the same limit, burns a retry and is withheld for findings it could
   // never have fixed: on 2026-10-14 a sweep resumed one 16 minutes before the
   // reset its own error named. No retry is spent while it waits.
+  // A part of a plan stopped on a quota goes on with its plan, also after the
+  // reset (`nrv multi-target run --retry-failed`, which whoever follows the
+  // plan starts): resumed alone it would run beside the plan's own new
+  // attempt, or against the person who said the plan waits.
+  if (!alive && typeof row.meta?.plan_node === "string" && row.meta?.stop_reason === "quota") {
+    summary.quotaWaiting++;
+    return;
+  }
   if (!alive) {
     const wait = quotaWaitOf(row, now);
     if (wait) {
@@ -1025,11 +1034,31 @@ function sweepOne(h: LedgerHandle, row: RunRow, now: number, deps: SweepDeps, su
   // Lease expired and the driving process is DEAD: the run was orphaned.
   if (row.retries >= row.max_retries) { escalate(h, row, deps, summary, "orphaned run; retries exhausted"); return; }
   incrementRetries(h, row.run_id);
+  markResumed(row, new Date(now).toISOString());
   toRunning(h, row.run_id, "supervisor auto-resume attempt");
   emitAudit("x_ledger_auto_resumed", { run_id: row.run_id, attempt: row.retries + 1, session_id: row.session_id }, row);
   summary.resumed++;
   const res = recovering(h, row.run_id, () => (deps.resumeImpl ?? ((r: RunRow) => defaultResume(h, r)))(getRun(h, row.run_id)!));
   finalize(h, row.run_id, res, summary);
+}
+
+/** Taking up again a run whose account says it waits on a spent quota: `resumed_at`
+ *  in its `_STATUS.json` says when, at once, so whoever follows the run (the
+ *  desktop's bell) can tell it goes on now, and not only once it ended. The rest
+ *  stays as the stop wrote it until the resumed run writes its own account at its
+ *  end. Any other account is left as it is. */
+export function markResumed(row: Pick<RunRow, "meta">, at: string): boolean {
+  const root = outputsRootOf(row);
+  if (!root) return false;
+  const file = path.join(root, "_STATUS.json");
+  try {
+    const status = JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown> | null;
+    if (!status || status.state !== "quota_wait") return false;
+    fs.writeFileSync(file, JSON.stringify({ ...status, resumed_at: at }, null, 2) + "\n", "utf8");
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Run a recovery with the row saying which process is recovering it, so

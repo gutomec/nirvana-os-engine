@@ -290,7 +290,8 @@ describe("the prompt", () => {
   test("small: the prompt stays well under the ~10k-token seat prompts it replaces", () => {
     const prompt = buildSoloPrompt({ ...baseArgs(), briefFile: "/b/brief.md" }, seats(), [], {});
     // 0.19.42: 400 more characters, for what each seat did and does now, which the person follows live.
-    expect(prompt.length).toBeLessThan(5_200);
+    // Measured with the temporary folder as one path of fixed length: its own length is the machine's, not the prompt's.
+    expect(prompt.replaceAll(TMP, "/tmp/".padEnd(64, "t")).length).toBeLessThan(5_200);
   });
 
   test("no squad picked: the prompt says how to find one without dispatching", () => {
