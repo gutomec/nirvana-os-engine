@@ -130,6 +130,7 @@ switch (cmd) {
   case "multi-target": case "mt": runScript(join(H, "multi-target.ts"), rest);
   case "supervisor": runScript(join(H, "supervisor.ts"), rest);
   case "clean": case "clean-project": case "purge": runScript(join(H, "clean-project.ts"), rest);
+  case "tidy": runScript(join(H, "tidy.ts"), rest);
   case "update": case "self-update": case "upgrade": {
     if (rest[0] && !rest[0].startsWith("-")) runScript(join(S, "update-pack.ts"), rest);
     runScript(join(H, "update.ts"), rest);
