@@ -13,6 +13,7 @@ import type { Database } from "bun:sqlite";
 import { cancelJob, cancelJobsOfPids, createJob, finishJob, getJob, JOB_ID_RE, jobStoreFile, newJobId, noteJob, openJobStore, stateFromExit, type Job } from "../../_shared/lib/job-store.ts";
 import { killProcessTree, pidAlive } from "./run-ledger.ts";
 import { descendants, processTable } from "./process-cpu.ts";
+import { othersAtWork, recordRemoved, removedLine, removeNewDepFolders, takeScan } from "./dep-leftovers.ts";
 import { releaseHostForJob } from "./host-session.ts";
 
 /** The variable a detached child reads to adopt the row its parent created. */
@@ -126,6 +127,19 @@ export function endJob(db: Database, job: Job): { job: Job | null; cancelled: bo
     spawnSync(process.execPath, [path.join(import.meta.dir, "..", "scripts", "multi-target.ts"), "stopped", job.command[2], ...(job.project ? ["--project", job.project] : []), "--reason", "cancelled (SIGTERM)"], {
       cwd: fs.existsSync(job.cwd) ? job.cwd : process.cwd(), stdio: "ignore", windowsHide: true, timeout: 30_000,
     });
+  }
+  // What the stopped runs installed in their projects goes as at their own end, from the look each kept at its start.
+  for (const stopped of r.cancelled ? [job, ...inside] : []) {
+    const scan = takeScan(stopped.id);
+    if (!scan) continue;
+    try {
+      // Its row as it is now: the run may have named its folder after the caller read it.
+      const now = getJob(db, stopped.id) ?? stopped;
+      const removed = removeNewDepFolders(scan, { own: now.outputs_dir, othersAtWork: othersAtWork(db, now.id, now.project, scan.root) });
+      recordRemoved(now.outputs_dir, removed);
+      const line = removedLine(removed);
+      if (line) console.error(line);
+    } catch { /* kept: the next run sees it */ }
   }
   for (const stopped of r.cancelled ? [job, ...inside] : []) {
     if (!stopped.project) continue;

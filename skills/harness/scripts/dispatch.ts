@@ -124,6 +124,7 @@ import { freezeExecutionSnapshot } from "../lib/runtime-snapshot.ts";
 import * as runBudget from "../lib/run-budget.ts";
 import { returnHandoffLines } from "../lib/return-handoff.ts";
 import { holdHostForRun } from "../lib/host-session.ts";
+import { keepScan, othersAtWork, recordRemoved, removedLine, removeNewDepFolders, scanDepFolders, takeScan } from "../lib/dep-leftovers.ts";
 import { notifyFinish } from "../lib/finish-notice.ts";
 import { createJob, finishJob, getJob, JOB_ID_RE, JOB_WAIT_DEFAULT_S, jobStoreFile, noteJob, openJobStore, stateFromExit } from "../../_shared/lib/job-store.ts";
 import { JOB_ID_ENV, startDetachedJob } from "../lib/job-launch.ts";
@@ -1087,6 +1088,24 @@ process.on("exit", (code) => {
 // What the run opens on this computer (Docker Desktop, containers) is closed when
 // the last run that overlaps it ends; after the job is recorded as finished.
 if (wantExec && !scaffoldOnly) holdHostForRun();
+// What the run installs to do its work (node_modules, .venv) is removed when it ends: the project's dependency
+// folders are looked at now, and the new ones go at the exit (dep-leftovers.ts). A cancel, which ends the run
+// without its exit, finishes this from the look kept beside the job store.
+if (wantExec && !scaffoldOnly) {
+  const depRoot = DECLARED_PROJECT_ROOT ?? OUTPUTS_BASE;
+  const depScan = scanDepFolders(depRoot);
+  if (jobRecord) keepScan(jobRecord.id, depScan);
+  process.on("exit", () => {
+    try {
+      const scan = jobRecord ? takeScan(jobRecord.id) : depScan;
+      if (!scan) return;
+      const removed = removeNewDepFolders(scan, { own: jobRecord?.outputs ?? null, othersAtWork: othersAtWork(jobRecord?.db ?? null, jobRecord?.id ?? null, jobRecord?.project ?? null, depRoot) });
+      recordRemoved(jobRecord?.outputs ?? null, removed);
+      const line = removedLine(removed);
+      if (line) console.error(line);
+    } catch { /* what stays is the next run's to see, never a failed run */ }
+  });
+}
 
 // Say where the work will land before any of it does. Outside a project that
 // is the engine's store, and the line names the command that makes one.

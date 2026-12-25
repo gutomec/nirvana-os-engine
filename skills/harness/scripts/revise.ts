@@ -100,6 +100,7 @@ import { briefWithRequest, doneWhenCriteria } from "../lib/work-brief.ts";
 import { briefWithRevisions, readRevisions, recordRevision } from "../lib/owner-revisions.ts";
 import { returnHandoffLines } from "../lib/return-handoff.ts";
 import { holdHostForRun } from "../lib/host-session.ts";
+import { keepScan, recordRemoved, removedLine, removeNewDepFolders, scanDepFolders, takeScan } from "../lib/dep-leftovers.ts";
 import { notifyFinish } from "../lib/finish-notice.ts";
 import { createJob, finishJob, JOB_ID_RE, noteJob, openJobStore, stateFromExit } from "../../_shared/lib/job-store.ts";
 import { JOB_ID_ENV } from "../lib/job-launch.ts";
@@ -324,6 +325,21 @@ const projDir = session.project_dir as string;
 const projectRoot = session.project_root as string;
 const oroot = session.outputs_root as string;
 if (reviseJob) { reviseJob.outputs = oroot; try { noteJob(reviseJob.db, reviseJob.id, { outputs_dir: oroot }); } catch { /* recorded at the end */ } }
+// What the revision installs in the run's folder goes when it ends, as at a dispatch's end (dep-leftovers.ts).
+{
+  const depScan = scanDepFolders(oroot);
+  if (reviseJob) keepScan(reviseJob.id, depScan);
+  process.on("exit", () => {
+    try {
+      const scan = reviseJob ? takeScan(reviseJob.id) : depScan;
+      if (!scan) return;
+      const removed = removeNewDepFolders(scan, { own: oroot, othersAtWork: false });
+      recordRemoved(oroot, removed);
+      const line = removedLine(removed);
+      if (line) console.error(line);
+    } catch { /* kept: the next run sees it */ }
+  });
+}
 
 // The original worker's role, never the operator's: a business runs as one
 // solo worker, a squad as `squad`, the generalist as `agent-x`. Each may open
