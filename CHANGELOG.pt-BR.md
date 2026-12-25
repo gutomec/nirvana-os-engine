@@ -6,7 +6,7 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
-## 0.19.50 — 2026-12-23
+## 0.19.50 — 2026-12-25
 
 Um trabalho de várias partes roda como um plano: lado a lado o que dá, e cada outra parte assim que o que ela precisa foi entregue.
 
