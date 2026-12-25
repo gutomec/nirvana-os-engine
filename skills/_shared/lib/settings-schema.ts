@@ -467,6 +467,10 @@ export const SETTINGS = {
       toEnv: (check) => (check ? null : "1"),
     }),
 
+  "updates.tidy": booleanSetting("updates.tidy",
+    "After an engine update, removes what the engine keeps for itself and no longer needs, as `nrv tidy` does: its backups, trash, old copies of its skills and search cache older than 30 days, the newest of each kept; false keeps them.",
+    { default: true, scopes: ["global"], env: "NIRVANA_TIDY_AFTER_UPDATE" }),
+
   "notify.on_finish": booleanSetting("notify.on_finish",
     "Shows a desktop notification when `nrv dispatch` or `nrv revise` ends, naming the project, the final state and the deliverables folder, which a click opens on macOS; false turns it off.",
     { default: true, env: "NIRVANA_NOTIFY_ON_FINISH" }),

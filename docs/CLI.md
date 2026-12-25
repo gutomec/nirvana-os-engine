@@ -124,7 +124,7 @@ A brief's `Session: continue <project>` line is the same as `nrv dispatch --cont
 | `nrv resume <project>` | Resume an incomplete project from its audit log. |
 | `nrv export <project> [--format=zip\|tgz]` | Bundle a project's outputs to share. |
 | `nrv clean <project> [--hard]` | Remove a project scaffold (trash by default). |
-| `nrv tidy [--dry-run] [--days <n>]` | Remove the engine's own backups, trash, old copies of its skills and its search cache older than 30 days, keeping the newest of each. Never the deliverables, the models, the logs or the library. |
+| `nrv tidy [--dry-run] [--days <n>]` | Remove the engine's own backups, trash, old copies of its skills and its search cache older than 30 days, keeping the newest of each. Never the deliverables, the models, the logs or the library. Runs on its own after each `nrv update` unless `updates.tidy` is false. |
 
 A project is where a run's audit, briefs and deliverables live, for every runtime — including OpenClaw, whose agent must have the project as its workspace. How each one enters it: [docs/architecture/project-directory-and-runtimes.md](architecture/project-directory-and-runtimes.md).
 

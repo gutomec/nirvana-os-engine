@@ -115,4 +115,26 @@ describe("nrv tidy", () => {
     expect(done.status).toBe(0);
     expect(fs.existsSync(old.tarball)).toBe(false);
   });
+
+  test("after an update: nothing when updates.tidy is false, otherwise the 30-day tidy and one line", () => {
+    const { base, home, old, kept } = engineHome();
+    const env: Record<string, string | undefined> = { ...process.env, NIRVANA_HOME: base, HOME: base };
+    delete env.NIRVANA_TIDY_AFTER_UPDATE;
+    const run = (extra: Record<string, string> = {}) =>
+      spawnSync(process.execPath, [SCRIPT, "--after-update"], { env: { ...env, ...extra }, encoding: "utf8", timeout: spawnBudgetMs(20_000) });
+    fs.writeFileSync(path.join(home, "config.yaml"), "updates:\n  tidy: false\n");
+    const off = run();
+    expect(off.status).toBe(0);
+    expect(off.stdout).toBe("");
+    expect(fs.existsSync(old.tarball)).toBe(true);
+    expect(run({ NIRVANA_TIDY_AFTER_UPDATE: "0" }).stdout).toBe("");
+    fs.rmSync(path.join(home, "config.yaml"));
+    const on = run();
+    expect(on.status).toBe(0);
+    expect(on.stdout).toContain("freed");
+    expect(on.stdout.trim().split("\n")).toHaveLength(1);
+    for (const file of Object.values(old)) expect(fs.existsSync(file)).toBe(false);
+    for (const file of Object.values(kept)) expect(fs.existsSync(file)).toBe(true);
+    expect(run().stdout).toBe("");
+  });
 });

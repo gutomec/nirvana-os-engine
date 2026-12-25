@@ -12,9 +12,12 @@
 // or the databases. Every path removed sits inside ~/.nirvana, and a link is removed as a link, never followed.
 //
 //   nrv tidy [--dry-run] [--days <n>] [--format=json]
+//   tidy.ts --after-update   what `nrv update` runs once the engine is in place: nothing when updates.tidy
+//                            is false, otherwise the 30-day tidy with one line when something went
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { nirvanaHome } from "../../_shared/lib/deps-home.ts";
+import { resolveSetting } from "../../_shared/lib/settings.ts";
 
 export type TidyKind = "backups" | "verify-backups" | "trash" | "skills-copies" | "search-cache";
 export interface TidyItem { kind: TidyKind; path: string; bytes: number; modified: string }
@@ -142,6 +145,13 @@ if (import.meta.main) {
   const args = process.argv.slice(2);
   if (args.includes("--help") || args.includes("-h")) {
     console.log("usage: nrv tidy [--dry-run] [--days <n>] [--format=json]\n\nRemoves the engine's own backups, trash, old copies of its skills and its search cache older than <n> days (30), keeping the newest copy of each. Never the deliverables, the models, the logs or the library.");
+    process.exit(0);
+  }
+  if (args.includes("--after-update")) {
+    if (!resolveSetting("updates.tidy").value) process.exit(0);
+    const report = tidy(nirvanaHome(), 30, false);
+    if (report.items.length) console.log(`  freed ${human(report.bytes)} the engine no longer needed (older than 30 days; updates.tidy: false keeps them)`);
+    for (const file of report.failed) console.log(`  could not remove ${file}`);
     process.exit(0);
   }
   const at = args.findIndex(arg => arg === "--days" || arg.startsWith("--days="));
