@@ -396,6 +396,8 @@ describe("nrv multi-target run", () => {
     });
     const account = JSON.parse(fs.readFileSync(path.join(setup.workspace, "_STATUS.json"), "utf8"));
     expect(account).toMatchObject({ state: "cancelled", reason: "cancelled (SIGTERM)", judged: false });
+    // It closed itself: only where no handler of the plan runs (Windows' taskkill) does its canceller close it.
+    if (process.platform !== "win32") expect(account.closed_by).toBeUndefined();
     expect(fs.readFileSync(path.join(setup.workspace, "_SUMMARY.md"), "utf8")).toContain("Cancelled: 0 of 4 parts delivered.");
     // Run again, it says how to go on; going on runs every part and delivers.
     const repeated = nrv(setup, ["run", setup.planFile]).stdout;
@@ -433,7 +435,9 @@ describe("nrv multi-target run", () => {
       "squad-c": "skipped: the plan was cancelled", "final-output": "skipped: the plan was cancelled",
     });
     const account = JSON.parse(fs.readFileSync(path.join(setup.workspace, "_STATUS.json"), "utf8"));
-    expect(account).toMatchObject({ state: "cancelled", reason: "cancelled (SIGTERM)", judged: false });
+    expect(account).toMatchObject({ state: "cancelled", reason: "cancelled (SIGTERM)", judged: false, closed_by: "canceller" });
+    expect(fs.readFileSync(path.join(setup.workspace, "_SUMMARY.md"), "utf8")).toContain("The plan ended before it could close itself, and was closed by whoever cancelled it.");
+    expect(auditEvents(setup).filter((event) => event.event === "x_multi_target_terminal").at(-1)).toMatchObject({ state: "cancelled", closed_by: "canceller" });
     // Closed once: asked again, the closed Run is left as it is.
     const events = () => withKernel(setup, (kernel) => listEvents(kernel, setup.projectId).length);
     const before = events();

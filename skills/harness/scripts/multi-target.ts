@@ -733,6 +733,8 @@ interface StopContext {
   projectRoot: string;
   save: (snapshot: MultiTargetCoordinatorSnapshot) => void;
   reason: string;
+  /** Closed from outside, by whoever cancelled it, because the plan could not close itself. */
+  closedBy?: "canceller";
 }
 
 /** A plan stopped from outside, closed: its snapshot, its Run and its account say it was cancelled. */
@@ -748,8 +750,8 @@ function closeStopped(c: StopContext): void {
     // Stopped while the whole was being judged: the Run cannot pass through cancelling from there.
     current = transition(c.kernel, c.projectId, c.runId, "failed", c.actor, { reason: c.reason, cost_usd: snapshot?.reportedCostUsd ?? null });
   }
-  if (snapshot) writePlanAccount(c.ws, { projectId: c.projectId, runId: c.runId, kernelState: "cancelled", snapshot, judged: false, parts: planParts(c.loaded, c.projectId, snapshot, c.projectRoot) });
-  emit("x_multi_target_terminal", { run_id: c.runId, state: "cancelled", kernel_state: current?.state ?? null, cost_usd: snapshot?.reportedCostUsd ?? null, reason: c.reason, exit: JOB_CANCELLED_EXIT });
+  if (snapshot) writePlanAccount(c.ws, { projectId: c.projectId, runId: c.runId, kernelState: "cancelled", snapshot, judged: false, parts: planParts(c.loaded, c.projectId, snapshot, c.projectRoot), ...(c.closedBy ? { closedBy: c.closedBy } : {}) });
+  emit("x_multi_target_terminal", { run_id: c.runId, state: "cancelled", kernel_state: current?.state ?? null, cost_usd: snapshot?.reportedCostUsd ?? null, reason: c.reason, exit: JOB_CANCELLED_EXIT, ...(c.closedBy ? { closed_by: c.closedBy } : {}) });
 }
 
 /**
@@ -773,7 +775,7 @@ function commandStopped(file: string, argv: string[]): number {
     const actor = { kind: "cli", id: owner };
     const none = { run: async () => { throw new Error("a stopped plan starts no part"); } } as unknown as RunKernelMultiTargetPorts["standard"];
     const ports = createRunKernelMultiTargetPorts({ kernel, projectId, runId, ownerId: owner, actor, correlationId: runId, standard: none, gauntlet: none });
-    closeStopped({ kernel, projectId, runId, actor, ws: workspaceRoot(projectRoot, projectId), loaded, projectRoot, save: (snapshot) => ports.state.save(snapshot), reason: flag(argv, "reason") || "cancelled" });
+    closeStopped({ kernel, projectId, runId, actor, ws: workspaceRoot(projectRoot, projectId), loaded, projectRoot, save: (snapshot) => ports.state.save(snapshot), reason: flag(argv, "reason") || "cancelled", closedBy: "canceller" });
     return EXIT.delivered;
   } finally {
     kernel.close();
@@ -845,7 +847,7 @@ function commandStatus(target: string, argv: string[]): number {
  * The account of the whole plan, in its folder: `_STATUS.json` (how it ended and each part) and `_SUMMARY.md`
  * (each part with where its delivery is), as a single dispatch leaves them, for whoever reads the plan's job.
  */
-export function writePlanAccount(ws: string, args: { projectId: string; runId: string; kernelState: string; snapshot: MultiTargetCoordinatorSnapshot; judged: boolean; parts: PlanPartStatus[] }): void {
+export function writePlanAccount(ws: string, args: { projectId: string; runId: string; kernelState: string; snapshot: MultiTargetCoordinatorSnapshot; judged: boolean; parts: PlanPartStatus[]; closedBy?: "canceller" }): void {
   const state = args.kernelState === "completed" ? "delivered" : args.kernelState === "withheld" ? "withheld" : args.kernelState === "cancelled" ? "cancelled" : "failed";
   const delivered = args.parts.filter((part) => part.state === "delivered").length;
   const summaryOf = (part: PlanPartStatus): string | null => {
@@ -871,13 +873,15 @@ export function writePlanAccount(ws: string, args: { projectId: string; runId: s
       state, work: args.projectId, run_id: args.runId, cost_usd: args.snapshot.reportedCostUsd, judged: args.judged,
       reason: args.snapshot.terminalReason ?? null,
       ...stop,
+      ...(args.closedBy ? { closed_by: args.closedBy } : {}),
       parts: args.parts.map((part) => ({ id: part.id, kind: part.kind, slug: part.slug, after: part.after, state: part.state, reason: quotaOf(part) ? `stopped on a spent quota, which resets at ${quotaOf(part)}` : part.reason, outputs: part.outputs, summary: summaryOf(part) })),
     }, null, 2) + "\n", "utf8");
     const who = (part: PlanPartStatus) => (part.slug ? `${part.kind} ${part.slug}` : part.kind === "agent-x" ? "agent-x" : part.kind);
     const lines = [
       `# ${args.projectId}`, "",
       `${state === "delivered" ? "Delivered" : state === "withheld" ? "Withheld" : state === "cancelled" ? "Cancelled" : "Not delivered"}: ${delivered} of ${args.parts.length} parts delivered${args.judged ? ", then judged as a whole" : ""}.${args.snapshot.terminalReason ? ` ${args.snapshot.terminalReason}` : ""}`,
-      ...("stop_reason" in stop && stop.stop_reason === "quota" ? ["", `A part stopped on a spent quota. The plan can go on with --retry-failed after ${quotaResetAt}.`] : []), "",
+      ...("stop_reason" in stop && stop.stop_reason === "quota" ? ["", `A part stopped on a spent quota. The plan can go on with --retry-failed after ${quotaResetAt}.`] : []),
+      ...(args.closedBy === "canceller" ? ["", "The plan ended before it could close itself, and was closed by whoever cancelled it."] : []), "",
       "## Parts", "",
       ...args.parts.flatMap((part) => {
         const summary = summaryOf(part);
