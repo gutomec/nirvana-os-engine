@@ -129,11 +129,24 @@ async function openBrowser(executable: string): Promise<Browser> {
   } catch (error) { child.kill("SIGKILL"); await end(); throw error; }
 }
 
-/** Shows what only appears once it is scrolled to, and answers the page's height. */
+/**
+ * Shows what only appears once it is scrolled to, and answers the page's height. Each step waits for the page to
+ * draw (two frames, then a moment), since an observer of what is in view is told only then; at the end it stays at
+ * the bottom until the height has not changed for a moment, since what shows there may add more below.
+ */
 const SCROLL = `(async () => {
   const height = () => document.documentElement.scrollHeight;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  for (let y = 0, n = 0; y < height() && n < 40; y += innerHeight, n++) { scrollTo(0, y); await wait(60); }
+  const drawn = () => Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), wait(300)]).then(() => wait(80));
+  let n = 0;
+  for (let y = 0; y < height() && n < 60; y += innerHeight, n++) { scrollTo(0, y); await drawn(); }
+  for (let last = -1, since = performance.now(); n < 90; n++) {
+    scrollTo(0, height());
+    await drawn();
+    const now = height();
+    if (now !== last) { last = now; since = performance.now(); }
+    else if (performance.now() - since >= 700) break;
+  }
   scrollTo(0, 0);
   if (document.fonts) await Promise.race([document.fonts.ready, wait(2000)]);
   await wait(250);

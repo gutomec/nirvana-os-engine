@@ -35,6 +35,13 @@ describe.skipIf(!findChrome())("shootPages", () => {
     const { shots } = await shootPages([hidden], path.join(R, "reveal"));
     expect(shots.get(hidden)!.filter((f) => f.includes("desktop")).map(sizeOf).reduce((sum, [, h]) => sum + h, 0)).toBeGreaterThan(4000);
   }, 60_000);
+
+  test("what shows a moment after it is scrolled to is in the picture too", async () => {
+    const late = page("late.html", `<div style="height:2500px"></div><div id="r" style="display:none;height:2000px"></div>
+      <script>new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && setTimeout(() => (document.getElementById("r").style.display = "block"), 400)).observe(document.body.appendChild(document.createElement("i")))</script>`);
+    const { shots } = await shootPages([late], path.join(R, "late"));
+    expect(shots.get(late)!.filter((f) => f.includes("desktop")).map(sizeOf).reduce((sum, [, h]) => sum + h, 0)).toBeGreaterThan(4000);
+  }, 60_000);
 });
 
 test("with no browser that starts, it says so and takes no picture", async () => {
