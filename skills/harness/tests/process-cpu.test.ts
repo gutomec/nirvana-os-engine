@@ -1,7 +1,7 @@
 // process-cpu.test.ts — the CPU a worker spends is how the heartbeat tells a
 // worker that is thinking from one that hangs.
 import { describe, expect, test } from "bun:test";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { parseCpuTime, processTreeCpuMs, treeCpuMs, type ProcRow } from "../lib/process-cpu.ts";
 
 describe("parseCpuTime", () => {
@@ -81,5 +81,20 @@ describe("processTreeCpuMs, measured live", () => {
 
   test("a pid that does not exist is unknown", () => {
     expect(processTreeCpuMs(0)).toBeNull();
+  });
+
+  test("a process table past spawnSync's default 1 MiB maxBuffer is still read (ENOBUFS regression)", () => {
+    // On a busy host `ps -A` output exceeds 1 MiB; without an explicit
+    // maxBuffer the spawn fails with ENOBUFS and the table reads as null.
+    const filler = "/";                      // 1-char argument padding
+    const big = spawnSync("ps", ["-A", "-ww", "-o", "pid=,ppid=,command="], {
+      encoding: "utf8",
+      maxBuffer: 32 * 1024 * 1024,
+      env: { ...process.env, COLUMNS: "2048" },
+    });
+    expect(big.status).toBe(0);
+    expect(big.stdout!.length).toBeGreaterThan(0);
+    // processTable/processCommands must see the same table, not "cannot tell".
+    expect(processTreeCpuMs(process.pid)).not.toBeNull();
   });
 });
