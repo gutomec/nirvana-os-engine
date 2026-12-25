@@ -12,6 +12,7 @@ import * as path from "node:path";
 import type { Database } from "bun:sqlite";
 import { cancelJob, cancelJobsOfPids, createJob, finishJob, getJob, JOB_ID_RE, jobStoreFile, newJobId, noteJob, openJobStore, stateFromExit, type Job } from "../../_shared/lib/job-store.ts";
 import { killProcessTree, pidAlive } from "./run-ledger.ts";
+import { descendants, processTable } from "./process-cpu.ts";
 import { releaseHostForJob } from "./host-session.ts";
 
 /** The variable a detached child reads to adopt the row its parent created. */
@@ -102,6 +103,9 @@ export function adoptJob(command: string[], outputs: () => string | null, runDir
  *  supervisor does not take the stopped run for a crash and resume it. */
 export function endJob(db: Database, job: Job): { job: Job | null; cancelled: boolean; inside: Job[] } {
   let tree: number[] = [];
+  // Windows ends the tree with taskkill /T and names only its root: the processes inside it are read before, so
+  // the jobs that ran there are found as on the other systems. Only to find those jobs; nothing more is ended.
+  const before = process.platform === "win32" && job.pid != null ? processTable() : null;
   const r = cancelJob(db, job.id, (pid) => {
     const ended = killProcessTree(pid);
     tree = ended;
@@ -114,7 +118,8 @@ export function endJob(db: Database, job: Job): { job: Job | null; cancelled: bo
   // Its processes are gone: what the runs opened on this computer closes now when no other run is left.
   if (r.cancelled && job.pid != null) releaseHostForJob(job.pid);
   // A job that ran inside them (a plan's part) stopped with it: cancelled, and its run closed the same way.
-  const inside = r.cancelled ? cancelJobsOfPids(db, tree.filter((pid) => pid !== job.pid)) : [];
+  const within = before && job.pid != null ? descendants(before, job.pid) : [];
+  const inside = r.cancelled ? cancelJobsOfPids(db, [...tree, ...within].filter((pid) => pid !== job.pid)) : [];
   for (const stopped of r.cancelled ? [job, ...inside] : []) {
     if (!stopped.project) continue;
     spawnSync(process.execPath, [path.join(import.meta.dir, "..", "scripts", "run-track.ts"), "stop", stopped.project], {

@@ -34,8 +34,12 @@ for (const name of fs.readdirSync(os.tmpdir()).filter((item) => item.startsWith(
 const RUN_TMP = fs.mkdtempSync(path.join(os.tmpdir(), RUN_PREFIX));
 fs.writeFileSync(path.join(RUN_TMP, RUN_OWNER), String(process.pid));
 for (const key of ["TMPDIR", "TEMP", "TMP"]) process.env[key] = RUN_TMP;
-// A hook of the preload runs once, after the last test file.
-afterAll(() => fs.rmSync(RUN_TMP, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }));
+// A hook of the preload runs once, after the last test file. On Windows a file still open in the folder (a
+// store or a child process not yet closed) refuses the removal: the folder then stays, and the next run removes it
+// once this one is gone, as it does for a run stopped before its end.
+afterAll(() => {
+  try { fs.rmSync(RUN_TMP, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); } catch { /* left to the next run */ }
+});
 
 if (!process.env.HARNESS_LOGS_DIR) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-test-logs-"));
