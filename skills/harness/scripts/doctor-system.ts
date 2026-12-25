@@ -892,8 +892,8 @@ if (fs.existsSync(agentsSkillsDir)) {
   }
 }
 
-// Project contract. `nrv init` writes AGENTS.md + CLAUDE.md + GEMINI.md into a
-// project root; whichever one the runtime reads carries the invocation contract
+// Project contract. `nrv init` writes AGENTS.md (and a CLAUDE.md or GEMINI.md
+// the project keeps) into a project root; whichever one the runtime reads carries the invocation contract
 // "before touching the project, regardless of skill activation". A working
 // directory with none of them still orchestrates — the skill carries the
 // protocol, and since 2026-08-13 the dispatch instruction carries the build and

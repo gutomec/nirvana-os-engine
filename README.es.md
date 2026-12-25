@@ -77,7 +77,7 @@ La guía paso a paso de cada sistema está en el [sitio de documentación](https
 
 ## Empieza un proyecto
 
-Abre la carpeta en la que quieres trabajar, inicia ahí tu agente y di: *"Configura esta carpeta como un proyecto de Nirvana-OS."* El agente ejecuta `nrv init .`, que escribe `.nirvana/project.yaml` y una nota breve en `AGENTS.md`, `CLAUDE.md` y `GEMINI.md`. Los entregables quedan en `outputs/` dentro del proyecto.
+Abre la carpeta en la que quieres trabajar, inicia ahí tu agente y di: *"Configura esta carpeta como un proyecto de Nirvana-OS."* El agente ejecuta `nrv init .`, que escribe `.nirvana/project.yaml` y una nota breve en `AGENTS.md`, que lee todo agente compatible. Los entregables quedan en `outputs/` dentro del proyecto.
 
 Esa nota mantiene a tu agente trabajando como siempre. Usa Nirvana solo cuando tu pedido lo requiere:
 

@@ -12,6 +12,7 @@
  * scripts/build-engine-tarball.ts), i.e. the same relative layout as the repo,
  * so `../skills/_shared/lib/runtime-dirs.ts` resolves in both contexts.
  */
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -91,16 +92,23 @@ export const LEGACY_RUNTIME_SKILL_DIRS: Array<{ runtime: string; skillsDir: stri
 ];
 
 /**
- * The instruction files agent runtimes read from a project root. `nrv init`
- * writes all three so every supported adapter finds one: AGENTS.md serves
- * antigravity, codex, grok, kimi and pi; CLAUDE.md serves claude-code;
- * GEMINI.md is read by antigravity next to AGENTS.md (agy's rules doc: "the
- * system walks up from the current working directory ... and loads these
- * files", GEMINI.md / AGENTS.md). Muse Code reads AGENTS.md and CLAUDE.md.
- * Checking for any ONE of them is how you ask
- * "was this project initialised?" without assuming a runtime.
+ * The instruction files agent runtimes read from a project root. AGENTS.md is
+ * read by every supported runtime: antigravity, codex, grok, kimi, pi and Muse
+ * Code, and Claude Code since 2.1.277 when the folder has no CLAUDE.md (a
+ * CLAUDE.md there is read in its place). GEMINI.md is read by antigravity next
+ * to AGENTS.md. Checking for any ONE of them is how you ask "was this project
+ * initialised?" without assuming a runtime.
  */
 export const PROJECT_CONTRACT_FILES = ["AGENTS.md", "CLAUDE.md", "GEMINI.md"];
+
+/** The instruction files the engine writes in a project: AGENTS.md always, and
+ *  CLAUDE.md or GEMINI.md only where the project already has one. A CLAUDE.md
+ *  hides AGENTS.md from Claude Code, so one the project keeps gets the same
+ *  note; a new one is never made, nor a GEMINI.md, which would only say the
+ *  same thing twice to Antigravity. */
+export function contractFilesIn(dir: string): string[] {
+  return PROJECT_CONTRACT_FILES.filter((f, i) => i === 0 || existsSync(join(dir, f)));
+}
 
 /** The skill trees the engine ships, copies to ~/.nirvana/skills and links into every runtime dir. */
 export const SKILLS = ["harness", "businesses", "squads", "_shared", "nirvana"];

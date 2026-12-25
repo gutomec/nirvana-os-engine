@@ -77,7 +77,7 @@ O passo a passo de cada sistema está no [site de documentação](https://gutome
 
 ## Comece um projeto
 
-Abra a pasta em que vai trabalhar, inicie o seu agente nela e diga: *"Prepare esta pasta como um projeto do Nirvana-OS."* O agente roda `nrv init .`, que escreve `.nirvana/project.yaml` e uma nota curta em `AGENTS.md`, `CLAUDE.md` e `GEMINI.md`. Os entregáveis caem em `outputs/`, dentro do projeto.
+Abra a pasta em que vai trabalhar, inicie o seu agente nela e diga: *"Prepare esta pasta como um projeto do Nirvana-OS."* O agente roda `nrv init .`, que escreve `.nirvana/project.yaml` e uma nota curta no `AGENTS.md`, que todo agente suportado lê. Os entregáveis caem em `outputs/`, dentro do projeto.
 
 Essa nota mantém o seu agente trabalhando como sempre. Ele usa o Nirvana só quando o pedido chama por ele:
 

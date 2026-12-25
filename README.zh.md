@@ -77,7 +77,7 @@ Nirvana-OS 是一个 Bun 原生、与运行时无关的多 agent 系统。它运
 
 ## 开始一个项目
 
-打开你想工作的文件夹，在那里启动你的 agent，然后说：*“把这个文件夹设置成一个 Nirvana-OS 项目。”* agent 会运行 `nrv init .`，它会写入 `.nirvana/project.yaml`，并在 `AGENTS.md`、`CLAUDE.md` 和 `GEMINI.md` 中写一段简短说明。交付物落在项目内的 `outputs/` 中。
+打开你想工作的文件夹，在那里启动你的 agent，然后说：*“把这个文件夹设置成一个 Nirvana-OS 项目。”* agent 会运行 `nrv init .`，它会写入 `.nirvana/project.yaml`，并在 `AGENTS.md` 中写一段简短说明，所有受支持的 agent 都会读取它。交付物落在项目内的 `outputs/` 中。
 
 这段说明让你的 agent 照常工作。只有当你的请求需要时，它才使用 Nirvana：
 

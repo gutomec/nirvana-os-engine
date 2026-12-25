@@ -81,13 +81,15 @@ describe("a project that already has a contract file", () => {
   }, INIT_TIMEOUT_MS);
 
   test("every runtime family ends up with the invocation contract", () => {
-    // A project with only CLAUDE.md must still serve codex (AGENTS.md) and
-    // antigravity (AGENTS.md / GEMINI.md) after init.
+    // A project with only CLAUDE.md must still serve codex and antigravity
+    // (AGENTS.md) after init, and Claude Code through its own CLAUDE.md. No
+    // GEMINI.md is made: Antigravity reads AGENTS.md.
     const dir = project("all-runtimes", { "CLAUDE.md": "# Mine\n" });
     runInit(dir, ALWAYS);
-    for (const f of ["AGENTS.md", "CLAUDE.md", "GEMINI.md"]) {
+    for (const f of ["AGENTS.md", "CLAUDE.md"]) {
       expect(fs.readFileSync(path.join(dir, f), "utf8")).toMatch(/invoke the .?harness.? skill/i);
     }
+    expect(fs.existsSync(path.join(dir, "GEMINI.md"))).toBe(false);
   }, INIT_TIMEOUT_MS);
 });
 
@@ -120,11 +122,13 @@ describe("on-demand mode leaves the project's behavior alone", () => {
   }, INIT_TIMEOUT_MS);
 
   test("files init creates in on-demand mode carry the note and nothing else", () => {
-    const dir = project("od-created", { "AGENTS.md": "# Mine\n" });
+    const dir = project("od-created");
     runInitWith(dir, "--orchestrators=on-demand");
-    const claude = fs.readFileSync(path.join(dir, "CLAUDE.md"), "utf8");
-    expect(claude).toContain("nirvana-os:on-demand-contract:v4");
-    expect(claude).not.toContain("nirvana-os:invocation-contract:v4");
+    const agents = fs.readFileSync(path.join(dir, "AGENTS.md"), "utf8");
+    expect(agents).toContain("nirvana-os:on-demand-contract:v4");
+    expect(agents).not.toContain("nirvana-os:invocation-contract:v4");
+    // AGENTS.md is the only file made: every runtime reads it.
+    for (const f of ["CLAUDE.md", "GEMINI.md"]) expect(fs.existsSync(path.join(dir, f))).toBe(false);
   }, INIT_TIMEOUT_MS);
 
   test("on-demand is idempotent", () => {
@@ -163,7 +167,7 @@ describe("on-demand mode leaves the project's behavior alone", () => {
       cwd: dir, encoding: "utf8", env: { ...process.env, NIRVANA_SKILLS_DIR: path.join(ROOT, "skills"), NIRVANA_HOME: home },
     });
     const manifest = () => JSON.parse(fs.readFileSync(path.join(dir, ".nirvana", "project.yaml"), "utf8"));
-    const claude = () => fs.readFileSync(path.join(dir, "CLAUDE.md"), "utf8");
+    const claude = () => fs.readFileSync(path.join(dir, "AGENTS.md"), "utf8");
     expect(`${init().stdout}`).toContain("scope merge, as every project");
     expect(claude()).toContain("nirvana-os:invocation-contract:v4");
     expect(manifest().orchestration_mode).toBeUndefined();

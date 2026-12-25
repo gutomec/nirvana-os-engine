@@ -1,5 +1,6 @@
 // blueprint-markers.test.ts — the engine's block and the blueprint's block
-// share AGENTS.md, CLAUDE.md and GEMINI.md, and each side replaces only its own.
+// share AGENTS.md (and a CLAUDE.md or GEMINI.md the project keeps), and each
+// side replaces only its own.
 //
 // init-project.ts ends an engine block it refreshes at the next marker of the
 // `<!-- nirvana-os:<name>:v<n> -->` family, or at EOF. A marker outside that
@@ -35,6 +36,12 @@ beforeAll(() => {
 function bornProject(name: string): string {
   const dir = path.join(sb.root, name);
   expect(sb.init(dir, "--blueprint", "greeter@1.0.0").status).toBe(0);
+  // Only AGENTS.md is made; a CLAUDE.md and a GEMINI.md an earlier engine made
+  // are kept up to date beside it, so the project gets the two as copies.
+  for (const f of FILES.slice(1)) {
+    expect(fs.existsSync(path.join(dir, f))).toBe(false);
+    fs.copyFileSync(path.join(dir, "AGENTS.md"), path.join(dir, f));
+  }
   for (const f of FILES) {
     const text = read(dir, f).replace(OPEN, `PERSON-BETWEEN\n\n${OPEN}`);
     fs.writeFileSync(path.join(dir, f), `# My project\nPERSON-ABOVE\n\n${text}\nPERSON-BELOW\n`);
@@ -89,7 +96,7 @@ describe("each side replaces only its own block", () => {
     const dir = path.join(sb.root, "older-invocation");
     expect(sb.init(dir, "--blueprint", "greeter@1.0.0").status).toBe(0);
     for (const f of FILES) {
-      const block = read(dir, f).slice(read(dir, f).indexOf(OPEN));
+      const block = read(dir, "AGENTS.md").slice(read(dir, "AGENTS.md").indexOf(OPEN));
       fs.writeFileSync(path.join(dir, f), ["# Mine", "PERSON-ABOVE", "", "<!-- nirvana-os:invocation-contract:v3 -->", "# Project guidelines (old)", "OLD-LINE-MUST-GO", "", block, "PERSON-BELOW", ""].join("\n"));
     }
     const r = sb.init(dir, "--orchestrators=always");

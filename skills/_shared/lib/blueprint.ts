@@ -32,6 +32,7 @@ import { spawnSync } from "node:child_process";
 import { parse as parseYaml } from "yaml";
 import { defaultDotenvFiles, knownSecrets, scanText } from "./secret-scan.ts";
 import { readZip, writeZip, type ZipEntry } from "./zip.ts";
+import { contractFilesIn } from "./runtime-dirs.ts";
 import { ensureClaudeDenyRules } from "./claude-deny-rules.ts";
 import { blockEnd } from "./project-contract.ts";
 import { resolveShimTarget } from "./host-agent-driver.ts";
@@ -40,14 +41,15 @@ import { ProjectService, type ProjectBlueprint } from "../../harness/lib/control
 export const BLUEPRINT_SCHEMA = "nirvana.blueprint/v1";
 export const MANIFEST_FILE = "blueprint.yaml";
 export const DEFAULT_AGENTS_FILE = "AGENTS.blueprint.md";
-/** The agents' rules go into AGENTS.md, CLAUDE.md and GEMINI.md of every project
- *  born from the blueprint, so every runtime reads them on every turn: they are
- *  kept short. 32 KiB is far more than rules need and far less than a context. */
+/** The agents' rules go into AGENTS.md of every project born from the blueprint
+ *  (and its CLAUDE.md or GEMINI.md, when it keeps one), so every runtime reads
+ *  them on every turn: they are kept short. 32 KiB is far more than rules need and far less than a context. */
 export const AGENTS_MAX_BYTES = 32 * 1024;
 export const BLOCK_BEGIN = "<!-- nirvana-os:blueprint:v1 -->";
 export const BLOCK_END = "<!-- /nirvana-os:blueprint -->";
 const BLOCK_RE = /<!-- nirvana-os:blueprint:v\d+ -->[\s\S]*?<!-- \/nirvana-os:blueprint -->[ \t]*\r?\n?/g;
-/** The instruction files the engine keeps in a project, each with the rules block. */
+/** The instruction files a project may have; the engine writes the rules block in
+ *  those contractFilesIn names. */
 export const INSTRUCTION_FILES = ["AGENTS.md", "CLAUDE.md", "GEMINI.md"];
 /** Files and folders a runtime reads when it opens a project and that can make
  *  it run code on its own (hooks, MCP servers, tasks). Never refused: listed by
@@ -670,7 +672,7 @@ export function withRulesBlock(text: string, block: string): string {
 
 function writeRules(project: string, slug: string, version: string, rules: string): void {
   const block = rulesBlock(slug, version, rules);
-  for (const name of INSTRUCTION_FILES) {
+  for (const name of contractFilesIn(project)) {
     const file = path.join(project, name);
     const text = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
     const next = withRulesBlock(text, block);
@@ -859,7 +861,7 @@ export function updateProject(project: string, opts: { to?: string; dryRun?: boo
       if (before?.files.data.some((e) => under(d, e))) continue;
       if (!present(abs(root, d))) actions.push({ action: "data", path: d });
     }
-    for (const name of INSTRUCTION_FILES) actions.push({ action: "rules", path: name });
+    for (const name of contractFilesIn(root)) actions.push({ action: "rules", path: name });
     const result: UpdateResult = { ...base, actions };
     if (opts.dryRun) return result;
 

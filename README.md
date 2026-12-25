@@ -77,7 +77,7 @@ The step-by-step guide for each system is on the [documentation site](https://gu
 
 ## Start a project
 
-Open the folder you want to work in, start your agent there, and say: *"Set up this folder as a Nirvana-OS project."* The agent runs `nrv init .`, which writes `.nirvana/project.yaml` and a short note in `AGENTS.md`, `CLAUDE.md` and `GEMINI.md`. Deliverables land in `outputs/` inside the project.
+Open the folder you want to work in, start your agent there, and say: *"Set up this folder as a Nirvana-OS project."* The agent runs `nrv init .`, which writes `.nirvana/project.yaml` and a short note in `AGENTS.md`, which every supported agent reads. Deliverables land in `outputs/` inside the project.
 
 That note keeps your agent working as usual. It uses Nirvana only when your request calls for it:
 

@@ -159,7 +159,7 @@ Every piece of work happens inside a project folder. Open the folder, start your
 nrv init .
 ```
 
-`nrv init` writes `.nirvana/project.yaml` (identity, library scope, orchestration mode), `.env.example`, `.gitignore`, `README.md`, the `.nirvana/{squads,businesses,mind-clones}/` folders, and a short note in `AGENTS.md`, `CLAUDE.md` and `GEMINI.md`. It creates no `.env` (0.14 wrote one with `NIRVANA_SCOPE`). An existing file keeps your own lines; the Nirvana block goes in under a marker. Deliverables land in `outputs/` inside the project.
+`nrv init` writes `.nirvana/project.yaml` (identity, library scope, orchestration mode), `.env.example`, `.gitignore`, `README.md`, the `.nirvana/{squads,businesses,mind-clones}/` folders, and a short note in `AGENTS.md`, which every supported agent reads (a `CLAUDE.md` or `GEMINI.md` the folder already has gets it too). It creates no `.env` (0.14 wrote one with `NIRVANA_SCOPE`). An existing file keeps your own lines; the Nirvana block goes in under a marker. Deliverables land in `outputs/` inside the project.
 
 How Nirvana behaves in the project depends on the mode, and 0.15 changed the default:
 

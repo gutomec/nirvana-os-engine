@@ -1,5 +1,5 @@
 // orchestration-mode-follows.test.ts — `orchestrator.mode` reaches the agents.
-// A project's AGENTS.md, CLAUDE.md and GEMINI.md say the mode they were written
+// A project's AGENTS.md (and a CLAUDE.md or GEMINI.md it keeps) say the mode they were written
 // for; changed later, the choice used to reach Antigravity alone. A project's
 // own choice rewrites the engine's note in those files, and where a file and
 // the mode in force differ, the session hook tells Claude Code and Codex.
@@ -49,7 +49,8 @@ beforeEach(() => {
 describe("a project's own choice rewrites the engine's note in its files", () => {
   test("there and back, with the person's lines kept and a file without the note left alone", () => {
     writeProjectContract(project, "on-demand");
-    fs.writeFileSync(path.join(project, "CLAUDE.md"), `# Mine\nKEEP-ABOVE\n\n${read("CLAUDE.md")}\nKEEP-BELOW\n`);
+    // A CLAUDE.md the project keeps, with the note an earlier engine wrote in it.
+    fs.writeFileSync(path.join(project, "CLAUDE.md"), `# Mine\nKEEP-ABOVE\n\n${read("AGENTS.md")}\nKEEP-BELOW\n`);
     fs.writeFileSync(path.join(project, "GEMINI.md"), "# Only mine\n");
 
     const set = config("set", "orchestrator.mode", "always", "--project");
@@ -68,20 +69,22 @@ describe("a project's own choice rewrites the engine's note in its files", () =>
 
   test("taken back, the files say every project's choice", () => {
     writeProjectContract(project, "on-demand");
+    // Only AGENTS.md is made: every runtime reads it.
+    for (const f of ["CLAUDE.md", "GEMINI.md"]) expect(fs.existsSync(path.join(project, f))).toBe(false);
     forEvery("always");
     expect(config("set", "orchestrator.mode", "on-demand", "--project").status).toBe(0);
-    expect(written()).toEqual(["on-demand", "on-demand", "on-demand"]);
+    expect(written()).toEqual(["on-demand", null, null]);
     expect(config("unset", "orchestrator.mode", "--project").status).toBe(0);
-    expect(written()).toEqual(["always", "always", "always"]);
+    expect(written()).toEqual(["always", null, null]);
   }, spawnBudgetMs(2));
 
   test("a choice for every project, and any other setting, change no file", () => {
     writeProjectContract(project, "on-demand");
-    const before = FILES.map(read);
+    const before = read("AGENTS.md");
     const every = config("set", "orchestrator.mode", "always", "--global");
     expect(every.stdout).toContain("from their next session");
     expect(config("set", "library.scope", "merge", "--project").status).toBe(0);
-    expect(FILES.map(read)).toEqual(before);
+    expect(read("AGENTS.md")).toBe(before);
   }, spawnBudgetMs(2));
 });
 
@@ -91,16 +94,25 @@ describe("Claude Code and Codex are told at the start of a session", () => {
     expect([told("claude-code"), told("codex")]).toEqual(["", ""]);
 
     forEvery("always");
-    for (const [runtime, file] of [["claude-code", "CLAUDE.md"], ["codex", "AGENTS.md"]]) {
-      expect(told(runtime)).toContain(`It replaces what ${file}`);
+    for (const runtime of ["claude-code", "codex"]) {
+      expect(told(runtime)).toContain("It replaces what AGENTS.md");
       expect(told(runtime)).toContain("Nirvana-OS is the orchestrator in this project.");
     }
 
     writeProjectContract(project, "always");
     expect([told("claude-code"), told("codex")]).toEqual(["", ""]);
     forEvery(null);
-    expect(told("claude-code")).toContain("It replaces what CLAUDE.md");
+    expect(told("claude-code")).toContain("It replaces what AGENTS.md");
     expect(told("claude-code")).toContain("stays out of the way");
+  });
+
+  test("Claude Code is told of the CLAUDE.md a project keeps, which it reads in place of AGENTS.md", () => {
+    fs.writeFileSync(path.join(project, "CLAUDE.md"), "# Mine\n");
+    writeProjectContract(project, "on-demand");
+    expect(read("CLAUDE.md")).toContain("nirvana-os:on-demand-contract:v4");
+    forEvery("always");
+    expect(told("claude-code")).toContain("It replaces what CLAUDE.md");
+    expect(told("codex")).toContain("It replaces what AGENTS.md");
   });
 
   test("a project whose file holds no note: always is told, on demand is not", () => {
@@ -123,7 +135,7 @@ describe("Claude Code and Codex are told at the start of a session", () => {
     const { hookSpecificOutput } = JSON.parse(hook(["--session", "codex"], {}, path.join(project, "src")).stdout);
     expect(hookSpecificOutput.hookEventName).toBe("SessionStart");
     expect(hookSpecificOutput.additionalContext).toContain("It replaces what AGENTS.md");
-    expect(JSON.parse(hook(["--agy"]).stdout).injectSteps[0].ephemeralMessage).toContain("It replaces what GEMINI.md");
+    expect(JSON.parse(hook(["--agy"]).stdout).injectSteps[0].ephemeralMessage).toContain("It replaces what AGENTS.md");
   }, spawnBudgetMs(2));
 
   test("silent for a worker the engine started, and where the host app instructs the agent itself", () => {
