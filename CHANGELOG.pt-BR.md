@@ -6,6 +6,15 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.51 — 2026-12-25
+
+O que uma execução instala vai embora quando ela termina, e um plano fechado de fora diz isso.
+
+- **O que a execução instalou vai com ela.** Quando uma execução ou uma revisão termina, o motor remove as pastas de dependências que ela criou para trabalhar (`node_modules`, `.venv`, `venv`): sempre na pasta da própria execução, e no resto do projeto só numa pasta que a própria execução criou, sem outro job do projeto em andamento. Uma que já estava lá quando a execução começou, uma alcançada por um link, o app da própria pessoa e os ambientes dos squads nunca são tocados. Uma execução parada com `nrv job cancel` é limpa do mesmo jeito, a partir do que ela viu no começo. O `_STATUS.json` da execução (`removed_dependency_folders`) e o `_SUMMARY.md` dizem cada pasta removida, o tamanho e o comando que a instala de novo. `NIRVANA_KEEP_RUN_DEPS=1` mantém as pastas.
+- **Fechado por quem cancelou.** Um plano que terminou antes de conseguir se fechar, como o Windows encerra um, e foi fechado pelo `nrv job cancel` diz isso: `"closed_by": "canceller"` no `_STATUS.json` e no último evento de auditoria, e uma linha no `_SUMMARY.md`. Um plano que se fechou sozinho não leva essa marca.
+- **Fotos de páginas que crescem enquanto são lidas.** As fotos que o juiz tira de uma página esperam a página desenhar a cada passo, e no fim esperam a altura parar de mudar, então o que só aparece quando chega à tela, ou um instante depois, sai na foto.
+- **Testes que não contam com ordem.** O `check:all` roda os testes de planos com as partes que começam juntas terminando na ordem inversa (`scripts/check-parallel-order.ts`), então um teste que só passava quando as partes terminavam numa ordem falha em qualquer computador, não só naquele em que elas terminaram na outra.
+
 ## 0.19.50 — 2026-12-25
 
 Um trabalho de várias partes roda como um plano: lado a lado o que dá, e cada outra parte assim que o que ela precisa foi entregue.
