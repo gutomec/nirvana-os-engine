@@ -125,6 +125,7 @@ import * as runBudget from "../lib/run-budget.ts";
 import { returnHandoffLines } from "../lib/return-handoff.ts";
 import { holdHostForRun } from "../lib/host-session.ts";
 import { keepScan, othersAtWork, recordRemoved, removedLine, removeNewDepFolders, scanDepFolders, takeScan } from "../lib/dep-leftovers.ts";
+import { measuresDirective } from "../lib/measures.ts";
 import { notifyFinish } from "../lib/finish-notice.ts";
 import { createJob, finishJob, getJob, JOB_ID_RE, JOB_WAIT_DEFAULT_S, jobStoreFile, noteJob, openJobStore, stateFromExit } from "../../_shared/lib/job-store.ts";
 import { JOB_ID_ENV, startDetachedJob } from "../lib/job-launch.ts";
@@ -1364,7 +1365,9 @@ if (runtimeAutoRequested) {
 // session of its own, which a dispatch inside it keeps.
 if (!process.env.PLAYWRIGHT_CLI_SESSION) process.env.PLAYWRIGHT_CLI_SESSION = `nrv-${projectId || "run"}-${Date.now().toString(36)}`;
 const rulesDirective = formatRulesForDirective(runtimeRules) + openBotSpecialistsDirective() + await hostServicesDirective() + askPersonDirective()
-  + agentToolsDirective({ browser: resolveSetting("tools.browser").value === true, computer: resolveSetting("tools.computer").value === true });
+  + agentToolsDirective({ browser: resolveSetting("tools.browser").value === true, computer: resolveSetting("tools.computer").value === true })
+  // `_MEASURES.json` (measures.ts), told only when the brief asks for a measured result.
+  + measuresDirective(brief ?? "");
 // The work's quota of calls to other runtimes, read from the brief as the person
 // declared it. It opens once the run has a folder, where its worker is told of
 // it; every correction of the delivery is told too.

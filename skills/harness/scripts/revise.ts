@@ -101,6 +101,7 @@ import { briefWithRevisions, readRevisions, recordRevision } from "../lib/owner-
 import { returnHandoffLines } from "../lib/return-handoff.ts";
 import { holdHostForRun } from "../lib/host-session.ts";
 import { keepScan, recordRemoved, removedLine, removeNewDepFolders, scanDepFolders, takeScan } from "../lib/dep-leftovers.ts";
+import { measuresDirective } from "../lib/measures.ts";
 import { notifyFinish } from "../lib/finish-notice.ts";
 import { createJob, finishJob, JOB_ID_RE, noteJob, openJobStore, stateFromExit } from "../../_shared/lib/job-store.ts";
 import { JOB_ID_ENV } from "../lib/job-launch.ts";
@@ -536,7 +537,9 @@ const rulesDirective = formatRulesForDirective(loadRuntimeRules(resolveCascadeRo
     ? runtimeCallsDirective({ folder: session.workspace || scaffoldRoot, project: projectId!, role: kind === "squad" ? "squad" : "solo", target: slug, runtime: rt,
       terms: callTerms(!correcting && declaredCalls(change) ? change : brief ?? "", rt) })
     : "")
-  + (revisionSkills.directive ? `\n\n${revisionSkills.directive}` : "");
+  + (revisionSkills.directive ? `\n\n${revisionSkills.directive}` : "")
+  // `_MEASURES.json` (measures.ts): when the change asks for a measured result, or the run keeps one to bring up to date.
+  + measuresDirective(`${brief ?? ""}\n${change ?? ""}`, oroot);
 // The folders the brief places the work in: a revision works there too, and
 // is never told to move that work under the outputs root.
 const workDirs = briefWorkDirs(brief, oroot);

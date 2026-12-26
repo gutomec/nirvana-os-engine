@@ -885,6 +885,42 @@ describe("runDelivery — _STATUS.json and the state field", () => {
     expect(statusOf(oroot)).toEqual({ state: "delivered", gate: "pass", serious: [], reservations: null, exit_code: 0, sealed: true });
   }, spawnBudgetMs(2));
 
+  test("what the worker measured lands checked in _STATUS.json and _SUMMARY.md, and a revision replaces it", () => {
+    const oroot = path.join(tmp, "st-measures");
+    fs.mkdirSync(oroot);
+    fs.writeFileSync(path.join(oroot, "page.html"), PASSING_HTML);
+    fs.writeFileSync(path.join(oroot, "_SUMMARY.md"), "# Summary\n\nWhat was done.\n");
+    const write = (after: number) => fs.writeFileSync(path.join(oroot, "_MEASURES.json"), JSON.stringify({ measures: [
+      { name: "replace one picture", unit: "s", better: "lower", method: "same input, median of 3", before: 698.02, after, gain_from: "work" },
+      { name: "broken", unit: "s", better: "sideways", method: "x", before: 1, after: 1, gain_from: "work" },
+    ] }));
+    write(49.78);
+    runDelivery(baseArgs(oroot).args);
+    const first = statusOf(oroot);
+    expect(first.state).toBe("delivered");
+    expect(first.measures).toEqual([{ name: "replace one picture", unit: "s", better: "lower", method: "same input, median of 3", before: 698.02, after: 49.78, gain_from: "work", factor: 14 }]);
+    expect(first.measures_invalid).toEqual([{ index: 1, reason: 'better must be "lower" or "higher"' }]);
+    expect(fs.readFileSync(path.join(oroot, "_SUMMARY.md"), "utf8")).toContain("- replace one picture: 698.02 s → 49.78 s, 14.0x better (work)");
+    // A revision measures again: the account follows, with one section in the summary.
+    write(20);
+    runDelivery(baseArgs(oroot, { changedFiles: () => ["_MEASURES.json"] }).args);
+    expect(statusOf(oroot).measures[0].factor).toBe(34.9);
+    const summary = fs.readFileSync(path.join(oroot, "_SUMMARY.md"), "utf8");
+    expect(summary.split("## Measures (checked by the engine)").length).toBe(2);
+    expect(summary).toContain("34.9x better");
+    expect(summary).not.toContain("14.0x better");
+    expect(summary.startsWith("# Summary\n\nWhat was done.")).toBe(true);
+  }, spawnBudgetMs(4));
+
+  test("no _MEASURES.json: no measures keys at all", () => {
+    const oroot = path.join(tmp, "st-no-measures");
+    fs.mkdirSync(oroot);
+    fs.writeFileSync(path.join(oroot, "page.html"), PASSING_HTML);
+    runDelivery(baseArgs(oroot).args);
+    expect("measures" in statusOf(oroot)).toBe(false);
+    expect("measures_invalid" in statusOf(oroot)).toBe(false);
+  }, spawnBudgetMs(2));
+
   test("only run state under the outputs root is NOT a delivery: exit 1, state failed, gate skipped", () => {
     const oroot = path.join(tmp, "st-only-state");
     fs.mkdirSync(path.join(oroot, "_work"), { recursive: true });

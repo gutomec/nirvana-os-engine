@@ -365,7 +365,11 @@ not_assessed > pass). `own_calls[]` lists the choices the brief did not make,
 each `{ text, file, line }`: the brief's decisions marked "(assumed)", and the
 assumptions and premises sections of the delivered files (any language), plus
 a JSON file's root `premises[]`. Show them to the user; one they want changed
-goes back with `nrv revise` (§7), like any other change. `_GATE-FINDINGS.md` holds each gate round's findings in full: read
+goes back with `nrv revise` (§7), like any other change. `measures[]` is what
+the worker measured in `_MEASURES.json`, checked by the engine, each with its
+`factor` (truncated, never rounded up) and `gain_from` (`work`, or `reuse` for a
+cache or something already prepared); report the factor as written and say
+which gains came from reuse. `measures_invalid[]` names the entries it did not count. `_GATE-FINDINGS.md` holds each gate round's findings in full: read
 it when the run was withheld or is still correcting, and tell the user what
 the gate asked for. That is all you read: the engine already decided and ran the review,
 the quality gate and the delivery. The summary is a report, not proof; the
