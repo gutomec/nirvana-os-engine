@@ -79,9 +79,10 @@ describe("the table", () => {
     for (const [key, variable] of Object.entries(expected)) expect(getSettingSpec(key)?.env).toBe(variable);
   });
 
-  test("updates.check lives in the global scope only; every other key accepts both", () => {
+  test("updates.check and updates.tidy live in the global scope only; every other key accepts both", () => {
+    const globalOnly = new Set(["updates.check", "updates.tidy"]);
     for (const spec of SETTINGS_SCHEMA) {
-      if (spec.key === "updates.check") expect(spec.scopes).toEqual(["global"]);
+      if (globalOnly.has(spec.key)) expect(spec.scopes).toEqual(["global"]);
       else expect(spec.scopes).toEqual(["global", "project"]);
     }
   });
