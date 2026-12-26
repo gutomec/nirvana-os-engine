@@ -56,7 +56,7 @@ import * as os from "node:os";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { randomUUID } from "node:crypto";
-import { EFFORT_LEVELS, isEffortLevel, resolvePinnedEffort, resolveSystemModel, type EffortLevel } from "./system-model.ts";
+import { EFFORT_LEVELS, hostModel, isEffortLevel, resolvePinnedEffort, resolveSystemModel, type EffortLevel } from "./system-model.ts";
 import { callerEffort } from "./caller-effort.ts";
 import { resolveSetting } from "./settings.ts";
 import { childEnv } from "./orca.ts";
@@ -1696,8 +1696,46 @@ const EFFORT_CAPABLE = new Set<string>(["claude-code", "codex", "muse-code"]);
 const effortWarned = new Set<string>();
 
 /** Whether `runtime` can be given an effort level. */
-function takesEffort(runtime: string): boolean {
+export function takesEffort(runtime: string): boolean {
   return EFFORT_CAPABLE.has(runtime) || (runtime === "antigravity-cli" && agyTakesEffort());
+}
+
+/** Runtimes whose adapter passes no model at all. */
+const NO_MODEL_FLAG = new Set<string>(["opencode"]);
+
+/** What a spawn on `runtime` passes right now when the call names nothing, as
+ *  each adapter decides it (`nrv doctor`): the model and where it comes from,
+ *  the effort and where it comes from, and whether the runtime takes each. A
+ *  pin the adapter drops (a Claude model pinned while dispatching codex) is
+ *  named in `modelDropped`; an effort it cannot take, in `effortAsked`. */
+export interface SettingsPassed {
+  model: string | null;
+  modelSource: "host" | "pin" | null;
+  modelTaken: boolean;
+  modelDropped: string | null;
+  effort: EffortLevel | null;
+  effortSource: "pin" | "session" | null;
+  effortTaken: boolean;
+  effortAsked: EffortLevel | null;
+}
+export function settingsPassedTo(runtime: string): SettingsPassed {
+  const modelTaken = !NO_MODEL_FLAG.has(runtime);
+  const resolved = resolveSystemModel(runtime);
+  const modelSource = resolved ? (hostModel(runtime) ? "host" : "pin") : null;
+  const dropped = !modelTaken || (runtime === "codex" && !!resolved && !isOpenAiModelId(resolved));
+  const pinnedEffort = resolvePinnedEffort();
+  const asked = pinnedEffort ?? inheritedEffort(runtime);
+  const effortTaken = takesEffort(runtime);
+  return {
+    model: dropped ? null : resolved,
+    modelSource: dropped ? null : modelSource,
+    modelTaken,
+    modelDropped: dropped ? resolved : null,
+    effort: effortTaken ? asked : null,
+    effortSource: effortTaken && asked ? (pinnedEffort ? "pin" : "session") : null,
+    effortTaken,
+    effortAsked: asked,
+  };
 }
 
 /** The requested effort a runtime cannot take, announced once. */

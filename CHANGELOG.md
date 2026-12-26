@@ -18,6 +18,7 @@ What a run installs goes when it ends, and a plan closed from outside says so.
 - **Tests that count on no order.** `check:all` runs the tests of plans with the parts started together ending the other way round (`scripts/check-parallel-order.ts`), so a test that only passed when its parts ended in one order fails on every computer, not only on the one where they ended in the other.
 - **Antigravity takes the effort.** The effort asked for (`NIRVANA_EFFORT`, `execution.effort`, a profile or the call) reaches `agy` as `--effort` when the installed agy lists the flag, as agy 1.6.4 does (`none` to `max`), in a dispatch, in `nrv exec` and in the quality judge alike. An older agy still runs without it, and the engine says so once.
 - **`nrv exec --model` and `--effort`.** The model and the effort of one call, over `NIRVANA_MODEL` and `NIRVANA_EFFORT`, as `--model=<id>` or `--model <id>`; an effort that is not low, medium, high, xhigh or max is refused before anything runs (exit 4).
+- **What each runtime gets, in `nrv doctor`.** Each installed runtime's line gives its version and the model and effort a dispatch started now passes it, with where each comes from, or says the runtime takes none: an effort asked of a runtime that cannot take it, or a pinned model its adapter drops, is named there. `--json` carries the same rows as `runtimes`.
 
 ## 0.19.50 — 2026-12-25
 

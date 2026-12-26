@@ -18,6 +18,7 @@ O que uma execução instala vai embora quando ela termina, e um plano fechado d
 - **Testes que não contam com ordem.** O `check:all` roda os testes de planos com as partes que começam juntas terminando na ordem inversa (`scripts/check-parallel-order.ts`), então um teste que só passava quando as partes terminavam numa ordem falha em qualquer computador, não só naquele em que elas terminaram na outra.
 - **O Antigravity recebe o effort.** O effort pedido (`NIRVANA_EFFORT`, `execution.effort`, um perfil ou a chamada) chega ao `agy` como `--effort` quando o agy instalado tem essa opção, como o agy 1.6.4 tem (de `none` a `max`), num despacho, no `nrv exec` e no juiz de qualidade. Um agy mais antigo continua sem ela, e o motor avisa uma vez.
 - **`nrv exec --model` e `--effort`.** O modelo e o effort de uma chamada, acima de `NIRVANA_MODEL` e `NIRVANA_EFFORT`, como `--model=<id>` ou `--model <id>`; um effort que não seja low, medium, high, xhigh ou max é recusado antes de qualquer coisa rodar (saída 4).
+- **O que cada runtime recebe, no `nrv doctor`.** A linha de cada runtime instalado traz a versão e o modelo e o effort que um despacho iniciado agora passa a ele, com a origem de cada um, ou diz que ele não recebe nenhum: um effort pedido a um runtime que não o aceita, ou um modelo fixado que o adaptador descarta, aparece ali. O `--json` traz as mesmas linhas em `runtimes`.
 
 ## 0.19.50 — 2026-12-25
 
