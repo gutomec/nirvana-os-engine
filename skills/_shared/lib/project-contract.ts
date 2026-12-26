@@ -1,6 +1,7 @@
-// project-contract.ts — what a project's AGENTS.md, CLAUDE.md and GEMINI.md say
-// of when to use Nirvana: the engine's marked block in each, for the mode in
-// force (`orchestrator.mode`). The user's own lines are never touched.
+// project-contract.ts — what a project's AGENTS.md says of when to use
+// Nirvana (and its CLAUDE.md or GEMINI.md, when it keeps one): the engine's
+// marked block in each, for the mode in force (`orchestrator.mode`). The
+// user's own lines are never touched.
 //
 // `nrv init` writes it. A project's own choice changed later, with `nrv config`
 // or in the cockpit, brings the files along (`followSettingChange`), so
@@ -11,11 +12,11 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { log } from "./bun-helpers.ts";
 import { resolveOrchestrationMode } from "./project-root.js";
+import { contractFilesIn } from "./runtime-dirs.ts";
 
 export type OrchestrationMode = "always" | "on-demand";
 
 const TEMPLATES = path.join(import.meta.dir, "..", "templates");
-const CONTRACT_FILES = ["AGENTS.md", "CLAUDE.md", "GEMINI.md"];
 const agentsTemplate = path.join(TEMPLATES, "AGENTS.md");
 const writingContractSnippet = path.join(TEMPLATES, "writing-contract-snippet.md");
 const onDemandSnippet = path.join(TEMPLATES, "on-demand-contract-snippet.md");
@@ -126,7 +127,8 @@ function appendWithMarker(src: string, dst: string, marker: string, label = "sni
 }
 
 /**
- * Writes the block of `mode` in each of the three files:
+ * Writes the block of `mode` in AGENTS.md, and in CLAUDE.md or GEMINI.md
+ * when the project keeps one (contractFilesIn):
  *
  *   on-demand (default) → the agent works as it would without Nirvana and
  *               reaches for it only when the request names Nirvana, asks
@@ -142,7 +144,7 @@ export function writeProjectContract(target: string, mode: OrchestrationMode, { 
     log.warn(`AGENTS.md template missing: ${agentsTemplate} — skipping agent contract`);
     return;
   }
-  for (const name of CONTRACT_FILES) {
+  for (const name of contractFilesIn(target)) {
     const dst = path.join(target, name);
     const holds = (markers: string[]) => fs.existsSync(dst) && markers.some((m) => fs.readFileSync(dst, "utf8").includes(m));
     if (present && !holds([...INVOCATION_MARKERS, ...ON_DEMAND_MARKERS])) continue;
@@ -172,8 +174,8 @@ export function writeProjectContract(target: string, mode: OrchestrationMode, { 
       // appending only the writing contract left exactly those users without
       // the invocation contract — the part that tells the runtime to
       // orchestrate at all. AGENTS.md got it, and Claude Code does not read
-      // AGENTS.md. The user ran init, saw "ok", and kept getting inline
-      // answers with no dispatch, no gate, no audit.
+      // AGENTS.md where a CLAUDE.md is. The user ran init, saw "ok", and kept
+      // getting inline answers with no dispatch, no gate, no audit.
       //
       // So the invocation contract is appended too, under its own marker,
       // with the user's rules untouched above it.

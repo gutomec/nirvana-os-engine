@@ -6,7 +6,8 @@
  *   <target>/.nirvana/project.yaml (identity, scope, orchestration mode)
  *   <target>/.env.example (environment reference; no .env is created)
  *   <target>/.gitignore
- *   <target>/AGENTS.md, CLAUDE.md, GEMINI.md (universal agent contract)
+ *   <target>/AGENTS.md (universal agent contract; also in CLAUDE.md or GEMINI.md
+ *     when the project already has one)
  *   <target>/.agents/skills/        (canonical, source-of-truth)
  *   <target>/.claude/skills        → symlink → ../.agents/skills
  *   <target>/.continue/skills      → symlink → ../.agents/skills
@@ -44,6 +45,7 @@ import { openBotAgentAt, openBotAutoSetup, openBotInstructionFile } from "../lib
 import { resolveSetting } from "../lib/settings.ts";
 import { ensureClaudeDenyRules } from "../lib/claude-deny-rules.ts";
 import { writeProjectContract, type OrchestrationMode } from "../lib/project-contract.ts";
+import { contractFilesIn } from "../lib/runtime-dirs.ts";
 import { applyBlueprint, prepareBlueprintInit, type BlueprintSource } from "../lib/blueprint.ts";
 
 const SKILLS_ROOT = process.env.NIRVANA_SKILLS_DIR
@@ -230,9 +232,9 @@ CREATES (default — minimal)
   <target>/.env.example          environment reference: copy into .env only what you need
   <target>/.gitignore            sensible defaults
   <target>/README.md             quickstart pointer
-  <target>/AGENTS.md             universal agent contract (canonical)
-  <target>/CLAUDE.md             same content — Claude Code reads this
-  <target>/GEMINI.md             same content — Antigravity (agy) reads it beside AGENTS.md
+  <target>/AGENTS.md             universal agent contract, read by every runtime
+                                 (an existing CLAUDE.md or GEMINI.md gets the same note;
+                                 Claude Code reads a CLAUDE.md in place of AGENTS.md)
   <target>/.nirvana/             squads/ businesses/ mind-clones/
 
   Note: by default the project does NOT create .agents/skills/ or per-agent
@@ -402,10 +404,11 @@ async function main() {
     copyFile(path.join(TEMPLATE_DIR, ".gitignore"), path.join(target, ".gitignore"), force);
     copyFile(path.join(TEMPLATE_DIR, "README.md"), path.join(target, "README.md"), force);
 
-    // Universal agent contract — materialize as AGENTS.md (canonical) plus
-    // CLAUDE.md / GEMINI.md (runtime-specific filenames pointing at the same
-    // content). Forces every agent runtime to read the Nirvana invocation
-    // contract before touching the project, regardless of skill activation.
+    // Universal agent contract — materialize as AGENTS.md, which every
+    // supported runtime reads (Claude Code since 2.1.277, where no CLAUDE.md
+    // is), and in a CLAUDE.md or GEMINI.md the project already keeps. Forces
+    // every agent runtime to read the Nirvana invocation contract before
+    // touching the project, regardless of skill activation.
     //
     // Two phases per target file:
     //   1. If the file doesn't exist, copy the base template (universal agent
@@ -579,7 +582,7 @@ async function main() {
     let failure: string | null = null;
     try {
       const n = applyBlueprint(target, blueprint, { register: true });
-      log.ok(`blueprint ${blueprint.manifest.slug} ${blueprint.version}: ${n.owned} file(s) of its own and ${n.seed} seed file(s) copied, ${n.data} data folder(s) made empty, its rules added to AGENTS.md, CLAUDE.md and GEMINI.md`);
+      log.ok(`blueprint ${blueprint.manifest.slug} ${blueprint.version}: ${n.owned} file(s) of its own and ${n.seed} seed file(s) copied, ${n.data} data folder(s) made empty, its rules added to ${contractFilesIn(target).join(", ")}`);
       log.info(`Nothing of the blueprint ran. Its check runs only when asked: nrv blueprint check ${target}`);
     } catch (e) {
       failure = (e as Error).message;

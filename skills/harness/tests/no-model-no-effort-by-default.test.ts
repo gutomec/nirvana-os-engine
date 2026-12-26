@@ -23,7 +23,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { writeFakeCli, readCapturedArgs } from "./helpers/fake-cli.ts";
 import { spawnBudgetMs } from "./helpers/test-budgets.ts";
-import { runHeadless } from "../../_shared/lib/host-agent-driver.ts";
+import { runHeadless, __testables } from "../../_shared/lib/host-agent-driver.ts";
 import type { Runtime } from "../../_shared/lib/host-agent-driver.ts";
 import { restoreEnv } from "./helpers/env.ts";
 
@@ -164,6 +164,32 @@ describe("what the user asked for IS passed", () => {
     expect(effortIn(argv), `qwen argv: ${argv.join(" ")}`).toBe(false);
     expect(argv.length).toBeGreaterThan(0);
     expect(said.join("\n")).toContain("has no effort setting");
+  }, 60_000);
+
+  test("a pinned effort reaches agy as --effort, before the prompt, when this agy lists the flag", () => {
+    // `NIRVANA_EFFORT=low nrv exec --runtime=antigravity-cli` used to say agy
+    // had no effort setting while agy 1.6.4 takes `--effort none|low|…|max`.
+    // The `agy --help` probe is stood in for; agyTakesEffort reads the real one.
+    process.env.NIRVANA_EFFORT = "low";
+    __testables.setAgyTakesEffort(true);
+    let argv: string[];
+    try { argv = argvOf("antigravity-cli"); } finally { __testables.setAgyTakesEffort(null); }
+    const at = argv.indexOf("--effort");
+    expect(argv[at + 1], `agy argv: ${argv.join(" ")}`).toBe("low");
+    expect(at, `agy argv: ${argv.join(" ")}`).toBeLessThan(argv.length - 2);
+  }, 60_000);
+
+  test("an agy without --effort runs without it, and says so", () => {
+    const said: string[] = [];
+    const originalError = console.error;
+    console.error = (...a: unknown[]) => { said.push(a.map(String).join(" ")); };
+    __testables.setAgyTakesEffort(false);
+    let argv: string[];
+    try { argv = argvOf("antigravity-cli", { effort: "high" }); }
+    finally { console.error = originalError; __testables.setAgyTakesEffort(null); }
+    expect(effortIn(argv), `agy argv: ${argv.join(" ")}`).toBe(false);
+    expect(argv.length).toBeGreaterThan(0);
+    expect(said.join("\n")).toContain("antigravity-cli has no effort setting");
   }, 60_000);
 
   test("a level that is not a level is refused, not forwarded", () => {

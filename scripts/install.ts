@@ -1182,8 +1182,8 @@ function checkOnly(): void {
  * The last thing a new user reads, so it says the one thing that decides whether
  * they experience Nirvana at all.
  *
- * `nrv init` writes the agent contract (AGENTS.md + CLAUDE.md + GEMINI.md, one
- * per runtime family) into the project root. That contract is what tells the
+ * `nrv init` writes the agent contract (AGENTS.md, which every runtime reads,
+ * and a CLAUDE.md or GEMINI.md the project already keeps) into the project root. That contract is what tells the
  * runtime to invoke the orchestrator. Without it the skill has to activate by
  * description match alone, and when it does not, the brief is answered inline:
  * no dispatch, no quality gate, no audit trail — a normal coding session
@@ -1204,9 +1204,10 @@ function summary(): void {
   console.log();
   console.log("  Already have a folder? Run it there:  cd ~/existing && nrv init .");
   console.log();
-  console.log("Your AI CLI keeps working as usual. The note nrv init writes (AGENTS.md /");
-  console.log("CLAUDE.md / GEMINI.md) has it use Nirvana-OS when a request names it, asks for");
-  console.log("one of your businesses, squads or mind-clones, or asks for another runtime.");
+  console.log("Your AI CLI keeps working as usual. The note nrv init writes in AGENTS.md (and");
+  console.log("in a CLAUDE.md or GEMINI.md the folder already has) has it use Nirvana-OS when a");
+  console.log("request names it, asks for one of your businesses, squads or mind-clones, or asks");
+  console.log("for another runtime.");
   console.log("To make Nirvana the orchestrator of every artifact in a project:");
   console.log("  nrv init . --orchestrators=always");
   console.log();

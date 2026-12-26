@@ -84,6 +84,7 @@ Generated from the schema. `nrv config explain <key>` shows the description of e
 | `supervisor.stall_threshold_ms` | `NIRVANA_STALL_THRESHOLD_MS` | `300000` | global, project | integer > 0 (milliseconds) |
 | `supervisor.touch_events_max` | `NIRVANA_TOUCH_EVENTS_MAX` | `500` | global, project | integer >= 0 (events); 0 = do not report files |
 | `updates.check` | `NIRVANA_NO_UPDATE_CHECK` (opt-out: `1` = do not check) | `true` | global | true / false |
+| `updates.tidy` | `NIRVANA_TIDY_AFTER_UPDATE` | `true` | global | true / false. After an engine update, `nrv tidy` with 30 days: the engine's backups, trash, old skills copies and search cache, the newest of each kept |
 | `budget.default_max_cost_usd` | none | `0` | global, project | number >= 0 (USD); 0 = unlimited |
 | `budget.default_max_tokens` | none | `0` | global, project | integer >= 0 |
 | `budget.default_max_handoffs` | none | `0` | global, project | integer >= 0 |
@@ -101,7 +102,7 @@ Generated from the schema. `nrv config explain <key>` shows the description of e
 
 Legacy variable forms, kept for compatibility: `NIRVANA_MULTI_TARGET_KILL_SWITCH=1|true|on` turns multi-target off, and so does `NIRVANA_MULTI_TARGET_ENGINE=0|false|off` (at `1` the old flag is accepted and does nothing). `NIRVANA_HEADLESS_SKIP_PERMISSIONS` and `NIRVANA_GLANCE_EXECUTION` only turn off with `0|false|off|no`; any other text keeps the default on. `NIRVANA_NO_UPDATE_CHECK=1|true|yes` turns the check off. An empty variable is the same as an absent one. For every other key the variable carries the value in the key's format, and text of the wrong type is an error naming the variable.
 
-`updates.check` is the only global-only key: the release check belongs to the machine, not the project. The bash `bin/nrv`, which decides before any Bun code whether to print the release notice, still reads only the variable and `CI`. With `updates.check: false` in the global file, the Bun refresher writes a cache without a notice, and bash prints nothing and does not relaunch it.
+`updates.check` and `updates.tidy` are the only global-only keys: the release check and the engine's own copies belong to the machine, not the project. The bash `bin/nrv`, which decides before any Bun code whether to print the release notice, still reads only the variable and `CI`. With `updates.check: false` in the global file, the Bun refresher writes a cache without a notice, and bash prints nothing and does not relaunch it.
 
 Turning off the LLM judge: `nrv config set quality_gate.judge_enabled false` (or `off`) turns it off for the machine or the project, `NIRVANA_JUDGE_ENABLED=false` turns it off in the environment, and `nrv dispatch ... --no-judge` turns it off for a single run. With the judge off, the offline heuristic gate keeps running and the run still records a verdict.
 
@@ -147,6 +148,7 @@ Each schema switch has exactly one read path, `resolveSetting` or `resolveAllSet
 | `supervisor.progress_ping_sec`, `stall_threshold_ms` | `harness/scripts/supervisor.ts`; the threshold is also the default heartbeat `stallBudgetMs` in `host-agent-driver.ts` |
 | `supervisor.touch_events_max` | `_shared/lib/host-agent-driver.ts`, which passes the ceiling to the sidecar as `--touch-max` |
 | `updates.check` | `harness/scripts/update-check.ts` |
+| `updates.tidy` | `harness/scripts/tidy.ts` (`--after-update`, run by `update.ts`) |
 | `budget.*`, `baselines.*` | `harness/lib/budget.js` |
 
 `harness-config.ts` is an adapter over the same resolution, not a second path: `loadHarnessConfig()` returns the `routing` / `quality_gate` shape consumers already read, `denseRoutingMode()` is the effective `routing.dense`, and `setRoutingDense()` writes to the global file (given an explicit path, it edits that file, which is the test hook). The test `settings-readers.test.ts` scans `skills/**/{lib,scripts}` and fails if any file goes back to reading a schema variable directly from the environment. The documented exception is the Node-only fallback in `_shared/lib/host-agent-driver.js`, which under Bun delegates to the TypeScript driver in its first lines.

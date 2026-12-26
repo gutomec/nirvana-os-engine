@@ -2,13 +2,13 @@
 
 The engine is free and installs on macOS, Windows (PowerShell), Windows with WSL (Ubuntu) and Linux. Once it is installed you do not drive it by hand: you talk to your AI agent (Claude Code, Codex, Antigravity, Pi…) and the agent runs Nirvana-OS. The commands on this page are for the install itself, and for anyone who wants them.
 
-This file describes **0.19.50**, the current stable release, which the plain one-liner installs. The illustrated guide, with a tab per system, is at [gutomec.github.io/nirvana-os-engine/install.html](https://gutomec.github.io/nirvana-os-engine/install.html), and betas have [their own page](https://gutomec.github.io/nirvana-os-engine/beta.html).
+This file describes **0.19.51**, the current stable release, which the plain one-liner installs. The illustrated guide, with a tab per system, is at [gutomec.github.io/nirvana-os-engine/install.html](https://gutomec.github.io/nirvana-os-engine/install.html), and betas have [their own page](https://gutomec.github.io/nirvana-os-engine/beta.html).
 
 There are two release channels:
 
 | Channel | Version | Who it is for |
 |---|---|---|
-| Stable | `v0.19.50` | everyone; the plain one-liner installs it |
+| Stable | `v0.19.51` | everyone; the plain one-liner installs it |
 | Beta | none right now | testers; see [Install a beta](#install-a-beta) |
 
 ## Before you start
@@ -26,7 +26,7 @@ You also need at least one agent CLI: [Claude Code](https://claude.com/claude-co
 
 ## Install
 
-The plain one-liner installs the latest stable release (0.19.50).
+The plain one-liner installs the latest stable release (0.19.51).
 
 macOS, Linux and WSL:
 
@@ -42,7 +42,7 @@ irm https://gutomec.github.io/nirvana-os-engine/install.ps1 | iex
 
 The script finds Bun or installs it, downloads the engine tarball, and runs the engine's installer with that Bun. Running it again is safe; over an earlier engine it keeps your content, packs and settings.
 
-**Close the terminal and open a new one** when it finishes, so `~/.local/bin` is on your PATH. Then check the version, which prints `0.19.50`:
+**Close the terminal and open a new one** when it finishes, so `~/.local/bin` is on your PATH. Then check the version, which prints `0.19.51`:
 
 ```bash
 nrv --version
@@ -159,7 +159,7 @@ Every piece of work happens inside a project folder. Open the folder, start your
 nrv init .
 ```
 
-`nrv init` writes `.nirvana/project.yaml` (identity, library scope, orchestration mode), `.env.example`, `.gitignore`, `README.md`, the `.nirvana/{squads,businesses,mind-clones}/` folders, and a short note in `AGENTS.md`, `CLAUDE.md` and `GEMINI.md`. It creates no `.env` (0.14 wrote one with `NIRVANA_SCOPE`). An existing file keeps your own lines; the Nirvana block goes in under a marker. Deliverables land in `outputs/` inside the project.
+`nrv init` writes `.nirvana/project.yaml` (identity, library scope, orchestration mode), `.env.example`, `.gitignore`, `README.md`, the `.nirvana/{squads,businesses,mind-clones}/` folders, and a short note in `AGENTS.md`, which every supported agent reads (a `CLAUDE.md` or `GEMINI.md` the folder already has gets it too). It creates no `.env` (0.14 wrote one with `NIRVANA_SCOPE`). An existing file keeps your own lines; the Nirvana block goes in under a marker. Deliverables land in `outputs/` inside the project.
 
 How Nirvana behaves in the project depends on the mode, and 0.15 changed the default:
 

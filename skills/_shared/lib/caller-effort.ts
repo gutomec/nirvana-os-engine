@@ -15,6 +15,10 @@
 //                `{"type":"turn_context","payload":{"effort":…}}` (codex-cli
 //                0.177.3, read 2026-12-17). The last one is the effort now, also
 //                after a change in the middle of the session.
+//   antigravity-cli  hands its commands ANTIGRAVITY_CONVERSATION_ID and no effort;
+//                its conversations (~/.gemini/antigravity-cli/conversations/<id>.db)
+//                keep a turn's settings only as protobuf blobs with no field names
+//                (agy 1.6.4, read 2026-12-26): not read, its own configuration decides.
 //   others       nothing measured: the runtime's own configuration decides.
 //
 // Levels do not mean the same on two runtimes, so an effort is never carried

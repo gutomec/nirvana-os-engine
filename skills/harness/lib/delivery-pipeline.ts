@@ -70,6 +70,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { measureStatusFields, recordMeasuresInSummary, type CheckedMeasure, type InvalidMeasure } from "./measures.ts";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { runHeadless, runtimeAvailable, AUTONOMOUS_DIRECTIVE, type Runtime } from "./host-agent-driver.ts";
@@ -984,6 +985,10 @@ export interface DeliveryStatus {
    *  to the outputs root with `/` separators, or by absolute path in a work
    *  folder the brief names outside it. Empty with state `no_changes_applied`. */
   changed_files?: string[];
+  /** What the worker measured (`_MEASURES.json`, measures.ts), each entry checked and with its factor. */
+  measures?: CheckedMeasure[];
+  /** The entries of `_MEASURES.json` that are not measures, and why. */
+  measures_invalid?: InvalidMeasure[];
 }
 
 /** A revision's `changed_files`, for every `_STATUS.json` written on its behalf. */
@@ -1269,7 +1274,9 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
       ...(fs.existsSync(path.join(args.outputsRoot, "_DECISIONS.md")) ? { decisions: path.join(args.outputsRoot, "_DECISIONS.md") } : {}),
       ...(r.missingDeliverables?.length ? { missing_deliverables: r.missingDeliverables } : {}),
       ...(ownCalls.length ? { own_calls: ownCalls } : {}),
+      ...measureStatusFields(args.outputsRoot),
     });
+    recordMeasuresInSummary(args.outputsRoot);
     if (ownCalls.length && res.delivered) log(`  ${ownCalls.length} choice(s) the brief did not make: own_calls in ${path.join(args.outputsRoot, STATUS_FILE)}; to change one: nrv revise ${args.pid} "<change>"`);
     return res;
   };

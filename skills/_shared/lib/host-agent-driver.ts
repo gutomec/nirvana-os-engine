@@ -56,7 +56,7 @@ import * as os from "node:os";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { randomUUID } from "node:crypto";
-import { EFFORT_LEVELS, isEffortLevel, resolvePinnedEffort, resolveSystemModel, type EffortLevel } from "./system-model.ts";
+import { EFFORT_LEVELS, hostModel, isEffortLevel, resolvePinnedEffort, resolveSystemModel, type EffortLevel } from "./system-model.ts";
 import { callerEffort } from "./caller-effort.ts";
 import { resolveSetting } from "./settings.ts";
 import { childEnv } from "./orca.ts";
@@ -1684,19 +1684,64 @@ export const DEFAULT_ALLOWED_TOOLS = ["Write", "Edit", "Read", "Glob", "Grep", "
 
 /** The effort to pass to THIS runtime, or null.
  *
- * Three CLIs have the concept: `claude --effort <level>`, codex's
+ * Three CLIs always have the concept: `claude --effort <level>`, codex's
  * `model_reasoning_effort` config key and `muse --reasoning-effort <level>`
- * (which takes every engine level, low to max). For every other runtime an effort the
+ * (which takes every engine level, low to max). agy has `--effort` since
+ * 1.5.31 (1.6.4 takes none to max), so it takes one when the installed agy
+ * lists the flag (agyTakesEffort). For every other runtime an effort the
  * caller asked for cannot be honoured, and that is said once rather than
  * silently dropped — the alternative would be a brief that says "use xhigh"
  * appearing to have been obeyed. */
 const EFFORT_CAPABLE = new Set<string>(["claude-code", "codex", "muse-code"]);
 const effortWarned = new Set<string>();
 
+/** Whether `runtime` can be given an effort level. */
+export function takesEffort(runtime: string): boolean {
+  return EFFORT_CAPABLE.has(runtime) || (runtime === "antigravity-cli" && agyTakesEffort());
+}
+
+/** Runtimes whose adapter passes no model at all. */
+const NO_MODEL_FLAG = new Set<string>(["opencode"]);
+
+/** What a spawn on `runtime` passes right now when the call names nothing, as
+ *  each adapter decides it (`nrv doctor`): the model and where it comes from,
+ *  the effort and where it comes from, and whether the runtime takes each. A
+ *  pin the adapter drops (a Claude model pinned while dispatching codex) is
+ *  named in `modelDropped`; an effort it cannot take, in `effortAsked`. */
+export interface SettingsPassed {
+  model: string | null;
+  modelSource: "host" | "pin" | null;
+  modelTaken: boolean;
+  modelDropped: string | null;
+  effort: EffortLevel | null;
+  effortSource: "pin" | "session" | null;
+  effortTaken: boolean;
+  effortAsked: EffortLevel | null;
+}
+export function settingsPassedTo(runtime: string): SettingsPassed {
+  const modelTaken = !NO_MODEL_FLAG.has(runtime);
+  const resolved = resolveSystemModel(runtime);
+  const modelSource = resolved ? (hostModel(runtime) ? "host" : "pin") : null;
+  const dropped = !modelTaken || (runtime === "codex" && !!resolved && !isOpenAiModelId(resolved));
+  const pinnedEffort = resolvePinnedEffort();
+  const asked = pinnedEffort ?? inheritedEffort(runtime);
+  const effortTaken = takesEffort(runtime);
+  return {
+    model: dropped ? null : resolved,
+    modelSource: dropped ? null : modelSource,
+    modelTaken,
+    modelDropped: dropped ? resolved : null,
+    effort: effortTaken ? asked : null,
+    effortSource: effortTaken && asked ? (pinnedEffort ? "pin" : "session") : null,
+    effortTaken,
+    effortAsked: asked,
+  };
+}
+
 /** The requested effort a runtime cannot take, announced once. */
 function warnEffortUnsupported(opts: { effort?: string }, runtime: string): void {
   const raw = (opts.effort ?? "").trim().toLowerCase() || resolvePinnedEffort() || "";
-  if (!raw || !isEffortLevel(raw) || EFFORT_CAPABLE.has(runtime)) return;
+  if (!raw || !isEffortLevel(raw) || takesEffort(runtime)) return;
   if (effortWarned.has(runtime)) return;
   effortWarned.add(runtime);
   console.error(`[effort] ${runtime} has no effort setting — the requested '${raw}' is not passed; the CLI runs at its own default.`);
@@ -1733,7 +1778,7 @@ function effortFor(opts: { effort?: string }, runtime: string): string | null {
     }
     return null;
   }
-  return EFFORT_CAPABLE.has(runtime) ? raw : null;   // the warn fires in dispatchToRunner
+  return takesEffort(runtime) ? raw : null;   // the warn fires in dispatchToRunner
 }
 
 interface ManagedSpawnCtx { outFile: string; errFile: string }
@@ -2482,6 +2527,9 @@ function runAntigravity(opts: RunHeadlessOpts): RunHeadlessResult {
   if (opts.sessionId) args.push(...(resumeById ? ["--conversation", opts.sessionId!] : ["--continue"]));
   const agyModel = opts.model ?? resolveSystemModel("antigravity-cli");
   if (agyModel) args.push("--model", agyModel);
+  // The effort asked for, when this agy lists `--effort` (takesEffort).
+  const agyEffort = effortFor(opts, "antigravity-cli");
+  if (agyEffort) args.push("--effort", agyEffort);
   // An answer-only call (the routers) runs in agy's plan mode and never with
   // the bypass, whatever execution.headless_skip_permissions says. Live on agy
   // 1.3.3 (2026-10-13): `--mode plan` without --dangerously-skip-permissions
@@ -3380,9 +3428,9 @@ function endCallsOfWorker(worker: string): void {
 }
 
 function dispatchToRunner(opts: RunHeadlessOpts): RunHeadlessResult {
-  // Said once per runtime, here rather than in each adapter: only claude and
-  // codex have an effort setting, and a brief that asked for one on any other
-  // runtime must not look as though it was obeyed.
+  // Said once per runtime, here rather than in each adapter: only some
+  // runtimes take an effort (takesEffort), and a brief that asked for one on
+  // any other runtime must not look as though it was obeyed.
   warnEffortUnsupported(opts, opts.runtime);
   const previousSpawnAs = spawnAsRuntime;
   const previousSpawnRole = spawnAsRole;

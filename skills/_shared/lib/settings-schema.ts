@@ -467,6 +467,10 @@ export const SETTINGS = {
       toEnv: (check) => (check ? null : "1"),
     }),
 
+  "updates.tidy": booleanSetting("updates.tidy",
+    "After an engine update, removes what the engine keeps for itself and no longer needs, as `nrv tidy` does: its backups, trash, old copies of its skills and search cache older than 30 days, the newest of each kept; false keeps them.",
+    { default: true, scopes: ["global"], env: "NIRVANA_TIDY_AFTER_UPDATE" }),
+
   "notify.on_finish": booleanSetting("notify.on_finish",
     "Shows a desktop notification when `nrv dispatch` or `nrv revise` ends, naming the project, the final state and the deliverables folder, which a click opens on macOS; false turns it off.",
     { default: true, env: "NIRVANA_NOTIFY_ON_FINISH" }),
@@ -480,7 +484,7 @@ export const SETTINGS = {
       fromEnv: (raw) => (["global", "project", "merge"].includes(raw.toLowerCase()) ? raw.toLowerCase() : null),
     }),
   "orchestrator.mode": enumSetting("orchestrator.mode",
-    "When the agents working in a project use Nirvana: on-demand (default) = only when the request names Nirvana, or one of the user's businesses, squads or mind-clones; always = every concrete deliverable goes through it. A project's own choice is kept in its .nirvana/project.yaml (also `nrv init --orchestrators`); a project with none follows the global one. Claude Code, Codex and Antigravity are told the mode in force as a session starts; a project's own choice also rewrites the engine's note in its AGENTS.md, CLAUDE.md and GEMINI.md, for every other runtime.",
+    "When the agents working in a project use Nirvana: on-demand (default) = only when the request names Nirvana, or one of the user's businesses, squads or mind-clones; always = every concrete deliverable goes through it. A project's own choice is kept in its .nirvana/project.yaml (also `nrv init --orchestrators`); a project with none follows the global one. Claude Code, Codex and Antigravity are told the mode in force as a session starts; a project's own choice also rewrites the engine's note in its AGENTS.md (and in a CLAUDE.md or GEMINI.md it keeps), for every other runtime.",
     ["on-demand", "always"], { default: "on-demand", manifest: "orchestration_mode" }),
   "orchestrator.decisions": enumSetting("orchestrator.decisions",
     "Who settles an open point of a request: ask (default) = the orchestrator may ask the user what a professional default does not settle; auto = it asks nothing, decides every open point itself and reports each decision with its reason. Meant to be set per project.",

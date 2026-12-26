@@ -35,6 +35,7 @@ import { detectCurrentHost, resolveRunRuntime } from "../lib/runtime-rules.ts";
 import { resolvePinnedEffort, resolveSystemModel } from "../../_shared/lib/system-model.ts";
 import { classifySkillsLitter } from "../lib/skills-litter.ts";
 import { readRecord as readJudgeRecord } from "../lib/judge-check.ts";
+import { runtimeReport, runtimeReportNote, type RuntimeReport } from "../lib/runtime-report.ts";
 import { AGENT_TOOLS, toolEntry, toolVersion } from "../../_shared/lib/agent-tools.ts";
 import { openclawAgentsOnProjects } from "../../_shared/lib/openclaw.ts";
 import { detectOrca, orcaHooksStatus, orcaHostActive, orcaJson, orcaStatus, resolveOrcaExecutable } from "../../_shared/lib/orca.ts";
@@ -130,17 +131,23 @@ for (const b of bins) {
 // ones not on PATH share a single line, and a dispatch that names one says so
 // then. What is NOT optional is having at least one — with zero runtimes no
 // dispatch can run, which is a FAIL on the summary line.
+// Each installed runtime's line also says its version and what a dispatch
+// started now passes it: the model and the effort, or that it takes none
+// (runtime-report.ts). The version probes run side by side, 5 s at most.
 let runtimesOnPath = 0;
 const runtimesMissing: string[] = [];
+const runtimesInstalled: Array<{ name: string; cli: string; path: string }> = [];
 for (const rt of listRuntimes()) {
   const p = which(rt.cli);
   if (p) {
     runtimesOnPath++;
-    add(`runtime: ${rt.name}`, "PASS", p);
+    runtimesInstalled.push({ name: rt.name, cli: rt.cli, path: p });
   } else {
     runtimesMissing.push(`${rt.name} ('${rt.cli}')`);
   }
 }
+const runtimeRows: RuntimeReport[] = await runtimeReport(runtimesInstalled);
+for (const row of runtimeRows) add(`runtime: ${row.name}`, "PASS", runtimeReportNote(row));
 if (runtimesMissing.length) add("runtime: not installed", "PASS", `${runtimesMissing.join(", ")}; install one to dispatch to it`);
 // Zero runtimes on a USER machine is critical — nothing can dispatch. On a
 // headless CI runner it is the expected state of the world: the smoke job
@@ -208,7 +215,7 @@ add(
       ? " Clear the pin to let each CLI use its own default."
       : " Each CLI uses what its own configuration says, which is the intended default.")
     + " With no effort set, a worker on the runtime of the session that started it takes that session's effort (Claude Code, Codex)."
-    + " Effort reaches claude (--effort), codex (model_reasoning_effort) and muse (--reasoning-effort); no other runtime has the concept.",
+    + " Effort reaches claude (--effort), codex (model_reasoning_effort), muse (--reasoning-effort) and agy (--effort, when the installed agy lists it); each runtime's line says what it gets.",
   );
 }
 
@@ -892,8 +899,8 @@ if (fs.existsSync(agentsSkillsDir)) {
   }
 }
 
-// Project contract. `nrv init` writes AGENTS.md + CLAUDE.md + GEMINI.md into a
-// project root; whichever one the runtime reads carries the invocation contract
+// Project contract. `nrv init` writes AGENTS.md (and a CLAUDE.md or GEMINI.md
+// the project keeps) into a project root; whichever one the runtime reads carries the invocation contract
 // "before touching the project, regardless of skill activation". A working
 // directory with none of them still orchestrates — the skill carries the
 // protocol, and since 2026-08-13 the dispatch instruction carries the build and
@@ -1449,6 +1456,7 @@ if (json) {
   console.log(JSON.stringify({
     summary: { total, pass: passCount, warn: warnCount, fail: failCount },
     checks,
+    runtimes: runtimeRows,
   }, null, 2));
   process.exit(failCount > 0 ? 2 : (warnCount > 0 ? 1 : 0));
 }

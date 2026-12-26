@@ -34,6 +34,8 @@ describe("a blueprint from a project, to the projects born from it", () => {
       "clients/acme/notes.md": "Acme's private notes\n", "outputs/run-1/report.md": "a delivery\n",
       ".env": "OPENAI_API_KEY=sk-proj-abcdefghijklmnopqrstuvwxyz0123456789\n",
       ".nirvana/state.db": "sqlite", ".nirvana/file-history/a.json": "{}", ".nirvana/logs/run.log": "log\n",
+      // nrv init makes only AGENTS.md; a CLAUDE.md and a GEMINI.md of the project's own stay out as well.
+      "CLAUDE.md": "# Mine\n", "GEMINI.md": "# Mine\n",
     });
     fs.writeFileSync(path.join(src, "AGENTS.md"), `# Greeter project\n\n${RULE}\n\n${read(src, "AGENTS.md")}`);
 
@@ -91,7 +93,8 @@ describe("a blueprint from a project, to the projects born from it", () => {
     expect(read(p1, "docs/guide.md")).toBe("# Guide\n");
     expect(fs.readdirSync(path.join(p1, "clients"))).toEqual([]);
     expect(fs.existsSync(path.join(p1, "outputs"))).toBe(false);
-    for (const f of ["AGENTS.md", "CLAUDE.md", "GEMINI.md"]) {
+    for (const f of ["CLAUDE.md", "GEMINI.md"]) expect(fs.existsSync(path.join(p1, f))).toBe(false);
+    for (const f of ["AGENTS.md"]) {
       const text = read(p1, f);
       expect(count(text, "<!-- nirvana-os:on-demand-contract:v4 -->")).toBe(1);
       expect(count(text, "<!-- nirvana-os:blueprint:v1 -->")).toBe(1);

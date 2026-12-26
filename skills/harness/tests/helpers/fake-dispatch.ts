@@ -13,6 +13,12 @@
 // Knobs, read from the environment of the spawned process:
 //   FAKE_DISPATCH_SPAWN_LOG        append the outputs root on every spawn
 //   FAKE_DISPATCH_SLEEP_MS         wait before finishing
+//   NIRVANA_TEST_PART_ORDER        a folder: parts started by the same parent end
+//                                  in the reverse of the order they started, so a
+//                                  test that expects the order of parts run side by
+//                                  side fails (scripts/check-parallel-order.ts). Not
+//                                  a FAKE_ key, which the tests strip from the
+//                                  environment they hand down.
 //   FAKE_DISPATCH_COST_USD         cost_usd of the audit event (0 = no event)
 //   FAKE_DISPATCH_EXIT_CODE        exit code for every node (default 0)
 //   FAKE_DISPATCH_EXIT_CODE_FOR    "<nodeId>=<code>[,...]" exit code per node
@@ -67,7 +73,19 @@ fs.writeFileSync(path.join(outputsRoot, "dispatch-capture.json"), JSON.stringify
 if (process.env.FAKE_DISPATCH_SPAWN_LOG) fs.appendFileSync(process.env.FAKE_DISPATCH_SPAWN_LOG, outputsRoot + "\n");
 // The plan's process dies under a running part; the part, a job of its own, goes on to its end.
 if (process.env.FAKE_DISPATCH_KILL_PARENT_FOR === nodeId) process.kill(process.ppid, "SIGKILL");
-const sleepMs = Number(process.env.FAKE_DISPATCH_SLEEP_MS ?? 0);
+// In the order check, each part takes the next number of its parent's parts, and the earlier it started the
+// longer it waits: parts started together end the other way round.
+let reversed = 0;
+if (process.env.NIRVANA_TEST_PART_ORDER) {
+  const folder = process.env.NIRVANA_TEST_PART_ORDER;
+  fs.mkdirSync(folder, { recursive: true });
+  let index = 0;
+  for (;; index++) {
+    try { fs.closeSync(fs.openSync(path.join(folder, process.ppid + "-" + index), "wx")); break; } catch { /* taken: the next */ }
+  }
+  reversed = Math.max(0, 4 - index) * 300;
+}
+const sleepMs = Number(process.env.FAKE_DISPATCH_SLEEP_MS ?? 0) + reversed;
 if (sleepMs > 0) await Bun.sleep(sleepMs);
 const cost = Number(process.env.FAKE_DISPATCH_COST_USD ?? 0);
 if (cost > 0) {

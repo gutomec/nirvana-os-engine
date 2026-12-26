@@ -60,6 +60,7 @@ import { getCooldown, isInCooldown, markCooldown } from "../lib/cooldown-registr
 import { changedFiles, snapshotFiles } from "../lib/revision-files.ts";
 import { runHeadless, runtimeAvailable, listRuntimes, retiredRuntimeMessage, type Runtime } from "../../_shared/lib/host-agent-driver.ts";
 import { canonicalRuntimeName, resolveRunRuntime, unavailableRuntimeMessage } from "../lib/runtime-rules.ts";
+import { EFFORT_LEVELS, isEffortLevel } from "../../_shared/lib/system-model.ts";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { harnessLogsDir } from "../../_shared/lib/log-paths.ts";
@@ -98,6 +99,8 @@ function usage(code: number = EXIT.INVALID_ARGS): never {
   console.error("  For the errands around the work, and for handing a piece of it to another runtime.");
   console.error("");
   console.error("  --runtime=<name>     which runtime (default: the one this session is in)");
+  console.error("  --model=<id>         the model, as the runtime names it (default: NIRVANA_MODEL, else the runtime's own)");
+  console.error(`  --effort=<level>     ${EFFORT_LEVELS.join(" | ")} (default: NIRVANA_EFFORT, else the runtime's own)`);
   console.error("  --work               let it act in this folder: write files, run commands, without asking");
   console.error("  --session=<id>       go back to the session an earlier run printed (same runtime, same folder)");
   console.error("  --detach             start it as a job and print the job id; then nrv job wait <id>");
@@ -165,6 +168,20 @@ function listCalls(): never {
   }
   process.exit(EXIT.OK);
 }
+// --model and --effort: for this call only, over NIRVANA_MODEL / NIRVANA_EFFORT.
+// An effort the runtimes do not know is refused here, not dropped later: a
+// typo would otherwise run at the runtime's own default and look obeyed.
+const model = val("model");
+if (model !== undefined && (!model.trim() || model.startsWith("-"))) {
+  console.error(c("red", "✗ --model needs a model id: --model=<id>"));
+  process.exit(EXIT.INVALID_ARGS);
+}
+const rawEffort = val("effort");
+const effort = rawEffort === undefined ? undefined : rawEffort.trim().toLowerCase();
+if (effort !== undefined && !isEffortLevel(effort)) {
+  console.error(c("red", `✗ --effort must be one of ${EFFORT_LEVELS.join(" | ")}, not '${rawEffort}'`));
+  process.exit(EXIT.INVALID_ARGS);
+}
 if (session !== undefined && (!session.trim() || session.startsWith("-"))) {
   console.error(c("red", "✗ --session needs the id an earlier run printed: --session=<id>"));
   process.exit(EXIT.INVALID_ARGS);
@@ -176,7 +193,7 @@ const budget = val("max-budget") ? Number(val("max-budget")) : undefined;
 // never by value — `indexOf` finds the first occurrence, so a prompt that
 // repeats a word ("codex, compare codex and claude") would lose a piece of
 // itself to the flag it happened to match.
-const VALUE_FLAGS = new Set(["--runtime", "--timeout", "--max-budget", "--session", "--piece"]);
+const VALUE_FLAGS = new Set(["--runtime", "--timeout", "--max-budget", "--session", "--piece", "--model", "--effort"]);
 const positional: string[] = [];
 const flagArgs: string[] = [];
 for (let i = 0; i < argv.length; i++) {
@@ -329,6 +346,8 @@ const r = runHeadless({
   timeoutMs,
   ...(session ? { sessionId: session } : {}),
   ...(budget !== undefined ? { maxBudgetUsd: budget } : {}),
+  ...(model ? { model: model.trim() } : {}),
+  ...(effort ? { effort } : {}),
   dispatchRole: "exec",
   // A piece of a work: it may read the work's folder, writes in its own, and
   // is told that it opens nothing.

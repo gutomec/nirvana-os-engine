@@ -80,6 +80,7 @@ import { MULTI_TARGET_ENGINE_ENV, MULTI_TARGET_KILL_SWITCH_ENV } from "../../_sh
 import { resolveSetting } from "../../_shared/lib/settings.ts";
 import { QUOTA_WAIT_EXIT } from "../lib/delivery-pipeline.ts";
 import { findWork } from "../lib/work-record.ts";
+import { attemptsAccount, isAttemptsPlan, writeAttemptsAccount } from "../lib/attempts.ts";
 
 const requireCjs = createRequire(import.meta.url);
 const auditLib = requireCjs("../lib/audit.js") as {
@@ -117,6 +118,8 @@ const NodeOptionsSchema = z.object({
   intake: z.record(z.string().regex(/^[A-Za-z0-9_-]+$/), z.string()).optional(),
   ask_person: z.boolean().optional(),
   safe: z.boolean().optional(),
+  // One of several attempts at the same brief (attempts.ts): a work of its own, judged at its own end.
+  attempt: z.boolean().optional(),
 });
 const PlanFileSchema = z.strictObject({
   schemaVersion: z.literal(PLAN_SCHEMA_VERSION),
@@ -169,10 +172,11 @@ export function nodeOptionsOf(plan: MultiTargetPlanFile): Record<string, MultiTa
   for (const node of plan.graph.nodes) {
     const parsed = NodeOptionsSchema.safeParse(node.payload ?? {});
     if (!parsed.success) continue;
-    const { slug, runtime, model, skills, skills_mode: skillsMode, intake, ask_person: askPerson, safe } = parsed.data;
+    const { slug, runtime, model, skills, skills_mode: skillsMode, intake, ask_person: askPerson, safe, attempt } = parsed.data;
     const picked: MultiTargetNodeOptions = {
       ...(slug ? { slug } : {}), ...(runtime ? { runtime } : {}), ...(model ? { model } : {}), ...(skills?.length ? { skills } : {}),
       ...(skillsMode ? { skillsMode } : {}), ...(intake && Object.keys(intake).length ? { intake } : {}), ...(askPerson ? { askPerson } : {}), ...(safe ? { safe } : {}),
+      ...(attempt ? { attempt } : {}),
     };
     if (Object.keys(picked).length) options[node.id] = picked;
   }
@@ -704,7 +708,9 @@ async function commandRun(file: string, argv: string[]): Promise<number> {
       current = transition(kernel, projectId, runId, terminal, actor, { reason: snapshot.terminalReason ?? null, cost_usd: snapshot.reportedCostUsd });
     }
     const code = exitForRunState(current.state);
-    writePlanAccount(ws, { projectId, runId, kernelState: current.state, snapshot, judged: snapshot.state === "delivered" && !!findWork(projectId, projectRoot), parts: planParts(loaded, projectId, snapshot, projectRoot) });
+    const parts = planParts(loaded, projectId, snapshot, projectRoot);
+    writePlanAccount(ws, { projectId, runId, kernelState: current.state, snapshot, judged: snapshot.state === "delivered" && !!findWork(projectId, projectRoot), parts });
+    recordAttempts(ws, loaded, parts, snapshot);
     emit("x_multi_target_terminal", {
       run_id: runId, state: snapshot.state, kernel_state: current.state, cost_usd: snapshot.reportedCostUsd,
       cost_unobserved_nodes: costUnobservedNodes(snapshot), reason: snapshot.terminalReason ?? null, exit: code,
@@ -733,6 +739,8 @@ interface StopContext {
   projectRoot: string;
   save: (snapshot: MultiTargetCoordinatorSnapshot) => void;
   reason: string;
+  /** Closed from outside, by whoever cancelled it, because the plan could not close itself. */
+  closedBy?: "canceller";
 }
 
 /** A plan stopped from outside, closed: its snapshot, its Run and its account say it was cancelled. */
@@ -748,8 +756,12 @@ function closeStopped(c: StopContext): void {
     // Stopped while the whole was being judged: the Run cannot pass through cancelling from there.
     current = transition(c.kernel, c.projectId, c.runId, "failed", c.actor, { reason: c.reason, cost_usd: snapshot?.reportedCostUsd ?? null });
   }
-  if (snapshot) writePlanAccount(c.ws, { projectId: c.projectId, runId: c.runId, kernelState: "cancelled", snapshot, judged: false, parts: planParts(c.loaded, c.projectId, snapshot, c.projectRoot) });
-  emit("x_multi_target_terminal", { run_id: c.runId, state: "cancelled", kernel_state: current?.state ?? null, cost_usd: snapshot?.reportedCostUsd ?? null, reason: c.reason, exit: JOB_CANCELLED_EXIT });
+  if (snapshot) {
+    const parts = planParts(c.loaded, c.projectId, snapshot, c.projectRoot);
+    writePlanAccount(c.ws, { projectId: c.projectId, runId: c.runId, kernelState: "cancelled", snapshot, judged: false, parts, ...(c.closedBy ? { closedBy: c.closedBy } : {}) });
+    recordAttempts(c.ws, c.loaded, parts, snapshot);
+  }
+  emit("x_multi_target_terminal", { run_id: c.runId, state: "cancelled", kernel_state: current?.state ?? null, cost_usd: snapshot?.reportedCostUsd ?? null, reason: c.reason, exit: JOB_CANCELLED_EXIT, ...(c.closedBy ? { closed_by: c.closedBy } : {}) });
 }
 
 /**
@@ -773,7 +785,7 @@ function commandStopped(file: string, argv: string[]): number {
     const actor = { kind: "cli", id: owner };
     const none = { run: async () => { throw new Error("a stopped plan starts no part"); } } as unknown as RunKernelMultiTargetPorts["standard"];
     const ports = createRunKernelMultiTargetPorts({ kernel, projectId, runId, ownerId: owner, actor, correlationId: runId, standard: none, gauntlet: none });
-    closeStopped({ kernel, projectId, runId, actor, ws: workspaceRoot(projectRoot, projectId), loaded, projectRoot, save: (snapshot) => ports.state.save(snapshot), reason: flag(argv, "reason") || "cancelled" });
+    closeStopped({ kernel, projectId, runId, actor, ws: workspaceRoot(projectRoot, projectId), loaded, projectRoot, save: (snapshot) => ports.state.save(snapshot), reason: flag(argv, "reason") || "cancelled", closedBy: "canceller" });
     return EXIT.delivered;
   } finally {
     kernel.close();
@@ -845,7 +857,7 @@ function commandStatus(target: string, argv: string[]): number {
  * The account of the whole plan, in its folder: `_STATUS.json` (how it ended and each part) and `_SUMMARY.md`
  * (each part with where its delivery is), as a single dispatch leaves them, for whoever reads the plan's job.
  */
-export function writePlanAccount(ws: string, args: { projectId: string; runId: string; kernelState: string; snapshot: MultiTargetCoordinatorSnapshot; judged: boolean; parts: PlanPartStatus[] }): void {
+export function writePlanAccount(ws: string, args: { projectId: string; runId: string; kernelState: string; snapshot: MultiTargetCoordinatorSnapshot; judged: boolean; parts: PlanPartStatus[]; closedBy?: "canceller" }): void {
   const state = args.kernelState === "completed" ? "delivered" : args.kernelState === "withheld" ? "withheld" : args.kernelState === "cancelled" ? "cancelled" : "failed";
   const delivered = args.parts.filter((part) => part.state === "delivered").length;
   const summaryOf = (part: PlanPartStatus): string | null => {
@@ -871,13 +883,15 @@ export function writePlanAccount(ws: string, args: { projectId: string; runId: s
       state, work: args.projectId, run_id: args.runId, cost_usd: args.snapshot.reportedCostUsd, judged: args.judged,
       reason: args.snapshot.terminalReason ?? null,
       ...stop,
+      ...(args.closedBy ? { closed_by: args.closedBy } : {}),
       parts: args.parts.map((part) => ({ id: part.id, kind: part.kind, slug: part.slug, after: part.after, state: part.state, reason: quotaOf(part) ? `stopped on a spent quota, which resets at ${quotaOf(part)}` : part.reason, outputs: part.outputs, summary: summaryOf(part) })),
     }, null, 2) + "\n", "utf8");
     const who = (part: PlanPartStatus) => (part.slug ? `${part.kind} ${part.slug}` : part.kind === "agent-x" ? "agent-x" : part.kind);
     const lines = [
       `# ${args.projectId}`, "",
       `${state === "delivered" ? "Delivered" : state === "withheld" ? "Withheld" : state === "cancelled" ? "Cancelled" : "Not delivered"}: ${delivered} of ${args.parts.length} parts delivered${args.judged ? ", then judged as a whole" : ""}.${args.snapshot.terminalReason ? ` ${args.snapshot.terminalReason}` : ""}`,
-      ...("stop_reason" in stop && stop.stop_reason === "quota" ? ["", `A part stopped on a spent quota. The plan can go on with --retry-failed after ${quotaResetAt}.`] : []), "",
+      ...("stop_reason" in stop && stop.stop_reason === "quota" ? ["", `A part stopped on a spent quota. The plan can go on with --retry-failed after ${quotaResetAt}.`] : []),
+      ...(args.closedBy === "canceller" ? ["", "The plan ended before it could close itself, and was closed by whoever cancelled it."] : []), "",
       "## Parts", "",
       ...args.parts.flatMap((part) => {
         const summary = summaryOf(part);
@@ -890,6 +904,16 @@ export function writePlanAccount(ws: string, args: { projectId: string; runId: s
     ];
     fs.writeFileSync(path.join(ws, "_SUMMARY.md"), lines.join("\n"), "utf8");
   } catch { /* the plan's own end is told by its exit code */ }
+}
+
+/** A plan of attempts (attempts.ts) also says which attempt is best, in `_ATTEMPTS.json` and its `_SUMMARY.md`. */
+function recordAttempts(ws: string, loaded: LoadedPlan, parts: PlanPartStatus[], snapshot: MultiTargetCoordinatorSnapshot | null): void {
+  if (!isAttemptsPlan(loaded.file)) return;
+  const options = nodeOptionsOf(loaded.file);
+  writeAttemptsAccount(ws, attemptsAccount(parts.map((part) => {
+    const node = snapshot?.nodes.find((item) => item.nodeId === part.id);
+    return { id: part.id, runtime: options[part.id]?.runtime ?? null, state: part.state, outputs: part.outputs, costUsd: node && node.costObserved !== false ? node.reportedCostUsd : null };
+  })));
 }
 
 export interface PlanPartStatus {

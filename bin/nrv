@@ -296,6 +296,8 @@ case "$cmd" in
     exec "$BUN_BIN" "$SKILLS/harness/scripts/supervisor.ts" "$@" ;;
   clean|clean-project|purge)
     exec "$BUN_BIN" "$SKILLS/harness/scripts/clean-project.ts" "$@" ;;
+  tidy)
+    exec "$BUN_BIN" "$SKILLS/harness/scripts/tidy.ts" "$@" ;;
   update|self-update|upgrade)
     # nrv update            → atualiza o ENGINE (git pull / re-fetch do release)
     # nrv update <slug>     → updates an installed paid PACK (--check only compares)

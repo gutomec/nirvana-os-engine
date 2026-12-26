@@ -359,8 +359,9 @@ forward:
 
 A folder becomes a Nirvana project with `nrv init .`, run in its root when the
 user asks to set one up ("set this folder up as a Nirvana project"). It
-writes `.nirvana/project.yaml` and the on-demand note in `AGENTS.md`,
-`CLAUDE.md` and `GEMINI.md`. Nothing runs it on its own: a dispatch outside a
+writes `.nirvana/project.yaml` and the on-demand note in `AGENTS.md`, which
+every runtime reads (and in a `CLAUDE.md` or `GEMINI.md` the folder already
+has). Nothing runs it on its own: a dispatch outside a
 project still works and delivers under `~/.nirvana/outputs`.
 
 ## 6. Where the content lives
@@ -425,8 +426,8 @@ user's words.
   explicitly beats it. Change one key only when the user asked for that
   behaviour ("no review", "no AI judge").
 - **When it takes effect.** A setting applies from the next dispatch. A
-  project's own orchestration mode rewrites `AGENTS.md`, `CLAUDE.md` and
-  `GEMINI.md`; one for every project changes no file, and Claude Code, Codex and
+  project's own orchestration mode rewrites the note in `AGENTS.md` (and in a
+  `CLAUDE.md` or `GEMINI.md` it keeps); one for every project changes no file, and Claude Code, Codex and
   Antigravity are told it as a session starts. Tell the user to open a new
   session for it to take hold.
 - Never edit `config.yaml` or `project.yaml` by hand, and never change a

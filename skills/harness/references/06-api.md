@@ -173,6 +173,11 @@ judge gave no verdict on some file while the heuristic rubrics passed it: the
 delivery went out with reservations naming each file and why, and it is not a
 pass. The run's `_STATUS.json` carries the same value, with `not_assessed[]`
 and `own_calls[]` (the choices the brief did not make, `{ text, file, line }`).
+A run whose worker wrote `_MEASURES.json` (`{"measures":[{name, unit, better: "lower"|"higher", method, before, after, gain_from: "work"|"reuse"}]}`)
+also carries `measures[]`, each entry checked and with its `factor` (before/after when lower is
+better, after/before when higher is; truncated to one decimal from 10, two below), and
+`measures_invalid[]` (`{ index, reason }`) for the entries that are not measures; `_SUMMARY.md` gets a
+"Measures (checked by the engine)" section, written again at the end of each revision.
 
 ## Jobs — the polling floor
 

@@ -215,6 +215,15 @@ function updateAgentTools(): void {
   spawnSync(process.execPath, [script, "tools", "install", "--installed"], { windowsHide: true, stdio: "inherit" });
 }
 
+/** What the engine keeps for itself and no longer needs (backups, trash, old skills copies, search cache
+ *  older than 30 days, the newest of each kept), removed once the update went in, unless updates.tidy is
+ *  false. Runs the script of the engine just installed; one without it (before 0.19.51) is left alone. */
+function tidyAfterUpdate(): void {
+  const script = path.join(SKILLS_ROOT, "harness", "scripts", "tidy.ts");
+  if (!fs.existsSync(script)) return;
+  spawnSync(process.execPath, [script, "--after-update"], { windowsHide: true, stdio: "inherit", timeout: 120_000 });
+}
+
 /** What to run if the update made things worse. Printed by both paths. */
 function rollbackHint(backupDir: string | null): void {
   if (!backupDir) return;
@@ -301,6 +310,7 @@ async function updateFromRelease(): Promise<never> {
     pruneOldBackups(backupDir);
     emitUpdated({ path: "release", source: ENGINE_TARBALL || source, from_version: installed, to_version: releaseVersion(root), backup: backupDir });
     checkInstalledPacks();
+    tidyAfterUpdate();
     updateAgentTools();
     checkJudgeAfterUpdate();
   } else {
@@ -524,6 +534,7 @@ console.log("  " + c("yellow", "nrv doctor") + c("dim", "         # verify every
 console.log("  " + c("yellow", "nrv tui") + c("dim", "            # live cockpit"));
 console.log("");
 checkInstalledPacks();
+tidyAfterUpdate();
 if (currentHead !== git("rev-parse", "--short", "HEAD").stdout) {
   updateAgentTools();
   checkJudgeAfterUpdate();

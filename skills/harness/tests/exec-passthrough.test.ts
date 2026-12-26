@@ -164,6 +164,59 @@ describe("the arguments", () => {
   });
 });
 
+describe("--model and --effort: for this call only", () => {
+  const claudeArgs = (): string[] => JSON.parse(fs.readFileSync(path.join(CAP, "claude-args.json"), "utf8"));
+  const after = (argv: string[], flag: string) => argv[argv.indexOf(flag) + 1];
+  const clear = () => fs.rmSync(path.join(CAP, "claude-args.json"), { force: true });
+
+  test("both forms reach the runtime, over NIRVANA_MODEL and NIRVANA_EFFORT", () => {
+    for (const args of [["--model=fable", "--effort=xhigh"], ["--model", "fable", "--effort", "XHIGH"]]) {
+      clear();
+      const { code } = run(["--quiet", "--runtime=claude-code", ...args, "hello"], { NIRVANA_MODEL: "opus", NIRVANA_EFFORT: "low" });
+      expect(code).toBe(0);
+      const argv = claudeArgs();
+      expect(after(argv, "--model"), argv.join(" ")).toBe("fable");
+      expect(after(argv, "--effort"), argv.join(" ")).toBe("xhigh");
+    }
+  });
+
+  test("without them the pins still decide", () => {
+    clear();
+    expect(run(["--quiet", "--runtime=claude-code", "hello"], { NIRVANA_MODEL: "opus", NIRVANA_EFFORT: "low" }).code).toBe(0);
+    expect(after(claudeArgs(), "--effort")).toBe("low");
+  });
+
+  test("an effort that is not a level is refused before anything runs", () => {
+    clear();
+    const { code, err } = run(["--runtime=claude-code", "--effort=altissimo", "hello"]);
+    expect(code).toBe(4);
+    expect(err).toContain("--effort must be one of low | medium | high | xhigh | max");
+    expect(fs.existsSync(path.join(CAP, "claude-args.json"))).toBe(false);
+  });
+
+  test("an empty --model is usage", () => {
+    expect(run(["--runtime=claude-code", "--model=", "hello"]).code).toBe(4);
+  });
+
+  // The installed command: the bash wrapper on macOS and Linux, nrv.ts on Windows.
+  test("the installed commands hand both flags to exec", () => {
+    const skills = path.join(import.meta.dir, "..", "..");
+    const env = {
+      ...process.env, PATH: `${BIN}${path.delimiter}${process.env.PATH ?? ""}`, HARNESS_LOGS_DIR: LOGS,
+      NIRVANA_HOST_RUNTIME: "claude-code", NO_COLOR: "1", FAKE_CAPTURE_DIR: CAP, NIRVANA_SKILLS_DIR: skills,
+    };
+    const ways: string[][] = [[process.execPath, path.join(skills, "harness", "scripts", "nrv.ts")]];
+    if (process.platform !== "win32") ways.push(["bash", path.join(path.dirname(skills), "bin", "nrv")]);
+    for (const [cmd, entry] of ways) {
+      clear();
+      const r = spawnSync(cmd, [entry, "exec", "--quiet", "--runtime=claude-code", "--model=fable", "--effort=high", "hello"], { encoding: "utf8", env, cwd: TMP, timeout: 60_000 });
+      expect(r.status, r.stderr).toBe(0);
+      expect(after(claudeArgs(), "--model")).toBe("fable");
+      expect(after(claudeArgs(), "--effort")).toBe("high");
+    }
+  }, 60_000);
+});
+
 // ── another runtime, as itself: work in this folder, its session, a job ──────
 // A fake `muse` that speaks Muse Code's event stream: it records its argv, and
 // with --yolo (the work mode) it writes a file into its working folder the way
