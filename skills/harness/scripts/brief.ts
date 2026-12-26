@@ -26,6 +26,7 @@ import {
 import { ensureDir } from "../../_shared/lib/ensure-dir.ts";
 import { resolveSetting } from "../../_shared/lib/settings.ts";
 import { callAdvice, callProblems } from "../lib/runtime-calls.ts";
+import { ambitionWarnings } from "../lib/brief-ambition.ts";
 import {
   activeSkeleton, engineTemplate, findTemplate, listTemplates, resolveActiveTemplate, templateDirs,
   templateProblems, templatesProjectRoot, TEMPLATE_NAME, unknownTemplateMessage, type BriefTemplate,
@@ -170,9 +171,14 @@ switch (sub) {
     if (session?.kind === "invalid") problems.push(`Session: "${session.raw}" is not "new" or "continue <project>".`);
     const criteria = doneWhenCriteria(text);
     problems.push(...settingProblems(text, criteria), ...callProblems(text), ...callAdvice(text));
-    if (has("--json")) console.log(JSON.stringify({ ok: problems.length === 0, template: against.name, format: parsed.format, problems, criteria }, null, 2));
-    else if (problems.length) for (const p of problems) console.error(p);
-    else console.log(`brief ok (${against.name}): ${criteria.length} "Done when" criteria (${criteria.filter((c) => c.blocking).length} blocking)`);
+    // Said, never counted: a target in Done when does not fail the check (brief-ambition.ts).
+    const warnings = ambitionWarnings(criteria);
+    if (has("--json")) console.log(JSON.stringify({ ok: problems.length === 0, template: against.name, format: parsed.format, problems, warnings, criteria }, null, 2));
+    else {
+      for (const w of warnings) console.error(`⚠ ${w}`);
+      if (problems.length) for (const p of problems) console.error(p);
+      else console.log(`brief ok (${against.name}): ${criteria.length} "Done when" criteria (${criteria.filter((c) => c.blocking).length} blocking)`);
+    }
     process.exit(problems.length ? 1 : 0);
   }
   case "decide": {
