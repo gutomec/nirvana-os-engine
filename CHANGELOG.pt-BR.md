@@ -17,6 +17,7 @@ O que uma execução instala vai embora quando ela termina, e um plano fechado d
 - **Um arquivo de instruções.** O `nrv init` escreve a nota só no `AGENTS.md`, que o Claude Code (desde o 2.1.277, quando a pasta não tem `CLAUDE.md`), o Codex e o Antigravity leem. Um `CLAUDE.md` ou `GEMINI.md` que o projeto já tenha recebe a mesma nota, como antes; nenhum é criado mais. As blueprints põem as regras nos mesmos arquivos, e o gancho de sessão lê a nota onde cada programa a lê.
 - **Testes que não contam com ordem.** O `check:all` roda os testes de planos com as partes que começam juntas terminando na ordem inversa (`scripts/check-parallel-order.ts`), então um teste que só passava quando as partes terminavam numa ordem falha em qualquer computador, não só naquele em que elas terminaram na outra.
 - **O Antigravity recebe o effort.** O effort pedido (`NIRVANA_EFFORT`, `execution.effort`, um perfil ou a chamada) chega ao `agy` como `--effort` quando o agy instalado tem essa opção, como o agy 1.6.4 tem (de `none` a `max`), num despacho, no `nrv exec` e no juiz de qualidade. Um agy mais antigo continua sem ela, e o motor avisa uma vez.
+- **`nrv exec --model` e `--effort`.** O modelo e o effort de uma chamada, acima de `NIRVANA_MODEL` e `NIRVANA_EFFORT`, como `--model=<id>` ou `--model <id>`; um effort que não seja low, medium, high, xhigh ou max é recusado antes de qualquer coisa rodar (saída 4).
 
 ## 0.19.50 — 2026-12-25
 
