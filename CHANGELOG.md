@@ -6,9 +6,9 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
-## 0.19.51 — 2026-12-25
+## 0.19.51 — 2026-12-26
 
-What a run installs goes when it ends, and a plan closed from outside says so.
+What a run measured is checked, one brief can run as several attempts, Antigravity takes the effort asked for, and what a run installs goes when it ends.
 
 - **What a run installed goes with it.** When a run or a revision ends, the engine removes the dependency folders it made to do its work (`node_modules`, `.venv`, `venv`): always in the run's own folder, and elsewhere in the project only in a folder the run itself made, with no other job of the project at work. One that was there when the run started, one reached through a link, the person's own app and the squads' environments are never touched. A run stopped with `nrv job cancel` is cleaned the same way, from what it saw at its start. The run's `_STATUS.json` (`removed_dependency_folders`) and `_SUMMARY.md` name each folder removed, its size and the command that installs it again. `NIRVANA_KEEP_RUN_DEPS=1` keeps them.
 - **Closed by whoever cancelled it.** A plan that ended before it could close itself, as Windows ends one, and was closed by `nrv job cancel` says so: `"closed_by": "canceller"` in its `_STATUS.json` and in its last audit event, and one line in its `_SUMMARY.md`. A plan that closed itself carries no such mark.

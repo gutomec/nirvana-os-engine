@@ -6,9 +6,9 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
-## 0.19.51 — 2026-12-25
+## 0.19.51 — 2026-12-26
 
-O que uma execução instala vai embora quando ela termina, e um plano fechado de fora diz isso.
+O que uma execução mediu é conferido, um briefing pode rodar em várias tentativas, o Antigravity recebe o effort pedido, e o que uma execução instala vai embora quando ela termina.
 
 - **O que a execução instalou vai com ela.** Quando uma execução ou uma revisão termina, o motor remove as pastas de dependências que ela criou para trabalhar (`node_modules`, `.venv`, `venv`): sempre na pasta da própria execução, e no resto do projeto só numa pasta que a própria execução criou, sem outro job do projeto em andamento. Uma que já estava lá quando a execução começou, uma alcançada por um link, o app da própria pessoa e os ambientes dos squads nunca são tocados. Uma execução parada com `nrv job cancel` é limpa do mesmo jeito, a partir do que ela viu no começo. O `_STATUS.json` da execução (`removed_dependency_folders`) e o `_SUMMARY.md` dizem cada pasta removida, o tamanho e o comando que a instala de novo. `NIRVANA_KEEP_RUN_DEPS=1` mantém as pastas.
 - **Fechado por quem cancelou.** Um plano que terminou antes de conseguir se fechar, como o Windows encerra um, e foi fechado pelo `nrv job cancel` diz isso: `"closed_by": "canceller"` no `_STATUS.json` e no último evento de auditoria, e uma linha no `_SUMMARY.md`. Um plano que se fechou sozinho não leva essa marca.
