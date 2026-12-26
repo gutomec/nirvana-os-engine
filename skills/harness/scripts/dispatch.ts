@@ -93,6 +93,7 @@ import { skillWhat, type MaterializedSkill } from "../../_shared/lib/skill-catal
 import { closeSkillsOnExit, manifestSkills, manifestWork, planRunSkills, seatSkills, skillsPolicy, toPin } from "../lib/run-skills.ts";
 import { runSquadHeadless } from "../lib/squad-exec.ts";
 import { partsToPlan } from "../lib/auto-parts-plan.ts";
+import { ATTEMPTS_MAX, ATTEMPTS_MIN, attemptRuntimes, attemptsPlan } from "../lib/attempts.ts";
 import { engineGate } from "./multi-target.ts";
 import { prepareSquadEnvs, squadRunEnv } from "../../_shared/lib/squad-env.ts";
 import { readRunSession, sessionTarget, writeWorkerSession, restrictedRecord } from "../lib/run-session.ts";
@@ -177,7 +178,7 @@ export function argAll(name: string, argv: string[] = process.argv): string[] {
 // filter(!startsWith("--")) treats the "X" in "--project X" as a positional,
 // which made "--project caso-bruno" leak its value as the inline brief and
 // override --brief-file. Skip the token after each known value-flag.
-const VALUE_FLAGS = new Set(["--project", "--runtime", "--model", "--manifest", "--brief-file", "--outputs-root", "--max-budget", "--timeout", "--max-revisions", "--execution-mode", "--gauntlet-intensity", "--business", "--squad", "--run-id", "--mode", "--scope", "-s", "--continue-from", "--intake", "--skill", "--skills", "--part-of", "--look"]);
+const VALUE_FLAGS = new Set(["--project", "--runtime", "--model", "--manifest", "--brief-file", "--outputs-root", "--max-budget", "--timeout", "--max-revisions", "--execution-mode", "--gauntlet-intensity", "--business", "--squad", "--run-id", "--mode", "--scope", "-s", "--continue-from", "--intake", "--skill", "--skills", "--part-of", "--look", "--attempts", "--attempt-runtimes"]);
 /** Flags that take no value. With VALUE_FLAGS, everything this command reads
  *  (`--scope`/`-s` is read by the scope resolver). */
 const BOOLEAN_FLAGS = new Set(["--auto", "--agent-x", "--judge-x", "--exec", "--run", "--claude-code", "--scaffold-only", "--zip", "--pdf", "--html",
@@ -629,6 +630,10 @@ function printUsage(write: (line: string) => void): void {
     "    --strict-route          an ambiguous route FAILS instead of auto-picking the top candidate",
     "    --force-deliver         deliver even when the gate fails (delivered gate:\"fail-forced\")",
     "    --detach                start the run in the background and print its job id at once; then `nrv job wait <id>`",
+    `    --attempts=<n>          ${ATTEMPTS_MIN} to ${ATTEMPTS_MAX} independent attempts at the same brief side by side, each on another runtime, as one plan;`,
+    "                            each is judged at its own end, and _ATTEMPTS.json in the plan's folder names the best by what they measured",
+    "    --attempt-runtimes=<a,b,c>  the runtimes of the attempts, in order (one listed twice runs twice); default: the usable",
+    "                            runtimes, starting with the one this dispatch would pick",
     "    --ask-person            someone follows this run (an app, a bot): the worker may hand a decision to them with",
     "                            `nrv ask-person` (orchestrator.decisions: ask); unanswered, its default stands after",
     "                            orchestrator.question_timeout_min. Follow it with `nrv job events` and `nrv job questions`.",
@@ -919,6 +924,72 @@ if ((wantExec || autoMode) && !runtimeAvailable(runtimeDecision.runtime)) {
   const installed = installedRuntimes();
   refuse(`runtime '${runtimeDecision.runtime}' (${runtimeDecision.source === "default" ? (hostDefaultFrom === "app" ? `${appPolicy!.app}'s settings` : detectedHost ? "this session" : envDefault ? "execution.default_runtime" : "the default") : runtimeDecision.source}) is not installed on this machine. `
     + `Installed: ${installed.length ? `${installed.join(", ")}. Install it, or pass --runtime with one of those` : "none. Install a supported runtime"} (\`nrv doctor\` shows which runtimes work).`);
+}
+
+// ── --attempts: the same brief, several times side by side (attempts.ts) ───
+// Each attempt runs on another runtime as one node of a multi-target plan, none
+// waiting for another. An attempt is a whole work: its own dispatch judges it at
+// its end, and nothing judges the attempts against each other; the plan's folder
+// gets _ATTEMPTS.json, which names the best by what each one measured.
+if (cliArgs.some((a) => a === "--attempts" || a.startsWith("--attempts="))) {
+  const raw = arg("--attempts") ?? "";
+  const n = /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : NaN;
+  if (!(n >= ATTEMPTS_MIN && n <= ATTEMPTS_MAX)) refuse(`--attempts takes a whole number from ${ATTEMPTS_MIN} to ${ATTEMPTS_MAX} (got '${raw}')`);
+  if (autoMode) refuse("--attempts runs one target several times: name it (--business, --squad or --agent-x), not --auto");
+  if (explicitTarget?.kind === "judge-x") refuse("--attempts does not apply to --judge-x");
+  if (partOfWork !== null) refuse("--attempts makes a work of its own: it cannot be --part-of another");
+  if (modelFlag !== undefined) refuse("--model names one runtime's model, and the attempts run on several: leave it out");
+  if (continueFromId) refuse("--attempts starts every attempt fresh: it does not take --continue-from or a Session: continue line");
+  const target = explicitTarget?.kind === "squad" ? { kind: "squad" as const, slug: explicitTarget.slug }
+    : explicitTarget?.kind === "agent-x" ? { kind: "agent-x" as const, slug: null }
+    : { kind: "business" as const, slug };
+  if (target.kind !== "agent-x" && !target.slug) refuse("--attempts needs the target: --business <slug>, --squad <slug> or --agent-x");
+  const listed = arg("--attempt-runtimes");
+  let given: string[] | null = null;
+  if (listed !== undefined) {
+    given = listed.split(",").map((rt) => rt.trim()).filter(Boolean).map((rt) => normRuntime(rt));
+    const missing = [...new Set(given.filter((rt) => !runtimeAvailable(rt)))];
+    if (!given.length) refuse("--attempt-runtimes takes runtime names separated by commas");
+    if (missing.length) refuse(`--attempt-runtimes: ${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} not installed here. Installed: ${installedRuntimes().join(", ") || "none"}`);
+  }
+  const cascadeRoot = resolveCascadeRoot(process.cwd());
+  const usable = installedRuntimes().filter((rt) => !isInCooldown(cascadeRoot, rt));
+  const { runtimes, note } = attemptRuntimes({ n, given, first: runtimeDecision.runtime, usable });
+  if (note) console.error(c("yellow", `⚠ ${note}`));
+  const mtProject = projectId || `${new Date().toISOString().slice(0, 16).replace(/[-T:]/g, "").replace(/^(\d{8})(\d{4})$/, "$1-$2")}-attempts`;
+  const planFile = path.join(PROJECT_ROOT, ".nirvana", "plans", `${mtProject}.json`);
+  fs.mkdirSync(path.dirname(planFile), { recursive: true });
+  fs.writeFileSync(planFile, JSON.stringify(attemptsPlan({
+    request: brief!, projectId: mtProject, target, runtimes,
+    skills: argAll("--skill"), intake: intakeArgs.answers, safe: process.argv.includes("--safe"), askPerson: process.argv.includes("--ask-person"),
+    ...(maxBudget !== undefined ? { budgetUsd: Number(maxBudget) } : {}),
+  }), null, 2) + "\n");
+  // On stderr when detached: the job id is all a detached dispatch prints on stdout.
+  (process.argv.includes("--detach") ? console.error : console.log)(c("lime", "▶") + c("bold", ` ${runtimes.length} attempt${runtimes.length === 1 ? "" : "s"} side by side: ${runtimes.join(", ")}`) + c("dim", ` (plan ${planFile})`));
+  const run = ["run", planFile, "--project", mtProject];
+  if (!wantExec) {
+    console.log(`  Run it: nrv multi-target ${run.join(" ")}`);
+    process.exit(3);
+  }
+  const mt = path.join(import.meta.dir, "multi-target.ts");
+  const childEnv = { ...process.env, NIRVANA_PROJECT_ROOT: PROJECT_ROOT };
+  if (process.argv.includes("--detach")) {
+    // The plan is the job, as `nrv multi-target run --detach` makes it; its id is printed the way any dispatch prints it.
+    const child = Bun.spawnSync([process.execPath, mt, ...run, "--detach", "--json"], { cwd: PROJECT_ROOT, stdin: "ignore", stdout: "pipe", stderr: "inherit", env: childEnv });
+    let id: string | null = null;
+    try { id = JSON.parse(child.stdout.toString().trim().split("\n").pop() ?? "")?.job_id ?? null; } catch { /* said below */ }
+    if (child.exitCode !== 0 || !id) {
+      console.error(c("red", "✗ nrv dispatch --attempts --detach: the plan could not be started in the background."));
+      process.exit(child.exitCode || 1);
+    }
+    console.log(id);
+    console.error(c("cyan", "  Wait for it, in steps that fit any command time limit:"));
+    console.error("    " + c("yellow", `nrv job wait ${id}`) + c("dim", ` (returns within ${JOB_WAIT_DEFAULT_S} s; exit 124 means still running: run it again)`));
+    console.error(c("dim", `  Attempts: nrv multi-target status ${planFile} · the best, at the end: _ATTEMPTS.json in the plan's folder`));
+    process.exit(0);
+  }
+  const child = Bun.spawnSync([process.execPath, mt, ...run], { cwd: PROJECT_ROOT, stdin: "inherit", stdout: "inherit", stderr: "inherit", env: childEnv });
+  process.exit(child.exitCode ?? 1);
 }
 
 // ── an explicit --project that already holds a run ─────────────────────────

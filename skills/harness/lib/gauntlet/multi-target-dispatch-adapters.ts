@@ -98,6 +98,8 @@ export interface MultiTargetNodeOptions {
   /** The worker may ask the person (`--ask-person`): the caller follows the part and passes the answers. */
   askPerson?: boolean;
   safe?: boolean;
+  /** One of several attempts at the same brief (attempts.ts): a work of its own, judged at its own end, so no `--part-of`. */
+  attempt?: boolean;
 }
 
 export interface DispatchMultiTargetAdaptersInput {
@@ -471,9 +473,10 @@ Read ${instructionFile} before producing anything: it names the upstream summari
     // Each part has a name of its own: it is revised, told and stopped alone. `--part-of` keeps them one work.
     const partProject = partProjectId(input.projectId, adapterInput.nodeId);
     command.push("--brief-file", briefFile, "--exec", "--project", partProject,
-      "--run-id", nodeRunId(input.projectId, adapterInput.nodeId, adapterInput.attempt), "--outputs-root", outputsDir,
-      // One plan is one work: its nodes are judged together, at the end (multi-target.ts).
-      "--part-of", input.projectId);
+      "--run-id", nodeRunId(input.projectId, adapterInput.nodeId, adapterInput.attempt), "--outputs-root", outputsDir);
+    // One plan is one work: its nodes are judged together, at the end (multi-target.ts). An attempt is a whole
+    // work beside others at the same brief, never a part of theirs: its own dispatch judges it.
+    if (!options.attempt) command.push("--part-of", input.projectId);
     const runtime = options.runtime ?? input.runtime;
     if (runtime) command.push("--runtime", runtime);
     if (options.model) command.push("--model", options.model);

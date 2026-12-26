@@ -80,6 +80,7 @@ import { MULTI_TARGET_ENGINE_ENV, MULTI_TARGET_KILL_SWITCH_ENV } from "../../_sh
 import { resolveSetting } from "../../_shared/lib/settings.ts";
 import { QUOTA_WAIT_EXIT } from "../lib/delivery-pipeline.ts";
 import { findWork } from "../lib/work-record.ts";
+import { attemptsAccount, isAttemptsPlan, writeAttemptsAccount } from "../lib/attempts.ts";
 
 const requireCjs = createRequire(import.meta.url);
 const auditLib = requireCjs("../lib/audit.js") as {
@@ -117,6 +118,8 @@ const NodeOptionsSchema = z.object({
   intake: z.record(z.string().regex(/^[A-Za-z0-9_-]+$/), z.string()).optional(),
   ask_person: z.boolean().optional(),
   safe: z.boolean().optional(),
+  // One of several attempts at the same brief (attempts.ts): a work of its own, judged at its own end.
+  attempt: z.boolean().optional(),
 });
 const PlanFileSchema = z.strictObject({
   schemaVersion: z.literal(PLAN_SCHEMA_VERSION),
@@ -169,10 +172,11 @@ export function nodeOptionsOf(plan: MultiTargetPlanFile): Record<string, MultiTa
   for (const node of plan.graph.nodes) {
     const parsed = NodeOptionsSchema.safeParse(node.payload ?? {});
     if (!parsed.success) continue;
-    const { slug, runtime, model, skills, skills_mode: skillsMode, intake, ask_person: askPerson, safe } = parsed.data;
+    const { slug, runtime, model, skills, skills_mode: skillsMode, intake, ask_person: askPerson, safe, attempt } = parsed.data;
     const picked: MultiTargetNodeOptions = {
       ...(slug ? { slug } : {}), ...(runtime ? { runtime } : {}), ...(model ? { model } : {}), ...(skills?.length ? { skills } : {}),
       ...(skillsMode ? { skillsMode } : {}), ...(intake && Object.keys(intake).length ? { intake } : {}), ...(askPerson ? { askPerson } : {}), ...(safe ? { safe } : {}),
+      ...(attempt ? { attempt } : {}),
     };
     if (Object.keys(picked).length) options[node.id] = picked;
   }
@@ -704,7 +708,9 @@ async function commandRun(file: string, argv: string[]): Promise<number> {
       current = transition(kernel, projectId, runId, terminal, actor, { reason: snapshot.terminalReason ?? null, cost_usd: snapshot.reportedCostUsd });
     }
     const code = exitForRunState(current.state);
-    writePlanAccount(ws, { projectId, runId, kernelState: current.state, snapshot, judged: snapshot.state === "delivered" && !!findWork(projectId, projectRoot), parts: planParts(loaded, projectId, snapshot, projectRoot) });
+    const parts = planParts(loaded, projectId, snapshot, projectRoot);
+    writePlanAccount(ws, { projectId, runId, kernelState: current.state, snapshot, judged: snapshot.state === "delivered" && !!findWork(projectId, projectRoot), parts });
+    recordAttempts(ws, loaded, parts, snapshot);
     emit("x_multi_target_terminal", {
       run_id: runId, state: snapshot.state, kernel_state: current.state, cost_usd: snapshot.reportedCostUsd,
       cost_unobserved_nodes: costUnobservedNodes(snapshot), reason: snapshot.terminalReason ?? null, exit: code,
@@ -750,7 +756,11 @@ function closeStopped(c: StopContext): void {
     // Stopped while the whole was being judged: the Run cannot pass through cancelling from there.
     current = transition(c.kernel, c.projectId, c.runId, "failed", c.actor, { reason: c.reason, cost_usd: snapshot?.reportedCostUsd ?? null });
   }
-  if (snapshot) writePlanAccount(c.ws, { projectId: c.projectId, runId: c.runId, kernelState: "cancelled", snapshot, judged: false, parts: planParts(c.loaded, c.projectId, snapshot, c.projectRoot), ...(c.closedBy ? { closedBy: c.closedBy } : {}) });
+  if (snapshot) {
+    const parts = planParts(c.loaded, c.projectId, snapshot, c.projectRoot);
+    writePlanAccount(c.ws, { projectId: c.projectId, runId: c.runId, kernelState: "cancelled", snapshot, judged: false, parts, ...(c.closedBy ? { closedBy: c.closedBy } : {}) });
+    recordAttempts(c.ws, c.loaded, parts, snapshot);
+  }
   emit("x_multi_target_terminal", { run_id: c.runId, state: "cancelled", kernel_state: current?.state ?? null, cost_usd: snapshot?.reportedCostUsd ?? null, reason: c.reason, exit: JOB_CANCELLED_EXIT, ...(c.closedBy ? { closed_by: c.closedBy } : {}) });
 }
 
@@ -894,6 +904,16 @@ export function writePlanAccount(ws: string, args: { projectId: string; runId: s
     ];
     fs.writeFileSync(path.join(ws, "_SUMMARY.md"), lines.join("\n"), "utf8");
   } catch { /* the plan's own end is told by its exit code */ }
+}
+
+/** A plan of attempts (attempts.ts) also says which attempt is best, in `_ATTEMPTS.json` and its `_SUMMARY.md`. */
+function recordAttempts(ws: string, loaded: LoadedPlan, parts: PlanPartStatus[], snapshot: MultiTargetCoordinatorSnapshot | null): void {
+  if (!isAttemptsPlan(loaded.file)) return;
+  const options = nodeOptionsOf(loaded.file);
+  writeAttemptsAccount(ws, attemptsAccount(parts.map((part) => {
+    const node = snapshot?.nodes.find((item) => item.nodeId === part.id);
+    return { id: part.id, runtime: options[part.id]?.runtime ?? null, state: part.state, outputs: part.outputs, costUsd: node && node.costObserved !== false ? node.reportedCostUsd : null };
+  })));
 }
 
 export interface PlanPartStatus {
