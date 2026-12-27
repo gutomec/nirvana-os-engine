@@ -61,7 +61,7 @@ export const COMMANDS: Command[] = [
   // core
   { name: "glance", target: "harness/scripts/glance.ts", category: "core", args: "[--allow-actions]", summary: "Open the Glance web cockpit", visibility: "user" },
   { name: "tui", aliases: ["cockpit-tui"], target: "harness/scripts/tui.ts", category: "core", summary: "Terminal cockpit (live audit + projects + registries)", visibility: "user" },
-  { name: "doctor", aliases: ["capability-doctor"], custom: true, category: "core", args: "[--system|--capability] [--brief]", summary: "Full system diagnostic (--brief: only what needs a hand)", visibility: "user" },
+  { name: "doctor", aliases: ["capability-doctor"], custom: true, category: "core", args: "[--system|--capability] [--all|--brief]", summary: "Whether work can be done here, and what needs a hand (--all: every check)", visibility: "user" },
   { name: "status", target: "harness/scripts/status.ts", category: "core", args: "[--json]", summary: "What waits for you, what is working, what ended lately and what is scheduled, each with the command that goes on with it", visibility: "user" },
   { name: "route", target: "harness/scripts/route.ts", category: "dev", args: '"<brief>"', summary: "Keyword-router diagnostic: what it would match, never what runs", visibility: "dev" },
   { name: "runtime-pick", target: "harness/scripts/runtime-pick.ts", category: "dispatch", args: '"<brief>" | --brief-file <path> [--host <runtime>] [--json]', summary: "The runtime a dispatch of this brief would run on, and why, without running it: a host app's settings, the brief, the rules and the session", visibility: "dev" },

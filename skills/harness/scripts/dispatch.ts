@@ -139,6 +139,7 @@ import { appendRunEvent, runEventsFromAudit, type RunActor, type RunEventType } 
 import { currentBrief } from "../../_shared/lib/run-messages.ts";
 import { ASK_PERSON_ENV, RUN_FOLLOWED_ENV } from "../../_shared/lib/run-questions.ts";
 import { applyIntake, businessIntake, intakeFlags, squadIntake } from "../lib/intake.ts";
+import { shellQuoted } from "../lib/shell-quoted.ts";
 import { declaresMediaNeeds, detectMediaCapabilities, mediaSection } from "../../_shared/lib/media-capabilities.ts";
 import { gatherAccounts } from "../lib/worker-account.ts";
 
@@ -766,7 +767,19 @@ if (briefFile) {
   if (brief) console.error(c("yellow", `⚠ both an inline brief and --brief-file were given: the inline brief is used, ${briefFile} is not`));
   else brief = read.text;
 }
-if (!brief) refuse("pass an inline brief or --brief-file");
+if (!brief) {
+  // One text and nobody named: the first positional is read as a business, and a sentence there is a request
+  // that said nobody to do it. The commands that have it done are what the person needs, not the flag it lacked.
+  const request = !autoMode && !explicitTarget && positional.length === 1 && /\s/.test(positional[0]!) ? positional[0]! : "";
+  if (!request) refuse("pass an inline brief or --brief-file");
+  const asked = shellQuoted(request);
+  refuse([
+    "this request says nobody to do it (pass an inline brief after a business, or let Nirvana choose). To have it done:",
+    `  nrv dispatch --auto ${asked} --exec      Nirvana chooses who in your library`,
+    `  nrv dispatch --agent-x ${asked} --exec   the generalist, with no library`,
+    `  nrv find ${asked}                        who in your library fits, without starting anything`,
+  ].join("\n"));
+}
 if (briefFileText !== null && brief === briefFileText && explicitTarget?.kind !== "judge-x") {
   const problems = briefProblems(parseWorkBrief(brief));
   if (problems.length) console.error(c("yellow", `⚠ ${briefFile}: ${problems.join("; ")} (\`nrv brief check ${briefFile}\` says what the template needs)`));

@@ -17,7 +17,7 @@ const DOCTOR = path.resolve(import.meta.dir, "..", "scripts", "doctor-system.ts"
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-contract-"));
 
 function doctorIn(dir: string): string {
-  const r = spawnSync(process.execPath, [DOCTOR], { cwd: dir, encoding: "utf8" });
+  const r = spawnSync(process.execPath, [DOCTOR, "--all"], { cwd: dir, encoding: "utf8" });
   return (r.stdout || "") + (r.stderr || "");
 }
 

@@ -81,7 +81,9 @@ type Hit = {
 // What was installed or edited since the last index is found too, as `nrv find` does.
 preflightReindex();
 const all = registryLoader.loadAll();
-for (const w of all.warnings || []) {
+// A library with nothing in it yet is no fault to warn about: the answer below says what to do.
+const nothingYet = !Object.keys(all.businesses?.businesses ?? {}).length && !Object.keys(all.squads?.squads ?? {}).length;
+for (const w of (all.warnings || []).filter((w: string) => !nothingYet || !/is empty|not found|missing\/empty/.test(w))) {
   // Keep the loader's failure visibility on stderr (the old inline readers
   // printed their own "warn: <kind> registry …" lines; the loader's warnings
   // carry the same text after this prefix).

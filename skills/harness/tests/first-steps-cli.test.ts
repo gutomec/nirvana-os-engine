@@ -93,6 +93,16 @@ describe("lists narrowed by words", () => {
     expect(emptyLibraryHint("mind-clones")).toContain("mind-clone of <author>");
   }, spawnBudgetMs(3));
 
+  test("find on an empty library says what to do next, with the request in the command, and no empty lists", () => {
+    const home = path.join(TMP, "no-library");
+    fs.mkdirSync(home);
+    const r = nrv(["find", "a landing page for my bakery"], { NIRVANA_HOME: home, DNA_LIBRARY: path.join(home, "dna") });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain("Your library has no businesses or squads yet");
+    expect(r.stdout).toContain('nrv dispatch --agent-x "a landing page for my bakery" --exec');
+    expect(r.stdout).not.toContain("(none matched)");
+  }, spawnBudgetMs(1));
+
   test("a filter that matches nothing says so, without the empty-library advice", () => {
     const r = nrv(["list-squads", "nothing-here"]);
     expect(r.status).toBe(0);
@@ -246,5 +256,28 @@ describe("asking one mind-clone, and words that find nothing", () => {
     const empty = path.join(TMP, "empty");
     fs.mkdirSync(empty);
     expect(nrv(["search", "zzqqkk"], { NIRVANA_HOME: empty, DNA_LIBRARY: path.join(empty, "dna") }).stdout).toContain("Your library has no squads yet");
+  }, spawnBudgetMs(4));
+});
+
+describe("nrv doctor", () => {
+  test("says first whether work can be done, then only what needs a hand, and counts the rest; --all has every line", () => {
+    const short = nrv(["doctor"]);
+    const lines = short.stdout.split("\n").filter((line) => line.trim());
+    expect(lines[0]).toContain("Nirvana-OS Doctor");
+    expect(lines[1]).toMatch(/Ready to work, on |Not ready to work: \d+ thing|Installed, with no AI program/);
+    expect(lines[2]).toMatch(/\d+ checks · \d+ pass · \d+ warn · \d+ fail/);
+    expect(short.stdout).toContain("  FINE\n");
+    expect(short.stdout).toMatch(/config \d+/);
+    expect(short.stdout).toContain("nrv doctor --all shows every line");
+    // One line per setting is the report's, not the answer's.
+    expect(short.stdout).not.toContain("routing.mode");
+    expect(lines.length).toBeLessThan(40);
+    const whole = nrv(["doctor", "--all"]);
+    expect(whole.stdout).toContain("routing.mode");
+    expect(whole.stdout).not.toContain("  FINE\n");
+    expect(whole.status).toBe(short.status);
+    // A script reads the same as before: --json has every check.
+    const total = Number(/(\d+) checks/.exec(short.stdout)![1]);
+    expect((JSON.parse(nrv(["doctor", "--json"]).stdout) as { checks: unknown[] }).checks.length).toBe(total);
   }, spawnBudgetMs(4));
 });

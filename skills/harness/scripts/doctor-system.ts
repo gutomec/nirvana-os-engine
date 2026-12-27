@@ -61,9 +61,10 @@ const ANSI = {
 };
 const noColor = process.argv.includes("--no-color") || !process.stdout.isTTY;
 const json = process.argv.includes("--json");
-/** `--brief`: the count, what needs a hand and the verdict, without the hundred lines that pass. */
-const brief = process.argv.includes("--brief");
-const verbose = process.argv.includes("--verbose") || process.argv.includes("-v");
+/** `--all`: every line, the hundred that pass included. Without it they are one line, a count by section. */
+const all = process.argv.includes("--all") || process.argv.includes("--verbose") || process.argv.includes("-v");
+/** `--brief`: without that line too. */
+const brief = process.argv.includes("--brief") && !all;
 
 function c(color: keyof typeof ANSI, s: string): string {
   return noColor ? s : `${ANSI[color]}${s}${ANSI.reset}`;
@@ -1473,42 +1474,63 @@ if (json) {
 
 console.log("");
 console.log(c("bold", "  Nirvana-OS Doctor"));
+// Whether work can be done here, before anything else: it is what the person came to know.
+const programs = runtimeRows.map((row) => row.name);
+const programsNamed = programs.length > 4 ? `${programs.slice(0, 3).join(", ")} and ${programs.length - 3} more` : programs.join(", ").replace(/, ([^,]+)$/, " and $1");
+console.log(failCount > 0
+  ? c("red", `  ✗ Not ready to work: ${failCount} thing${failCount === 1 ? "" : "s"} to fix first`)
+  : programs.length ? c("green", `  ✓ Ready to work, on ${programsNamed}`) : c("yellow", "  ⚠ Installed, with no AI program here to do the work"));
 console.log(c("dim", `  ${total} checks · ${passCount} pass · ${warnCount} warn · ${failCount} fail`));
 console.log("");
 
 let lastCategory = "";
-for (const ck of brief ? [] : checks) {
+for (const ck of all ? checks : []) {
   const category = ck.name.split(":")[0];
   if (category !== lastCategory) {
     if (lastCategory) console.log("");
     console.log(c("magenta", "  " + category.toUpperCase()));
     lastCategory = category;
   }
+  const note = ck.note.replaceAll(HOME, "~");
   const icon = ck.status === "PASS" ? c("green", "✓") : ck.status === "WARN" ? c("yellow", "⚠") : c("red", "✗");
   const detail = ck.name.split(":").slice(1).join(":").trim();
-  console.log(`    ${icon} ${c("bold", detail.padEnd(28))} ${c("dim", ck.note)}`);
+  console.log(`    ${icon} ${c("bold", detail.padEnd(28))} ${c("dim", note)}`);
 }
 
-console.log("");
-// The report runs past a hundred lines, and the few that need a hand were lost in it: they come
-// again here, failures first, right above the verdict, each with what to do.
+if (all) console.log("");
+// The few that need a hand, failures first, each with what to do. After the whole report (`--all`) they come
+// again, the first of them, right above the verdict.
 const toFix = [...checks.filter((ck) => ck.status === "FAIL"), ...checks.filter((ck) => ck.status === "WARN")];
 if (toFix.length) {
-  console.log(c("bold", "  FIX FIRST"));
-  for (const ck of toFix.slice(0, brief ? toFix.length : FIX_FIRST_SHOWN)) {
-    console.log(`    ${ck.status === "FAIL" ? c("red", "✗") : c("yellow", "⚠")} ${c("bold", ck.name)}  ${ck.note}`);
+  console.log(c("bold", failCount > 0 ? "  FIX FIRST" : "  TO LOOK AT"));
+  for (const ck of toFix.slice(0, all ? FIX_FIRST_SHOWN : toFix.length)) {
+    console.log(`    ${ck.status === "FAIL" ? c("red", "✗") : c("yellow", "⚠")} ${c("bold", ck.name)}  ${ck.note.replaceAll(HOME, "~")}`);
   }
-  const shownToFix = brief ? toFix.length : FIX_FIRST_SHOWN;
+  const shownToFix = all ? FIX_FIRST_SHOWN : toFix.length;
   if (toFix.length > shownToFix) console.log(c("dim", `    and ${toFix.length - shownToFix} more above`));
   console.log("");
 }
+if (!all && !brief) {
+  const fine = new Map<string, number>();
+  for (const ck of checks) if (ck.status === "PASS") fine.set(ck.name.split(":")[0]!, (fine.get(ck.name.split(":")[0]!) ?? 0) + 1);
+  console.log(c("bold", "  FINE"));
+  let line = "   ";
+  for (const [section, count] of fine) {
+    const piece = ` ${section} ${count} ·`;
+    if (line.length + piece.length > 98) { console.log(c("dim", line)); line = "   "; }
+    line += piece;
+  }
+  console.log(c("dim", line.replace(/ ·$/, "")));
+  console.log(c("dim", "    nrv doctor --all shows every line"));
+  console.log("");
+}
 if (failCount > 0) {
-  console.log(c("red", `  ✗ ${failCount} critical failure(s). Fix before dispatching anything.`));
+  console.log(c("red", `  ✗ ${failCount} critical failure${failCount === 1 ? "" : "s"}. Fix before dispatching anything.`));
   process.exit(2);
 } else if (warnCount > 0) {
-  console.log(c("yellow", `  ⚠ ${warnCount} warning(s). System usable but degraded.`));
+  console.log(c("yellow", `  ⚠ ${warnCount} thing${warnCount === 1 ? "" : "s"} to look at. None of them stops the work.`));
   process.exit(1);
 } else {
-  console.log(c("green", "  ✓ All systems nominal. Nirvana-OS is impeccable."));
+  console.log(c("green", "  ✓ Everything is in order."));
   process.exit(0);
 }

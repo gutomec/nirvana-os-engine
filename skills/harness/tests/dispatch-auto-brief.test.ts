@@ -11,6 +11,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fakeHomeEnv } from "./helpers/fake-home.ts";
+import { spawnBudgetMs } from "./helpers/test-budgets.ts";
 
 const REPO = path.resolve(import.meta.dir, "..", "..", "..");
 const DISPATCH = path.join(REPO, "skills", "harness", "scripts", "dispatch.ts");
@@ -24,8 +25,15 @@ describe("the documented shell-only dispatch form is one that parses", () => {
     });
     expect(r.status).toBe(4);
     expect(`${r.stdout}${r.stderr}`).toMatch(/pass an inline brief/);
+    // A sentence there is a request: the answer is the commands that have it done, with the request in them.
+    for (const command of ['nrv dispatch --auto "write a one-page report" --exec', 'nrv dispatch --agent-x "write a one-page report" --exec', 'nrv find "write a one-page report"']) expect(r.stderr).toContain(command);
+    // One word is a business with no brief: nothing to copy.
+    const slug = spawnSync(process.execPath, [DISPATCH, "agencia"], { env: fakeHomeEnv(home, { NIRVANA_SCOPE: "global" }), encoding: "utf8", cwd: home, timeout: 30_000 });
+    expect(slug.status).toBe(4);
+    expect(slug.stderr).toContain("pass an inline brief or --brief-file");
+    expect(slug.stderr).not.toContain("--auto \"agencia\"");
     fs.rmSync(home, { recursive: true, force: true });
-  });
+  }, spawnBudgetMs(2));
 
   test("with --auto the first positional is the brief", () => {
     // Source-level: running --auto for real routes and dispatches. The parse

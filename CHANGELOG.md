@@ -6,6 +6,14 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.61 — unreleased
+
+What a person new to the terminal meets first: the doctor answers in one screen, and a command that lacks something shows the one that works.
+
+- **`nrv doctor` says in its first line whether work can be done here**, on which AI programs, and then only what needs a hand, with a count of what is fine. It used to print more than a hundred lines. `nrv doctor --all` prints them all; `--json` and the exit codes are as they were.
+- **`nrv dispatch "<request>"` with nobody named shows the commands that have it done**, with the request already in them. The exit code is still 4 and nothing starts.
+- **`nrv find` on an empty library says how to have the request done and how to fill the library**, in place of two empty lists. `nrv list-clones` says it too, and `nrv search` no longer prints warnings about indexes that do not exist yet.
+
 ## 0.19.60 — unreleased
 
 One command says how everything stands, runs nobody closed are closed after a week, and a command that needs a project offers the newest ones.

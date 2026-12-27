@@ -25,6 +25,9 @@ import { preflightReindex } from "../lib/preflight-index.ts";
 import { rankShortlist, shortlist, SHORTLIST_SIZE, type Shortlist } from "../lib/shortlist.ts";
 import type { JevRouteResult } from "../lib/jev-router.ts";
 
+import { shellQuoted } from "../lib/shell-quoted.ts";
+import { emptyLibraryHint } from "../../_shared/lib/list-filter.ts";
+
 export { rankShortlist, shortlist, SHORTLIST_SIZE, type Shortlist };
 
 const require_ = createRequire(import.meta.url);
@@ -50,8 +53,13 @@ export function wordsBarelyMeet(s: Shortlist): boolean {
   return best.length > 0 && best.every((c) => bm25.coverageBelowGate(c));
 }
 
-export function renderShortlist(brief: string, s: Shortlist): string {
+export function renderShortlist(brief: string, s: Shortlist, empty = false): string {
   const out: string[] = [`request: ${brief}`, ""];
+  // Two empty lists and advice on how to read them say nothing to who has no library yet.
+  if (empty) {
+    return [...out, "Your library has no businesses or squads yet. The generalist does the work without one:", `  nrv dispatch --agent-x ${shellQuoted(brief)} --exec`,
+      "", "To fill it:", ...emptyLibraryHint("businesses").split("\n").filter((line) => /squads\.sh|ask your AI/.test(line)).map((line) => line.slice(2))].join("\n");
+  }
   if (s.named) out.push(`named in the request: ${s.named.kind} ${s.named.slug} — it is the target`, "");
   if (!s.named && wordsBarelyMeet(s)) {
     out.push("Few of this request's words are in the library's cards: the request and the cards are in different languages, or the library has nothing for it.",
@@ -74,11 +82,6 @@ export function renderShortlist(brief: string, s: Shortlist): string {
     "Nothing fits? `nrv list-businesses` shows the whole library.");
   out.push("", ...nextCommands(brief, s));
   return out.join("\n");
-}
-
-/** The request quoted for a POSIX shell: inside double quotes, with what the shell would expand escaped. */
-function shellQuoted(text: string): string {
-  return `"${text.replace(/(["\\$`])/g, "\\$1")}"`;
 }
 
 /** The commands that have the request done, ready to copy: who decides, and the one a reader may choose.
@@ -188,7 +191,7 @@ if (import.meta.main) {
     const jevJson = jev ? { jev: { decision: jev.decision, confidence: jev.confidence, gate: jev.gate, escalate: jev.escalate, latency_ms: jev.call.latency_ms } } : {};
     process.stdout.write(JSON.stringify({ ...decision, shortlist: list, next_commands: nextCommands(brief, list).filter((line) => line.startsWith("  nrv ")).map((line) => line.trim().replace(/\s{2,}.*$/, "")), ...jevJson }, null, 2) + "\n");
   } else {
-    process.stdout.write((jev ? renderJev(jev) : jevNote) + renderShortlist(brief, list) + "\n");
+    process.stdout.write((jev ? renderJev(jev) : jevNote) + renderShortlist(brief, list, !Object.keys(registries.businesses?.businesses ?? {}).length && !Object.keys(registries.squads?.squads ?? {}).length) + "\n");
   }
   process.exit(EXIT.OK);
 }

@@ -25,7 +25,7 @@ import { join, basename } from "node:path";
 import { homedir } from "node:os";
 import { paths } from "../lib/bun-helpers.ts";
 import { resolveScope } from "../lib/scope.ts";
-import { filterNote, filterWords, matchesWords } from "../lib/list-filter.ts";
+import { emptyLibraryHint, filterNote, filterWords, matchesWords } from "../lib/list-filter.ts";
 
 // The same resolution every other clone path uses (index-clones, validate,
 // translate): DNA_LIBRARY, else NIRVANA_HOME/businesses/_library/dna, with the
@@ -324,7 +324,7 @@ if (format === "json") {
   }
   if (filtered.length === 0) {
     console.log(`No mind-clones found in ${ROOTS.map((r) => r.replace(HOME, "~") + "/").join(", ")}`);
-    console.log("Create one from prose through the harness, or install a pack from https://squads.sh");
+    console.error(emptyLibraryHint("mind-clones"));
     process.exit(0);
   }
   const byFolder = new Map<string, CloneInfo[]>();
