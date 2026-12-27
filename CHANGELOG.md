@@ -6,7 +6,7 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
-## 0.19.52 — unreleased
+## 0.19.52 — 2026-12-27
 
 A bot answers at the effort set for it, the measures of each version of a delivery are kept, each attempt at a brief can run on a model of its own, and the worker's final answer replaces the summary file.
 
