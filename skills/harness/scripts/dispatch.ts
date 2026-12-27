@@ -68,6 +68,8 @@ import { nestedOutputsBase, runFolderOf } from "../../_shared/lib/run-workspace.
 import { briefExcerpt } from "../../_shared/lib/brief-excerpt.ts";
 import { agenticRoute, emptyLibraryDecision, routerEffort, type AgenticRouteDecision } from "../lib/agentic-router.ts";
 import { closestWords } from "../../_shared/lib/closest.ts";
+import { keepRoute, keptRoute, routeKey, routeReuseFile } from "../lib/route-reuse.ts";
+import { resolveRoutingArtifactPaths } from "./build-routing-digest.ts";
 import { cardsRoute, withDoneWhen } from "../lib/cards-router.ts";
 import { GATE as JEV_GATE, jevRoute, type JevRouteResult } from "../lib/jev-router.ts";
 import { jevEnabled } from "../../_shared/lib/typesafe-client.ts";
@@ -1553,7 +1555,23 @@ if (briefTarget) {
   const routerRoot = resolveCascadeRoot(process.cwd());
   // The cards router's done states, from the call the plan was built on.
   let routedDone: string[] = [];
+  // The same request routed a moment ago (a scaffold, then the same dispatch with --exec) reuses that choice.
+  const reuseHours = Number(resolveSetting("routing.reuse_hours").value ?? 0);
+  const reuseFile = routeReuseFile(process.cwd());
+  const reuseKey = () => {
+    const p = resolveRoutingArtifactPaths();
+    return routeKey({ brief: brief ?? "", mode: routingMode, runtime: rt, rules: runtimeRules, registries: [p.businessesRegistry, p.squadsRegistry, p.mindClonesRegistry] });
+  };
   const routeOnce = async () => {
+    const key = reuseHours > 0 ? reuseKey() : "";
+    const kept = key ? keptRoute(reuseFile, key, reuseHours) : null;
+    if (kept) {
+      routedDone = kept.done;
+      const minutes = Math.max(1, Math.round((Date.now() - kept.at) / 60_000));
+      console.log(c("dim", `  the same request was routed ${minutes} min ago: that choice is reused, with no router call (routing.reuse_hours)`));
+      emit("x_route_reused", { project_id: projectId || null, age_min: minutes, kind: kept.decision.kind, business_slug: kept.decision.primary_business });
+      return { ...kept.decision, cost_usd: 0, duration_ms: 0 };
+    }
     let runtime = rt;
     // A runtime the user chose is pinned: the router waits for it rather than
     // spending another vendor's quota.
@@ -1577,6 +1595,7 @@ if (briefTarget) {
         runtimeRules,
       });
     routedDone = d.ok && "done" in d ? d.done : [];
+    if (key) keepRoute(reuseFile, key, d, routedDone, reuseHours);
     if (!d.ok) {
       // Transport failure. When the CAUSE is the runtime itself (retired tier,
       // spent quota) cool it down, so the retry above — and any agent-x dispatch
@@ -1636,7 +1655,7 @@ if (briefTarget) {
     console.log(c("dim", "  the library has no business and no squad yet: the generalist takes it, with no router call"));
   }
   // The router's call is the quiet part of --auto: say what is happening while it runs.
-  if (!jevDecision && !emptyLibrary) {
+  if (!jevDecision && !emptyLibrary && !(reuseHours > 0 && keptRoute(reuseFile, reuseKey(), reuseHours))) {
     const effort = routerEffort(brief).effort;
     console.log(c("dim", `  choosing who takes it: ${rt} reads the library${effort ? ` at ${effort} effort` : ""}, usually 20 to 40 s`));
   }
