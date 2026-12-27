@@ -127,6 +127,7 @@ import { inertStandardPublication, openStandardPublication } from "../lib/run-ke
 import { freezeExecutionSnapshot } from "../lib/runtime-snapshot.ts";
 import * as runBudget from "../lib/run-budget.ts";
 import { returnHandoffLines } from "../lib/return-handoff.ts";
+import { openingLines } from "../lib/opening-lines.ts";
 import { holdHostForRun } from "../lib/host-session.ts";
 import { keepScan, othersAtWork, recordRemoved, removedLine, removeNewDepFolders, scanDepFolders, takeScan } from "../lib/dep-leftovers.ts";
 import { measuresDirective } from "../lib/measures.ts";
@@ -1208,26 +1209,26 @@ if (wantExec && !scaffoldOnly) {
   });
 }
 
-// Say where the work will land before any of it does. Outside a project that
-// is the engine's store, and the line names the command that makes one.
-console.log(c("dim", DECLARED_PROJECT_ROOT
-  ? `  project: ${DECLARED_PROJECT_ROOT} · outputs under ${OUTPUTS_BASE}`
-  : `  no Nirvana project here (no .nirvana/project.yaml; \`nrv init\` makes one) · outputs under ${OUTPUTS_BASE}`));
-// And what the run will cost before it spends: the profile, the effort, how
-// many correction rounds the gate may run, and whether workers take
-// screenshots. A tester who believed they were on economy found out after a
-// run on balanced had spent five correction rounds.
+// Say where the work will land and what the run will cost before it spends:
+// the profile, the effort, how many correction rounds the gate may run, and
+// whether workers take screenshots. A tester who believed they were on economy
+// found out after a run on balanced had spent five correction rounds.
 {
-  const profile = String(resolveSetting("execution.profile").value || "none");
   // Set (the run, execution.effort, the economy profile), else the calling
   // session's own on its runtime, else the CLI's own configuration.
   const caller = detectCurrentHost();
-  const inherited = caller ? inheritedEffort(caller) : null;
-  const effort = String(resolveSetting("execution.effort").value || "")
-    || (inherited ? `${inherited} on ${caller}, the calling session's; the runtime's own elsewhere` : "the runtime's own");
-  const rounds = Number(resolveSetting("quality_gate.max_revisions").value);
-  const visual = resolveSetting("execution.visual_checks").value ? "on" : "off";
-  console.log(c("dim", `  profile: ${profile} · effort: ${effort} · gate corrections: ${rounds}${rounds > 0 ? ` (+${SERIOUS_EXTRA_ROUNDS} for serious findings)` : ""} · visual checks: ${visual}`));
+  const set = String(resolveSetting("execution.effort").value || "") || null;
+  const inherited = !set && caller ? inheritedEffort(caller) : null;
+  for (const line of openingLines({
+    project: DECLARED_PROJECT_ROOT,
+    outputs: OUTPUTS_BASE,
+    profile: String(resolveSetting("execution.profile").value || "none"),
+    effort: set ?? inherited,
+    inheritedFrom: inherited ? caller : null,
+    rounds: Number(resolveSetting("quality_gate.max_revisions").value),
+    extraRounds: SERIOUS_EXTRA_ROUNDS,
+    visualChecks: !!resolveSetting("execution.visual_checks").value,
+  }, process.stdout.isTTY ? "person" : "agent")) console.log(c("dim", line));
 }
 
 // Named `emit` so check-audit-parity's literal emit-call scan sees every
