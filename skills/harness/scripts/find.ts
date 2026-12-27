@@ -72,7 +72,24 @@ export function renderShortlist(brief: string, s: Shortlist): string {
   }
   out.push("", "A ranking by words, not a decision: read the finalists (`nrv cards squad <slug>`, the business's business.yaml), then decide.",
     "Nothing fits? `nrv list-businesses` shows the whole library.");
+  out.push("", ...nextCommands(brief, s));
   return out.join("\n");
+}
+
+/** The request quoted for a POSIX shell: inside double quotes, with what the shell would expand escaped. */
+function shellQuoted(text: string): string {
+  return `"${text.replace(/(["\\$`])/g, "\\$1")}"`;
+}
+
+/** The commands that have the request done, ready to copy: who decides, and the one a reader may choose.
+ *  With nothing matched (an empty library above all), the generalist, which needs no library. */
+export function nextCommands(brief: string, s: Shortlist): string[] {
+  const request = shellQuoted(brief);
+  if (!s.named && !s.businesses.length && !s.squads.length) {
+    return ["Nothing in the library matched. The generalist does the work with no library:", `  nrv dispatch --agent-x ${request} --exec`];
+  }
+  const chosen = s.named ? `--${s.named.kind}=${s.named.slug}` : s.businesses[0] ? `--business=${s.businesses[0].slug}` : `--squad=${s.squads[0]!.slug}${s.squads[0]!.capability ? `:${s.squads[0]!.capability}` : ""}`;
+  return ["To have it done:", `  nrv dispatch --auto ${request} --exec      Nirvana chooses who`, `  nrv dispatch ${chosen} ${request} --exec      the one you chose`];
 }
 
 /** The Jev's suggestion, as the lines printed above the shortlist. */

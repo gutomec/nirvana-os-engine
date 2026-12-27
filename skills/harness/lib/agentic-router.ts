@@ -421,6 +421,24 @@ export const addCost = (a: number | null, b: number | null | undefined): number 
   typeof b === "number" ? (a ?? 0) + b : a;
 
 /** Run the router. Writes one `agentic_route_decision` audit event. */
+/** A request long enough, or in enough parts, that the router's automatic effort goes up a level. */
+const LONG_REQUEST_CHARS = 1500;
+const MANY_PARTS = 4;
+
+/** The router call's effort (routing.effort). Choosing who takes a request is a decision, and the
+ *  session's effort made it two to three times slower for the same answer. `auto` (the default) is
+ *  low for a short request and medium for a long one or one in several parts, read from the text,
+ *  with no call; no runtime has an automatic effort of its own to hand this to. Claude models still
+ *  think adaptively under the level, which is a ceiling. `inherit` leaves the effort out, so the call
+ *  takes the session's effort as the work does. */
+export function routerEffort(brief = ""): { effort?: string } {
+  const value = String(resolveSetting("routing.effort").value ?? "auto");
+  if (value === "inherit") return {};
+  if (value !== "auto") return { effort: value };
+  const parts = brief.split("\n").filter((line) => /^\s*(?:[-*•]|\d+[.)])\s+\S/.test(line)).length;
+  return { effort: brief.length > LONG_REQUEST_CHARS || parts >= MANY_PARTS ? "medium" : "low" };
+}
+
 export async function agenticRoute(args: AgenticRouteArgs): Promise<AgenticRouteDecision> {
   const routerPaths: RouterPaths = { ...defaultRouterPaths(), ...(args.paths || {}) };
 
@@ -464,6 +482,7 @@ export async function agenticRoute(args: AgenticRouteArgs): Promise<AgenticRoute
     permissionMode: "acceptEdits",
     maxBudgetUsd: args.maxBudgetUsd,
     timeoutMs: args.timeoutMs ?? resolveSetting("routing.timeout_ms").value,
+    ...routerEffort(args.brief),
     // A decision step answers with a verdict and opens nothing: the router has
     // Bash, so the stamp is what keeps it from dispatching, not its prompt.
     dispatchRole: "planner",
@@ -534,6 +553,7 @@ export async function agenticRoute(args: AgenticRouteArgs): Promise<AgenticRoute
       noTools: true,
       maxBudgetUsd: args.maxBudgetUsd,
       timeoutMs: 2 * 60 * 1000,
+      ...routerEffort(args.brief),
       dispatchRole: "planner",
     });
     costUsd = addCost(costUsd, retry.costUsd);

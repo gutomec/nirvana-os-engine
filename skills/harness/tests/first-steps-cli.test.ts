@@ -1,0 +1,138 @@
+// What a person new to `nrv` meets first: `nrv` alone, a mistyped command, a list
+// narrowed by words, an empty library, and the commands `nrv find` hands over.
+import { describe, expect, test, afterAll } from "bun:test";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { spawnSync } from "node:child_process";
+import { spawnBudgetMs } from "./helpers/test-budgets.ts";
+import { renderStart, suggestCommands } from "../lib/commands.ts";
+import { filterWords, matchesWords, emptyLibraryHint } from "../../_shared/lib/list-filter.ts";
+import { nextCommands } from "../scripts/find.ts";
+import { routerEffort } from "../lib/agentic-router.ts";
+
+const NRV = path.join(import.meta.dir, "..", "..", "..", "bin", "nrv");
+const SKILLS = path.join(import.meta.dir, "..", "..");
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-first-steps-"));
+afterAll(() => fs.rmSync(TMP, { recursive: true, force: true }));
+
+/** nrv against this checkout, with an empty library of its own. */
+function nrv(args: string[], extra: Record<string, string> = {}) {
+  return spawnSync("bash", [NRV, ...args], {
+    encoding: "utf8",
+    env: {
+      ...process.env, NIRVANA_SKILLS_DIR: SKILLS, NIRVANA_NO_UPDATE_CHECK: "1", NO_COLOR: "1",
+      NIRVANA_HOME: TMP, SQUADS_DIR: path.join(TMP, "squads"), BUSINESSES_DIR: path.join(TMP, "businesses"),
+      DNA_LIBRARY: path.join(TMP, "dna"), ...extra,
+    },
+  });
+}
+
+describe("nrv alone and a mistyped command", () => {
+  test("nrv alone prints the short start, and nrv help still prints every command", () => {
+    const alone = nrv([]);
+    expect(alone.status).toBe(0);
+    expect(alone.stdout).toContain("START HERE");
+    expect(alone.stdout).toContain("nrv help");
+    expect(alone.stdout).not.toContain("INSTALL & LIFECYCLE");
+    const help = nrv(["help"]);
+    expect(help.status).toBe(0);
+    expect(help.stdout).toContain("USAGE");
+    expect(help.stdout).not.toContain("START HERE");
+  }, spawnBudgetMs(2));
+
+  test("a mistyped command names the one it most likely meant, and still exits 2", () => {
+    const r = nrv(["lst-squads"]);
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("unknown subcommand 'lst-squads'");
+    expect(r.stderr).toContain("did you mean: nrv list-squads");
+  }, spawnBudgetMs(1));
+
+  test("a word near nothing gets no guess", () => {
+    const r = nrv(["zzzzqq"]);
+    expect(r.status).toBe(2);
+    expect(r.stderr).not.toContain("did you mean");
+  }, spawnBudgetMs(1));
+
+  test("suggestions: swapped letters, a missing letter, a prefix; never a flag or a dev command", () => {
+    expect(suggestCommands("dispach")[0]).toBe("dispatch");
+    expect(suggestCommands("doctr")[0]).toBe("doctor");
+    expect(suggestCommands("lsit-clones")[0]).toBe("list-clones");
+    expect(suggestCommands("--hepl")).toEqual([]);
+    expect(suggestCommands("")).toEqual([]);
+    expect(suggestCommands("baselin")).not.toContain("baseline");
+  });
+
+  test("the short start names only real commands", () => {
+    const named = [...renderStart().matchAll(/nrv ([a-z-]+)/g)].map((m) => m[1]!);
+    for (const name of named) if (name !== "help") expect(suggestCommands(name)[0]).toBe(name);
+  });
+});
+
+describe("lists narrowed by words", () => {
+  test("every word must be there, in any case and with or without accents", () => {
+    const words = filterWords(["Vídeo", "edit"]);
+    expect(words).toEqual(["video", "edit"]);
+    expect(matchesWords(words, "video-forge", "Edits a VIDEO")).toBe(true);
+    expect(matchesWords(words, "video-forge", "Shoots a vídeo")).toBe(false);
+    expect(matchesWords([], "anything")).toBe(true);
+  });
+
+  test("an empty library says what to do next on stderr, and stdout keeps the total", () => {
+    for (const [cmd, kind] of [["list-squads", "squads"], ["list-businesses", "businesses"]] as const) {
+      const r = nrv([cmd]);
+      expect(r.status).toBe(0);
+      expect(r.stdout).toContain(`total: 0 ${kind}`);
+      expect(r.stdout).not.toContain("Ways forward");
+      expect(r.stderr).toContain(`Your library has no ${kind} yet`);
+      expect(r.stderr).toContain("nrv dispatch --agent-x");
+    }
+    expect(emptyLibraryHint("mind-clones")).toContain("mind-clone of <author>");
+  }, spawnBudgetMs(3));
+
+  test("a filter that matches nothing says so, without the empty-library advice", () => {
+    const r = nrv(["list-squads", "nothing-here"]);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain("total: 0 squads");
+    expect(r.stdout).toContain("only the squads with: nothing-here");
+    expect(r.stderr).not.toContain("Your library has no");
+  }, spawnBudgetMs(1));
+});
+
+describe("nrv find hands over the commands", () => {
+  const empty = { named: null, businesses: [], squads: [] };
+  test("nothing matched: the generalist, with the request quoted for the shell", () => {
+    const lines = nextCommands('a "poem" for $5', empty as any).join("\n");
+    expect(lines).toContain('nrv dispatch --agent-x "a \\"poem\\" for \\$5" --exec');
+  });
+
+  test("a match: --auto first, then the best business, or the named target", () => {
+    const s = { named: null, businesses: [{ slug: "studio-a", card: "", coverage: "2/3" }], squads: [] };
+    const lines = nextCommands("a landing page", s as any);
+    expect(lines[1]).toContain('nrv dispatch --auto "a landing page" --exec');
+    expect(lines[2]).toContain('nrv dispatch --business=studio-a "a landing page" --exec');
+    const named = nextCommands("x", { ...s, named: { kind: "squad", slug: "copy-squad" } } as any);
+    expect(named[2]).toContain("--squad=copy-squad");
+    const squadOnly = nextCommands("x", { named: null, businesses: [], squads: [{ slug: "sq", capability: "write", card: "", coverage: "1/1" }] } as any);
+    expect(squadOnly[2]).toContain("--squad=sq:write");
+  });
+});
+
+describe("the router's effort", () => {
+  const was = process.env.NIRVANA_ROUTING_EFFORT;
+  afterAll(() => { if (was === undefined) delete process.env.NIRVANA_ROUTING_EFFORT; else process.env.NIRVANA_ROUTING_EFFORT = was; });
+
+  test("auto: low for a short request, medium for a long one or one in several parts", () => {
+    process.env.NIRVANA_ROUTING_EFFORT = "auto";
+    expect(routerEffort("Write a two-line poem about the sea.")).toEqual({ effort: "low" });
+    expect(routerEffort("x".repeat(1600))).toEqual({ effort: "medium" });
+    expect(routerEffort("Launch:\n- a site\n- a video\n- three posts\n- an email")).toEqual({ effort: "medium" });
+  });
+
+  test("a level set is passed as is; inherit passes none, so the session's applies", () => {
+    process.env.NIRVANA_ROUTING_EFFORT = "high";
+    expect(routerEffort("short")).toEqual({ effort: "high" });
+    process.env.NIRVANA_ROUTING_EFFORT = "inherit";
+    expect(routerEffort("short")).toEqual({});
+  });
+});

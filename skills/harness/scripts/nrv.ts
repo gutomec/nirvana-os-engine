@@ -11,7 +11,7 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { renderHelp } from "../lib/commands.ts";
+import { renderHelp, renderStart, suggestCommands } from "../lib/commands.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { existsSync, readFileSync } from "node:fs";
@@ -29,7 +29,7 @@ function runScript(script: string, args: string[]): never {
 }
 
 const argv = process.argv.slice(2);
-const cmd = argv[0] ?? "help";
+const cmd = argv[0] ?? "";
 const rest = argv.slice(1);
 
 switch (cmd) {
@@ -180,18 +180,21 @@ switch (cmd) {
   case "validate-starter": case "starter-validate": runScript(join(process.env.NIRVANA_PACKS_DIR ?? join(HOME, "nirvana-packs"), "scripts", "validate-starter.ts"), rest);
   case "license": case "verify-license": case "whoami": runScript(join(S, "license.ts"), rest);
   case "help": case "-h": case "--help": case "":
-    printHelp();
+    printHelp(cmd === "");
     process.exit(0);
-  default:
-    console.error(`nrv: unknown subcommand '${cmd}'\n     run 'nrv help' to list available commands`);
+  default: {
+    const meant = suggestCommands(cmd);
+    console.error(`nrv: unknown subcommand '${cmd}'${meant.length ? `\n     did you mean: ${meant.map((name) => `nrv ${name}`).join(", ")}` : ""}\n     run 'nrv help' to list available commands`);
     process.exit(2);
+  }
 }
 
-function printHelp(): void {
+/** The help; `nrv` alone is a person starting out, who gets the few commands to begin with. */
+function printHelp(start = false): void {
   const octo = join(SKILLS, "harness", "assets", "octo.ansi");
   if (process.stdout.isTTY && !process.env.NO_COLOR && existsSync(octo)) {
     process.stdout.write("\n" + readFileSync(octo, "utf8"));
     process.stdout.write("  \x1b[1;38;2;230;57;53mNirvana-OS\x1b[0m  \x1b[2m·  command a universe of companies\x1b[0m\n\n");
   }
-  console.log(renderHelp());
+  console.log(start ? renderStart() : renderHelp());
 }

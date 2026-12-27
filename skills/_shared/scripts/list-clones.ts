@@ -25,6 +25,7 @@ import { join, basename } from "node:path";
 import { homedir } from "node:os";
 import { paths } from "../lib/bun-helpers.ts";
 import { resolveScope } from "../lib/scope.ts";
+import { filterNote, filterWords, matchesWords } from "../lib/list-filter.ts";
 
 // The same resolution every other clone path uses (index-clones, validate,
 // translate): DNA_LIBRARY, else NIRVANA_HOME/businesses/_library/dna, with the
@@ -43,6 +44,8 @@ const format = args.find((a) => a.startsWith("--format="))?.split("=")[1] ?? "co
 const filterCategory = args.find((a) => a.startsWith("--category="))?.split("=")[1];
 const canonicalOnly = args.includes("--canonical-only");
 const dupesOnly = args.includes("--duplicates");
+// `nrv list-clones copywriting`: only the mind-clones whose name, category or tags have every word.
+const words = filterWords(args.filter((a) => !a.startsWith("-")));
 
 type FormatType = "canonical" | "canonical-in-category" | "simplified-legacy";
 
@@ -261,7 +264,8 @@ function findDuplicates(clones: CloneInfo[]): Map<string, CloneInfo[]> {
 }
 
 const all = listClones();
-let filtered = filterCategory ? all.filter((c) => c.category === filterCategory) : all;
+let filtered = (filterCategory ? all.filter((c) => c.category === filterCategory) : all)
+  .filter((c) => matchesWords(words, c.slug, c.display_name, c.category, c.tags.join(" ")));
 
 if (dupesOnly) {
   const dupes = findDuplicates(filtered);
@@ -298,6 +302,10 @@ if (format === "json") {
   }
 } else {
   // compact (default), grouped by parent_dir
+  if (filtered.length === 0 && words.length) {
+    console.log(`No mind-clones with: ${words.join(" ")} (without the words, all of them)`);
+    process.exit(0);
+  }
   if (filtered.length === 0) {
     console.log(`No mind-clones found in ${ROOTS.map((r) => r.replace(HOME, "~") + "/").join(", ")}`);
     console.log("Create one from prose through the harness, or install a pack from https://squads.sh");
@@ -324,6 +332,7 @@ if (format === "json") {
   for (const c of filtered) byFormat.set(c.format, (byFormat.get(c.format) ?? 0) + 1);
   const summary = [...byFormat.entries()].map(([k, v]) => `${k}=${v}`).join(", ");
   console.log(`  total: ${filtered.length} mind-clones (${summary})${filterCategory ? ` [category=${filterCategory}]` : ""}`);
+  if (words.length) console.log(filterNote(words, "mind-clones"));
 
   const dupes = findDuplicates(filtered);
   if (dupes.size > 0) {

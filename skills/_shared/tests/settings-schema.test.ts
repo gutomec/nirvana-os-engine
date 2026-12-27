@@ -63,6 +63,7 @@ describe("the table", () => {
       "routing.mode": "NIRVANA_ROUTING_MODE",
       "routing.dense": "NIRVANA_ROUTER_DENSE",
       "routing.on_router_failure": null,
+      "routing.effort": "NIRVANA_ROUTING_EFFORT",
       "supervisor.progress_ping_sec": "NIRVANA_PROGRESS_PING_SEC",
       "supervisor.stall_threshold_ms": "NIRVANA_STALL_THRESHOLD_MS",
       "execution.stall_timeout_min": "NIRVANA_STALL_TIMEOUT_MIN",

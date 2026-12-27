@@ -1447,6 +1447,8 @@ try {
 }
 
 // OUTPUT
+/** How many of the lines to fix the closing block repeats. */
+const FIX_FIRST_SHOWN = 6;
 const passCount = checks.filter(c => c.status === "PASS").length;
 const warnCount = checks.filter(c => c.status === "WARN").length;
 const failCount = checks.filter(c => c.status === "FAIL").length;
@@ -1480,6 +1482,17 @@ for (const ck of checks) {
 }
 
 console.log("");
+// The report runs past a hundred lines, and the few that need a hand were lost in it: they come
+// again here, failures first, right above the verdict, each with what to do.
+const toFix = [...checks.filter((ck) => ck.status === "FAIL"), ...checks.filter((ck) => ck.status === "WARN")];
+if (toFix.length) {
+  console.log(c("bold", "  FIX FIRST"));
+  for (const ck of toFix.slice(0, FIX_FIRST_SHOWN)) {
+    console.log(`    ${ck.status === "FAIL" ? c("red", "✗") : c("yellow", "⚠")} ${c("bold", ck.name)}  ${ck.note}`);
+  }
+  if (toFix.length > FIX_FIRST_SHOWN) console.log(c("dim", `    and ${toFix.length - FIX_FIRST_SHOWN} more above`));
+  console.log("");
+}
 if (failCount > 0) {
   console.log(c("red", `  ✗ ${failCount} critical failure(s). Fix before dispatching anything.`));
   process.exit(2);
