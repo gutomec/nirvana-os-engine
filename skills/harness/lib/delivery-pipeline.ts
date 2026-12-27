@@ -989,7 +989,22 @@ export interface DeliveryStatus {
   measures?: CheckedMeasure[];
   /** The entries of `_MEASURES.json` that are not measures, and why. */
   measures_invalid?: InvalidMeasure[];
+  /**
+   * What each end of the run and of its revisions measured, oldest first: a revision writes over `measures`, so
+   * the factor of each version is kept here for a host app to compare. Carried over by every write of the status.
+   */
+  measures_history?: MeasuresAtEnd[];
 }
+
+export interface MeasuresAtEnd {
+  at: string;
+  /** True for the end of a revision, false for the run's own delivery. */
+  revision: boolean;
+  measures: CheckedMeasure[];
+}
+
+/** The ends a status keeps: the newest, when a run is revised over and over. */
+export const MEASURES_HISTORY_MAX = 50;
 
 /** A revision's `changed_files`, for every `_STATUS.json` written on its behalf. */
 function revisionFields(args: Pick<DeliveryArgs, "changedFiles" | "partOf">): Pick<DeliveryStatus, "changed_files" | "part_of"> {
@@ -1070,8 +1085,21 @@ function briefFileOf(projectDir: string): string | null {
 export function writeDeliveryStatus(outputsRoot: string, status: DeliveryStatus): void {
   try {
     fs.mkdirSync(outputsRoot, { recursive: true });
-    fs.writeFileSync(path.join(outputsRoot, STATUS_FILE), JSON.stringify(status, null, 2) + "\n", "utf8");
+    const file = path.join(outputsRoot, STATUS_FILE);
+    // The measures of the earlier ends stay: this end's, when it measured, goes after them.
+    const history = [...earlierMeasures(file), ...(status.measures ? [{ at: new Date().toISOString(), revision: Array.isArray(status.changed_files), measures: status.measures }] : [])].slice(-MEASURES_HISTORY_MAX);
+    fs.writeFileSync(file, JSON.stringify({ ...status, ...(history.length ? { measures_history: history } : {}) }, null, 2) + "\n", "utf8");
   } catch { /* an unwritable outputs root: the returned result carries the same fields */ }
+}
+
+/** The measures history of the status already on disk; none when there is no status or it does not read. */
+function earlierMeasures(file: string): MeasuresAtEnd[] {
+  try {
+    const kept = (JSON.parse(fs.readFileSync(file, "utf8")) as DeliveryStatus).measures_history;
+    return Array.isArray(kept) ? kept.filter(end => end && typeof end.at === "string" && Array.isArray(end.measures)) : [];
+  } catch {
+    return [];
+  }
 }
 
 const SKILLS_DEFAULT = (() => {

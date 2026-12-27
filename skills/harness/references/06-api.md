@@ -177,7 +177,9 @@ A run whose worker wrote `_MEASURES.json` (`{"measures":[{name, unit, better: "l
 also carries `measures[]`, each entry checked and with its `factor` (before/after when lower is
 better, after/before when higher is; truncated to one decimal from 10, two below), and
 `measures_invalid[]` (`{ index, reason }`) for the entries that are not measures; `_SUMMARY.md` gets a
-"Measures (checked by the engine)" section, written again at the end of each revision.
+"Measures (checked by the engine)" section, written again at the end of each revision. A revision writes over
+`measures`, so `measures_history[]` (`{ at, revision, measures }`, oldest first, the newest 50) keeps what the
+run's delivery and each revision measured, for a host app to compare the factor of each version.
 
 ## Jobs — the polling floor
 

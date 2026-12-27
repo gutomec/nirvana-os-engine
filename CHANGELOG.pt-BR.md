@@ -8,9 +8,10 @@ do engine que os instaladores de uma linha e os setups de pack consomem.
 
 ## 0.19.52 — não lançada
 
-Um bot responde no esforço definido para ele.
+Um bot responde no esforço definido para ele, e as medidas de cada versão de uma entrega ficam guardadas.
 
 - **O esforço de um bot.** `nrv bot create --effort <nível>` e `nrv bot edit --effort <nível>` (ou `effort` em `NIRVANA_BOT_SPEC` e `NIRVANA_BOT_CHANGES`) definem o esforço com que um bot responde, como o runtime dele aceita: de `low` a `max` no claude-code, de `low` a `xhigh` no codex. Cada chamada passa o esforço ao runtime (`claude --effort`, o `model_reasoning_effort` do codex), e o evento `agent.started` da chamada diz qual foi. `--no-effort` volta ao do próprio runtime. Um esforço que o runtime não aceita é recusado com os que ele aceita, e um bot movido para um runtime assim volta ao esforço desse runtime. `nrv bot show` e `--json` mostram o esforço.
+- **As medidas de cada versão.** Uma revisão escreve por cima de `measures` no `_STATUS.json` do trabalho, então a entrega do trabalho e cada revisão que mediu algo agora também entram em `measures_history` (`at`, `revision`, `measures`), da mais antiga para a mais nova, guardadas as 50 mais novas. Toda escrita do status o leva adiante, então uma revisão que não mudou nada, falhou ou esperou uma cota o mantém como estava. Um app que hospeda o Nirvana desenha a partir dele o fator que cada versão alcançou.
 
 ## 0.19.51 — 2026-12-26
 
