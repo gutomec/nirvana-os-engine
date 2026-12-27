@@ -6,7 +6,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { spawnSync } from "node:child_process";
 import { spawnBudgetMs } from "./helpers/test-budgets.ts";
-import { renderStart, suggestCommands } from "../lib/commands.ts";
+import { libraryLine, renderStart, suggestCommands } from "../lib/commands.ts";
 import { filterNote, filterWords, matchesWords, emptyLibraryHint } from "../../_shared/lib/list-filter.ts";
 import { closestWords } from "../../_shared/lib/closest.ts";
 import { requireSpec } from "../../_shared/lib/settings.ts";
@@ -120,6 +120,15 @@ describe("nrv find hands over the commands", () => {
     expect(named[2]).toContain("--squad=copy-squad");
     const squadOnly = nextCommands("x", { named: null, businesses: [], squads: [{ slug: "sq", capability: "write", card: "", coverage: "1/1" }] } as any);
     expect(squadOnly[2]).toContain("--squad=sq:write");
+  });
+});
+
+describe("the short start says what the library holds", () => {
+  test("with entries: the three counts; empty: that the work still runs on the generalist", () => {
+    expect(libraryLine({ businesses: 2, squads: 5, mindClones: 0 })).toBe("Your library: 2 businesses · 5 squads · 0 mind-clones");
+    expect(libraryLine({ businesses: 0, squads: 0, mindClones: 0 })).toContain("work still runs, on the generalist");
+    expect(renderStart({ businesses: 1, squads: 1, mindClones: 1 }).split("\n")[1]).toBe("Your library: 1 business · 1 squad · 1 mind-clone");
+    expect(renderStart().split("\n")[1]).toBe("");
   });
 });
 

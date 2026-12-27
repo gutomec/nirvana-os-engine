@@ -11,7 +11,7 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { renderHelp, renderStart, suggestCommands } from "../lib/commands.ts";
+import { renderHelp, suggestCommands } from "../lib/commands.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { existsSync, readFileSync } from "node:fs";
@@ -196,5 +196,7 @@ function printHelp(start = false): void {
     process.stdout.write("\n" + readFileSync(octo, "utf8"));
     process.stdout.write("  \x1b[1;38;2;230;57;53mNirvana-OS\x1b[0m  \x1b[2m·  command a universe of companies\x1b[0m\n\n");
   }
-  console.log(start ? renderStart() : renderHelp());
+  // The short start reads the library's size: help.ts prints it, as bin/nrv has it do.
+  if (start) runScript(join(H, "help.ts"), ["--start"]);
+  console.log(renderHelp());
 }

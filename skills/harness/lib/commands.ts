@@ -167,9 +167,20 @@ export const COMMANDS: Command[] = [
 ];
 
 /** What `nrv` alone prints: the few commands a person starts with, and where the rest are. */
-export function renderStart(): string {
+export interface LibraryCounts { businesses: number; squads: number; mindClones: number }
+
+/** The line under the title: what the library holds, or that it is empty and the work still runs. */
+export function libraryLine(counts: LibraryCounts): string {
+  if (!counts.businesses && !counts.squads && !counts.mindClones)
+    return "Your library is empty: work still runs, on the generalist (agent-x); packs from squads.sh fill it.";
+  const of = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  return `Your library: ${of(counts.businesses, "business", "businesses")} · ${of(counts.squads, "squad", "squads")} · ${of(counts.mindClones, "mind-clone", "mind-clones")}`;
+}
+
+export function renderStart(counts?: LibraryCounts | null): string {
   return [
     "nrv — Nirvana-OS",
+    ...(counts ? [libraryLine(counts)] : []),
     "",
     "START HERE",
     "  nrv doctor                     Check that everything is set up",
