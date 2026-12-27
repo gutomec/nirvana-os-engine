@@ -530,31 +530,6 @@ function installDependencies(repoRoot: string, dry: boolean): { ok: boolean; not
   pruneInside(skillsDir, "repo");
   pruneInside(SKILLS_DIR, "deployment");  // shared skills tree (~/.nirvana/skills)
 
-  // 3) pip install Python deps (pydantic v2 + pyyaml) — ONLY if Python is
-  //    present. The canonical validators run on Bun (validators.ts); the Python
-  //    validators are an optional legacy mirror. A Bun-only machine skips this.
-  const reqs = path.join(repoRoot, "requirements.txt");
-  if (fs.existsSync(reqs)) {
-    const haveP = spawnSync("python3", ["-c", "import pydantic,sys; sys.exit(0 if pydantic.VERSION.startswith('2') else 1)"], { windowsHide: true, encoding: "utf8" });
-    const pythonPresent = !haveP.error && haveP.status !== null;
-    if (haveP.status === 0) {
-      notes.push("pydantic v2 already present (skip)");
-    } else if (!pythonPresent) {
-      notes.push("python3 not installed — skipping pip (validators run on Bun)");
-    } else if (dry) {
-      notes.push("would run: pip install -r requirements.txt");
-    } else {
-      let p = spawnSync("pip3", ["install", "-q", "-r", reqs], { windowsHide: true, cwd: repoRoot, encoding: "utf8" });
-      if (p.status !== 0) {
-        // PEP 668 externally-managed env (Ubuntu 24.04 etc)
-        p = spawnSync("pip3", ["install", "-q", "--break-system-packages", "--ignore-installed", "-r", reqs], { windowsHide: true, cwd: repoRoot, encoding: "utf8" });
-      }
-      notes.push(p.status === 0 ? "pip install ok" : `pip install FAILED: ${(p.stderr || "").slice(0, 200)}`);
-    }
-  } else {
-    notes.push("no requirements.txt — skipping pip");
-  }
-
   const ok = !notes.some(n => n.includes("FAILED"));
   return { ok, notes };
 }
@@ -735,7 +710,7 @@ inline, with no dispatch, no quality gate and no audit trail.
     process.exit(EXIT.FAILURES);
   }
 
-  // Runtime dependencies (npm + pip). Resolve the repo root from this script's
+  // Runtime dependencies (npm). Resolve the repo root from this script's
   // location: <repo>/skills/_shared/scripts/install.ts → up 3 levels. Falls
   // back to ~/.claude (deployment) if no package.json there (then deps come
   // from the source repo install). Skipped on uninstall.
@@ -751,7 +726,8 @@ inline, with no dispatch, no quality gate and no audit trail.
       const guess = path.join(os.homedir(), "nirvana-os");
       if (fs.existsSync(path.join(guess, "package.json"))) repoRoot = guess;
     }
-    const dep = installDependencies(repoRoot, !!flags.dry);
+    // A check only looks: it installs nothing.
+    const dep = installDependencies(repoRoot, dryRun || check);
     for (const n of dep.notes) console.log(`  ${n.includes("FAILED") ? "✗" : "✓"} ${n}`);
     if (!dep.ok) console.log("  ⚠ some deps failed — registry/validators may not work until fixed");
   }
