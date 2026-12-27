@@ -223,7 +223,7 @@ describe("dispatch evaluator adapter", () => {
       requirements, gauntletIds: ["brief-conformance"] });
     // The adapter's files sit beside the outputs root, never inside it: only what the executor wrote is under --outputs-root.
     expect(fs.readdirSync(evaluationDir).sort()).toEqual([EVALUATION_BRIEF_FILE, EVALUATION_REQUEST_FILE, EVALUATION_OUTPUTS_DIR].sort());
-    expect(fs.readdirSync(outputsRoot).sort()).toEqual(["_SUMMARY.md", "dispatch-capture.json", SCORECARD_FILE]);
+    expect(fs.readdirSync(outputsRoot).sort()).toEqual(["_STATUS.json", "dispatch-capture.json", SCORECARD_FILE].sort());
     expect(captured.brief).toContain(`\`${SCORECARD_FILE}\`, in your output_path (absolute path: \`${path.join(outputsRoot, SCORECARD_FILE)}\`)`);
     expect(captured.brief).toContain("You have a shell available to OBSERVE the candidate");
     expect(fs.readdirSync(setup.candidateRoot)).toEqual(["report.md"]);

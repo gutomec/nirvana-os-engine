@@ -6,7 +6,7 @@
 // child is swept and salvaged exactly like a CLI run).
 //
 // The envelope wraps what the engine already produces — exit codes map 1:1
-// to delivery states, `_SUMMARY.md` and `_QA-RESERVATIONS.md` become fields.
+// to delivery states, the worker's account and `_QA-RESERVATIONS.md` become fields.
 
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -17,6 +17,7 @@ import type { SessionRecord } from "./sessions.ts";
 import { listArtifacts } from "./artifacts.ts";
 import { childEnvFor } from "../../../_shared/lib/child-env.ts";
 import { defaultDotenvFiles, knownSecrets, redactText } from "../../../_shared/lib/secret-scan.ts";
+import { accountIn } from "../worker-account.ts";
 
 /** The secrets a response from this server must never carry: credential-like
  *  variables of the server and the dotenv files of the session and the home. */
@@ -76,7 +77,7 @@ export interface RunEnvelope {
   finished_at: string | null;
   exit_code: number | null;
   artifacts: { path: string; bytes: number; content_type: string }[];
-  /** Contents of outputs/_SUMMARY.md when the target wrote one. */
+  /** The worker's account of the work (`summary` in its `_STATUS.json`), when it gave one. */
   summary: string | null;
   /** Contents of _QA-RESERVATIONS.md — honesty as a field, not a footnote. */
   reservations: string | null;
@@ -371,8 +372,7 @@ export function envelope(memo: RunMemo): RunEnvelope {
     runtime_errored: runtimeErrored(memo.outputs_root),
     archive_url: archiveUrl(memo.trace_id),
     artifacts,
-    summary: redactForClient(readIf(path.join(memo.outputs_root, "_SUMMARY.md"))
-      ?? readIf(path.join(memo.outputs_root, "outputs", "_SUMMARY.md")), memo.session.dir).text,
+    summary: redactForClient(accountIn(memo.outputs_root) ?? accountIn(path.join(memo.outputs_root, "outputs")), memo.session.dir).text,
     reservations: redactForClient(readIf(path.join(memo.outputs_root, "_QA-RESERVATIONS.md")), memo.session.dir).text,
     error: memo.error,
   };

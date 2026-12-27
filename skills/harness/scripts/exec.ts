@@ -262,7 +262,7 @@ function takeCall(): RuntimeCall {
   // same error, so it is not opened and not counted.
   const root = resolveProjectRoot({ cwd: workFolder || process.cwd() }) ?? process.cwd();
   const paused = isInCooldown(root, runtime) ? getCooldown(root, runtime) : null;
-  if (paused) refuseCall(`${runtime} has no usage left until ${paused.until_iso} (${paused.reason}). Do not call it before that: deliver the rest and list in _SUMMARY.md which pieces are missing and why`, CALL_REFUSED_EXIT);
+  if (paused) refuseCall(`${runtime} has no usage left until ${paused.until_iso} (${paused.reason}). Do not call it before that: deliver the rest and list in your account of the work which pieces are missing and why`, CALL_REFUSED_EXIT);
   const r = reserveCall(callsDb!, {
     folder: workFolder, runtime, piece, request: prompt, session: session ?? null, worker: process.env[WORKER_ENV] ?? null, pid: process.pid,
   });
@@ -411,7 +411,7 @@ const closed = call ? workOf(callsDb!, call.folder)?.closed[runtime] : undefined
 if (!r.ok) {
   console.error(c("red", `✗ ${runtime} failed: ${r.error || r.stderr || `exit ${r.exitCode}`}`));
   if (call) console.error(c("yellow", closed
-    ? `▪ ${runtime} has no usage left for this work (${closed}). Do not call it again: deliver the rest and list in _SUMMARY.md which pieces are missing and why.`
+    ? `▪ ${runtime} has no usage left for this work (${closed}). Do not call it again: deliver the rest and list in your account of the work which pieces are missing and why.`
     : `▪ this call counted: ${left} left for this work.`));
   process.exit(EXIT.FAILURES);
 }

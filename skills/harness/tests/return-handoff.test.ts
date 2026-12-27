@@ -21,19 +21,24 @@ function write(root: string, rel: string, text = "x"): string {
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
 
 describe("returnHandoffLines", () => {
-  test("lists only the deliverables, by absolute path, then the summary and the report", () => {
+  test("lists only the deliverables, by absolute path, then the worker's account whole, the measures and the report", () => {
     const root = outputsRoot();
     const page = write(root, "site/index.html");
-    const summary = write(root, "_SUMMARY.md", "# done");
     write(root, "_work/PROGRESS.md");
-    write(root, "_STATUS.json", "{}");
+    write(root, "_STATUS.json", JSON.stringify({ state: "delivered", summary: "# done\n\nThe site is in site/index.html." }));
+    write(root, "_MEASURES.json", JSON.stringify({ measures: [{ name: "load", unit: "s", better: "lower", method: "timer", before: 4, after: 1, gain_from: "work" }] }));
 
     const lines = returnHandoffLines(root, "delivered", "20261113-site");
     expect(lines[0]).toBe("  Delivered files (1):");
     expect(lines[1]).toBe(`    ${page}`);
     expect(path.isAbsolute(lines[1].trim())).toBe(true);
-    expect(lines).toContain(`  Summary:      ${summary}`);
-    expect(lines.filter((line) => line.includes("_work") || line.includes("_STATUS.json"))).toEqual([]);
+    // The account is printed here: whoever reports opens no file for it.
+    expect(lines).toContain("  Account of the work (the worker's final answer):");
+    expect(lines).toContain("    # done");
+    expect(lines).toContain("    The site is in site/index.html.");
+    expect(lines).toContain("  Measures, checked by the engine:");
+    expect(lines.some((line) => line.startsWith("    - load: 4 s → 1 s, 4.00x better"))).toBe(true);
+    expect(lines.filter((line) => line.includes("_work") || line.includes("_STATUS.json") || line.includes("_SUMMARY"))).toEqual([]);
     expect(lines).toContain("  Report to the user now, in their language:");
     expect(lines.some((line) => line.includes('"Going live"'))).toBe(true);
     const decisions = lines.find((line) => line.includes('"Decisions made for you"'))!;
@@ -66,7 +71,7 @@ describe("returnHandoffLines", () => {
     expect(lines[0]).toBe(`  Delivered files (${HANDOFF_FILE_CAP + 3}):`);
     expect(lines.filter((line) => line.endsWith(".txt")).length).toBe(HANDOFF_FILE_CAP);
     expect(lines).toContain(`    +3 more under ${root}`);
-    expect(lines).toContain("  Summary:      (no _SUMMARY.md was written)");
+    expect(lines).toContain("  Account of the work: the worker gave none; read the files.");
   });
 
   test("a withheld run says the files are on disk and not delivered", () => {

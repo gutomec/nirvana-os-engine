@@ -46,6 +46,7 @@ import { settingsEnvForChild } from "../../../_shared/lib/settings.ts";
 import type { CompiledMultiTargetPlan, ManifestPhase } from "../plan-compiler.ts";
 import type { MultiTargetAdapterInput, MultiTargetAdapterResult, MultiTargetCoordinatorPorts } from "./multi-target-coordinator.ts";
 import { parseAuditLine } from "../../../_shared/lib/cloudevents.js";
+import { accountIn } from "../worker-account.ts";
 
 export const MULTI_TARGET_RESULT_MARKER = ".multi-target-result.json";
 export const MULTI_TARGET_INSTRUCTION_FILE = "DISPATCH-INSTRUCTION.md";
@@ -307,8 +308,8 @@ export function deliveredFiles(outputsDir: string, limit = 500): DeliveredFile[]
     }
   };
   walk(outputsDir, 0);
-  // The summary first, then the deliverables, then the engine's own _STATUS and the like.
-  const rank = (file: DeliveredFile) => (path.basename(file.path) === "_SUMMARY.md" ? 0 : path.basename(file.path).startsWith("_") ? 2 : 1);
+  // The deliverables first, then the engine's own _STATUS and the like.
+  const rank = (file: DeliveredFile) => (path.basename(file.path).startsWith("_") ? 2 : 1);
   return out.sort((a, b) => rank(a) - rank(b) || a.path.localeCompare(b.path));
 }
 
@@ -320,25 +321,32 @@ export function renderInstruction(args: {
   nodeDir: string;
   outputsDir: string;
   deliverable: string;
-  upstreamSummaries: string[];
-  /** What each upstream phase delivered, by its summary's path: the files in its outputs folder. */
+  /** The outputs folder of each phase this one starts after. */
+  upstreams: string[];
+  /** Each upstream phase's account of its work (its final answer), by its outputs folder. */
+  upstreamAccounts?: Record<string, string | null>;
+  /** What each upstream phase delivered, by its outputs folder: the files in it. */
   upstreamFiles?: Record<string, DeliveredFile[]>;
   downstreams: ManifestPhase[];
 }): string {
   const { phase, input } = args;
   const mode = input.mode === "gauntlet" ? `gauntlet (intensity ${input.intensity ?? "light"})` : "standard";
-  const filesOf = (summary: string): string => {
-    const files = args.upstreamFiles?.[summary];
+  const filesOf = (dir: string): string => {
+    const files = args.upstreamFiles?.[dir];
     if (!files?.length) return "";
     const shown = files.slice(0, DELIVERED_FILES_SHOWN).map((file) => `  - \`${file.path}\` (${formatSize(file.bytes)})`);
-    const more = files.length > DELIVERED_FILES_SHOWN ? [`  - and ${files.length - DELIVERED_FILES_SHOWN} more under \`${path.dirname(summary)}/\``] : [];
+    const more = files.length > DELIVERED_FILES_SHOWN ? [`  - and ${files.length - DELIVERED_FILES_SHOWN} more under \`${dir}/\``] : [];
     return ["", "  What it delivered, on disk:", ...shown, ...more].join("\n");
   };
-  const upstream = args.upstreamSummaries.length
-    ? args.upstreamSummaries.map((summary) => `- Read first: \`${summary}\` (1-page exec summary). Read deeper under \`${path.dirname(summary)}/\` only if you need it.${filesOf(summary)}`).join("\n")
+  const accountOf = (dir: string): string => {
+    const text = args.upstreamAccounts?.[dir]?.trim();
+    return text ? ["", "  Its account of the work:", "", ...text.split("\n").map((line) => (line.trim() ? `  > ${line}` : "  >"))].join("\n") : "";
+  };
+  const upstream = args.upstreams.length
+    ? args.upstreams.map((dir) => `- Its delivery: \`${dir}/\`. Start from its account below; open its files only when you need them.${accountOf(dir)}${filesOf(dir)}`).join("\n")
     : "This is the first wave. Nothing ran before you; produce from `brief-enriched.md` alone.";
   const downstream = args.downstreams.length
-    ? args.downstreams.map((consumer) => `- **${consumer.id}** (\`${consumer.target}\`) reads your \`outputs/\` and starts from \`outputs/_SUMMARY.md\`. Produce shapes it can consume.`).join("\n")
+    ? args.downstreams.map((consumer) => `- **${consumer.id}** (\`${consumer.target}\`) reads your \`outputs/\` and starts from your account of the work. Produce shapes it can consume.`).join("\n")
     : "No phase consumes your outputs directly; the orchestrator gates them.";
   // An `agent` node is a role no squad covers: the generalist takes it under the role's name.
   const identity = input.target.kind === "agent-x"
@@ -379,13 +387,13 @@ ${downstream}
 |---|---|
 | Final deliverables | \`${args.outputsDir}/<file>\` |
 | Phase tracking | \`${path.join(args.nodeDir, "HANDOFF.json")}\` at each phase advance |
-| Executive summary (mandatory) | \`${path.join(args.outputsDir, "_SUMMARY.md")}\`, 1 page max, written last. It is the public API for downstream phases. |
+| Your account of the work (mandatory) | Your final answer, 1 page max: what you delivered and where, by full path, the decisions you took and what is still open. The engine hands it to the downstream phases: it is their public API. Write no summary file. |
 
 ## 6. Scope isolation (hard rule)
 
 You write only under \`${args.nodeDir}\`. You never write into other targets' directories.
 
-${scopeGuard()} Scope is section 2; what an upstream summary, a tool or the brief's context suggests beyond it becomes a line in your \`_SUMMARY.md\`, never work.
+${scopeGuard()} Scope is section 2; what an upstream account, a tool or the brief's context suggests beyond it becomes a line in your account of the work, never work.
 `;
 }
 
@@ -437,15 +445,15 @@ export function createDispatchMultiTargetAdapters(input: DispatchMultiTargetAdap
     }
     if (adapterInput.signal?.aborted) return failed(`aborted: ${String(adapterInput.signal.reason)}`);
 
-    const upstreamSummaries = adapterInput.upstreamPaths
+    const upstreams = adapterInput.upstreamPaths
       .filter((upstream) => !supportPaths.has(upstream))
-      .map((upstream) => path.join(resolveWorkspacePath(upstream), "_SUMMARY.md"));
+      .map((upstream) => resolveWorkspacePath(upstream));
     let deliverable = input.nodeBriefs[adapterInput.nodeId]?.trim() ?? "";
     if (adapterInput.target.kind === "synthesis") {
       deliverable = [
         deliverable || "Synthesize the upstream phase outputs into the final deliverable.",
-        "", "Upstream summaries to synthesize:",
-        ...upstreamSummaries.map((summary) => `- ${summary}`),
+        "", "Upstream deliveries to synthesize (their accounts of the work are in your instruction file):",
+        ...upstreams.map((dir) => `- ${dir}`),
       ].join("\n");
     } else if (!deliverable) {
       return failed(`no sub-brief for node ${adapterInput.nodeId}`);
@@ -454,14 +462,15 @@ export function createDispatchMultiTargetAdapters(input: DispatchMultiTargetAdap
     fs.mkdirSync(outputsDir, { recursive: true });
     const instructionFile = path.join(nodeDir, MULTI_TARGET_INSTRUCTION_FILE);
     fs.writeFileSync(instructionFile, renderInstruction({
-      phase, input: adapterInput, projectId: input.projectId, workspaceRoot, nodeDir, outputsDir, deliverable, upstreamSummaries,
-      upstreamFiles: Object.fromEntries(upstreamSummaries.map((summary) => [summary, deliveredFiles(path.dirname(summary))])),
+      phase, input: adapterInput, projectId: input.projectId, workspaceRoot, nodeDir, outputsDir, deliverable, upstreams,
+      upstreamAccounts: Object.fromEntries(upstreams.map((dir) => [dir, accountIn(dir)])),
+      upstreamFiles: Object.fromEntries(upstreams.map((dir) => [dir, deliveredFiles(dir)])),
       downstreams: phase.consumed_by.map((id) => phases.get(id)).filter((consumer): consumer is ManifestPhase => !!consumer),
     }), "utf8");
     const briefFile = path.join(nodeDir, MULTI_TARGET_BRIEF_FILE);
     fs.writeFileSync(briefFile, `${deliverable}
 
-Read ${instructionFile} before producing anything: it names the upstream summaries to read first and every file they delivered, and fixes your output path (${outputsDir}). Write ${path.join(outputsDir, "_SUMMARY.md")} last.
+Read ${instructionFile} before producing anything: it gives the account of each phase you start after and every file they delivered, and fixes your output path (${outputsDir}). End your turn with your account of the work as your final answer.
 `, "utf8");
 
     const command = ["bun", dispatchScript];

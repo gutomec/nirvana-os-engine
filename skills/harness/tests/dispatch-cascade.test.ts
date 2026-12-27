@@ -20,6 +20,7 @@ import {
 } from "../lib/dispatch-cascade.ts";
 import { SCOPE_GUARD_EN } from "../../_shared/lib/scope-guard.ts";
 import { CAPTURE_PRELUDE, IS_WINDOWS, readCapturedArgs, writeFakeCli } from "./helpers/fake-cli.ts";
+import { ACCOUNT_RULE } from "../lib/worker-account.ts";
 
 function mkDecision(partial: Partial<AgenticRouteDecision>): AgenticRouteDecision {
   return {
@@ -308,7 +309,8 @@ describe("runAgentX — the cascade bottom (injected runWithCascade seam)", () =
       expect(seen[0].prompt).toContain("Deliver the impossible artifact.");
       expect(seen[0].prompt).toContain(oroot);
       // The generalist ends with the same one-page summary; work the brief places elsewhere is done there.
-      expect(seen[0].prompt).toContain(path.join(oroot, "_SUMMARY.md"));
+      expect(seen[0].prompt).toContain(ACCOUNT_RULE);
+      expect(seen[0].prompt).not.toContain("_SUMMARY.md");
       expect(seen[0].prompt).toContain("When the brief's work lives in another folder");
       expect(seen[0].prompt).not.toContain("Write nothing anywhere else");
       expect(seen[0].prompt).toContain("router no_match: nothing fits");

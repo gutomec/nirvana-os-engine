@@ -203,7 +203,7 @@ describe("multi-target dispatch adapters", () => {
     expect(synthesisCapture.argv).toContain("--execution-mode=gauntlet");
     expect(synthesisCapture.argv).toContain("--gauntlet-intensity=exhaustive");
     expect(synthesisCapture.brief).toStartWith("Write the final report.");
-    expect(synthesisCapture.brief).toContain(join(setup.workspaceRoot, "squads", "squad-c", "outputs", "_SUMMARY.md"));
+    expect(synthesisCapture.brief).toContain(`- ${join(setup.workspaceRoot, "squads", "squad-c", "outputs")}`);
   }, spawnBudgetMs(3));
 
   test("every node attempt runs under its own Run id in the project kernel: run_<project>_<node>_a<attempt>", async () => {
@@ -243,7 +243,7 @@ describe("multi-target dispatch adapters", () => {
     expect(spawnCount(setup)).toBe(4);
   }, spawnBudgetMs(4));
 
-  test("DISPATCH-INSTRUCTION.md names the upstream _SUMMARY.md paths, the downstreams and the output path", async () => {
+  test("DISPATCH-INSTRUCTION.md gives each upstream's delivery and account, the downstreams and the output path", async () => {
     const setup = fixture();
     const { plan } = compile();
     await adapters(setup, plan).standard.run(nodeInput(plan, "squad-c", {
@@ -254,11 +254,13 @@ describe("multi-target dispatch adapters", () => {
     expect(text).toContain("phase_id: squad-c");
     expect(text).toContain(`trace_id: ${setup.projectId}`);
     expect(text).toContain(join(setup.workspaceRoot, "brief-enriched.md"));
-    expect(text).toContain(join(setup.workspaceRoot, "businesses", "business-a", "outputs", "_SUMMARY.md"));
-    expect(text).toContain(join(setup.workspaceRoot, "businesses", "business-b", "outputs", "_SUMMARY.md"));
+    expect(text).toContain(`- Its delivery: \`${join(setup.workspaceRoot, "businesses", "business-a", "outputs")}/\``);
+    expect(text).toContain(`- Its delivery: \`${join(setup.workspaceRoot, "businesses", "business-b", "outputs")}/\``);
     expect(text).not.toContain("brief-main");
     expect(text).toContain("**final-output**");
-    expect(text).toContain(join(setup.workspaceRoot, "squads", "squad-c", "outputs", "_SUMMARY.md"));
+    expect(text).toContain(`\`${join(setup.workspaceRoot, "squads", "squad-c", "outputs")}/<file>\``);
+    expect(text).toContain("| Your account of the work (mandatory) | Your final answer");
+    expect(text).not.toContain("_SUMMARY.md");
     expect(text.slice(text.indexOf("## 6. Scope isolation"))).toContain(SCOPE_GUARD_EN);
     expect(existsSync(join(setup.workspaceRoot, "squads", "squad-c", "outputs"))).toBeTrue();
   }, spawnBudgetMs(1));
@@ -351,7 +353,7 @@ describe("multi-target dispatch adapters", () => {
     expect(Date.now() - abortedAt).toBeLessThan(5_000);
     expect(result).toEqual({ state: "failed", reportedCostUsd: 0, reason: "aborted: lease_lost" });
     expect(existsSync(join(setup.workspaceRoot, "businesses", "business-a", MULTI_TARGET_RESULT_MARKER))).toBeFalse();
-    expect(existsSync(join(setup.workspaceRoot, "businesses", "business-a", "outputs", "_SUMMARY.md"))).toBeFalse();
+    expect(existsSync(join(setup.workspaceRoot, "businesses", "business-a", "outputs", "_STATUS.json"))).toBeFalse();
 
     const early = new AbortController();
     early.abort("early");
@@ -364,7 +366,7 @@ describe("multi-target dispatch adapters", () => {
     const { plan, reservation } = compile();
     const ws = setup.workspaceRoot;
     // Hermetic journal. The subprocesses this case spawns are fake dispatches that answer through
-    // files (the spawn log, dispatch-capture.json, _SUMMARY.md); none of them opens the kernel, and
+    // files (the spawn log, dispatch-capture.json, _STATUS.json); none of them opens the kernel, and
     // the leases and lease_released events are read back below through this same handle. The disk
     // only bought fsyncs — this is the wave-and-resume case, the heaviest journal in the file.
     const kernel = openTestKernel();
@@ -405,9 +407,12 @@ describe("multi-target dispatch adapters", () => {
     expect(spawns.slice(2)).toEqual([join(ws, "squads", "squad-c", "outputs"), join(ws, "deliverables", "final-output", "outputs")]);
 
     const squadInstruction = readFileSync(join(ws, "squads", "squad-c", "DISPATCH-INSTRUCTION.md"), "utf8");
-    expect(squadInstruction).toContain(join(ws, "businesses", "business-a", "outputs", "_SUMMARY.md"));
-    expect(squadInstruction).toContain(join(ws, "businesses", "business-b", "outputs", "_SUMMARY.md"));
-    expect(capture(setup, "deliverables/final-output/outputs/").brief).toContain(join(ws, "squads", "squad-c", "outputs", "_SUMMARY.md"));
+    expect(squadInstruction).toContain(`- Its delivery: \`${join(ws, "businesses", "business-a", "outputs")}/\``);
+    expect(squadInstruction).toContain(`- Its delivery: \`${join(ws, "businesses", "business-b", "outputs")}/\``);
+    // Each upstream's account travels in the instruction, from its _STATUS.json.
+    expect(squadInstruction).toContain("  Its account of the work:\n\n  > # Summary\n  >\n  > business-a");
+    expect(squadInstruction).toContain("  > business-b");
+    expect(capture(setup, "deliverables/final-output/outputs/").brief).toContain(`- ${join(ws, "squads", "squad-c", "outputs")}`);
     expect(capture(setup, "businesses/business-b/outputs/").env.NIRVANA_BUSINESS_GAUNTLET_ALLOWLIST).toBe("business-b");
     expect(capture(setup, "businesses/business-a/outputs/").argv).not.toContain("--execution-mode=gauntlet");
 
@@ -478,11 +483,11 @@ describe("multi-target dispatch adapters with agent nodes", () => {
     expect(flag(captured, "--outputs-root")).toBe(join(setup.workspaceRoot, "agents", "role-copywriter", "outputs"));
     expect(captured.env.NIRVANA_MULTI_TARGET_NODE_ID).toBe("role-copywriter");
     expect(captured.brief).toStartWith("Write the launch copy from the research.");
-    expect(captured.brief).not.toContain("Upstream summaries to synthesize");
+    expect(captured.brief).not.toContain("Upstream deliveries to synthesize");
     const text = readFileSync(join(setup.workspaceRoot, "agents", "role-copywriter", "DISPATCH-INSTRUCTION.md"), "utf8");
     expect(text).toContain("target: agent/role-copywriter");
     expect(text).toContain("You are **agent-x**, the runtime's generalist, acting in the role **role-copywriter**");
-    expect(text).toContain(join(setup.workspaceRoot, "squads", "squad-research", "outputs", "_SUMMARY.md"));
+    expect(text).toContain(`- Its delivery: \`${join(setup.workspaceRoot, "squads", "squad-research", "outputs")}/\``);
     expect(text).toContain("**squad-design** (`squad/squad-design`)");
     expect(text).toContain("gauntlet (intensity light)");
     expect(text.slice(text.indexOf("## 6. Scope isolation"))).toContain(SCOPE_GUARD_EN);
@@ -495,7 +500,7 @@ describe("multi-target dispatch adapters with agent nodes", () => {
     const synthesisCapture = capture(setup, "deliverables/final-output/outputs/");
     expect(synthesisCapture.argv).toContain("--agent-x");
     expect(synthesisCapture.env.NIRVANA_MULTI_TARGET_NODE_ID).toBe("final-output");
-    expect(synthesisCapture.brief).toContain("Upstream summaries to synthesize");
+    expect(synthesisCapture.brief).toContain("Upstream deliveries to synthesize");
     expect(readFileSync(join(setup.workspaceRoot, "deliverables", "final-output", "DISPATCH-INSTRUCTION.md"), "utf8")).not.toContain("acting in the role");
     // Read again with the role's key: still its own 0.4, although two agent-x events now share the trace.
     expect(await ports.gauntlet.run(nodeInput(plan, "role-copywriter", { grantedCostUsd: 2, idempotencyKey: "role-again" }))).toMatchObject({ reportedCostUsd: 0.8, costObserved: true });

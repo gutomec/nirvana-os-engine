@@ -42,6 +42,7 @@ import { SCOPE_GUARD_EN } from "../../_shared/lib/scope-guard.ts";
 import { spawnBudgetMs } from "./helpers/test-budgets.ts";
 import { isRunStateFile } from "../../_shared/lib/run-plumbing.ts";
 import { JUDGE_BATCH_FILE_MAX_CHARS, JUDGE_BATCH_MAX_CHARS } from "../lib/judge.ts";
+import { rememberAccount } from "../lib/worker-account.ts";
 
 const GATE = path.join(import.meta.dir, "..", "scripts", "quality-gate.ts");
 
@@ -885,11 +886,12 @@ describe("runDelivery — _STATUS.json and the state field", () => {
     expect(statusOf(oroot)).toEqual({ state: "delivered", gate: "pass", serious: [], reservations: null, exit_code: 0, sealed: true });
   }, spawnBudgetMs(2));
 
-  test("what the worker measured lands checked in _STATUS.json and _SUMMARY.md, and a revision replaces it", () => {
+  test("what the worker measured lands checked in _STATUS.json beside the worker's account, and a revision replaces it", () => {
     const oroot = path.join(tmp, "st-measures");
     fs.mkdirSync(oroot);
     fs.writeFileSync(path.join(oroot, "page.html"), PASSING_HTML);
-    fs.writeFileSync(path.join(oroot, "_SUMMARY.md"), "# Summary\n\nWhat was done.\n");
+    // The worker's final answer, as its runner keeps it for the status.
+    rememberAccount(oroot, { ok: true, result: "# Summary\n\nWhat was done." });
     const write = (after: number) => fs.writeFileSync(path.join(oroot, "_MEASURES.json"), JSON.stringify({ measures: [
       { name: "replace one picture", unit: "s", better: "lower", method: "same input, median of 3", before: 698.02, after, gain_from: "work" },
       { name: "broken", unit: "s", better: "sideways", method: "x", before: 1, after: 1, gain_from: "work" },
@@ -900,16 +902,14 @@ describe("runDelivery — _STATUS.json and the state field", () => {
     expect(first.state).toBe("delivered");
     expect(first.measures).toEqual([{ name: "replace one picture", unit: "s", better: "lower", method: "same input, median of 3", before: 698.02, after: 49.78, gain_from: "work", factor: 14 }]);
     expect(first.measures_invalid).toEqual([{ index: 1, reason: 'better must be "lower" or "higher"' }]);
-    expect(fs.readFileSync(path.join(oroot, "_SUMMARY.md"), "utf8")).toContain("- replace one picture: 698.02 s → 49.78 s, 14.0x better (work)");
+    expect(first.summary).toBe("# Summary\n\nWhat was done.");
+    expect(fs.existsSync(path.join(oroot, "_SUMMARY.md"))).toBe(false);
     // A revision measures again: the account follows, with one section in the summary.
     write(20);
     runDelivery(baseArgs(oroot, { changedFiles: () => ["_MEASURES.json"] }).args);
     expect(statusOf(oroot).measures[0].factor).toBe(34.9);
-    const summary = fs.readFileSync(path.join(oroot, "_SUMMARY.md"), "utf8");
-    expect(summary.split("## Measures (checked by the engine)").length).toBe(2);
-    expect(summary).toContain("34.9x better");
-    expect(summary).not.toContain("14.0x better");
-    expect(summary.startsWith("# Summary\n\nWhat was done.")).toBe(true);
+    // A later end with no new answer keeps the account it had.
+    expect(statusOf(oroot).summary).toBe("# Summary\n\nWhat was done.");
   }, spawnBudgetMs(4));
 
   test("no _MEASURES.json: no measures keys at all", () => {
@@ -1178,7 +1178,7 @@ describe("runDelivery — the claims check of a business delivery", () => {
     expect(seen[0].env).toEqual({ NODE_PATH: "/env/carded/node_modules" });
     expect(seen[0].appendSystemPrompt).toBe(soloDirective("\nRULES"));
     expect(seen[0].prompt).toContain("d1 (The page exists and opens in the browser)");
-    expect(seen[0].prompt).toContain("_SUMMARY.md and _CLAIMS.json");
+    expect(seen[0].prompt).toContain("Then update _CLAIMS.json wherever what it says changed.");
     // The exact shape the check reads, not a loose "<file>:<lines>".
     expect(seen[0].prompt).toContain('`[{"id": "d1", "files": ["<path>"], "locator": "<where in them>", "evidence": "<what they show>"}]`');
     expect(res.state).toBe("delivered");

@@ -83,7 +83,7 @@ A run does not pause for a person. When it cannot continue without one, it says 
 Seats have a place in the org chart. The single agent reads that structure and honors it: a seat decides inside its scope, and a decision above that scope is recorded as an open item for the seat that owns it.
 
 ### BP3: Work is structured, not free-form
-Inside a run there are no handoffs between processes. The structure of the work is the brief in, the phases in `_work/PROGRESS.md`, and the three closing files out (§14). Between businesses, the orchestrator hands over files (`_SUMMARY.md` of one as an input of the next).
+Inside a run there are no handoffs between processes. The structure of the work is the brief in, the phases in `_work/PROGRESS.md`, and the two closing files and the summary out (§14). Between businesses, the orchestrator hands over files (the delivery folder and summary of one as an input of the next).
 
 ### BP4: Acceptance is declared per seat, not scored by the author
 Each seat declares `acceptance[]`, what its deliverable must satisfy. The judge and `verify-deliverable` decide; an author's own score of its own work is not evidence (§11).
@@ -509,7 +509,7 @@ routing_rules:
 5. Exactly one seat has `is_brief_intake: true` (`intake_exactly_one`).
 6. More than 5 seats require an antagonist (`antagonist_bp7`).
 
-**What the agent does with it.** The single agent reads the chart to know who owns what. A decision that belongs above the seat it is playing goes into `_SUMMARY.md` as an open item naming that seat. `routing_rules.escalation_path`, `default_skip_levels`, `cross_team_handoff_allowed`, `antagonist_invocation` and `approval_gates` are accepted so existing charts validate; the engine implements none of them, because a seat never hands anything to another process.
+**What the agent does with it.** The single agent reads the chart to know who owns what. A decision that belongs above the seat it is playing goes into the summary as an open item naming that seat. `routing_rules.escalation_path`, `default_skip_levels`, `cross_team_handoff_allowed`, `antagonist_invocation` and `approval_gates` are accepted so existing charts validate; the engine implements none of them, because a seat never hands anything to another process.
 
 ---
 
@@ -553,7 +553,7 @@ The isolation test stays mandatory in onboarding: run two briefs for two project
 
 Mentions, tickets, escalation, delegation and auto-routing as runtime handoffs between seats are retired. They assumed one agent per seat, and a run is one agent (§14). No business ever had a `tickets/` directory and no code read a mention. In the files, `mentions`, `mention_routing`, `ticket_intake` and the `tickets` block are retired fields (§22).
 
-What replaced them: the seat map (§7.5) for who does what, the open-items list of `_SUMMARY.md` for decisions that belong to another seat or to the user, and `auto_routes` (§13.2) for which business a request goes to.
+What replaced them: the seat map (§7.5) for who does what, the open-items list of the summary for decisions that belong to another seat or to the user, and `auto_routes` (§13.2) for which business a request goes to.
 
 ---
 
@@ -601,7 +601,7 @@ Unknown keys are an error.
 
 `operation_mode: zero_human` is the default and the only mode honored. `hybrid` and `human_in_loop` parse and raise `operation_mode_unsupported`; the engine runs them as zero-human.
 
-A business never stops silently. When the worker is blocked by something only a person can supply (a credential, a legal sign-off, a decision outside its brief), it finishes what it can, records the block in `_SUMMARY.md`, and the harness surfaces it to the user. The `escalation_triggers` field and `escalation-triggers.yaml` are retired (§22): 234 seats declared triggers and nothing ever fired one.
+A business never stops silently. When the worker is blocked by something only a person can supply (a credential, a legal sign-off, a decision outside its brief), it finishes what it can, records the block in its summary, and the harness surfaces it to the user. The `escalation_triggers` field and `escalation-triggers.yaml` are retired (§22): 234 seats declared triggers and nothing ever fired one.
 
 Businesses in regulated areas state in each seat's method where a human must review before delivery, and set `review: required` (§6.13) so a reviewer checks every delivery.
 
@@ -676,7 +676,7 @@ The orchestrator writes one brief per business with a brief template (`skills/ha
 | `Goal` | `Your part` | What this business delivers and what another covers |
 | `Request` | `Request (verbatim)` | The user's own words: the path of the file `nrv brief request` wrote, or the words pasted |
 | `Decisions` | `Decisions` | What the user already decided |
-| `Inputs` | `Inputs` | Paths the worker needs (attachments, another business's `_SUMMARY.md`) |
+| `Inputs` | `Inputs` | Paths the worker needs (attachments, another business's delivery folder) |
 | `Deliver` | `Output` | What the deliverable is made of; the engine sets the folder |
 | `Done when` | `Done when` | Observable criteria; `(blocking)` marks those the delivery fails without |
 | `Runtime calls` | `Runtime calls` | Optional: the other runtimes the work needs, for what, and how many calls (§14.7), e.g. `codex, images, up to 25`; `none` when it needs none |
@@ -705,9 +705,10 @@ The worker then:
 
 ### 14.3 What it writes at the end
 
+Its **summary** is its final answer, not a file: one page at most, what was delivered and where, decisions taken, what is open. The engine keeps it in `_STATUS.json` (`summary`) and prints it at the end of the dispatch, and the orchestrator reports from it. Writing it as a file as well cost a turn and the same words twice, so the worker writes no summary file.
+
 | File | Content |
 |---|---|
-| `_SUMMARY.md` | One page at most: what was delivered and where, decisions taken, what is open. The orchestrator reads only this. |
 | `_CLAIMS.json` | An array with one entry per "Done when" item, in order: `{"id": "d1", "files": ["<path>"], "locator": "<where in them>", "evidence": "<what they show>"}`, `locator` optional. The older `{"id": "d1", "evidence": "<file>:<lines>, <what it shows>"}` is still read: a locator after a file name (`:12`, `:L1-L82`, `:pages 1-80`, `#section`) is not part of the path, and several files in one string each count. |
 | `participation.json` | `{"seats": [{"seat", "files"}], "squads": [...], "clones": [...], "created_clones": [{"seat", "slug", "file"}]}`, naming only what it actually used; `created_clones` only when a seat wrote its own card |
 
@@ -724,7 +725,7 @@ After the run the engine decides whether to review. The setting is `review.polic
 | `on-request` | the user asked, or the precheck failed |
 | `never` | only when the user asks |
 
-`--no-review` from the user wins over everything; `--review` forces it. The precheck is deterministic: there is a deliverable file, `_SUMMARY.md` exists, and `_CLAIMS.json` holds a claim with real evidence for every blocking "Done when" item.
+`--no-review` from the user wins over everything; `--review` forces it. The precheck is deterministic: there is a deliverable file and `_CLAIMS.json` holds a claim with real evidence for every blocking "Done when" item.
 
 There is **one reviewer for the whole delivery**, never one per seat. With `review.runtime: other` (default) it runs on a different available runtime. It checks each claim's pointer in the files and answers with what it confirmed; silence rejects. A rejection goes back to the worker in its own session, at most `review.max_rounds` times (default 1). When rounds are exhausted the delivery ships with `_QA-RESERVATIONS.md` naming what was never confirmed.
 
@@ -751,7 +752,7 @@ nrv exec --calls
 - **Counted before it opens**, in a store outside the run's folder (`~/.nirvana/state/runtime-calls.sqlite`), in one transaction: of two requests with one call left, one is refused.
 - **Codex and Claude Code** can be called. Naming them in `Runtime calls` limits the work to the ones named. A brief that demands another runtime, one that is not installed, or more calls than the maximum stops before anything starts (exit 4), and `nrv brief check` says so first.
 - **Three tries per piece**, and the same request is not made twice. `--session=<id>` goes on from what a call of this work made.
-- **Out of usage, the worker stops calling.** The runtime is closed for the rest of the work, and the worker delivers what it can and lists each missing piece in `_SUMMARY.md`.
+- **Out of usage, the worker stops calling.** The runtime is closed for the rest of the work, and the worker delivers what it can and lists each missing piece in its summary.
 - **Each call has its own folder** (`<run>/calls/<nn>-<piece>/`) and leaves a record: runtime, state, duration, session and files with their hashes. `nrv exec --calls <project> --json` gives it to a program that has to check which files of a delivery came from where. The request itself is not kept.
 - **Exit codes:** 3 refused, 75 too many at the same time (wait for one; not counted).
 

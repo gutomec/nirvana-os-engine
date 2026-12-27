@@ -223,7 +223,7 @@ console.log(`OK: brief registered.
 
 Next step (run by the skill via the Agent tool):
   Spawn a subagent over ${slug}/squad.yaml + workflow, with the brief above and
-  output_path in ${projectDir}. Wait for the deliverable + outputs/_SUMMARY.md.
+  output_path in ${projectDir}. Wait for the deliverable; the worker's account of it ends the run.
 ${runId ? `
 REQUIRED when you finish (this is what tells the owner it is done):
   nrv run-track close ${runId} --state delivered|withheld|failed [--error "<reason>"]` : ""}`);

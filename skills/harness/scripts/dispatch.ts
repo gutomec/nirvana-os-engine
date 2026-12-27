@@ -136,6 +136,7 @@ import { currentBrief } from "../../_shared/lib/run-messages.ts";
 import { ASK_PERSON_ENV } from "../../_shared/lib/run-questions.ts";
 import { applyIntake, businessIntake, intakeFlags, squadIntake } from "../lib/intake.ts";
 import { declaresMediaNeeds, detectMediaCapabilities, mediaSection } from "../../_shared/lib/media-capabilities.ts";
+import { gatherAccounts } from "../lib/worker-account.ts";
 
 // Back-compat re-exports: these helpers moved to lib/delivery-pipeline.ts in
 // routing-360 Phase 4.2 (the pipeline is shared by all three dispatch paths).
@@ -464,7 +465,7 @@ const runtimeFlagGiven = process.argv.some(a => a === "--runtime" || a.startsWit
 const runtimeAutoRequested = runtimeFlagGiven && (runtime ?? "").trim().toLowerCase() === "auto";
 // Absolute from here on: the worker starts in its run folder, the precheck runs
 // here and the reviewer in the outputs root, so a relative path named three
-// different folders. Seen on a Codex run: the worker wrote _SUMMARY.md and
+// different folders. Seen on a Codex run: the worker wrote its summary and
 // _CLAIMS.json under its own folder, the precheck found neither, and the
 // reviewer, sent to a folder that did not exist, died with "os error 2".
 const outputsRoot = arg("--outputs-root") ? path.resolve(arg("--outputs-root")!) : undefined;
@@ -2214,7 +2215,7 @@ function printDeliverySummary(res: DeliveryResult, pid: string, oroot: string, z
       ? `✓ Part ready: the automatic checks pass. Not judged: ${judgedWith} is judged once, whole.`
       : `✓ Autopilot complete: delivered${res.gateOutcome === "skipped" ? ", not checked (delivery.check is off)" : ""}.`));
   } else if (status.state === "delivered_with_reservations") {
-    console.log(c("yellow", `⚠ Delivered with reservations${res.gateOutcome === "not_assessed" ? " (the judge could not assess every file: not approved)" : ""}: ${status.reservations ?? "see _SUMMARY.md"}`));
+    console.log(c("yellow", `⚠ Delivered with reservations${res.gateOutcome === "not_assessed" ? " (the judge could not assess every file: not approved)" : ""}: ${status.reservations ?? "see the account of the work in _STATUS.json"}`));
   } else if (status.state === "withheld") {
     console.log(c("yellow", `⚠ Withheld (exit ${res.exitCode}): ${status.serious.length ? status.serious.join("; ") : res.ceilingApplied ?? "the quality gate failed after the revisions"}.`));
     console.log(c("dim", "  The artifacts stay on disk; nothing was marked as delivered."));
@@ -2505,6 +2506,8 @@ if (pendingCascade?.kind === "squad-only") {
   }
   if (squads.length) runEvent("phase.finished", { phase: "work", ok: !squadError });
   if (ledgerRunId && lastSession) ledgerTry(() => runLedger.recordSession(ledgerHandle!, ledgerRunId!, lastSession));
+  // Each squad's account, kept by its folder: one account for the run's status.
+  if (squads.length > 1) gatherAccounts(oroot, squads.map((sq) => ({ name: sq, root: path.join(oroot, sq) })));
 
   const squadDeliverOpts = {
     pid, slugOrNull: null, targetKind: "squad" as const, rt: lastRuntime, oroot,

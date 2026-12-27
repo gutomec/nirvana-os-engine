@@ -12,6 +12,7 @@ import {
 } from "../lib/business-solo.ts";
 import { AUTONOMOUS_DIRECTIVE } from "../lib/host-agent-driver.ts";
 import { roleMayDispatch } from "../../_shared/lib/dispatch-depth.ts";
+import { ACCOUNT_RULE } from "../lib/worker-account.ts";
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-business-solo-"));
 const BIZ = path.join(TMP, "businesses", "acme-launch");
@@ -252,7 +253,8 @@ describe("the prompt", () => {
     expect(prompt).toContain("- `email-squad`: card `/cards/squad-email-squad.md`");
     expect(prompt).toContain("You never dispatch it.");
     expect(prompt).toContain(path.join(OUTPUTS, "_work", "PROGRESS.md"));
-    expect(prompt).toContain(path.join(OUTPUTS, "_SUMMARY.md"));
+    expect(prompt).toContain(ACCOUNT_RULE);
+    expect(prompt).not.toContain("_SUMMARY.md");
     expect(prompt).toContain(path.join(OUTPUTS, "_CLAIMS.json"));
     expect(prompt).not.toContain(SEAT_BODY);
   });

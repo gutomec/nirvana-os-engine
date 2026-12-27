@@ -32,7 +32,7 @@
 //
 // A revision that changed no deliverable did not apply its change: nothing is
 // judged or delivered, `_STATUS.json` says state no_changes_applied with
-// `changed_files` empty, `_SUMMARY.md` says so at its top, and it exits 1.
+// `changed_files` empty, the account in `_STATUS.json` says so at its top, and it exits 1.
 // Otherwise every `_STATUS.json` it writes lists the deliverables it changed
 // in `changed_files`.
 //
@@ -73,7 +73,7 @@ import { findRunSessions, latestRunSession, runRoots as projectRunRoots, type Ru
 import { looksLikeMissingSession, looksLikeSaturatedSession } from "../../_shared/lib/session-capture.ts";
 import { detectExecutionRuntime } from "../lib/control-plane/execution-runner.ts";
 import { GATE_FINDINGS_FILE, NO_CHANGES_APPLIED, STATUS_FILE, writeDeliveryStatus } from "../lib/delivery-pipeline.ts";
-import { changedFiles, clearRevisionNote, deliverablePaths, fileLines, snapshotFiles, SUMMARY_FILE, writeRevisionNote } from "../lib/revision-files.ts";
+import { accountWithRevisionNote, changedFiles, clearRevisionNote, deliverablePaths, fileLines, snapshotFiles } from "../lib/revision-files.ts";
 import { quotaStop } from "../lib/quota-detector.ts";
 import { sealChangeLines } from "../lib/delivery-seal.ts";
 import { keepVersion, listVersions } from "../lib/delivery-versions.ts";
@@ -110,6 +110,7 @@ import { closeSkillsOnExit, planRunSkills, restoreRunSkills, skillsPolicy, toPin
 import { proposeLessons } from "../lib/seat-lessons.ts";
 import { callTerms, declaredCalls, runtimeCallsDirective } from "../lib/runtime-calls.ts";
 import { seatsThatWorked } from "../../businesses/scripts/verify-deliverable.ts";
+import { accountIn, ACCOUNT_RULE, rememberAccount } from "../lib/worker-account.ts";
 
 const ANSI = { reset: "\x1b[0m", bold: "\x1b[1m", dim: "\x1b[2m", green: "\x1b[32m", red: "\x1b[31m", yellow: "\x1b[33m", cyan: "\x1b[36m", lime: "\x1b[38;5;154m" };
 const noColor = process.argv.includes("--no-color") || !process.stdout.isTTY;
@@ -409,7 +410,7 @@ const revisionStarted = new Date();
 // worker starts, and the gate below judges against the brief plus all of them.
 // A correction of the judge's is not the owner's word, and is not kept as one.
 if (!correcting) recordRevision(projDir, change);
-// The note a revision that changed nothing left at the top of the summary
+// The note a revision that changed nothing left at the top of the account
 // spoke of that revision, not of this one.
 clearRevisionNote(oroot);
 
@@ -574,11 +575,10 @@ const revisePrompt = [
   ...(sinceApproval.length ? [...sinceApproval, ""] : []),
   ...(seat ? [`The change is about what ${seat.name} (${seat.id}) did: work as that ${memberWord} again, by its file. It is already marked as the one at work; \`nrv seat ${seat.id} --now "<what you do now>"\` says it better, and \`nrv seat done --did "<what changed>"\` ends it, each in one short sentence in the language of the request. Another ${memberWord} comes in only when the change needs one.`, ""] : []),
   `Rewrite or update the deliverables in the places the brief names. ${workElsewhereRule(oroot, workDirs)}`,
-  solo
-    ? `Then update ${path.join(oroot, "_SUMMARY.md")} and ${path.join(oroot, "_CLAIMS.json")} so they describe the revised delivery; each claim's evidence names a file that exists under ${oroot}${workDirs.length ? ` or under ${workDirs.join(", ")}` : ""}, never a file under _work/ or _review/ (run state does not count as proof).${criteria.length ? ` _CLAIMS.json is ${claimsContract(criteria, [oroot, ...workDirs])}` : ""}`
-    : `Then update ${path.join(oroot, "_SUMMARY.md")} so it describes the revised delivery.`,
+  ...(solo ? [`Then update ${path.join(oroot, "_CLAIMS.json")} so it describes the revised delivery; each claim's evidence names a file that exists under ${oroot}${workDirs.length ? ` or under ${workDirs.join(", ")}` : ""}, never a file under _work/ or _review/ (run state does not count as proof).${criteria.length ? ` _CLAIMS.json is ${claimsContract(criteria, [oroot, ...workDirs])}` : ""}`] : []),
+  `${ACCOUNT_RULE} It describes the revised delivery as a whole.`,
   scopeGuard(),
-  'Do not print a summary: deliver the updated files. Update the assumptions section ("## Assumptions" or its equivalent in the language of the deliverable) if anything changed.',
+  'Your account never stands in for the updated files. Update the assumptions section ("## Assumptions" or its equivalent in the language of the deliverable) if anything changed.',
 ].join("\n");
 
 /** The prompt of a revision that cannot continue the conversation: what the
@@ -589,9 +589,8 @@ function freshPrompt(reason: string): string {
   const findingsFile = path.join(oroot, GATE_FINDINGS_FILE);
   const findings = readIfExists(findingsFile)?.trim();
   const capped = findings && findings.length > 8000 ? `${findings.slice(-8000)}\n(older rounds cut; the whole file is ${findingsFile})` : findings;
-  const summaryFile = path.join(oroot, SUMMARY_FILE);
-  const summary = readIfExists(summaryFile)?.trim();
-  const lastSummary = summary && summary.length > 4000 ? `${summary.slice(0, 4000)}\n(cut; the whole summary is ${summaryFile})` : summary;
+  const summary = accountIn(oroot)?.trim();
+  const lastSummary = summary && summary.length > 4000 ? `${summary.slice(0, 4000)}\n(cut; the whole account is the summary in ${path.join(oroot, "_STATUS.json")})` : summary;
   return [
     `REVISION INSTRUCTION (NEW session: ${FRESH_WHY[reason] ?? reason}, so you do not have the conversation that produced this work).`,
     "",
@@ -603,7 +602,7 @@ function freshPrompt(reason: string): string {
     "",
     "Its files, by absolute path with type and size. Nothing of their content is in this message: open from disk the ones the change needs, and an image, a PDF or a video only when the change is about it.",
     ...fileLines(snapshotFiles(watched, watchOpts), oroot),
-    ...(lastSummary ? ["", `What the run's summary said of that work (${summaryFile}):`, "", lastSummary] : []),
+    ...(lastSummary ? ["", "What the worker's account said of that work:", "", lastSummary] : []),
     ...(capped ? ["", `The quality gate's findings on that work (${findingsFile}):`, "", capped] : []),
     // The one who did the work was told how to say who works; this session was not.
     ...(roster && !seat ? ["", seatInstructions(memberWord)] : []),
@@ -691,6 +690,9 @@ if (retryReason) {
 // A run that was not pinned may have been handed to another runtime; the
 // session it came back with belongs to that one.
 const finalRuntime = (res.finalRuntime ?? rt) as Runtime;
+// The owner's revision ends with the worker's account of the revised delivery; a judge's
+// correction answers about the fix, and the account of the delivery stays as it was.
+if (!correcting) rememberAccount(oroot, res);
 
 // claude --resume can mint a fresh session id, and a fresh revision has a new
 // one; persist whatever we got back, so the next revision continues it.
@@ -758,20 +760,20 @@ const oneLine = (text: string, max = 300): string => {
 /** The revision changed no deliverable, so its change was not applied. Nothing
  *  is judged: the gate would read the earlier files and the revision would
  *  look done, which is how a resume that did nothing was reported as a
- *  delivery on 2026-12-15. `_STATUS.json`, the top of `_SUMMARY.md`, the row
+ *  delivery on 2026-12-15. `_STATUS.json` and the top of its account, the row
  *  and the audit all say so, and the exit is 1. */
 function finishNoChanges(runtimeError: string | null): never {
   const why = runtimeError ? `the worker's run failed (${oneLine(runtimeError)})` : "the worker ended without writing a deliverable";
   console.log("");
   console.log(c("red", `✗ No change applied: the revision changed no deliverable; ${why}.`));
   console.log(c("dim", `  Nothing was judged or delivered. The files in ${oroot} are the earlier delivery's.`));
-  writeDeliveryStatus(oroot, { state: NO_CHANGES_APPLIED, gate: "skipped", serious: [], reservations: null, exit_code: 1, changed_files: [] });
-  // The part's summary is the person's: a correction that changed nothing is told by the judgment.
-  if (!correcting) writeRevisionNote(oroot, [
+  // The account is the earlier delivery's, with a note on top; a correction that changed nothing is told by the judgment.
+  const noted = correcting ? null : accountWithRevisionNote(oroot, [
     `> **No change applied.** The revision of ${new Date().toISOString()} asked: "${oneLine(change!)}".`,
     `> No deliverable changed, so that change was not applied and nothing was judged or delivered: ${why}.`,
-    "> What follows is the summary of the earlier delivery.",
+    "> What follows is the account of the earlier delivery.",
   ]);
+  writeDeliveryStatus(oroot, { state: NO_CHANGES_APPLIED, gate: "skipped", serious: [], reservations: null, exit_code: 1, changed_files: [], ...(noted ? { summary: noted } : {}) });
   if (ledgerRun) {
     try {
       const { handle, runId } = ledgerRun;

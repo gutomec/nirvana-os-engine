@@ -12,6 +12,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { PLAN_SCHEMA_VERSION, type MultiTargetPlanFile } from "../scripts/multi-target.ts";
 import { factorText, readMeasures, type CheckedMeasure } from "./measures.ts";
+import { accountIn, setAccount } from "./worker-account.ts";
 
 export const ATTEMPTS_FILE = "_ATTEMPTS.json";
 export const ATTEMPTS_MIN = 2;
@@ -115,20 +116,23 @@ export function attemptsAccount(parts: AttemptPart[]): AttemptsAccount {
   return { attempts, best: best.part, best_reason: reason };
 }
 
-/** `_ATTEMPTS.json` in the plan's folder, and a section of its `_SUMMARY.md` naming the best and why. */
+const ATTEMPTS_HEADING = "## Attempts";
+
+/** `_ATTEMPTS.json` in the plan's folder, and the section of the plan's account
+ *  (`summary` in its `_STATUS.json`) naming the best and why. A later end
+ *  replaces the section, never adds a second one or writes over the plan's lines. */
 export function writeAttemptsAccount(ws: string, account: AttemptsAccount): void {
   try {
     fs.writeFileSync(path.join(ws, ATTEMPTS_FILE), JSON.stringify(account, null, 2) + "\n", "utf8");
-    const summary = path.join(ws, "_SUMMARY.md");
-    const current = fs.existsSync(summary) ? fs.readFileSync(summary, "utf8") : "";
+    const current = (accountIn(ws) ?? "").split(ATTEMPTS_HEADING)[0].trimEnd();
     const lines = [
-      "## Attempts", "",
+      ATTEMPTS_HEADING, "",
       ...account.attempts.map((a) => {
         const first = a.measures?.[0];
         return `- **${a.part}** (${a.runtime ?? "?"}${a.model ? ` · ${a.model}` : ""}): ${a.status}${first ? `, ${first.name} ${factorText(first.factor)}` : ", no measures"}. Delivery: \`${a.delivery}\``;
       }), "",
       account.best ? `Best: **${account.best}**, ${account.best_reason}.` : `No best: ${account.best_reason}.`, "",
     ];
-    fs.writeFileSync(summary, `${current.trimEnd()}${current ? "\n\n" : ""}${lines.join("\n")}`, "utf8");
+    setAccount(ws, `${current}${current ? "\n\n" : ""}${lines.join("\n")}`.trimEnd());
   } catch { /* the plan's own account still says how each attempt ended */ }
 }

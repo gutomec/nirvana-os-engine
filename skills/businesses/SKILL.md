@@ -68,10 +68,11 @@ coming back can become a real clone. When the request names a voice, the seats
 do not search.
 
 It works in phases with its state in `_work/PROGRESS.md`, writes the
-deliverables under the outputs root and nothing elsewhere, and ends with
-`_SUMMARY.md` (one page, the orchestrator's only read), `_CLAIMS.json` (one
-pointer per "Done when" item) and `participation.json` (the seats, squads and
-clones it actually used). The engine then decides whether to review, runs the
+deliverables under the outputs root and nothing elsewhere, writes
+`_CLAIMS.json` (one pointer per "Done when" item) and `participation.json` (the
+seats, squads and clones it actually used), and ends its turn with its summary
+as its final answer (one page, the orchestrator's only read, kept in
+`_STATUS.json`). The engine then decides whether to review, runs the
 gate and delivers.
 
 An event outside the closed enum (`references/03-audit.md` in the harness
@@ -112,7 +113,7 @@ Read on demand. NEVER preemptively load the full protocol into context.
 
 - BP1 Zero-human is the default. A run that needs a human says so explicitly; nothing pauses on its own.
 - BP2 Hierarchy is real, not decorative: the single agent reads the org chart and honors it (v2 §8).
-- BP3 Work is structured, not free-form: brief in, phases in `_work/PROGRESS.md`, three closing files out (v2 §14). Runtime handoffs between seats are retired (v2 §10).
+- BP3 Work is structured, not free-form: brief in, phases in `_work/PROGRESS.md`, two closing files and the summary out (v2 §14). Runtime handoffs between seats are retired (v2 §10).
 - BP4 Acceptance is declared per seat (`acceptance[]`), judged by the gate, not self-scored by the author (v2 §11).
 - BP5 Two curated memory scopes (machine, project) in `.nirvana`, isolated by construction (v2 §9).
 - BP6 Brief is the unit of entry. Routing via `routing.yaml`.
@@ -294,7 +295,7 @@ A violation emits `audit_event: isolation_violation` and aborts.
 
 ## Handoffs (v2 §10)
 
-Runtime handoffs between seats (mentions, tickets, delegation, escalation) are retired: a run is one agent that plays the seats it needs (`BUSINESS_PROTOCOL_V2.md` §14). What remains is `routing.yaml`: the first `auto_routes` pattern that fires on the brief names the seat the request belongs to (v2 §13.2), and a decision that belongs to another seat or to the user goes into `_SUMMARY.md` as an open item.
+Runtime handoffs between seats (mentions, tickets, delegation, escalation) are retired: a run is one agent that plays the seats it needs (`BUSINESS_PROTOCOL_V2.md` §14). What remains is `routing.yaml`: the first `auto_routes` pattern that fires on the brief names the seat the request belongs to (v2 §13.2), and a decision that belongs to another seat or to the user goes into the summary as an open item.
 
 ## Acceptance per seat (BP4, v2 §11)
 
@@ -306,7 +307,7 @@ Each seat declares `acceptance[]` in its frontmatter: `{id, description, blockin
 
 Default `operation_mode: zero_human`, and it is the only mode honored this cycle — `hybrid` and `human_in_loop` parse and warn.
 
-The org chart (`reports_to` / `manages`) says which seat owns a decision; the agent records a decision above the seat it is playing as an open item (v2 §8). `routing_rules.escalation_path` is accepted and read by nothing. `escalation_triggers` in employee frontmatter and the `escalation-triggers.yaml` file are retired (v2 §22): 234 seats declared triggers and nothing ever fired one. A run that genuinely needs a human says so in `_SUMMARY.md` and the harness surfaces it (v2 §12).
+The org chart (`reports_to` / `manages`) says which seat owns a decision; the agent records a decision above the seat it is playing as an open item (v2 §8). `routing_rules.escalation_path` is accepted and read by nothing. `escalation_triggers` in employee frontmatter and the `escalation-triggers.yaml` file are retired (v2 §22): 234 seats declared triggers and nothing ever fired one. A run that genuinely needs a human says so in its summary and the harness surfaces it (v2 §12).
 
 ## Writing contract (BP13)
 

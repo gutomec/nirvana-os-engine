@@ -92,7 +92,7 @@ if (flags.help || flags.h || cmd === "help") {
 {
   const role = currentRole();
   const reads = cmd === "list" || cmd === "show" || (cmd === "system" && (positional[1] ?? "status") === "status");
-  if (role && !reads) fail(`refused: this is a running ${role}, and work in progress schedules nothing. If the request needs something to run later, say so in _SUMMARY.md: the person schedules it`);
+  if (role && !reads) fail(`refused: this is a running ${role}, and work in progress schedules nothing. If the request needs something to run later, say so in your account of the work: the person schedules it`);
 }
 
 let db: Database;

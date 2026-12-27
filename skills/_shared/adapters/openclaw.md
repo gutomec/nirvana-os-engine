@@ -97,7 +97,7 @@ Three consequences for Nirvana, and none is optional:
 | Skill (harness/squads/businesses) | `SKILL.md` in `~/.agents/skills/<name>/` |
 | Invoke the maestro | `/harness` or `$harness` in the prompt |
 | Dispatch to business/squad | `bash background:true` → `nrv dispatch --exec --target <slug>` |
-| Target's return | `process poll` until it finishes + `_SUMMARY.md` on disk |
+| Target's return | `process poll` until it finishes + `_STATUS.json` on disk (its `summary` is the target's account) |
 | End notification | the worker announces via `openclaw message send`, or the Nirvana supervisor notifies |
 | Quality gate | identical: `quality-gate.ts`, runs in the shell |
 | Audit | identical: `~/.harness-logs/<date>/audit.jsonl` |

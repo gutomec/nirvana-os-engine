@@ -24,7 +24,7 @@ language. It says what and why, never how.
 <what THIS business delivers, and what another business covers instead>
 
 ## Inputs
-- <paths: attachments, another business's _SUMMARY.md; "None." when there is none>
+- <paths: attachments, another business's delivery folder; "None." when there is none>
 
 ## Done when
 - <an observable criterion; end it with (blocking) when the delivery fails without it>

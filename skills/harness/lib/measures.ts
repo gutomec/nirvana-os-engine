@@ -6,8 +6,8 @@
 // came from the work itself or from reusing something already prepared (a
 // cache). When the run ends, and each time a revision ends, the engine reads
 // it, checks each entry, works out the factor and writes the checked measures
-// into the run's `_STATUS.json` (`measures`, `measures_invalid`) and a section
-// of `_SUMMARY.md`. A host app reads them from `_STATUS.json`.
+// into the run's `_STATUS.json` (`measures`, `measures_invalid`). A host app
+// reads them there, and the end of a dispatch prints them.
 //
 // The factor is truncated, never rounded up: 14.02 is "14.0x", 2.999 is
 // "2.99x". A claim of "15x" from a 14.98 gain is exactly the inflation this
@@ -100,7 +100,7 @@ export function readMeasures(outputsRoot: string): MeasuresRead | null {
   return { file, measures, invalid };
 }
 
-/** One line for `_SUMMARY.md`: "replace one picture: 698.02 s → 49.78 s, 14.0x better (work)". */
+/** One line of the end of a dispatch: "replace one picture: 698.02 s → 49.78 s, 14.0x better (work)". */
 export function measureLine(m: CheckedMeasure): string {
   const verdict = m.factor >= 1 ? `${factorText(m.factor)} better` : `worse, ${factorText(m.factor)}`;
   return `${m.name}: ${m.before} ${m.unit} → ${m.after} ${m.unit}, ${verdict} (${m.gain_from})`;
@@ -113,32 +113,6 @@ export function measureStatusFields(outputsRoot: string): { measures?: CheckedMe
   return { measures: read.measures, ...(read.invalid.length ? { measures_invalid: read.invalid } : {}) };
 }
 
-const SUMMARY_HEADING = "## Measures (checked by the engine)";
-
-/** The measures' section of `_SUMMARY.md`, written again at each end: a revision replaces it, never adds a second. */
-export function recordMeasuresInSummary(outputsRoot: string): void {
-  const read = readMeasures(outputsRoot);
-  const summary = path.join(outputsRoot, "_SUMMARY.md");
-  if (!read || !fs.existsSync(summary)) return;
-  try {
-    const current = fs.readFileSync(summary, "utf8");
-    const at = current.indexOf(SUMMARY_HEADING);
-    let before = current;
-    let after = "";
-    if (at >= 0) {
-      before = current.slice(0, at);
-      const next = current.indexOf("\n## ", at + SUMMARY_HEADING.length);
-      after = next >= 0 ? current.slice(next + 1) : "";
-    }
-    const lines = [
-      SUMMARY_HEADING, "",
-      ...read.measures.map((m) => `- ${measureLine(m)}`),
-      ...read.invalid.map((x) => `- not counted${x.index >= 0 ? ` (entry ${x.index + 1})` : ""}: ${x.reason}`),
-      "",
-    ];
-    fs.writeFileSync(summary, `${before.trimEnd()}\n\n${lines.join("\n")}${after ? `\n${after}` : ""}`, "utf8");
-  } catch { /* _STATUS.json still carries them */ }
-}
 
 /** Words of a brief or a change that ask for something measured. */
 const ASKS_FOR_MEASURES = /\b(measure[sd]?|measurements?|baseline|benchmarks?|faster|speed-?up|medi[rd]a?s?|medi(ç|c)(ã|a)o|medi(ç|c)(õ|o)es|medici(ó|o)n|ponto de partida|punto de partida|mais r(á|a)pid[oa]|m(á|a)s r(á|a)pid[oa])\b|\b\d+\s?x\b|\b\d+\s?(times|vezes|veces)\b/i;

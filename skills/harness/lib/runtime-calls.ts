@@ -359,7 +359,7 @@ export type Reservation =
   /** `busy`: try again when one ends. `no`: do not insist. `args`: the command is wrong. */
   | { ok: false; kind: "no" | "busy" | "args"; message: string; left: number | null };
 
-const DELIVER_THE_REST = "Deliver the rest and list in _SUMMARY.md which pieces are missing and why.";
+const DELIVER_THE_REST = "Deliver the rest and list in your account of the work which pieces are missing and why.";
 
 /** Rows that still say `running` with nobody behind them: the process died, or is long past its time. */
 function refresh(db: Database, work: Work, now: Date): void {
@@ -397,7 +397,7 @@ export function reserveCall(db: Database, ask: CallAsk): Reservation {
     if (closed) return no(`${ask.runtime} is not answering this work any more (${closed}). Do not call it again. ${DELIVER_THE_REST}`);
     if (!left) return no(`the ${work.terms.calls} calls of this work are used, corrections included. ${DELIVER_THE_REST}`);
     const same = calls.filter((c) => pieceSlug(c.piece) === pieceSlug(ask.piece));
-    if (same.length >= MAX_ATTEMPTS_PER_PIECE) return no(`"${ask.piece}" was already asked ${same.length} times, the most for one piece. Use the best of what came back, or list it as missing in _SUMMARY.md. A new name for the same piece is the same piece.`);
+    if (same.length >= MAX_ATTEMPTS_PER_PIECE) return no(`"${ask.piece}" was already asked ${same.length} times, the most for one piece. Use the best of what came back, or list it as missing in your account of the work. A new name for the same piece is the same piece.`);
     let dir = "";
     if (ask.session) {
       // Only a conversation this work opened: any other is the person's own.
@@ -512,7 +512,7 @@ export function runtimeCallsDirective(w: { folder: string | null | undefined; pr
     `- Start one: nrv exec --runtime=${open[0]} --work --piece "<name of the piece>" --detach "<the request>". The called agent knows nothing of this work: say what to make, size, style, file name and format, and give the paths it must look at. It prints a job id; nrv job wait <id> gives the answer (exit 124: still running, run it again). ${work.terms.parallel} at the same time at most, ${work.terms.minutes} minutes each.`,
     "- Each call works in a folder of its own, and the answer lists its files. Open each one, check it, and copy what you use into your deliverables.",
     `- ${MAX_ATTEMPTS_PER_PIECE} tries per piece at most, and the same request is not made twice: say what was wrong, with --session=<id> to go on from what it made.`,
-    "- Exit 3 is a refusal: read why, and do not insist or look for a way around it. When a runtime has no usage left, stop calling it, deliver the rest and list in _SUMMARY.md each missing piece and why. Never present a stand-in as the real thing.",
+    "- Exit 3 is a refusal: read why, and do not insist or look for a way around it. When a runtime has no usage left, stop calling it, deliver the rest and list in your account of the work each missing piece and why. Never present a stand-in as the real thing.",
     "- nrv exec --calls lists every call of this work: who made it, how it ended, its files and how many are left.",
     "- What you call opens nothing: no other runtime, squad, business or schedule. Never start a runtime's own program (codex, claude) from the shell: only a call through nrv is counted and recorded.",
   ].join("\n");

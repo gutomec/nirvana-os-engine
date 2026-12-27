@@ -389,7 +389,8 @@ describe("nrv revise continues the ORIGINAL worker", () => {
     const c = runRevise({ "note.md": PASSING_MD, "_CLAIMS.json": JSON.stringify([{ id: "d1", evidence: "note.md:1-14, the whole report" }]) }, { brief: BRIEF });
     expect(c.status).toBe(0);
     expect(c.roles[0]).toBe("solo");
-    expect(c.prompt).toContain("_SUMMARY.md");
+    expect(c.prompt).toContain("End your turn with your summary of the work as your final answer");
+    expect(c.prompt).not.toContain("_SUMMARY.md");
     expect(c.prompt).toContain("_CLAIMS.json");
     // The brief has a "Done when": the exact shape of a claim comes with it.
     expect(c.prompt).toContain('in order (d1; blocking: d1): `[{"id": "d1", "files": ["<path>"]');
@@ -550,7 +551,7 @@ describe("nrv revise continues a squad or agent-x worker like a business one", (
     expect(c.roles[0]).toBe("squad");
     expect(c.prompt).toContain("--resume");
     expect(c.prompt).toContain("sess-original");
-    expect(c.prompt).toContain(path.join(c.oroot, "_SUMMARY.md"));
+    expect(c.prompt).toContain("End your turn with your summary of the work as your final answer");
     expect(c.prompt).not.toContain("_CLAIMS.json");
     expect(c.prompt).not.toContain(SOLO_ROLE_LINE);
     expect(c.audit.find(l => l.event === "revision_requested")).toMatchObject({ target_kind: "squad", target_slug: "copy", dispatch_role: "squad", business_slug: null });
@@ -570,7 +571,7 @@ describe("nrv revise continues a squad or agent-x worker like a business one", (
     expect(c.status, c.stdout).toBe(0);
     expect(c.roles[0]).toBe("agent-x");
     expect(c.prompt).toContain("sess-original");
-    expect(c.prompt).toContain(path.join(c.oroot, "_SUMMARY.md"));
+    expect(c.prompt).toContain("End your turn with your summary of the work as your final answer");
     expect(c.prompt).not.toContain("_CLAIMS.json");
     expect(c.audit.find(l => l.event === "revision_requested")).toMatchObject({ target_kind: "agent-x", dispatch_role: "agent-x" });
   }, 30_000);
@@ -807,8 +808,9 @@ describe("nrv revise — a conversation that cannot go on, and a revision that c
     expect(statusOf(c)).toMatchObject({ state: "no_changes_applied", gate: "skipped", exit_code: 1, changed_files: [] });
     for (const e of ["verify_passed", "gate_passed", "gate_failed", "judge_invoked", "delivered"]) expect(events(c)).not.toContain(e);
     expect(c.audit.find(l => l.event === "x_revise_no_changes")).toMatchObject({ target_kind: "business", target_slug: "biz", error: null });
-    // The summary says it first, above the earlier delivery's own words.
-    const summary = fs.readFileSync(path.join(c.oroot, "_SUMMARY.md"), "utf8");
+    // The account says it first, above the earlier delivery's own words (a run from before the account
+    // moved into _STATUS.json: its _SUMMARY.md is read once and left as it was).
+    const summary: string = statusOf(c).summary;
     expect(summary.startsWith("<!-- nrv:revision-note -->")).toBe(true);
     expect(summary).toContain("No change applied");
     expect(summary).toContain('asked: "shorten the text"');

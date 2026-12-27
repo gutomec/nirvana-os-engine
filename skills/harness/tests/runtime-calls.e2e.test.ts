@@ -382,7 +382,7 @@ describe("when the other runtime cannot answer", () => {
     expect(first.code).toBe(1);
     expect([second.code, third.code]).toEqual([3, 3]);
     expect(second.stderr).toContain("Do not call it");
-    expect(second.stderr).toContain("list in _SUMMARY.md which pieces are missing and why");
+    expect(second.stderr).toContain("list in your account of the work which pieces are missing and why");
     expect(fx.codex()).toHaveLength(1);
     const record = fx.record();
     expect(record.made.map((m: any) => m.state)).toEqual(["out_of_usage"]);

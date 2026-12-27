@@ -21,6 +21,7 @@ import { redactForClient } from "../serve/runs.ts";
 import { follow, NOTICE_KINDS, pushNotice, readInbox, saveInbox, takeNotices, unread, type Followed, type Notice, type NoticeKind } from "./inbox.ts";
 import { noteActivity, powersAnywhere, powersIn, type DoorAgent, type DoorPower, type DoorProject } from "./store.ts";
 import { askWork, changeWork, jobOf, limitOf, listWorks, outputsOf, readWork, runIdOf, withdrawWork, withJobs, WORK_ID_RE, type Starter, type Work } from "./works.ts";
+import { accountIn } from "../worker-account.ts";
 
 export const WAIT_MAX_S = 45;
 const TEXT_MAX = 100_000;
@@ -266,7 +267,7 @@ function result(agent: DoorAgent, work: Work, args: Record<string, unknown>, too
     return `${file} (${whole.length} characters${from ? `, from ${from}` : ""}):\n\n${part}${left > 0 ? `\n\n[${left} more characters: call work_result again with offset ${from + part.length}]` : ""}`;
   }
   const lines = [`Work ${work.id}: "${work.title}", ${stateOf(work, job)}. ${job?.status === "running" ? "It is still working: what follows may change." : gateWords(outputs)}`];
-  const summary = note(outputs, "_SUMMARY.md", work.project, SUMMARY_MAX);
+  const summary = (redactForClient(accountIn(outputs) ?? accountIn(path.join(outputs, "outputs")) ?? "", work.project).text ?? "").trim().slice(0, SUMMARY_MAX);
   const found = note(outputs, "_GATE-FINDINGS.md", work.project, SUMMARY_MAX);
   const reserved = note(outputs, "_QA-RESERVATIONS.md", work.project, SUMMARY_MAX);
   if (summary) lines.push("", "Summary:", summary);

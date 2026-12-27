@@ -233,7 +233,7 @@ function finish(notAssessed: Array<{ file: WorkFile; reason: string }>, judged: 
     for (const f of own.slice(0, HANDOFF_FILE_CAP)) console.log(`    ${f.file}`);
     if (own.length > HANDOFF_FILE_CAP) console.log(`    +${own.length - HANDOFF_FILE_CAP} more`);
   }
-  console.log(`\n  Report the whole work to the user now, in their language: what was done (each part's _SUMMARY.md), every delivered file by its full path, the decisions made for them, and what is still open. A change goes to the part it is about, nrv revise <project> "<change>", and then nrv work judge ${work} judges what changed.`);
+  console.log(`\n  Report the whole work to the user now, in their language: what was done (each part's account, the summary in its _STATUS.json), every delivered file by its full path, the decisions made for them, and what is still open. A change goes to the part it is about, nrv revise <project> "<change>", and then nrv work judge ${work} judges what changed.`);
   notifyFinish(work, whole.state, parts[0].outputs_root, whole.gate);
   process.exit(whole.exit);
 }

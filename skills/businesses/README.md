@@ -19,7 +19,7 @@ A **business** is a self-contained organization of AI agents that share:
 - Isolated **memory** (`memory/permanent.md` + `memory/projects/<id>/`)
 - A **legacy/** dir preserving non-runtime artifacts from migrations
 
-A dispatched business runs as ONE agent that reads the brief, plays its seats from their files and ends with `_SUMMARY.md`, `_CLAIMS.json` and `participation.json` (`BUSINESS_PROTOCOL_V2.md` §14). The `is_brief_intake` seat's `acceptance[]` is the contract the judge checks (§11); `auto_routes` choose the business (§13.2).
+A dispatched business runs as ONE agent that reads the brief, plays its seats from their files and writes `_CLAIMS.json` and `participation.json` and ends with its summary as its final answer (`BUSINESS_PROTOCOL_V2.md` §14). The `is_brief_intake` seat's `acceptance[]` is the contract the judge checks (§11); `auto_routes` choose the business (§13.2).
 
 ---
 

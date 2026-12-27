@@ -210,7 +210,7 @@ export function removedLine(removed: RemovedDeps[]): string | null {
   return `  removed ${removed.length === 1 ? "the dependency folder" : `${removed.length} dependency folders`} the run installed (${mb.toFixed(1)} MB): ${removed.map((item) => item.path).join(", ")}`;
 }
 
-/** The run's account says what was removed and how to get it back: `_STATUS.json` and `_SUMMARY.md`, where they are. */
+/** The run's `_STATUS.json` says what was removed and how to get it back. */
 export function recordRemoved(outputs: string | null, removed: RemovedDeps[]): void {
   if (!outputs || !removed.length) return;
   const status = path.join(outputs, "_STATUS.json");
@@ -220,11 +220,4 @@ export function recordRemoved(outputs: string | null, removed: RemovedDeps[]): v
       fs.writeFileSync(status, JSON.stringify({ ...current, removed_dependency_folders: removed }, null, 2) + "\n", "utf8");
     }
   } catch { /* no account to add to */ }
-  const summary = path.join(outputs, "_SUMMARY.md");
-  if (fs.existsSync(summary)) {
-    try {
-      fs.appendFileSync(summary, ["", "## Removed when the run ended", "", "What the run installed to do its work, removed to free the disk. To get it back:", "",
-        ...removed.map((item) => `- \`${item.path}\` (${(item.bytes / 1e6).toFixed(1)} MB): \`${item.restore}\``), ""].join("\n"), "utf8");
-    } catch { /* the line in the output still says it */ }
-  }
 }
