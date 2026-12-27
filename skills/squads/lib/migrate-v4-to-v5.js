@@ -44,8 +44,9 @@ const ALLOWED_TOP = new Set([
 const ALLOWED_COMPONENT_FIELDS = new Set(['agents', 'tasks', 'workflows']);
 
 /** What the v5 schema refuses in a manifest, as `field: why`; empty when it is valid. */
-function schemaErrors(manifest) {
-  const { SquadManifestSchema } = require(path.join(__dirname, '..', '..', '_shared', 'validators', 'validators.ts'));
+async function schemaErrors(manifest) {
+  // import(), never require(): a .js that requires a .ts can crash on Windows.
+  const { SquadManifestSchema } = await import('../../_shared/validators/validators.ts');
   const parsed = SquadManifestSchema.safeParse(manifest);
   return parsed.success ? [] : parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`);
 }
@@ -146,9 +147,9 @@ function sanitizeManifest(manifest) {
 /**
  * Migrate one squad.
  *
- * @returns {{slug, ok, errors?, capabilitiesInjected?, targetPath?}}
+ * @returns {Promise<{slug, ok, errors?, capabilitiesInjected?, targetPath?}>}
  */
-function migrateSquad(slug, opts = {}) {
+async function migrateSquad(slug, opts = {}) {
   const dryRun = !!opts.dryRun;
   const overwrite = !!opts.overwrite;
 
@@ -236,7 +237,7 @@ function migrateSquad(slug, opts = {}) {
     fs.writeFileSync(path.join(stagingDir, 'squad.yaml'), yamlOut, 'utf8');
 
     // Validate what was written, with the validator the rest of the engine uses.
-    const errors = schemaErrors(YAML.parse(yamlOut));
+    const errors = await schemaErrors(YAML.parse(yamlOut));
     if (errors.length) {
       rmRfSync(stagingDir);
       return { slug, ok: false, errors };
@@ -275,8 +276,7 @@ module.exports = {
   sanitizeManifest,
 };
 
-// CLI
-if (require.main === module) {
+async function main() {
   const args = process.argv.slice(2);
   const dryRun = args.includes('--dry-run');
   const overwrite = args.includes('--overwrite');
@@ -290,7 +290,7 @@ if (require.main === module) {
 
   const summary = { ok: [], failed: [] };
   for (const slug of slugs) {
-    const r = migrateSquad(slug, { dryRun, overwrite });
+    const r = await migrateSquad(slug, { dryRun, overwrite });
     if (r.ok) {
       summary.ok.push(r);
       console.log(`✓ ${slug}  caps=${r.capabilitiesInjected}  ${r.dryRun ? '[dry-run]' : '→ ' + r.targetPath}`);
@@ -303,4 +303,12 @@ if (require.main === module) {
   console.log('');
   console.log(`Result: ${summary.ok.length} ok / ${summary.failed.length} failed`);
   process.exit(summary.failed.length > 0 ? 1 : 0);
+}
+
+// CLI
+if (require.main === module) {
+  main().catch(error => {
+    console.error(error);
+    process.exit(1);
+  });
 }
