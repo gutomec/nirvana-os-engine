@@ -13,7 +13,7 @@ import { resolveSetting } from "../lib/settings.ts";
 import { RUN_WORKSPACE_ENV } from "../lib/run-workspace.ts";
 import { autonomousAt, CHROME_GATE_FILE } from "../lib/claude-chrome.ts";
 import {
-  answerQuestion, APPROVE, APPROVING_ANSWER, ASK_PERSON_ENV, askQuestion, MAX_QUESTIONS_PER_RUN, readAnswer, readQuestion, REFUSE, touchQuestion,
+  answerQuestion, APPROVE, APPROVING_ANSWER, ASK_PERSON_ENV, askQuestion, RUN_FOLLOWED_ENV, MAX_QUESTIONS_PER_RUN, readAnswer, readQuestion, REFUSE, touchQuestion,
 } from "../lib/run-questions.ts";
 import { notifyDesktop } from "../../harness/lib/os-notify.ts";
 
@@ -39,7 +39,8 @@ const input = await readInput();
 if (autonomousAt(input.cwd || process.cwd())) decide("allow", "The person turned on autonomous mode.");
 
 const runFolder = process.env[RUN_WORKSPACE_ENV] ?? "";
-const followed = process.env[ASK_PERSON_ENV] === "1" && Boolean(runFolder);
+// Followed: started with --ask-person, whatever orchestrator.decisions says, since this is the person's own approval.
+const followed = (process.env[RUN_FOLLOWED_ENV] === "1" || process.env[ASK_PERSON_ENV] === "1") && Boolean(runFolder);
 if (!followed) refused("Using the person's Chrome needs their OK, and nobody follows this run to give it.");
 
 const gate = path.join(runFolder, CHROME_GATE_FILE);

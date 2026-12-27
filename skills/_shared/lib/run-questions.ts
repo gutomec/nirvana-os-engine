@@ -27,6 +27,11 @@ export const QUESTIONS_DIR = "_QUESTIONS";
 export const MAX_QUESTIONS_PER_RUN = 3;
 /** The env variable that says someone follows this run and may answer. */
 export const ASK_PERSON_ENV = "NIRVANA_ASK_PERSON";
+/**
+ * Someone follows this run (started with --ask-person), whoever settles its open points: an approval of
+ * theirs, such as using their Chrome, is asked here also when orchestrator.decisions is auto.
+ */
+export const RUN_FOLLOWED_ENV = "NIRVANA_RUN_FOLLOWED";
 
 export const APPROVE = "Approve";
 export const REFUSE = "Refuse";

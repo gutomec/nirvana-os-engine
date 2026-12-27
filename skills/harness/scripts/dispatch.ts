@@ -133,7 +133,7 @@ import { JOB_ID_ENV, startDetachedJob } from "../lib/job-launch.ts";
 import { engineCost } from "../../_shared/lib/team-cost.ts";
 import { appendRunEvent, runEventsFromAudit, type RunActor, type RunEventType } from "../../_shared/lib/run-events.ts";
 import { currentBrief } from "../../_shared/lib/run-messages.ts";
-import { ASK_PERSON_ENV } from "../../_shared/lib/run-questions.ts";
+import { ASK_PERSON_ENV, RUN_FOLLOWED_ENV } from "../../_shared/lib/run-questions.ts";
 import { applyIntake, businessIntake, intakeFlags, squadIntake } from "../lib/intake.ts";
 import { declaresMediaNeeds, detectMediaCapabilities, mediaSection } from "../../_shared/lib/media-capabilities.ts";
 import { gatherAccounts } from "../lib/worker-account.ts";
@@ -1135,9 +1135,13 @@ function startRunEvents(folder: string, target: Record<string, unknown>, runtime
 // Someone follows this run (the desktop app, the phone bot) and may answer a
 // question the worker hands them with `nrv ask-person`. Only with
 // orchestrator.decisions: ask; a worker in any other run keeps deciding alone.
-const askPerson = process.argv.includes("--ask-person") && String(resolveSetting("orchestrator.decisions").value) === "ask";
+const followedRun = process.argv.includes("--ask-person");
+const askPerson = followedRun && String(resolveSetting("orchestrator.decisions").value) === "ask";
 if (askPerson) process.env[ASK_PERSON_ENV] = "1";
 else delete process.env[ASK_PERSON_ENV];
+// Followed all the same: an approval only the person can give (their Chrome) is asked whatever the decisions.
+if (followedRun) process.env[RUN_FOLLOWED_ENV] = "1";
+else delete process.env[RUN_FOLLOWED_ENV];
 
 /** What a worker in a run someone follows is told about asking them. */
 function askPersonDirective(): string {

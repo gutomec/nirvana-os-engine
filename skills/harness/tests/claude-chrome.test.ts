@@ -11,7 +11,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { runHeadless } from "../../_shared/lib/host-agent-driver.ts";
 import { CHROME_GATE_FILE, CHROME_GATE_HOOK_SCRIPT, CHROME_TOOLS_MATCHER, claudeHasChrome, settingsWithHooks } from "../../_shared/lib/claude-chrome.ts";
-import { answerQuestion, ASK_PERSON_ENV, listQuestions } from "../../_shared/lib/run-questions.ts";
+import { answerQuestion, ASK_PERSON_ENV, listQuestions, RUN_FOLLOWED_ENV } from "../../_shared/lib/run-questions.ts";
 import { RUN_WORKSPACE_ENV } from "../../_shared/lib/run-workspace.ts";
 import { CAPTURE_PRELUDE, readCapturedArgs, writeFakeCli } from "./helpers/fake-cli.ts";
 
@@ -165,6 +165,15 @@ describe("the hook before Claude in Chrome's tools", () => {
     expect((await decision(start(run, { [ASK_PERSON_ENV]: "1" }))).permissionDecision).toBe("allow");
     expect(listQuestions(run)).toHaveLength(1);
     expect(JSON.parse(fs.readFileSync(path.join(run, CHROME_GATE_FILE), "utf8")).question).toBe(id);
+  });
+
+  test("a followed run asks for Chrome also when its open points are the worker's to settle (orchestrator.decisions auto)", async () => {
+    const run = newRun();
+    const first = start(run, { [RUN_FOLLOWED_ENV]: "1" });
+    const id = await questionOf(run);
+    expect(listQuestions(run)[0]!.kind).toBe("approval");
+    answerQuestion(run, id, { answer: "Approve", by: "person", via: "desktop" });
+    expect((await decision(first)).permissionDecision).toBe("allow");
   });
 
   test("the person's no keeps Chrome out of the run, and it is not asked again", async () => {
