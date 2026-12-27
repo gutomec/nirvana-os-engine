@@ -66,7 +66,7 @@ import { recurringFindingsDirective } from "../lib/entity-performance.ts";
 import { ProjectService } from "../lib/control-plane/project-service.ts";
 import { nestedOutputsBase, runFolderOf } from "../../_shared/lib/run-workspace.ts";
 import { briefExcerpt } from "../../_shared/lib/brief-excerpt.ts";
-import { agenticRoute, type AgenticRouteDecision } from "../lib/agentic-router.ts";
+import { agenticRoute, emptyLibraryDecision, type AgenticRouteDecision } from "../lib/agentic-router.ts";
 import { cardsRoute, withDoneWhen } from "../lib/cards-router.ts";
 import { GATE as JEV_GATE, jevRoute, type JevRouteResult } from "../lib/jev-router.ts";
 import { jevEnabled } from "../../_shared/lib/typesafe-client.ts";
@@ -1621,7 +1621,13 @@ if (briefTarget) {
       }
     }
   }
-  const decision = jevDecision ?? await routeOnce();
+  // An empty library has nothing to route to: the generalist takes the request with no router call.
+  const emptyLibrary = jevDecision ? null : emptyLibraryDecision();
+  if (emptyLibrary) {
+    routeMethod = "empty-library";
+    console.log(c("dim", "  the library has no business and no squad yet: the generalist takes it, with no router call"));
+  }
+  const decision = jevDecision ?? emptyLibrary ?? await routeOnce();
   // The agentic router READ the user's USE_* rules; if it suggested a runtime
   // and there is no explicit flag NOR a direct mention in the brief (which is
   // stronger than the LLM's suggestion), the semantic suggestion overrides the

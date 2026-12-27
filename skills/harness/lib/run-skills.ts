@@ -29,6 +29,7 @@ import { extractJsonWithKeys } from "../../_shared/lib/model-json.ts";
 import { runHeadless, type Runtime, type RunHeadlessOpts, type RunHeadlessResult } from "./host-agent-driver.ts";
 import { routerCwd } from "./agentic-router.ts";
 import YAML from "yaml";
+import { routerEffort } from "./agentic-router.ts";
 
 export type SelectMode = { kind: "auto" } | { kind: "declared" } | { kind: "off" };
 
@@ -174,6 +175,8 @@ function choose(args: PlanArgs, candidates: CatalogSkill[], chosen: string[]): {
   const res = runner({
     runtime: args.runtime, prompt, appendSystemPrompt: system, cwd: routerCwd(), noTools: true,
     ...(args.maxBudgetUsd ? { maxBudgetUsd: args.maxBudgetUsd } : {}), timeoutMs: 120_000, dispatchRole: "planner",
+    // A choice from a catalog, like the router's: at the engine's automatic effort for choices (routing.effort).
+    ...routerEffort(args.brief),
   });
   if (!res.ok) return { ids: [], keywords: null, costUsd: res.costUsd ?? null, error: res.error || res.stderr || "the skill pick failed" };
   // The object that has the answer, by its key: Codex returns its own event stream after it, which is JSON too.

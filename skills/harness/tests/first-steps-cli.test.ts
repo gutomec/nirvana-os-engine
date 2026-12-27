@@ -9,7 +9,7 @@ import { spawnBudgetMs } from "./helpers/test-budgets.ts";
 import { renderStart, suggestCommands } from "../lib/commands.ts";
 import { filterWords, matchesWords, emptyLibraryHint } from "../../_shared/lib/list-filter.ts";
 import { nextCommands } from "../scripts/find.ts";
-import { routerEffort } from "../lib/agentic-router.ts";
+import { emptyLibraryDecision, routerEffort } from "../lib/agentic-router.ts";
 
 const NRV = path.join(import.meta.dir, "..", "..", "..", "bin", "nrv");
 const SKILLS = path.join(import.meta.dir, "..", "..");
@@ -111,10 +111,32 @@ describe("nrv find hands over the commands", () => {
     const lines = nextCommands("a landing page", s as any);
     expect(lines[1]).toContain('nrv dispatch --auto "a landing page" --exec');
     expect(lines[2]).toContain('nrv dispatch --business=studio-a "a landing page" --exec');
+    expect(lines[2]).toContain("the best match by words");
     const named = nextCommands("x", { ...s, named: { kind: "squad", slug: "copy-squad" } } as any);
     expect(named[2]).toContain("--squad=copy-squad");
     const squadOnly = nextCommands("x", { named: null, businesses: [], squads: [{ slug: "sq", capability: "write", card: "", coverage: "1/1" }] } as any);
     expect(squadOnly[2]).toContain("--squad=sq:write");
+  });
+});
+
+describe("an empty library skips the router", () => {
+  const dir = fs.mkdtempSync(path.join(TMP, "registries-"));
+  const file = (name: string, body: unknown) => {
+    const at = path.join(dir, name);
+    fs.writeFileSync(at, JSON.stringify(body));
+    return at;
+  };
+  test("no business and no squad: a no_match decision with no call, so the generalist takes it", () => {
+    const d = emptyLibraryDecision({ businessesRegistry: file("b0.json", { businesses: {} }), squadsRegistry: file("s0.json", { squads: {} }) });
+    expect(d?.ok).toBe(true);
+    expect(d?.kind).toBe("no_match");
+    expect(d?.cost_usd).toBe(0);
+  });
+  test("one squad, or a registry missing or unreadable: the router is called", () => {
+    expect(emptyLibraryDecision({ businessesRegistry: file("b1.json", { businesses: {} }), squadsRegistry: file("s1.json", { squads: { copy: {} } }) })).toBeNull();
+    expect(emptyLibraryDecision({ businessesRegistry: path.join(dir, "missing.json"), squadsRegistry: file("s2.json", { squads: {} }) })).toBeNull();
+    fs.writeFileSync(path.join(dir, "broken.json"), "{not json");
+    expect(emptyLibraryDecision({ businessesRegistry: path.join(dir, "broken.json"), squadsRegistry: file("s3.json", { squads: {} }) })).toBeNull();
   });
 });
 

@@ -89,7 +89,7 @@ export function nextCommands(brief: string, s: Shortlist): string[] {
     return ["Nothing in the library matched. The generalist does the work with no library:", `  nrv dispatch --agent-x ${request} --exec`];
   }
   const chosen = s.named ? `--${s.named.kind}=${s.named.slug}` : s.businesses[0] ? `--business=${s.businesses[0].slug}` : `--squad=${s.squads[0]!.slug}${s.squads[0]!.capability ? `:${s.squads[0]!.capability}` : ""}`;
-  return ["To have it done:", `  nrv dispatch --auto ${request} --exec      Nirvana chooses who`, `  nrv dispatch ${chosen} ${request} --exec      the one you chose`];
+  return ["To have it done:", `  nrv dispatch --auto ${request} --exec      Nirvana chooses who`, `  nrv dispatch ${chosen} ${request} --exec      ${s.named ? "the one the request names" : "the best match by words, once you checked it fits"}`];
 }
 
 /** The Jev's suggestion, as the lines printed above the shortlist. */
@@ -177,7 +177,7 @@ if (import.meta.main) {
     // No amplification unless asked: an orchestrator already understood the request.
     const decision = await router.route(brief, { registries, ...args.route });
     const jevJson = jev ? { jev: { decision: jev.decision, confidence: jev.confidence, gate: jev.gate, escalate: jev.escalate, latency_ms: jev.call.latency_ms } } : {};
-    process.stdout.write(JSON.stringify({ ...decision, shortlist: list, ...jevJson }, null, 2) + "\n");
+    process.stdout.write(JSON.stringify({ ...decision, shortlist: list, next_commands: nextCommands(brief, list).filter((line) => line.startsWith("  nrv ")).map((line) => line.trim().replace(/\s{2,}.*$/, "")), ...jevJson }, null, 2) + "\n");
   } else {
     process.stdout.write((jev ? renderJev(jev) : jevNote) + renderShortlist(brief, list) + "\n");
   }

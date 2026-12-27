@@ -112,6 +112,30 @@ function defaultRouterPaths(): RouterPaths {
   };
 }
 
+/**
+ * The decision with no call, when the library has nothing to route to: both registries read, and neither a
+ * business nor a squad in them. The router would spend its 20 to 30 seconds to answer no_match, and the
+ * generalist takes the work either way. A registry missing or unreadable is not "empty": the call is made.
+ */
+export function emptyLibraryDecision(p: Pick<RouterPaths, "businessesRegistry" | "squadsRegistry"> = defaultRouterPaths()): AgenticRouteDecision | null {
+  const count = (file: string, key: string): number | null => {
+    try {
+      const entries = JSON.parse(fs.readFileSync(file, "utf8"))?.[key];
+      return entries && typeof entries === "object" ? Object.keys(entries).length : 0;
+    } catch {
+      return null;
+    }
+  };
+  const businesses = count(p.businessesRegistry, "businesses");
+  const squads = count(p.squadsRegistry, "squads");
+  if (businesses !== 0 || squads !== 0) return null;
+  return {
+    ok: true, kind: "no_match", primary_business: null, mandatory_squads: [], optional_squads: [],
+    suggested_mind_clones: [], candidates: [], rationale: "the library has no business and no squad yet",
+    runtime: null, warnings: [], cost_usd: 0, duration_ms: 0,
+  };
+}
+
 const mtimeOf = (p: string): number => {
   try { return fs.statSync(p).mtimeMs; } catch { return -1; }
 };

@@ -61,6 +61,8 @@ const ANSI = {
 };
 const noColor = process.argv.includes("--no-color") || !process.stdout.isTTY;
 const json = process.argv.includes("--json");
+/** `--brief`: the count, what needs a hand and the verdict, without the hundred lines that pass. */
+const brief = process.argv.includes("--brief");
 const verbose = process.argv.includes("--verbose") || process.argv.includes("-v");
 
 function c(color: keyof typeof ANSI, s: string): string {
@@ -1469,7 +1471,7 @@ console.log(c("dim", `  ${total} checks · ${passCount} pass · ${warnCount} war
 console.log("");
 
 let lastCategory = "";
-for (const ck of checks) {
+for (const ck of brief ? [] : checks) {
   const category = ck.name.split(":")[0];
   if (category !== lastCategory) {
     if (lastCategory) console.log("");
@@ -1487,10 +1489,11 @@ console.log("");
 const toFix = [...checks.filter((ck) => ck.status === "FAIL"), ...checks.filter((ck) => ck.status === "WARN")];
 if (toFix.length) {
   console.log(c("bold", "  FIX FIRST"));
-  for (const ck of toFix.slice(0, FIX_FIRST_SHOWN)) {
+  for (const ck of toFix.slice(0, brief ? toFix.length : FIX_FIRST_SHOWN)) {
     console.log(`    ${ck.status === "FAIL" ? c("red", "✗") : c("yellow", "⚠")} ${c("bold", ck.name)}  ${ck.note}`);
   }
-  if (toFix.length > FIX_FIRST_SHOWN) console.log(c("dim", `    and ${toFix.length - FIX_FIRST_SHOWN} more above`));
+  const shownToFix = brief ? toFix.length : FIX_FIRST_SHOWN;
+  if (toFix.length > shownToFix) console.log(c("dim", `    and ${toFix.length - shownToFix} more above`));
   console.log("");
 }
 if (failCount > 0) {

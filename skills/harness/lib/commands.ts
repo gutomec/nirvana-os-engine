@@ -59,7 +59,7 @@ export const COMMANDS: Command[] = [
   // core
   { name: "glance", target: "harness/scripts/glance.ts", category: "core", args: "[--allow-actions]", summary: "Open the Glance web cockpit", visibility: "user" },
   { name: "tui", aliases: ["cockpit-tui"], target: "harness/scripts/tui.ts", category: "core", summary: "Terminal cockpit (live audit + projects + registries)", visibility: "user" },
-  { name: "doctor", aliases: ["capability-doctor"], custom: true, category: "core", args: "[--system|--capability]", summary: "Full system diagnostic", visibility: "user" },
+  { name: "doctor", aliases: ["capability-doctor"], custom: true, category: "core", args: "[--system|--capability] [--brief]", summary: "Full system diagnostic (--brief: only what needs a hand)", visibility: "user" },
   { name: "route", target: "harness/scripts/route.ts", category: "dev", args: '"<brief>"', summary: "Keyword-router diagnostic: what it would match, never what runs", visibility: "dev" },
   { name: "runtime-pick", target: "harness/scripts/runtime-pick.ts", category: "dispatch", args: '"<brief>" | --brief-file <path> [--host <runtime>] [--json]', summary: "The runtime a dispatch of this brief would run on, and why, without running it: a host app's settings, the brief, the rules and the session", visibility: "dev" },
   { name: "decide", target: "harness/scripts/decide.ts", category: "qol", args: 'status | --state "<text>" --questions \'<json>\' [--provider <p>]', summary: "Ask a decision model (Jev, Gemini Decision, OpenAI Decisions, local JEV-27B) closed questions; status shows what is configured", visibility: "user" },
@@ -172,6 +172,7 @@ export function renderStart(): string {
     "START HERE",
     "  nrv doctor                     Check that everything is set up",
     "  nrv list-businesses            The companies you have (list-squads, list-clones for squads and mind-clones)",
+    "  nrv list-squads video          Only the ones whose name or description has the words",
     '  nrv find "<what you need>"     Who in your library fits a request',
     '  nrv dispatch --auto "<request>" --exec   Have the work done, start to finish',
     "  nrv glance                     The cockpit, in your browser",
