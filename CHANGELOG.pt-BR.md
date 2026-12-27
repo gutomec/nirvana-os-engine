@@ -6,6 +6,18 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.54 — não lançada
+
+Quem chega ao `nrv` encontra o caminho: um começo curto, um palpite para o comando digitado errado, listas filtradas por palavras, próximos passos com a biblioteca vazia e a decisão do roteador duas a três vezes mais rápida.
+
+- **`nrv` sozinho mostra um começo curto.** Os poucos comandos para começar (doctor, as listas, find, dispatch, glance, config); `nrv help` continua listando todos.
+- **Um comando digitado errado ganha o palpite mais provável.** `nrv lst-squads` responde `did you mean: nrv list-squads` e continua saindo com 2; uma palavra que não lembra nenhum comando fica sem palpite.
+- **Listas filtradas por palavras.** `nrv list-squads video edit`, `nrv list-businesses course` e `nrv list-clones copywriting` mantêm os itens cujo nome ou descrição tem todas as palavras, sem distinguir maiúsculas nem acentos. As descrições continuam inteiras.
+- **Uma biblioteca vazia diz o que fazer**, no stderr, para que um script que lê a lista veja a mesma saída: o generalista, pacotes do squads.sh ou o pedido para criar um.
+- **`nrv find` termina com os comandos que fazem o pedido**: `--auto` e o melhor resultado pelo nome; sem nenhum resultado, o generalista (`--agent-x`).
+- **O doctor repete o que pede ação** num bloco final FIX FIRST, falhas primeiro, logo acima do veredito.
+- **A chamada do roteador roda em `routing.effort`**, `auto` por padrão: low para um pedido curto, medium para um longo ou em várias partes. Medido em 27/12/2026, o mesmo pedido foi para a mesma empresa em 30 s no low e em 60 a 90 s no xhigh da sessão. Nenhum programa de IA oferece um esforço automático próprio (o Claude Code ignora `auto`; o Codex aceita os níveis que o modelo lista), então a escolha é do engine, lida do pedido sem nenhuma chamada. `inherit` dá à chamada o esforço da sessão, como antes.
+
 ## 0.19.53 — não lançada
 
 Um trabalhador no Claude Code usa o Chrome da própria pessoa pelo Claude in Chrome: na hora no modo autônomo, e depois do OK da pessoa fora dele.

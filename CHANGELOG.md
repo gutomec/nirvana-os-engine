@@ -6,6 +6,18 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.54 — unreleased
+
+A person new to `nrv` finds the way: a short start, a guess at a mistyped command, lists narrowed by words, next steps on an empty library, and the router's decision two to three times faster.
+
+- **`nrv` alone prints a short start.** The few commands to begin with (doctor, the lists, find, dispatch, glance, config); `nrv help` still lists every command.
+- **A mistyped command names the one it most likely meant.** `nrv lst-squads` answers `did you mean: nrv list-squads` and still exits 2; a word near nothing gets no guess.
+- **Lists narrowed by words.** `nrv list-squads video edit`, `nrv list-businesses course` and `nrv list-clones copywriting` keep the entries whose name or description has every word, in any case and with or without accents. Descriptions stay whole.
+- **An empty library says what to do next**, on stderr, so a script reading the list sees the same output: the generalist, packs from squads.sh, or a request to create one.
+- **`nrv find` ends with the commands that have the request done**: `--auto`, and the best match by name; with nothing matched, the generalist (`--agent-x`).
+- **The doctor repeats what needs a hand** in a closing FIX FIRST block, failures first, right above its verdict.
+- **The router's own call runs at `routing.effort`**, `auto` by default: low for a short request, medium for a long one or one in several parts. Measured on 2026-12-27, the same request went to the same business in 30 s at low and 60 to 90 s at the session's xhigh. No runtime offers an automatic effort of its own (Claude Code ignores `auto`; Codex takes the levels its model lists), so the choice is the engine's, read from the request with no call. `inherit` gives the call the session's effort, as before.
+
 ## 0.19.53 — unreleased
 
 A worker on Claude Code uses the person's own Chrome through Claude in Chrome: at once in autonomous mode, and after the person's OK out of it.
