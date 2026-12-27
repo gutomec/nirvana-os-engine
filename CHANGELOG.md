@@ -6,6 +6,12 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.53 — unreleased
+
+A worker on Claude Code uses the person's own Chrome through Claude in Chrome: at once in autonomous mode, and after the person's OK out of it.
+
+- **Claude in Chrome for workers.** A worker on Claude Code with full access and its whole tool set now gets `--chrome` wherever Claude Code found its Chrome extension (it records that in its own `.claude.json`), so it opens pages and acts in them in the person's own Chrome, signed in as them, with Claude Code's own browser tools. Where the person turned on autonomous mode (`approvals.mode: skip`, for the project or for everything) nothing stands in its way. Out of it, a hook in the worker's settings stands before each Chrome tool: the first use asks the person as an approval, as `nrv ask-person --kind approval` does, a yes lets every later use of the run through without asking again, and a no, no answer at the deadline, or a run nobody follows keeps Chrome out of it, with the worker told not to reach the browser another way. A call that only answers, a narrowed tool set, the restricted path and a computer with no extension get no Chrome.
+
 ## 0.19.52 — 2026-12-27
 
 A bot answers at the effort set for it, the measures of each version of a delivery are kept, each attempt at a brief can run on a model of its own, and the worker's final answer replaces the summary file.

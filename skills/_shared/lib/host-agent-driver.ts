@@ -65,6 +65,7 @@ import { gatewayArgs, gatewayEnv, gatewayRoute } from "./gateway.ts";
 import { callsAreCounted, childDepth, currentDepth, currentRole, DEFAULT_MAX_DEPTH, DEPTH_ENV, mayDispatch, refusalMessage, underBusiness, UNDER_BUSINESS_ENV, roleMayDispatch, roleRefusalMessage, ROLE_ENV, type DispatchRole } from "./dispatch-depth.ts";
 import { runOrcaWorker } from "./orca-worker.ts";
 import { confineToWorkspace, FENCE_FILE_PREFIX, RUN_WORKSPACE_ENV } from "./run-workspace.ts";
+import { autonomousAt, chromeGateHooks, claudeHasChrome, settingsWithHooks } from "./claude-chrome.ts";
 import { endSeat } from "./run-seat.ts";
 import { claudeRunCost } from "./claude-session-cost.ts";
 import { estimateCostUsd } from "../../harness/lib/cost-estimator.ts";
@@ -2117,8 +2118,22 @@ function runClaudeCode(opts: RunHeadlessOpts): RunHeadlessResult {
   // child env also carries CLAUDE_CODE_DISABLE_WORKFLOWS=1 (headlessClaudeEnv).
   if (!opts.allowSubagents) args.push("--disallowedTools", "Task", "Agent", "Workflow");
 
+  // Claude in Chrome, Claude Code's own browser in the person's Chrome, for a
+  // worker with full access and the whole tool set, where Claude Code found the
+  // extension (claude-chrome.ts). In autonomous mode the person allowed it; out
+  // of it, the first use asks them, through a hook in the worker's settings.
+  const chrome = !safe && !explicitPerm && !explicitTools && !opts.noTools && claudeHasChrome({ ...process.env, ...(opts.env ?? {}) })
+    ? (autonomousAt(opts.hostCwd ?? opts.cwd) ? "allowed" : "asks")
+    : null;
+  if (chrome) args.push("--chrome");
+  let claudeSettings = opts.claudeSettings;
+  if (chrome === "asks") {
+    claudeSettings = settingsWithHooks(claudeSettings, chromeGateHooks());
+    settingsTmp.push(claudeSettings);
+  }
+
   if (typeof opts.maxBudgetUsd === "number") args.push("--max-budget-usd", String(opts.maxBudgetUsd));
-  if (opts.claudeSettings) args.push("--settings", opts.claudeSettings);
+  if (claudeSettings) args.push("--settings", claudeSettings);
   for (const d of opts.addDirs ?? []) args.push("--add-dir", d);
   // The run's own MCP servers, from a file: a JSON value in argv does not survive a Windows shell.
   // `claude --help` (2.1.335): `--mcp-config <configs...>` "Load MCP servers from JSON files or

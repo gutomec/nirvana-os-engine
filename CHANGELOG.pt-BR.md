@@ -6,6 +6,12 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.53 — não lançada
+
+Um trabalhador no Claude Code usa o Chrome da própria pessoa pelo Claude in Chrome: na hora no modo autônomo, e depois do OK da pessoa fora dele.
+
+- **Claude in Chrome para os trabalhadores.** Um trabalhador no Claude Code com acesso total e todas as ferramentas agora recebe `--chrome` onde o Claude Code encontrou a extensão do Chrome (ele registra isso no próprio `.claude.json`), e assim abre páginas e age nelas no Chrome da pessoa, logado como ela, com as ferramentas de navegador do próprio Claude Code. Onde a pessoa ligou o modo autônomo (`approvals.mode: skip`, no projeto ou para tudo), nada fica no caminho. Fora dele, um gancho nas configurações do trabalhador fica antes de cada ferramenta do Chrome: o primeiro uso pergunta à pessoa como uma aprovação, como faz o `nrv ask-person --kind approval`, um sim libera todos os usos seguintes do trabalho sem perguntar de novo, e um não, a falta de resposta no prazo ou um trabalho que ninguém acompanha deixam o Chrome de fora, com o trabalhador avisado para não chegar ao navegador de outro jeito. Uma chamada que só responde, um conjunto de ferramentas reduzido, o caminho restrito e um computador sem a extensão não recebem o Chrome.
+
 ## 0.19.52 — 2026-12-27
 
 Um bot responde no esforço definido para ele, as medidas de cada versão de uma entrega ficam guardadas, cada tentativa num briefing pode rodar num modelo próprio, e a resposta final do trabalhador substitui o arquivo de resumo.
