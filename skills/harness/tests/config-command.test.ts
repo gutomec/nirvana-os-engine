@@ -89,6 +89,20 @@ describe("nrv config", () => {
     expect(rows.every((row) => row.secret === false && typeof row.description === "string")).toBe(true);
   }, spawnBudgetMs(2));
 
+  test("list takes words, and --changed: the settings about something, with what each does, and what differs from the default", () => {
+    const setup = fixture();
+    fs.writeFileSync(setup.globalFile, "routing:\n  mode: cards\n", "utf8");
+    const about = nrvConfig(setup, ["list", "ROUTING", "mode"]);
+    expect(about.stdout).toMatch(/^routing\.mode\s+cards\s+global .*\n {4}\S/m);
+    expect(about.stdout).not.toMatch(/^multi_target\.enabled/m);
+    const changed = nrvConfig(setup, ["list", "--changed"]);
+    expect(changed.stdout.trim().split("\n").map((row) => row.split(/\s+/)[0])).toEqual(["key", "routing.mode"]);
+    expect(changed.err).toContain(`1 of ${SETTINGS_SCHEMA.length} settings`);
+    const none = nrvConfig(setup, ["list", "xyzzy"]);
+    expect(none.status).toBe(0);
+    expect(none.stdout).toContain(`no setting about: xyzzy · nrv config list shows all ${SETTINGS_SCHEMA.length}`);
+  }, spawnBudgetMs(3));
+
   test("set writes the project inside one and the global outside, get reads the effective value, every write is audited", () => {
     const setup = fixture();
     const inside = nrvConfig(setup, ["set", "routing.mode", "cards"], { cwd: path.join(setup.project, ".nirvana") });

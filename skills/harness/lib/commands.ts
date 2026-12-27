@@ -71,7 +71,7 @@ export const COMMANDS: Command[] = [
   { name: "validate", aliases: ["verify"], target: "_shared/scripts/verify.ts", category: "core", args: "<squad|business|mind-clone> <slug|path> [--fix] [--strict] [--json] | <kind> --all [--record] | --pack <dir>", summary: "Admission gate: verify an entity, --fix it, record debt (exit 0/1/2/64; bare = deprecated doctor alias)", visibility: "user" },
   { name: "evidence", target: "harness/scripts/evidence.ts", category: "core", args: "<squad|business|clone> <slug> [--json] | --all [--kind <k>] [--json]", summary: "What is proven about an entity, each on its own: structure, delivered, changed since, dependencies, on a host. Not measured is never a pass", visibility: "user" },
   { name: "index", target: "harness/scripts/index.ts", category: "core", summary: "Re-index squads + businesses", visibility: "user" },
-  { name: "config", target: "harness/scripts/config.ts", category: "core", args: "list|get|set|unset|explain [<key> [<value>]] [--global|--project]", summary: "Operational settings: effective value + origin per key; set/unset write the project or the global config.yaml", visibility: "user" },
+  { name: "config", target: "harness/scripts/config.ts", category: "core", args: "list [<words>] [--changed]|get|set|unset|explain [<key> [<value>]] [--global|--project]", summary: "Operational settings: effective value + origin per key; set/unset write the project or the global config.yaml", visibility: "user" },
   { name: "deps", target: "_shared/scripts/deps.ts", category: "core", args: "[status|scan|adopt|link|install|env] [--apply] [--json]", summary: "Dependencies under ~/.nirvana: the per-squad environments, the shared store, the tool caches, and what escaped them", visibility: "user" },
 
   // dispatch & execute
@@ -120,7 +120,7 @@ export const COMMANDS: Command[] = [
   { name: "export", target: "harness/scripts/export.ts", category: "qol", args: "<project>", summary: "Bundle a project's outputs (.zip/.tgz)", visibility: "user" },
 
   // project
-  { name: "init", aliases: ["init-project"], target: "_shared/scripts/init-project.ts", category: "project", args: "<dir> [--copy|--scope=project] [--blueprint <slug>[@<version>]]", summary: "Create a new Nirvana project; --blueprint makes it from a blueprint of the library", visibility: "user" },
+  { name: "init", aliases: ["init-project"], target: "_shared/scripts/init-project.ts", category: "project", args: "<dir> [--copy|--scope=project] [--blueprint <slug>[@<version>]] [--verbose]", summary: "Create a new Nirvana project; --blueprint makes it from a blueprint of the library", visibility: "user" },
   { name: "resume", aliases: ["resume-project"], target: "_shared/scripts/resume-project.ts", category: "project", args: "<project>", summary: "Resume an incomplete project", visibility: "user" },
 
   // libraries

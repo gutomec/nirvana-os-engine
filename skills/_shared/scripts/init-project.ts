@@ -389,6 +389,15 @@ async function main() {
     blueprint = prepared.source;
   }
 
+  // Each new file is for --verbose: whoever made a project reads that it is ready and what comes next.
+  // A change to a file that was already there is always said.
+  const say = { ok: log.ok, info: log.info };
+  if (!flags.verbose) {
+    log.info = () => {};
+    log.ok = (msg) => { if (/^(appended|refreshed) /.test(msg)) say.ok(msg); };
+  }
+  let sees = "";
+
   log.info(`Initializing Nirvana project at: ${target}`);
   ensureDir(target);
   // The project's own choices: what this command asks for, else what was
@@ -473,7 +482,7 @@ async function main() {
           process.exit(EXIT.FAILURES);
         }
       }
-      log.ok(`copied skills snapshot: ${HOME_SKILLS} → ${canonical}`);
+      say.ok(`copied skills snapshot: ${HOME_SKILLS} → ${canonical}`);
     } else {
       log.info(`skills dir exists; --force to overwrite: ${canonical}`);
     }
@@ -549,12 +558,13 @@ async function main() {
     // "always" left by the old default, with nobody's choice behind it.
     else if (!ownMode && project.orchestration_mode === "always") project = projectService.setOrchestrationMode(target, null);
     if (was !== orchestrators) {
-      log.ok(`orchestration: ${was} → ${orchestrators}` + (orchestrators === "on-demand"
+      say.ok(`orchestration: ${was} → ${orchestrators}` + (orchestrators === "on-demand"
         ? " (agents work as usual and use Nirvana only when the request asks for it; --orchestrators=always restores the old default)"
         : " (Nirvana is the default orchestrator here)"));
     }
-    if (legacyScope) log.ok(`moved NIRVANA_SCOPE=${legacyScope} from .env into .nirvana/project.yaml`);
-    log.ok(`project manifest: ${path.join(target, ".nirvana", "project.yaml")} (${project.project_id}, scope ${project.scope ?? `${resolveSetting("library.scope", { projectRoot: null }).value}, as every project`})`);
+    if (legacyScope) say.ok(`moved NIRVANA_SCOPE=${legacyScope} from .env into .nirvana/project.yaml`);
+    sees = `scope ${project.scope ?? `${resolveSetting("library.scope", { projectRoot: null }).value}, as every project`}`;
+    log.ok(`project manifest: ${path.join(target, ".nirvana", "project.yaml")} (${project.project_id}, ${sees})`);
   }
 
   // Per-agent symlinks (or copies) — only when withSkills is on.
@@ -582,8 +592,8 @@ async function main() {
     let failure: string | null = null;
     try {
       const n = applyBlueprint(target, blueprint, { register: true });
-      log.ok(`blueprint ${blueprint.manifest.slug} ${blueprint.version}: ${n.owned} file(s) of its own and ${n.seed} seed file(s) copied, ${n.data} data folder(s) made empty, its rules added to ${contractFilesIn(target).join(", ")}`);
-      log.info(`Nothing of the blueprint ran. Its check runs only when asked: nrv blueprint check ${target}`);
+      say.ok(`blueprint ${blueprint.manifest.slug} ${blueprint.version}: ${n.owned} file(s) of its own and ${n.seed} seed file(s) copied, ${n.data} data folder(s) made empty, its rules added to ${contractFilesIn(target).join(", ")}`);
+      say.info(`Nothing of the blueprint ran. Its check runs only when asked: nrv blueprint check ${target}`);
     } catch (e) {
       failure = (e as Error).message;
     } finally {
@@ -596,13 +606,15 @@ async function main() {
   }
 
   if (withSkills) {
-    log.ok(`done. universal agents (${UNIVERSAL_AGENTS.length}) read .agents/skills directly:`);
+    say.ok(`done. universal agents (${UNIVERSAL_AGENTS.length}) read .agents/skills directly:`);
     log.info(`  ${UNIVERSAL_AGENTS.join(", ")}`);
   } else {
     log.ok(`done. project relies on the user's $HOME skills (~/.nirvana/skills).`);
     log.info(`Pass --with-skills (or --copy) to embed a local copy when the project may be opened from another HOME (deliveries, CI, recipients without ~/.nirvana/skills).`);
   }
-  log.info(`Next: the scope lives in ${path.join(target, ".nirvana", "project.yaml")} (\`nrv init --scope=<global|project|merge>\`); settings: \`nrv config list\`.`);
+  say.ok(`Your project is ready: ${target}`);
+  say.info(`Next: open your AI program in this folder and ask, or run here: nrv dispatch --auto --exec "<what you want done>"`);
+  if (sees) say.info(`Library: ${sees} (change it with nrv init --scope=<global|project|merge>). Settings: nrv config list. Every file written: --verbose.`);
   // Verify hooks are installed in the user's agent settings.
   try {
     const result = require("node:child_process").spawnSync("bun", [path.join(SKILLS_ROOT, "_shared", "scripts", "install.ts"), "--check"], { windowsHide: true, encoding: "utf8" });
@@ -621,11 +633,10 @@ async function main() {
     if (binOnPath("openclaw")) {
       const bound = openclawAgentFor(target);
       if (bound) {
-        log.ok(`OpenClaw: agent '${bound.id}' already has this project as its workspace.`);
+        say.ok(`OpenClaw: agent '${bound.id}' already has this project as its workspace.`);
       } else {
-        log.info(`OpenClaw: to make this project an agent's workspace (AGENTS.md becomes its instructions; every nrv call logs here):`);
-        log.info(`  ${openclawBindCommand(target, path.basename(target))}`);
-        log.info(`  OpenClaw then scaffolds SOUL.md, IDENTITY.md, USER.md and memory/ in the project; memory/ is git-ignored.`);
+        say.info(`OpenClaw: to make this project an agent's workspace: ${openclawBindCommand(target, path.basename(target))}`);
+        log.info(`  AGENTS.md becomes its instructions, and every nrv call logs here. OpenClaw then scaffolds SOUL.md, IDENTITY.md, USER.md and memory/ in the project; memory/ is git-ignored.`);
       }
     }
     if (binOnPath("hermes")) {
@@ -646,7 +657,7 @@ async function main() {
       if (ensureOrcaSetupScript(resolvedTarget) === "written") log.ok("Orca: wrote orca.yaml — every worktree Orca creates for this project starts as a Nirvana project.");
       if (orcaHere && orcaHostActive() && orcaHere.worktreeId && orcaHere.worktreeId.split("::").pop() === resolvedTarget) {
         orcaSetWorkspace({ comment: "nirvana project · ready", status: "todo" });
-        log.ok("Orca: this directory is the current Orca workspace; its card now follows the ledger.");
+        say.ok("Orca: this directory is the current Orca workspace; its card now follows the ledger.");
       } else {
         let displayName: string | null = null;
         const outcome = ensureOrcaWorkspace(resolvedTarget, {
@@ -654,16 +665,16 @@ async function main() {
           register: (dir) => { const reg = orcaRegisterProject(dir); displayName = reg.displayName; return reg; },
           storeDir: globalStoreDir(),
         });
-        if (outcome === "registered") log.ok(`Orca: registered as workspace '${displayName ?? path.basename(target)}' — every run shows on its card.`);
+        if (outcome === "registered") say.ok(`Orca: registered as workspace '${displayName ?? path.basename(target)}' — every run shows on its card.`);
         else if (outcome !== "known") log.info("Orca: the app did not answer, so the workspace was not registered yet; the first dispatch from this project with Orca open registers it.");
       }
       const prepared = orcaAutoSetup().bots.filter((b) => b.outcome === "written");
-      if (prepared.length) log.ok(`Orca: ${prepared.length} bot(s) now know how to use Nirvana-OS (${prepared.map((b) => b.bot.name ?? b.bot.slug).join(", ")}).`);
+      if (prepared.length) say.ok(`Orca: ${prepared.length} bot(s) now know how to use Nirvana-OS (${prepared.map((b) => b.bot.name ?? b.bot.slug).join(", ")}).`);
     }
     const mausBots = openMausBotAutoSetup().bots.filter((b) => b.outcome === "written");
-    if (mausBots.length) log.ok(`OpenMausBot: ${mausBots.length} bot(s) now know how to use Nirvana-OS (${mausBots.map((b) => b.bot.name ?? b.bot.id).join(", ")}).`);
+    if (mausBots.length) say.ok(`OpenMausBot: ${mausBots.length} bot(s) now know how to use Nirvana-OS (${mausBots.map((b) => b.bot.name ?? b.bot.id).join(", ")}).`);
     const openBotAgents = openBotAutoSetup().agents.filter((a) => a.outcome === "written");
-    if (openBotAgents.length) log.ok(`OpenBot: ${openBotAgents.length} agent(s) now know how to use Nirvana-OS.`);
+    if (openBotAgents.length) say.ok(`OpenBot: ${openBotAgents.length} agent(s) now know how to use Nirvana-OS.`);
   } catch { /* hints are best-effort */ }
   process.exit(EXIT.OK);
 }

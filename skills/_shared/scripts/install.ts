@@ -171,6 +171,11 @@ function isOurHookHandler(h: any): boolean {
   return typeof h?.command === "string" && NIRVANA_TOKENS.some(tok => h.command.includes(tok));
 }
 
+/** Hook groups without the labels: when each one runs, and what. */
+function whatRuns(groups: any[]): unknown {
+  return groups.map((group) => ({ ...group, hooks: group.hooks.map(({ name: _label, ...handler }: any) => handler) }));
+}
+
 function patchSettings(spec: AgentInstallSpec, mode: "install" | "uninstall"): { changed: boolean; before: any; after: any; raw: string; existed: boolean; error?: string } {
   let current: any = {};
   let raw = "";
@@ -194,6 +199,8 @@ function patchSettings(spec: AgentInstallSpec, mode: "install" | "uninstall"): {
     const source = current.hooks[event];
     if (source !== undefined && !Array.isArray(source)) return { changed: false, before, after: before, raw, existed, error: `hooks.${event} must be an array when present` };
     const existing = source || [];
+    // Ours are there and do what they should: the place among other programs' hooks, or the label another program dropped, changes nothing.
+    if (mode === "install" && isDeepStrictEqual(whatRuns(existing.filter((group: any) => group?.hooks?.some?.((handler: any) => isOurHookHandler(handler)))), whatRuns(ourGroups))) continue;
     // Remove only our handlers. A user handler may share a matcher group with
     // ours, and must survive install and uninstall with the group's other keys.
     const userKept = existing.flatMap((group: any) => {

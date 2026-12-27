@@ -509,3 +509,38 @@ describe("Gemini CLI is no longer a runtime: the hooks an older engine wrote com
     expect(after.theme).toBe("dark");
   }, 30_000);
 });
+
+describe("nrv install — hooks already in place", () => {
+  const claude = (root: string) => join(root, ".claude", "settings.json");
+  const installed = (change: (hooks: any) => void) => {
+    const root = home();
+    mkdirSync(join(root, ".claude"));
+    writeFileSync(claude(root), "{}\n");
+    expect(run([], root).code).toBe(0);
+    const settings = JSON.parse(readFileSync(claude(root), "utf8"));
+    change(settings.hooks);
+    writeFileSync(claude(root), JSON.stringify(settings, null, 2));
+    return root;
+  };
+
+  test("another program's hook after ours, and a dropped label, leave them installed and the file as it is", () => {
+    const root = installed((hooks) => {
+      for (const event of ["PreToolUse", "PostToolUse", "SessionStart"]) {
+        for (const group of hooks[event]) for (const handler of group.hooks) delete handler.name;
+        hooks[event].push({ hooks: [{ type: "command", command: "other-program watch" }] });
+      }
+    });
+    const before = readFileSync(claude(root), "utf8");
+    expect(run(["--check"], root).out).toMatch(/✓ Claude Code — already installed/);
+    expect(run([], root).code).toBe(0);
+    expect(readFileSync(claude(root), "utf8")).toBe(before);
+  });
+
+  test("a hook that runs something else, or is there twice, still needs the install", () => {
+    for (const change of [
+      (hooks: any) => { hooks.PreToolUse[0].hooks[0].timeout = 60; },
+      (hooks: any) => { hooks.PreToolUse.push(hooks.PreToolUse[0]); },
+      (hooks: any) => { delete hooks.PostToolUse; },
+    ]) expect(run(["--check"], installed(change)).out).toMatch(/⚠ Claude Code — needs install/);
+  });
+});

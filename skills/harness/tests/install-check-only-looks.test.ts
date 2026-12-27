@@ -37,6 +37,11 @@ describe.skipIf(process.platform === "win32")("a check only looks", () => {
     expect(run.status, run.stderr).toBe(0);
     expect(existsSync(join(pc.root, "project", ".nirvana", "project.yaml"))).toBe(true);
     expect(pc.called()).toBe("");
+    // What a person reads: it is ready, and what comes next. File by file is for --verbose.
+    expect(run.stdout).toMatch(/Your project is ready: .*project\n.*Next: open your AI program in this folder/);
+    expect(run.stdout).not.toMatch(/wrote |created |skipping /);
+    const all = spawnSync("bun", [join(REPO, "skills/_shared/scripts/init-project.ts"), join(pc.root, "second"), "--verbose"], { env: pc.env, encoding: "utf8" });
+    expect(all.stdout).toMatch(/wrote .*README\.md/);
   }, 30_000);
 
   test("install.ts --check and --dry call no installer and leave Python out", () => {
