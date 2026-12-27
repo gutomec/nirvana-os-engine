@@ -13,6 +13,7 @@
  *
  * Usage:
  *   bun list-clones.ts                  # one line each: the name, the slug to call it by, what it is for
+ *   bun list-clones.ts --short          # only the name and the slug
  *   bun list-clones.ts --format=table   # with the numbers of its compilation
  *   bun list-clones.ts --format=json
  *   bun list-clones.ts --category=marketing
@@ -46,6 +47,8 @@ const canonicalOnly = args.includes("--canonical-only");
 const dupesOnly = args.includes("--duplicates");
 // `nrv list-clones copywriting`: only the mind-clones whose name, purpose, category or tags have every word.
 const words = filterWords(args.filter((a) => !a.startsWith("-")));
+// Only the names, as list-businesses and list-squads do: what "which mind-clones do I have" asks.
+const short = args.includes("--short");
 
 type FormatType = "canonical" | "canonical-in-category" | "simplified-legacy";
 
@@ -334,7 +337,7 @@ if (format === "json") {
   }
   for (const [folder, clones] of [...byFolder.entries()].sort(([x], [y]) => x.localeCompare(y))) {
     if (folder) console.log(`\n${folder}/`);
-    for (const c of clones) console.log(`  ${c.display_name} (${c.slug})${c.one_liner ? ` — ${c.one_liner}` : ""}`);
+    for (const c of clones) console.log(`  ${c.display_name} (${c.slug})${c.one_liner && !short ? ` — ${c.one_liner}` : ""}`);
   }
   console.log("");
   console.log(`  total: ${filtered.length} mind-clones${filterCategory ? ` [category=${filterCategory}]` : ""}`);

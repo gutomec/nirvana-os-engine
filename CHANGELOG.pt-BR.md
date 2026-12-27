@@ -6,6 +6,18 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.62 — não lançada
+
+Trabalho que foi parado continua exatamente de onde estava, na sessão de quem o fazia.
+
+- **`nrv job resume <id>` continua um trabalho que alguém parou**, seja um trabalho sozinho ou um plano. Quem fazia retoma a própria sessão e lê só que pode continuar, então nada é refeito. Quando a sessão não pode ser retomada, outro começa na mesma pasta e é avisado para ler antes o que está lá. Despachar o mesmo trabalho na mesma pasta faz o mesmo.
+- **Uma mensagem enviada antes da parada não vale depois que o trabalho continua.** "Pare tudo", lido de novo por quem continuava, parava o trabalho outra vez.
+- **As partes de um plano parado aparecem como paradas em todo momento.** Quem listava os trabalhos enquanto os processos terminavam podia encontrar uma parte marcada como perdida.
+- **Dois despachos que começam juntos não falham mais com "database is locked".** Todo banco que vários processos compartilham abre do mesmo jeito.
+- **`nrv list-businesses`, `list-squads` e `list-clones` aceitam `--short`**, só os nomes, que é o que "quais eu tenho" pergunta. Um agente lia a descrição de cada item para responder.
+- **Um despacho que diz qual programa de IA usar não avisa mais que o host não foi identificado**: não havia nada a adivinhar.
+- **O registro diz uma vez por minuto que um trabalho está vivo**, e não uma vez por arquivo avaliado, e descobrir quais programas de IA estão instalados não abre nenhum processo.
+
 ## 0.19.61 — não lançada
 
 O que alguém novo no terminal encontra primeiro: o doctor responde em uma tela, e um comando a que falta algo mostra o que funciona.

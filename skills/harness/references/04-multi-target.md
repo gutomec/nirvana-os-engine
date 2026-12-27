@@ -167,7 +167,9 @@ plan waits on that job instead of starting it again. `run --detach` runs the
 plan itself as a job and prints its id; a second start of the same plan is
 refused while it runs. `nrv job cancel` on the plan's job stops the plan and
 the parts at work, and its account says `cancelled`: which parts stopped and
-which never started.
+which never started. `nrv job resume` on that job goes on with it: what was
+delivered stays, a part that was at work continues in its worker's own session
+from where it stopped, and the others start in their turn.
 
 ```bash
 nrv multi-target plan .nirvana/plans/<trace_id>.json     # compile: waves, decisions, reservation, workspace

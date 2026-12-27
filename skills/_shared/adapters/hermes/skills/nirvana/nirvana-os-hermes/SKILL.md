@@ -35,13 +35,13 @@ Always answer in the user's language, detected from their messages; English when
 ## Discovery — run the command, then report
 
 - "What businesses do I have?" / "list businesses"
-  → `nrv list-businesses`            (add `--format=json` only if you need to parse)
+  → `nrv list-businesses --short`    (the names; without `--short`, what each one does; add `--format=json` only if you need to parse)
 
 - "What squads do I have?" / "list squads"
-  → `nrv list-squads`                (supports `--format=table|json`)
+  → `nrv list-squads --short`        (supports `--format=table|json`)
 
 - "Which mind-clones do I have?" / "list mind-clones" / "my personas/DNA"
-  → `nrv list-clones`                (aliases: `list-mind-clones`; `--format=table|json`)
+  → `nrv list-clones --short`        (aliases: `list-mind-clones`; `--format=table|json`)
   → `nrv inspect-clone <slug>`       (details; add `--dna` for DNA layer counts)
   → `nrv ask <clone-slug> "<question>"`  (consult one mind-clone with its DNA injected)
 

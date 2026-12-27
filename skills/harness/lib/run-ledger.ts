@@ -46,6 +46,7 @@ import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { ensureDir } from "../../_shared/lib/ensure-dir.ts";
+import { shareDatabase } from "../../_shared/lib/sqlite-wal.ts";
 import { quotaStop } from "./quota-detector.ts";
 import { CPU_ACTIVITY_MIN_MS, descendants, processCommands, processTable, processTreeCpuMs, type ProcCommand } from "./process-cpu.ts";
 
@@ -312,8 +313,7 @@ export function openLedger(dbPath?: string): LedgerHandle {
   if (cached) return cached;
   ensureDir(path.dirname(p));
   const db = new Database(p);
-  db.exec("PRAGMA journal_mode = WAL");
-  db.exec("PRAGMA busy_timeout = 5000");
+  shareDatabase(db);
   db.exec("PRAGMA synchronous = NORMAL");
   db.exec(`CREATE TABLE IF NOT EXISTS runs (
     run_id TEXT PRIMARY KEY,
@@ -910,6 +910,10 @@ export function openAgenticRun(opts: AgenticRunOpts): { runId: string; handle: L
   }
 }
 
+const RENEWAL_SAID_EVERY_MS = 60_000;
+/** When this process last said in the audit that a run is alive, by run and by who said it. */
+const renewalSaid = new Map<string, number>();
+
 /** Extend the lease by `seconds` from now and advance heartbeat_at. Returns
  *  false (with a stderr warn) on terminal/missing runs — a heartbeat must
  *  never resurrect a finished run. `source` names who beat (a handoff script,
@@ -927,7 +931,13 @@ export function renewLease(handle: LedgerHandle, runId: string, seconds: number,
     "UPDATE runs SET lease_expires_at = ?, heartbeat_at = ?, updated_at = ? WHERE run_id = ?",
     [lease, now, now, runId],
   );
-  emitLedgerAudit("x_ledger_lease_renewed", { run_id: runId, lease_expires_at: lease, ...(source ? { source } : {}) }, row);
+  // The row holds every renewal; the audit says once a minute that the run is alive, and who says so. A delivery
+  // renews before each file it judges, and a run's story had more of these than of its work.
+  const beat = `${runId}\0${source ?? ""}`;
+  if (Date.now() - (renewalSaid.get(beat) ?? -Infinity) >= RENEWAL_SAID_EVERY_MS) {
+    renewalSaid.set(beat, Date.now());
+    emitLedgerAudit("x_ledger_lease_renewed", { run_id: runId, lease_expires_at: lease, ...(source ? { source } : {}) }, row);
+  }
   return true;
 }
 

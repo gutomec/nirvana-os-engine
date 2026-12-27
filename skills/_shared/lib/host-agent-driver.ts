@@ -305,15 +305,6 @@ export function reapOrphanedPromptFiles(opts: { dir?: string; maxAgeMs?: number 
   return removed;
 }
 
-/** The "where does this CLI live" probe, per platform. Windows `where` takes its options with a
- * slash (`WHERE [/R dir] [/Q] ... pattern...`), so the `-v` this used to pass was read as a SECOND
- * PATTERN, not a flag: the probe asked for a file named `-v` as well and answered about both. On
- * POSIX the probe stays the `command -v` builtin, which is shell-only and therefore normally fails
- * here — the manual PATH scan below is its real path. */
-export function whichProbe(cli: string, platform: NodeJS.Platform = process.platform): { command: string; args: string[] } {
-  return platform === "win32" ? { command: "where", args: [cli] } : { command: "command", args: ["-v", cli] };
-}
-
 /** The first real path in a probe's stdout. `where` ends every line with CRLF and prints ONE LINE
  * PER MATCH, so splitting on "\n" alone left a trailing "\r" on the chosen line whenever there was
  * more than one match. `/\.(cmd|bat)$/i` then failed on a path that plainly ends in `.cmd`, and
@@ -339,19 +330,34 @@ export function firstExecutablePath(stdout: string, platform: NodeJS.Platform = 
 }
 
 export function whichSync(cli: string): string | null {
-  const probe = whichProbe(cli);
-  const r = spawnSync(probe.command, probe.args, { windowsHide: true, encoding: "utf8", env: process.env });
-  // bash builtin `command` is shell-only; fallback to PATH scan
+  // Outside Windows a program is a file of the PATH that can be run: looked for here, with no process started for
+  // it: a command asks about every runtime it knows, and each answer used to cost a process.
+  if (process.platform !== "win32") {
+    const places = cli.includes("/") ? [cli] : (process.env.PATH || "").split(path.delimiter).map((dir) => path.join(dir || ".", cli));
+    for (const full of places) {
+      try {
+        if (!fs.statSync(full).isFile()) continue;
+        fs.accessSync(full, fs.constants.X_OK);
+        return full;
+      } catch { /* the next one */ }
+    }
+    return null;
+  }
+  // `where` takes its options with a slash (`WHERE [/R dir] [/Q] ... pattern...`): the name goes alone, or a `-v`
+  // would be read as a second pattern to look for.
+  // `env` is passed EXPLICITLY: under Bun a spawn without it uses the environment captured at process start, not
+  // the current `process.env`, and the probe would answer about another PATH than the one the invocation runs with.
+  const r = spawnSync("where", [cli], { windowsHide: true, encoding: "utf8", env: process.env });
   if (r.status === 0) {
     const found = firstExecutablePath(r.stdout);
     if (found) return found;
   }
-  // Manual PATH scan. The Windows extension list is not decoration: an agent CLI
+  // Manual PATH scan. The extension list is not decoration: an agent CLI
   // installed by npm is `<name>.cmd`, never a bare file, so a scan that only
   // tried `.exe` reported "not installed" for a runtime sitting right there.
-  // The bare name comes LAST on Windows: next to `<name>.cmd` npm leaves a `<name>` shell script
+  // The bare name comes LAST: next to `<name>.cmd` npm leaves a `<name>` shell script
   // that the platform cannot start (see firstExecutablePath).
-  const exts = process.platform === "win32" ? [".cmd", ".bat", ".exe", ""] : ["", ".exe"];
+  const exts = [".cmd", ".bat", ".exe", ""];
   const PATH = (process.env.PATH || "").split(path.delimiter);
   for (const dir of PATH) {
     for (const ext of exts) {
@@ -2038,6 +2044,7 @@ function runClaudeCode(opts: RunHeadlessOpts): RunHeadlessResult {
   // A run that is killed, times out or fails before printing its JSON still
   // left a session under that id, and `nrv revise` can continue it.
   const preassigned = opts.sessionId ? null : randomUUID();
+  if (preassigned) workerStarts(opts, preassigned);
   if (opts.sessionId) args.push("--resume", opts.sessionId);
   else args.push("--session-id", preassigned!);
   // Model and effort: the caller's explicit value, else the user's pin, else
@@ -2516,6 +2523,7 @@ function runAntigravity(opts: RunHeadlessOpts): RunHeadlessResult {
   // `--continue` (the most recent conversation in this directory), which can
   // resume the wrong one when two runs share a directory.
   const sid = opts.sessionId || `${SYNTHETIC_AGY_SID}${randomUUID()}`;
+  workerStarts(opts, sid);
   // Output is stream-json too (stdin needs it): NDJSON events, the last one
   // `{"event":"result","result":{...}}` whose object is what
   // `--output-format json` printed whole, so the handling below is unchanged.
@@ -2712,6 +2720,7 @@ export function argvRejectedFlag(
 function runKimi(opts: RunHeadlessOpts): RunHeadlessResult {
   const started = Date.now();
   let sid: string | null = opts.sessionId || randomUUID();
+  workerStarts(opts, sid);
   const delivery = argvOrPromptFile(withPreamble(opts), (p) => ["-p", p]);
   // `--session <id>` resumes that session, and "if the specified session ID
   // does not exist, a new session is created automatically"
@@ -2876,6 +2885,7 @@ const GROK_USAGE_EXIT = 2;
 function runGrok(opts: RunHeadlessOpts): RunHeadlessResult {
   const started = Date.now();
   let sid: string | null = opts.sessionId || randomUUID();
+  workerStarts(opts, sid);
   const merged = withPreamble(opts);
   const promptFile = writePromptFile(merged);
   let withTrust = opts.yolo !== false;
@@ -3004,6 +3014,7 @@ function runGrok(opts: RunHeadlessOpts): RunHeadlessResult {
 function runPi(opts: RunHeadlessOpts): RunHeadlessResult {
   const started = Date.now();
   const sid = opts.sessionId || randomUUID();
+  workerStarts(opts, sid);
   const flags: string[] = ["--session-id", sid];
   if (opts.appendSystemPrompt) flags.push("--append-system-prompt", opts.appendSystemPrompt);
   const piModel = opts.model ?? resolveSystemModel("pi");
@@ -3290,6 +3301,7 @@ export function museStreamResult(stdout: string): {
 function runMuse(opts: RunHeadlessOpts): RunHeadlessResult {
   const started = Date.now();
   const sid = opts.sessionId || randomUUID();
+  workerStarts(opts, sid);
   const promptFile = writePromptFile(withPreamble(opts));
   const args = ["exec", "--json", "--prompt-file", promptFile, "--session-id", sid, ...MUSE_ALWAYS];
   if (opts.noTools) args.push("--disable-shell", "--disable-write", "--disable-web-tools");
@@ -3493,6 +3505,31 @@ export interface SessionContinuation {
   workspace: string | null;
   /** The project the session belongs to, for the audit. */
   fromProject: string;
+  /** What the worker is told in place of its prompt, when the session holds the brief already (work that was paused). */
+  prompt?: string;
+  /** What goes before the prompt when the session turns out to be gone and the worker starts fresh. */
+  freshNote?: string;
+}
+
+/** A worker as it starts: its AI program, its session (null while the program has not named it) and which one it is. */
+export interface WorkerSession { runtime: Runtime; sessionId: string | null; cwd: string; worker: number }
+let workerListener: ((s: WorkerSession) => void) | null = null;
+let workersStarted = 0;
+let noteForNextWorker: string | null = null;
+
+/** Told each worker's session as it starts, so a run stopped midway can be taken up in it (live-session.ts). */
+export function onWorkerSession(listener: ((s: WorkerSession) => void) | null): void {
+  workerListener = listener;
+  workersStarted = 0;
+}
+/** Goes before the prompt of the next worker of this process; consumed once. */
+export function tellNextWorker(note: string | null): void {
+  noteForNextWorker = note;
+}
+const isWorker = (opts: RunHeadlessOpts): boolean => !!opts.dispatchRole && WORKER_ROLES.has(opts.dispatchRole) && !opts.noTools;
+function workerStarts(opts: RunHeadlessOpts, sessionId: string | null): void {
+  if (!workerListener || !isWorker(opts)) return;
+  try { workerListener({ runtime: opts.runtime, sessionId, cwd: opts.cwd, worker: Math.max(1, workersStarted) }); } catch { /* never decides a run */ }
 }
 
 let pendingContinuation: SessionContinuation | null = null;
@@ -3508,12 +3545,18 @@ export function continueSessionOnNextWorker(c: SessionContinuation | null): void
 function dispatchToRunnerInner(requested: RunHeadlessOpts): RunHeadlessResult {
   let req = requested;
   let continuation: SessionContinuation | null = null;
+  // A correction resumes the session of the worker before it: only a new session is another worker.
+  if (isWorker(req) && !req.sessionId) workersStarted++;
+  if (noteForNextWorker && isWorker(req) && !req.sessionId) {
+    req = { ...req, prompt: `${noteForNextWorker}\n\n${req.prompt}` };
+    noteForNextWorker = null;
+  }
   if (pendingContinuation && !req.sessionId && !req.noTools && req.runtime === pendingContinuation.runtime
       && req.dispatchRole && WORKER_ROLES.has(req.dispatchRole)) {
     continuation = pendingContinuation;
     pendingContinuation = null;
     if (continuation.workspace) sessionHomes.set(continuation.sessionId, continuation.workspace);
-    req = { ...req, sessionId: continuation.sessionId };
+    req = { ...req, sessionId: continuation.sessionId, ...(continuation.prompt ? { prompt: continuation.prompt } : {}) };
   }
   const home = sessionHome(req.sessionId);
   if (home && req.workspace !== home) req = { ...req, workspace: home };
@@ -3529,7 +3572,7 @@ function dispatchToRunnerInner(requested: RunHeadlessOpts): RunHeadlessResult {
     // The session is gone (pruned, deleted): the worker runs fresh, in its own
     // run folder, with the brief it was given. Said in the warnings and the audit.
     if (missing) {
-      result = runInWorkspace(requested);
+      result = runInWorkspace(continuation.freshNote ? { ...requested, prompt: `${continuation.freshNote}\n\n${requested.prompt}` } : requested);
       result = { ...result, warnings: [...(result.warnings ?? []), `continue-from ${continuation.fromProject}: session ${continuation.sessionId} could not be resumed; this run started a fresh session`] };
     }
   }
@@ -3561,6 +3604,7 @@ function runConfined(opts: RunHeadlessOpts): RunHeadlessResult {
   // Inside Orca (host.orca, host.orca_workers) the dispatch runs as a visible
   // worker terminal; null means the transport does not apply or could not
   // start, and the headless child below runs exactly as everywhere else.
+  workerStarts(opts, opts.sessionId ?? null);
   const viaOrca = runOrcaWorker(opts);
   if (viaOrca) return viaOrca;
   switch (opts.runtime) {
@@ -3626,15 +3670,7 @@ export function runtimeAvailable(runtime: Runtime): boolean {
   // a typo or an old config must never pass an availability gate.
   const bin = Object.prototype.hasOwnProperty.call(RUNTIME_BINS, runtime) ? RUNTIME_BINS[runtime] : undefined;
   if (!bin) return false;
-  const probe = process.platform === "win32" ? "where" : "which";
-  // `env` is passed EXPLICITLY: under Bun a spawn without it uses the
-  // environment captured at process start, not the current `process.env`. The
-  // probe would then answer about a different PATH than the one the actual
-  // invocation runs with (callHostAgent spawns with `env: {...process.env}`),
-  // so a runtime added to PATH mid-process reads as unavailable while being
-  // perfectly invocable. Same reason in whichSync below.
-  const r = spawnSync(probe, [bin], { windowsHide: true, encoding: "utf8", env: process.env });
-  return r.status === 0;
+  return whichSync(bin) !== null;
 }
 
 /**

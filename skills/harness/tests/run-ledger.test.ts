@@ -60,6 +60,37 @@ describe("run-ledger — schema and open", () => {
   }, KERNEL_BUDGET_MS);
 });
 
+describe("run-ledger — several processes at once", () => {
+  test("parts that begin together open a new ledger together, and none dies of a locked database", async () => {
+    const db = path.join(TMP, "together.sqlite");
+    const start = Date.now() + 1500;
+    const code = `import { openLedger, openRun, markState } from ${JSON.stringify(path.resolve(import.meta.dir, "../lib/run-ledger.ts"))};
+      Bun.sleepSync(Math.max(0, ${start} - Date.now()));
+      const handle = openLedger(${JSON.stringify(db)});
+      for (let n = 0; n < 5; n++) markState(handle, openRun(handle, {}).run_id, "running");`;
+    const ended = await Promise.all(Array.from({ length: 6 }, async () => {
+      const child = Bun.spawn([process.execPath, "-e", code], { env: process.env, stdout: "ignore", stderr: "pipe" });
+      return { said: await new Response(child.stderr).text(), code: await child.exited };
+    }));
+    expect(ended.filter((one) => one.code !== 0 || /locked/.test(one.said))).toEqual([]);
+    expect(findNonTerminal(openLedger(db)).length).toBe(30);
+  }, KERNEL_BUDGET_MS * 4);
+});
+
+describe("run-ledger — a run said to be alive", () => {
+  test("every renewal is kept in the row, and the audit says it once a minute for each who says it", () => {
+    const h = freshLedger();
+    const { run_id } = openRun(h, {});
+    markState(h, run_id, "running");
+    for (let n = 1; n <= 5; n++) expect(renewLease(h, run_id, n * 1000, "delivery-pipeline")).toBe(true);
+    renewLease(h, run_id, 60_000, "cpu");
+    expect(Date.parse(getRun(h, run_id)!.lease_expires_at!)).toBeGreaterThan(Date.now() + 50_000);
+    const day = new Date().toISOString().slice(0, 10);
+    const said = fs.readFileSync(path.join(process.env.HARNESS_LOGS_DIR!, day, "audit.jsonl"), "utf8").split("\n").filter((line) => line.includes("x_ledger_lease_renewed") && line.includes(run_id));
+    expect(said.length).toBe(2);
+  }, KERNEL_BUDGET_MS);
+});
+
 describe("run-ledger — state machine", () => {
   test("happy path: dispatched → running → verifying → gated → delivered (terminal)", () => {
     const h = freshLedger();

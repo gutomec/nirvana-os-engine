@@ -45,6 +45,7 @@ describe("list-clones", () => {
     expect(all).toContain("\nletters/\n  John Roe (john-roe)\n");
     expect(all).toContain("total: 2 mind-clones\n");
     expect(all).not.toMatch(/DNA=|cov=|canonical/);
+    expect(list("--short")).toContain("  Jane Doe (jane-doe)\n");
     const found = list("lamp", "keeper");
     expect(found).toContain("jane-doe");
     expect(found).not.toContain("john-roe");

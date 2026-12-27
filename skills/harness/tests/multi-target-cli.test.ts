@@ -375,9 +375,11 @@ describe("nrv multi-target run", () => {
       const until = Date.now() + 20_000;
       while (atWork().length < 2 && Date.now() < until) await Bun.sleep(100);
       expect(atWork().length).toBe(2);
-      const cancel = spawnSync(process.execPath, [path.join(import.meta.dir, "..", "scripts", "job.ts"), "cancel", jobId], { cwd: setup.projectRoot, encoding: "utf8", env: env(setup) });
-      expect(cancel.status, cancel.stderr).toBe(0);
-      expect(cancel.stdout).toContain(`stopped with it: ${setup.projectId}-business-`);
+      const cancel = Bun.spawn([process.execPath, path.join(import.meta.dir, "..", "scripts", "job.ts"), "cancel", jobId], { cwd: setup.projectRoot, env: env(setup) as Record<string, string>, stdout: "pipe", stderr: "pipe" });
+      // Someone lists the jobs all the while, as an app does: a part whose process just ended reads as stopped, never as lost.
+      while (cancel.exitCode === null) { atWork(); await Bun.sleep(10); }
+      expect(await cancel.exited, await new Response(cancel.stderr).text()).toBe(0);
+      expect(await new Response(cancel.stdout).text()).toContain(`stopped with it: ${setup.projectId}-business-`);
       // Longer than a part takes: a part the plan would start next has had time to.
       await Bun.sleep(4000);
       // Stopped, the plan's job still says where its folder is, with the account in it.

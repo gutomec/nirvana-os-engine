@@ -99,9 +99,9 @@ say exactly that and stop. A Nirvana answer with no engine behind it is fiction.
 
 | The user asks | Command |
 |---|---|
-| "what businesses do I have", "list my businesses" | `nrv list-businesses` |
-| "which squads do I have", "list my squads" | `nrv list-squads` |
-| "which mind-clones do I have", "my personas" | `nrv list-clones` |
+| "what businesses do I have", "list my businesses" | `nrv list-businesses --short` (the names; without `--short`, what each one does; with words after it, only the ones that have them) |
+| "which squads do I have", "list my squads" | `nrv list-squads --short` |
+| "which mind-clones do I have", "my personas" | `nrv list-clones --short` |
 | details of one mind-clone | `nrv inspect-clone <slug>` (add `--dna`) |
 | consult one mind-clone | `nrv ask <slug> "<question>" --stdout` and answer as the prompt says; a person at a terminal adds `--answer` instead |
 | "what can nirvana do about X" | `nrv search "<topic>"` |
@@ -273,7 +273,11 @@ file it lists exist and the squads' parts were judged, totals the cost and tells
 A dispatch of yours that may outlast a command time limit of your runtime
 works the same way: `nrv dispatch … --exec --detach` prints a job id at once,
 `nrv job wait <id>` returns within 540 s, `nrv job status <id>` and
-`nrv job cancel <id>` look and stop. When the user remembers something the
+`nrv job cancel <id>` look and stop. A stop is a pause: `nrv job resume <id>`
+goes on from exactly where it was, in the worker's own session, a whole plan
+included. When the user says to stop, cancel the job at once and ask which they
+want, to go on later or to undo what was done; never send the wish to stop as a
+message to the work. When the user remembers something the
 work under way needs, do not wait for the end: `nrv job tell <id> "<change>"`
 reaches the worker at its next step, in its own session, and
 `--brief-file <file>` with the brief rewritten whole changes what the gate

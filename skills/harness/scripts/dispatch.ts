@@ -45,7 +45,7 @@ import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { runHeadless, runtimeAvailable, AUTONOMOUS_DIRECTIVE, LEDGER_DEFAULT_TIMEOUT_MS, type Runtime } from "../lib/host-agent-driver.ts";
-import { continueSessionOnNextWorker, inheritedEffort, listRuntimes, onLedgerStall, retiredRuntimeMessage } from "../../_shared/lib/host-agent-driver.ts";
+import { continueSessionOnNextWorker, inheritedEffort, listRuntimes, onLedgerStall, onWorkerSession, retiredRuntimeMessage, tellNextWorker } from "../../_shared/lib/host-agent-driver.ts";
 import { reportStall, STALLED_EXIT } from "../lib/stall-guard.ts";
 import { amplify } from "../lib/amplifier.ts";
 import { proxyEnrichBrief } from "../lib/brief-proxy.ts";
@@ -132,11 +132,13 @@ import { holdHostForRun } from "../lib/host-session.ts";
 import { keepScan, othersAtWork, recordRemoved, removedLine, removeNewDepFolders, scanDepFolders, takeScan } from "../lib/dep-leftovers.ts";
 import { measuresDirective } from "../lib/measures.ts";
 import { notifyFinish } from "../lib/finish-notice.ts";
-import { createJob, finishJob, getJob, JOB_ID_RE, JOB_WAIT_DEFAULT_S, jobStoreFile, noteJob, openJobStore, stateFromExit } from "../../_shared/lib/job-store.ts";
+import { createJob, finishJob, getJob, JOB_CANCELLED_EXIT, JOB_ID_RE, JOB_WAIT_DEFAULT_S, jobStoreFile, noteJob, openJobStore, stateFromExit } from "../../_shared/lib/job-store.ts";
 import { JOB_ID_ENV, startDetachedJob } from "../lib/job-launch.ts";
 import { engineCost } from "../../_shared/lib/team-cost.ts";
 import { appendRunEvent, runEventsFromAudit, type RunActor, type RunEventType } from "../../_shared/lib/run-events.ts";
-import { currentBrief } from "../../_shared/lib/run-messages.ts";
+import { currentBrief, noteResumed } from "../../_shared/lib/run-messages.ts";
+import { clearLiveSession, GO_ON_PROMPT, goOnFresh, keepLiveSession, stoppedSession, workKey } from "../../_shared/lib/live-session.ts";
+import { codexSessionFor } from "../../_shared/lib/session-capture.ts";
 import { ASK_PERSON_ENV, RUN_FOLLOWED_ENV } from "../../_shared/lib/run-questions.ts";
 import { applyIntake, businessIntake, intakeFlags, squadIntake } from "../lib/intake.ts";
 import { shellQuoted } from "../lib/shell-quoted.ts";
@@ -1145,6 +1147,35 @@ function jobSaw(info: { project?: string; outputs_dir?: string }): void {
 // a bot or `nrv job events` to follow while it runs (run-events.ts). It starts
 // once the run folder exists; every write is best-effort.
 let runEventsFolder: string | null = null;
+// The brief as it was given: what follows may add to it, and the same work is known by these words.
+const briefGiven = brief ?? "";
+/**
+ * This same work was stopped midway in this folder: its worker goes on in the session it had, or, when that session
+ * cannot be continued here, starts from the files it left. From then on each worker's session is kept while it works.
+ */
+function takeUpStoppedWork(folder: string, target: Record<string, unknown>, runtime: string): void {
+  const work = workKey(JSON.stringify(target), briefGiven);
+  const stopped = stoppedSession(folder, work, (pid, startedAt) => runLedger.pidAlive(pid) && (!startedAt || runLedger.processStartedAt(pid) === startedAt));
+  if (stopped) {
+    const sessionId = stopped.session_id ?? (stopped.runtime === "codex" ? codexSessionFor(stopped.cwd, Date.parse(stopped.started_at)) : null);
+    const same = !!sessionId && stopped.worker === 1 && stopped.runtime === runtime && !continueFrom;
+    if (same) {
+      continueSessionOnNextWorker({ sessionId: sessionId!, runtime: stopped.runtime as Parameters<typeof runWithCascade>[0]["runtime"], workspace: stopped.cwd, fromProject: projectId ?? path.basename(folder), prompt: GO_ON_PROMPT, freshNote: goOnFresh(folder) });
+    } else tellNextWorker(goOnFresh(folder));
+    noteResumed(folder);
+    emit("x_stopped_work_taken_up", { project_id: projectId ?? path.basename(folder), runtime, stopped_runtime: stopped.runtime, session_id: sessionId, same_session: same, stopped_worker_started_at: stopped.started_at });
+    console.log(c("dim", same ? `  goes on from where it was stopped, in session ${sessionId} (${runtime})` : "  goes on from the files it had written when it was stopped, in a new session"));
+  }
+  const pidStartedAt = runLedger.processStartedAt(process.pid);
+  onWorkerSession((s) => keepLiveSession(folder, { pid: process.pid, pid_started_at: pidStartedAt, runtime: s.runtime, session_id: s.sessionId, cwd: s.cwd, worker: s.worker, started_at: new Date().toISOString(), work }));
+  // Ended by itself, there is nothing to take up; one that waits on a spent quota goes on when it resets. A stop
+  // ends this process with no exit handler, or with the job already marked as cancelled.
+  process.on("exit", (code) => {
+    if (code === JOB_CANCELLED_EXIT || code === QUOTA_WAIT_EXIT) return;
+    try { if (jobRecord && getJob(jobRecord.db, jobRecord.id)?.status === "cancelled") return; } catch { /* taken as ended by itself */ }
+    clearLiveSession(folder);
+  });
+}
 function runEvent(type: RunEventType, data?: Record<string, unknown>, actor?: RunActor): void {
   if (runEventsFolder) appendRunEvent(runEventsFolder, { type, data, actor, job: jobRecord?.id ?? null });
 }
@@ -1154,6 +1185,7 @@ function startRunEvents(folder: string, target: Record<string, unknown>, runtime
   if (jobRecord) { try { noteJob(jobRecord.db, jobRecord.id, { run_dir: folder }); } catch { /* the events still go to the folder */ } }
   runEvent("run.started", { target, runtime, ask_person: askPerson });
   runEvent("phase.finished", { phase: "brief" });
+  if (wantExec && !scaffoldOnly && runtime) takeUpStoppedWork(folder, target, runtime);
 }
 
 // Someone follows this run (the desktop app, the phone bot) and may answer a
@@ -1425,7 +1457,8 @@ if (hostDefaultFrom === "app" && runtimeDecision.source === "default") {
   const why = appPolicy!.mode === "best" ? "the best model" : appPolicy!.mode === "cheapest" ? "the cheapest model" : "work that comes from no session";
   console.log(c("lime", "▶") + c("bold", ` Runtime from ${appPolicy!.app}'s settings`) + c("dim", ` → ${hostDefault} (${why})`));
   emit("x_runtime_app_policy", { project_id: projectId || null, app: appPolicy!.app, mode: appPolicy!.mode, runtime: hostDefault, session_host: detectedHost });
-} else if (!detectedHost) {
+} else if (!detectedHost && runtimeDecision.source === "default") {
+  // A runtime the person, the brief or a rule named needs no host to be known: nothing is being guessed.
   const how = envDefault && !appPolicy ? `execution.default_runtime=${hostDefault} (${describeSettingSource(defaultRuntimeSetting)})` : `first available on PATH: ${hostDefault}`;
   console.error(c("yellow", "⚠") + ` host runtime not identified — using ${how}.`
     + " Pin it with NIRVANA_DEFAULT_RUNTIME in .env, nrv config set execution.default_runtime <runtime>, --runtime, or by naming it in the brief.");

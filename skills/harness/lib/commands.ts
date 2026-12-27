@@ -186,7 +186,7 @@ export function renderStart(counts?: LibraryCounts | null): string {
     "START HERE",
     "  nrv doctor                     Check that everything is set up",
     "  nrv list-businesses            The companies you have (list-squads, list-clones for squads and mind-clones)",
-    "  nrv list-squads video          Only the ones whose name or description has the words",
+    "  nrv list-squads video          Only the ones whose name or description has the words (--short: only the names)",
     '  nrv find "<what you need>"     Who in your library fits a request',
     '  nrv dispatch --auto "<request>" --exec   Have the work done, start to finish',
     "  nrv status                     What is running, what waits for you, what ended lately",

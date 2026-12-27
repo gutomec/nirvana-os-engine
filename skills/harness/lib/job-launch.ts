@@ -104,10 +104,13 @@ export function adoptJob(command: string[], outputs: () => string | null, runDir
  *  supervisor does not take the stopped run for a crash and resume it. */
 export function endJob(db: Database, job: Job): { job: Job | null; cancelled: boolean; inside: Job[] } {
   let tree: number[] = [];
-  // Windows ends the tree with taskkill /T and names only its root: the processes inside it are read before, so
-  // the jobs that ran there are found as on the other systems. Only to find those jobs; nothing more is ended.
-  const before = process.platform === "win32" && job.pid != null ? processTable() : null;
+  // The jobs that run inside it (a plan's parts) are marked before any process is ended, as the job itself is: whoever
+  // lists the jobs while the processes go, which takes seconds when one does not answer, would find a part with no
+  // process and take it for one that crashed. Windows names only the root of what it ends, so this finds them there too.
+  const inside: Job[] = [];
   const r = cancelJob(db, job.id, (pid) => {
+    const table = processTable();
+    if (table) inside.push(...cancelJobsOfPids(db, descendants(table, pid)));
     const ended = killProcessTree(pid);
     tree = ended;
     let deadline = Date.now() + 5_000;
@@ -118,9 +121,8 @@ export function endJob(db: Database, job: Job): { job: Job | null; cancelled: bo
   });
   // Its processes are gone: what the runs opened on this computer closes now when no other run is left.
   if (r.cancelled && job.pid != null) releaseHostForJob(job.pid);
-  // A job that ran inside them (a plan's part) stopped with it: cancelled, and its run closed the same way.
-  const within = before && job.pid != null ? descendants(before, job.pid) : [];
-  const inside = r.cancelled ? cancelJobsOfPids(db, [...tree, ...within].filter((pid) => pid !== job.pid)) : [];
+  // One that began between the look and the end, or where the processes could not be listed, is marked now.
+  if (r.cancelled) inside.push(...cancelJobsOfPids(db, tree.filter((pid) => pid !== job.pid)));
   // A plan that could not close itself (Windows' taskkill reaches no handler; elsewhere one killed after its TERM) is
   // closed here the way it closes itself; one that did is left as it is.
   if (r.cancelled && job.command[0] === "multi-target" && job.command[1] === "run" && job.command[2]) {
@@ -148,6 +150,27 @@ export function endJob(db: Database, job: Job): { job: Job | null; cancelled: bo
     });
   }
   return { ...r, inside };
+}
+
+/** What a stopped job is started again with, to go on from where it was, or why it cannot be. */
+export function resumeArgs(job: Job): { ok: true; script: string; args: string[]; command: string[] } | { ok: false; reason: string } {
+  const [name, ...rest] = job.command;
+  const script = (file: string) => path.join(import.meta.dir, "..", "scripts", file);
+  if (job.status === "running") return { ok: false, reason: "it is still running" };
+  if (name === "multi-target" && rest[0] === "run" && rest[1]) {
+    if (job.state === "delivered") return { ok: false, reason: "it delivered" };
+    // One whose process went away without closing it is taken up as it is; one that closed is opened again.
+    const args = [...rest.filter((a) => a !== "--retry-failed" && a !== "--detach"), ...(job.status === "lost" ? [] : ["--retry-failed"])];
+    return { ok: true, script: script("multi-target.ts"), args, command: ["multi-target", ...args] };
+  }
+  if (name !== "dispatch") return { ok: false, reason: `nrv ${name ?? "?"} keeps nothing to go on from` };
+  if (job.status !== "cancelled" && job.status !== "lost") return { ok: false, reason: `it ended by itself (${job.state ?? "unknown"}): \`nrv revise ${job.project ?? "<project>"} "<change>"\` goes on with its worker` };
+  // A plan starts its parts and follows them: one taken up alone would run beside the plan.
+  if (rest.some((a) => a === "--run-id" || a.startsWith("--run-id="))) return { ok: false, reason: "it is one part of a plan: resume the plan's own job, which goes on with every part that did not deliver" };
+  const named = rest.some((a) => a === "--project" || a.startsWith("--project="));
+  if (!named && !job.project) return { ok: false, reason: "it was stopped before it had a folder: start it again" };
+  const args = [...rest.filter((a) => a !== "--detach"), ...(named ? [] : ["--project", job.project!])];
+  return { ok: true, script: script("dispatch.ts"), args, command: ["dispatch", ...args] };
 }
 
 /** The last lines of a job's output, for a caller that needs to see why it stopped. */

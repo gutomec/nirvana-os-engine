@@ -3,7 +3,8 @@
 //
 //   nrv job status <id> [--json]                      where the job is, its project and outputs
 //   nrv job wait <id> [--timeout <s>] [--json]        block until it ends, or the timeout passes
-//   nrv job cancel <id>                               end it and everything it started
+//   nrv job cancel <id>                               stop it and everything it started
+//   nrv job resume <id> [--json]                      go on with a stopped one from where it was, as a new job
 //   nrv job list [--limit <n>] [--status <s>] [--project <dir>] [--json] the newest jobs first
 //   nrv job events <id> [--follow] [--timeout <s>] [--json]   what the run did, in order (its _EVENTS.jsonl)
 //   nrv job questions <id> [--json]                   what the run asks the person, answered or not
@@ -31,7 +32,7 @@ import {
   getJob, JOB_STILL_RUNNING_EXIT, JOB_WAIT_DEFAULT_S, JOB_WAIT_MAX_S, jobOutcome, listJobs, openJobStore, refreshJob, waitJob, type Job, type JobStatus,
 } from "../../_shared/lib/job-store.ts";
 import { pidAlive } from "../lib/run-ledger.ts";
-import { endJob, jobResultFile } from "../lib/job-launch.ts";
+import { endJob, jobResultFile, resumeArgs, startDetachedJob } from "../lib/job-launch.ts";
 import { messageFolderOfJob } from "../lib/run-session.ts";
 import { ago, columns, standing, whereOf, whoOf } from "../lib/job-words.ts";
 
@@ -39,7 +40,8 @@ const USAGE = [
   "usage: nrv job <command>",
   "  status <id> [--json]                         where the job is: state, project id, outputs folder, cost",
   `  wait <id> [--timeout <s>] [--json]           block until it ends, at most --timeout seconds (default ${JOB_WAIT_DEFAULT_S}, max ${JOB_WAIT_MAX_S})`,
-  "  cancel <id>                                  end the job and the processes it started",
+  "  cancel <id>                                  stop the job and the processes it started; what it wrote stays",
+  "  resume <id> [--json]                         go on with a stopped job from where it was, in its worker's own session",
   "  list [--limit <n>] [--status <s>] [--project <dir>] [--json]   the newest jobs first; --project: only jobs started in that folder",
   "  events <id> [--follow] [--timeout <s>] [--json]   what the run did, in order; --follow waits for more until it ends",
   "  questions <id> [--json]                      what the run asks the person, answered or not",
@@ -167,8 +169,22 @@ if (cmd === "cancel") {
   const r = endJob(db, job);
   const inside = r.inside.map((part) => part.project ?? part.id);
   if (json) emit(r.job ?? job, { inside: r.inside.map((part) => part.id) });
-  else say(`Job ${job.id} cancelled: its processes were ended${job.project ? ` and its run ${job.project} closed` : ""}${inside.length ? `; stopped with it: ${inside.join(", ")}` : ""}. Files it already wrote stay where they are.`);
+  else say(`Job ${job.id} cancelled: its processes were ended${job.project ? ` and its run ${job.project} closed` : ""}${inside.length ? `; stopped with it: ${inside.join(", ")}` : ""}. Files it already wrote stay where they are.${resumeArgs(r.job ?? job).ok ? ` To go on from where it was: nrv job resume ${job.id}` : ""}`);
   process.exit(EXIT.OK);
+}
+
+if (cmd === "resume") {
+  const db = store();
+  const job = needJob(db);
+  const again = resumeArgs(job);
+  if (!again.ok) fail(`job resume: ${job.id} cannot go on: ${again.reason}.`, EXIT.INVALID_ARGS);
+  else {
+    const started = startDetachedJob(db, { script: again.script, args: again.args, command: again.command, cwd: job.cwd, project: job.project });
+    if (!started.ok) fail(`job resume: it could not be started again: ${started.error}`);
+    if (json) console.log(JSON.stringify({ ok: true, job_id: started.job.id, resumes: job.id, project: job.project }));
+    else say(`Job ${job.id} goes on as ${started.job.id}, from where it was stopped. Wait for it: nrv job wait ${started.job.id}`);
+    process.exit(EXIT.OK);
+  }
 }
 
 if (cmd === "list") {

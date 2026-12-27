@@ -6,6 +6,18 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.62 — unreleased
+
+Work that was stopped goes on from exactly where it was, in the worker's own session.
+
+- **`nrv job resume <id>` goes on with work somebody stopped**, a run alone or a plan. The worker takes up its own session and reads only that it may go on, so nothing is done again. A worker whose session cannot be taken up starts in the same folder and is told to read what is there first. Dispatching the same work in the same folder does the same.
+- **A message sent before a stop does not hold after the work goes on.** "Stop everything", read again by a worker that went on, used to stop it once more.
+- **The parts of a stopped plan read as stopped at every moment.** Whoever listed the jobs while the processes ended could find a part marked as lost.
+- **Two dispatches that begin together no longer fail with "database is locked".** Every store that several processes share opens the same way.
+- **`nrv list-businesses`, `list-squads` and `list-clones` take `--short`**, only the names, which is what "which ones do I have" asks. An agent used to read the description of every entry to answer it.
+- **A dispatch that names its AI program no longer warns that the host was not identified**: there was nothing to guess.
+- **The audit says once a minute that a run is alive**, not once per file judged, and finding out which AI programs are installed starts no process.
+
 ## 0.19.61 — unreleased
 
 What a person new to the terminal meets first: the doctor answers in one screen, and a command that lacks something shows the one that works.
