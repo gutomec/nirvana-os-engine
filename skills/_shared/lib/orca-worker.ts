@@ -33,7 +33,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
-import { contextWindowSetting, headlessClaudeEnv, inheritedEffort, LEDGER_DEFAULT_TIMEOUT_MS, SYNTHETIC_AGY_SID, type RunHeadlessOpts, type RunHeadlessResult, type Runtime } from "./host-agent-driver.ts"; // cycle is safe: used at call time only
+import { contextWindowSetting, headlessClaudeEnv, inheritedEffort, LEDGER_DEFAULT_TIMEOUT_MS, SYNTHETIC_AGY_SID, takesEffort, type RunHeadlessOpts, type RunHeadlessResult, type Runtime } from "./host-agent-driver.ts"; // cycle is safe: used at call time only
 import { agyConversationFor, claudeTranscriptUsage, codexSessionFor, findClaudeTranscript } from "./session-capture.ts";
 import { estimateCostUsd } from "../../harness/lib/cost-estimator.ts";
 import { childDepth, DEPTH_ENV, ROLE_ENV, underBusiness, UNDER_BUSINESS_ENV } from "./dispatch-depth.ts";
@@ -261,8 +261,9 @@ export function interactiveArgv(opts: Pick<RunHeadlessOpts, "runtime" | "yolo" |
   let effort: string | null = null;
   try {
     const wanted = (opts.effort ?? "").trim().toLowerCase() || resolvePinnedEffort() || inheritedEffort(opts.runtime) || "";
-    // Only claude and codex have the concept; the others run at their own default.
-    if (wanted && isEffortLevel(wanted) && (opts.runtime === "claude-code" || opts.runtime === "codex")) effort = wanted;
+    // claude and codex have the concept, and an agy that lists `--effort` (1.6.4 takes none to max); the others run at their own default.
+    const takes = opts.runtime === "claude-code" || opts.runtime === "codex" || (opts.runtime === "antigravity-cli" && takesEffort("antigravity-cli"));
+    if (wanted && isEffortLevel(wanted) && takes) effort = wanted;
   } catch { effort = null; }
   const dirs = opts.addDirs ?? [];
   switch (opts.runtime) {
@@ -299,7 +300,7 @@ export function interactiveArgv(opts: Pick<RunHeadlessOpts, "runtime" | "yolo" |
       // A placeholder id names no agy conversation: the most recent one of the
       // folder is the run's, as the headless runner resumes it.
       const cont = resume ? (resume.startsWith(SYNTHETIC_AGY_SID) ? ["--continue"] : ["--conversation", resume]) : [];
-      return ["agy", ...(yolo ? ["--dangerously-skip-permissions"] : []), ...cont, ...(model ? ["--model", model] : [])];
+      return ["agy", ...(yolo ? ["--dangerously-skip-permissions"] : []), ...cont, ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : [])];
     }
     case "grok-cli":
       return ["grok", ...(yolo ? ["--always-approve"] : []), ...(resume ? ["-r", resume] : assign ? ["--session-id", assign] : []), ...(model ? ["-m", model] : [])];
