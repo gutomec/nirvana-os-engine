@@ -294,6 +294,8 @@ case "$cmd" in
     exec "$BUN_BIN" "$SKILLS/harness/scripts/multi-target.ts" "$@" ;;
   supervisor)
     exec "$BUN_BIN" "$SKILLS/harness/scripts/supervisor.ts" "$@" ;;
+  status)
+    exec "$BUN_BIN" "$SKILLS/harness/scripts/status.ts" "$@" ;;
   clean|clean-project|purge)
     exec "$BUN_BIN" "$SKILLS/harness/scripts/clean-project.ts" "$@" ;;
   tidy)

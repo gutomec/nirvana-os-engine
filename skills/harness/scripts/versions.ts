@@ -18,6 +18,7 @@ import { STATUS_FILE } from "../lib/delivery-pipeline.ts";
 import { keptPath, restoreVersion, versionHistory } from "../lib/delivery-versions.ts";
 import { recordWentBack } from "../lib/owner-revisions.ts";
 import * as runLedger from "../lib/run-ledger.ts";
+import { recentWorks } from "../lib/recent-works.ts";
 import { locateRunSessions, sessionTarget, type RunSessionFile } from "../lib/run-session.ts";
 
 const USAGE = [
@@ -38,7 +39,7 @@ function fail(message: string, code: number = EXIT.FAILURES): never {
 
 if (flags.help || flags.h) { console.log(USAGE); process.exit(EXIT.OK); }
 const [project, action, number] = positional;
-if (!project) fail(USAGE, EXIT.INVALID_ARGS);
+if (!project) fail([USAGE, ...(json ? [] : ["", ...recentWorks()])].join("\n").trimEnd(), EXIT.INVALID_ARGS);
 if (action && action !== "restore") fail(`there is no "${action}"\n${USAGE}`, EXIT.INVALID_ARGS);
 
 const text = (name: string) => (typeof flags[name] === "string" ? (flags[name] as string) : null);

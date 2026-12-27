@@ -19,6 +19,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
 import { parseAuditLine } from "../../_shared/lib/cloudevents.js";
+import { recentWorks } from "../lib/recent-works.ts";
 
 const SKILLS_ROOT = process.env.NIRVANA_SKILLS_DIR
   || (fs.existsSync(path.join(os.homedir(), ".nirvana", "skills")) ? path.join(os.homedir(), ".nirvana", "skills") : path.join(os.homedir(), ".claude", "skills"));
@@ -49,6 +50,8 @@ if (!projectId && !all) {
   console.error("  --since=1h|30m|2d   Filter by relative time");
   console.error("  --tail=N            Only last N events");
   console.error("  --json              Machine-readable");
+  const recent = recentWorks();
+  if (recent.length) console.error(["", ...recent].join("\n"));
   process.exit(2);
 }
 

@@ -38,7 +38,7 @@ import { readRecord as readJudgeRecord } from "../lib/judge-check.ts";
 import { runtimeReport, runtimeReportNote, type RuntimeReport } from "../lib/runtime-report.ts";
 import { AGENT_TOOLS, toolEntry, toolVersion } from "../../_shared/lib/agent-tools.ts";
 import { openclawAgentsOnProjects } from "../../_shared/lib/openclaw.ts";
-import { detectOrca, orcaHooksStatus, orcaHostActive, orcaJson, orcaStatus, resolveOrcaExecutable } from "../../_shared/lib/orca.ts";
+import { detectOrca, orcaHostActive, orcaReport, resolveOrcaExecutable } from "../../_shared/lib/orca.ts";
 import { botUsesNirvana, orcaAutoSetup } from "../../_shared/lib/orca-bots.ts";
 import { openMausBotAutoSetup, openMausBotUsesNirvana } from "../../_shared/lib/openmausbot.ts";
 import { openBotAgentLabels, openBotAutoSetup, openBotInstructionFile } from "../../_shared/lib/openbot.ts";
@@ -98,7 +98,8 @@ const SKILLS = process.env.NIRVANA_SKILLS_DIR || (fs.existsSync(path.join(HOME, 
 // `where` on win32, `command -v` elsewhere, plus a manual PATH scan that knows
 // about `.cmd` shims. The doctor was the one place that had its own copy.
 function which(bin: string): string | null {
-  try { return whichSync(bin); } catch { return null; }
+  // Bun reads the PATH itself, shims included: the resolver, which starts a program, is asked only about what that did not find.
+  try { return Bun.which(bin) ?? whichSync(bin); } catch { return null; }
 }
 
 const bins = [
@@ -148,7 +149,9 @@ for (const rt of listRuntimes()) {
     runtimesMissing.push(`${rt.name} ('${rt.cli}')`);
   }
 }
-const runtimeRows: RuntimeReport[] = await runtimeReport(runtimesInstalled);
+// Orca is asked at the same time (SECTION 1a-orca reads the answer).
+const [runtimeRows, orca]: [RuntimeReport[], Awaited<ReturnType<typeof orcaReport>> | null] =
+  await Promise.all([runtimeReport(runtimesInstalled), which(resolveOrcaExecutable()) ? orcaReport() : null]);
 for (const row of runtimeRows) add(`runtime: ${row.name}`, "PASS", runtimeReportNote(row));
 if (runtimesMissing.length) add("runtime: not installed", "PASS", `${runtimesMissing.join(", ")}; install one to dispatch to it`);
 // Zero runtimes on a USER machine is critical — nothing can dispatch. On a
@@ -277,14 +280,14 @@ if (which("openclaw")) {
 // Orca is not degraded, and one with Orca closed is told how to open it.
 {
   const exe = resolveOrcaExecutable();
-  if (which(exe)) {
-    const status = orcaStatus();
+  if (orca) {
+    const status = orca.status;
     const here = detectOrca();
     const session = here ? `; this terminal: ${here.worktreeId ? `worktree ${here.worktreeId.split("::").pop()}` : "an Orca pane"}` : "";
     if (!status.running) {
       add("orca: host", "PASS", `${exe} on PATH; app not running (start it with: ${exe} open)${session}`);
     } else {
-      const hooks = orcaHooksStatus();
+      const hooks = orca.hooks;
       const hookText = hooks ? (hooks.installed.length ? `hooks on ${hooks.installed.join(", ")}` : "no agent hooks installed") : "hooks: unknown";
       const orch = status.orchestration ? "orchestration available" : "orchestration not advertised (Settings → Experimental)";
       const mode = orcaHostActive() ? "host active" : "host inactive here (auto = inside an Orca terminal)";
@@ -308,9 +311,9 @@ if (which("openclaw")) {
   // The plugin. Orca asks its owner before a plugin that runs code is
   // installed, so the engine cannot add it alone: the line tells the agent
   // reading it what to offer and the one command that does it.
-  if (which(exe) && orcaStatus().running) {
+  if (orca?.status.running) {
     const dir = path.join(import.meta.dir, "..", "..", "_shared", "orca-plugin");
-    const listed = orcaJson<{ plugins?: Array<{ pluginKey?: string; enabled?: boolean }> }>(["plugin", "list"], { timeoutMs: 5_000 });
+    const listed = orca.plugins;
     const mine = listed.ok ? (listed.result?.plugins ?? []).find((p) => /(^|\.)nirvana-os$/.test(p.pluginKey ?? "")) : undefined;
     if (mine) add("orca: plugin", "PASS", `installed (${mine.pluginKey})${mine.enabled === false ? ", disabled in Orca" : ""}`);
     else if (listed.ok && fs.existsSync(path.join(dir, "orca-plugin.json"))) {
@@ -1332,17 +1335,20 @@ try {
 // Protocol section above.
 if (fs.existsSync(homeSquads)) {
   try {
-    const { readSquadWorkflows } = await import("../../squads/lib/workflow-reader.ts");
+    const { listWorkflowFiles, normalizeWorkflow, readWorkflow } = await import("../../squads/lib/workflow-reader.ts");
     const VESTIGIAL = ["triggers", "trigger_threshold"] as const;
     const perKey = new Map<string, number>(VESTIGIAL.map((k) => [k, 0]));
     let files = 0, squads = 0, workflows = 0;
     for (const slug of fs.readdirSync(homeSquads)) {
       if (slug.startsWith(".")) continue;
       let hit = false;
-      for (const w of readSquadWorkflows(path.join(homeSquads, slug))) {
-        if (!w.normalized) continue;
+      for (const file of listWorkflowFiles(path.join(homeSquads, slug))) {
         workflows++;
-        const ext = w.normalized.canonical.extensions;
+        // The word is looked for before the file is parsed: most of a library of hundreds never says it.
+        if (!/\btrigger(s|_threshold)\b/.test(fs.readFileSync(file.path, "utf8"))) continue;
+        const { doc } = readWorkflow(file.path);
+        if (!doc) continue;
+        const ext = normalizeWorkflow(doc, { stem: file.stem }).canonical.extensions;
         const found = VESTIGIAL.filter((k) => ext[k] !== undefined);
         if (!found.length) continue;
         files++; hit = true;

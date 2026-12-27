@@ -1175,6 +1175,26 @@ export function stillWorking(row: RunRow, now: number = Date.now()): boolean {
   return Number.isFinite(lease) && lease > now;
 }
 
+/** The days with no change after which an open run nobody works on is over. */
+export const FORGOTTEN_AFTER_DAYS = 7;
+
+/** The open runs of the scope that nothing has touched for a week and nobody works on. One waiting on a spent
+ *  quota is not forgotten, nor is a part of a plan that waits on it: its plan goes on with it. */
+export function forgottenRuns(handle: LedgerHandle, opts: ScopeOpts & { now?: number } = {}): RunRow[] {
+  const now = opts.now ?? Date.now();
+  return findNonTerminal(handle, opts).filter((row) =>
+    now - Date.parse(row.updated_at) > FORGOTTEN_AFTER_DAYS * 86_400_000
+    && !(typeof row.meta?.plan_node === "string" && row.meta?.stop_reason === "quota")
+    && !quotaWaitOf(row, now) && !stillWorking(row, now));
+}
+
+/** Closes them, as `abandoned` with the reason: 65 stalled runs, the oldest four months old, stood open on one
+ *  computer, listed as under way and counted by every sweep. What they wrote stays where it is. */
+export function closeForgotten(handle: LedgerHandle, opts: ScopeOpts & { now?: number } = {}): RunRow[] {
+  return forgottenRuns(handle, opts).map((row) =>
+    abandon(handle, row.run_id, `forgotten: ${row.state}, with nothing new since ${row.updated_at.slice(0, 10)}${row.last_error ? ` (${row.last_error})` : ""}`));
+}
+
 /** Everything the supervisor needs to resume a run. */
 export function resumeInfo(handle: LedgerHandle, runId: string): {
   runId: string; state: RunState; sessionId: string | null; runtime: string | null;

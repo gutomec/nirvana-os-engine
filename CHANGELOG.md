@@ -6,6 +6,17 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.60 — unreleased
+
+One command says how everything stands, runs nobody closed are closed after a week, and a command that needs a project offers the newest ones.
+
+- **`nrv status` says how everything on the computer stands**: what waits for your answer and the command that gives it, what is at work, what ended in the last 7 days and where its files are, and what is scheduled. `--json` has the same for a program.
+- **`nrv job list` reads as a list**: how each one stands, who does it, the project's folder, when and the id. `--json` is as it was.
+- **A run left open with nothing new for a week is closed on its own**, with the reason in its record. The sweep does it in its project and `nrv tidy` on the whole computer; `nrv tidy --dry-run` says how many. One at work or waiting on a plan's quota stays open, and the files stay where they are.
+- **`nrv revise`, `nrv versions`, `nrv audit` and `nrv resume` with no project name the newest ones here**, or on the computer when this folder has none. The exit codes are the same.
+- **`nrv doctor` takes about 1.2 seconds, not 3.** What it asks other programs is asked at the same time.
+- **`nrv tidy` removes the spending records of runs that ended long ago**, small files that used to pile up in the engine's state folder.
+
 ## 0.19.59 — unreleased
 
 The library says what each entry is for, and a page that lists hundreds of them opens none of their files.

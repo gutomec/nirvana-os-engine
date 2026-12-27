@@ -6,6 +6,17 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.60 — não lançada
+
+Um comando diz como está tudo, trabalhos que ninguém fechou são fechados depois de uma semana, e um comando que precisa de um projeto oferece os mais recentes.
+
+- **`nrv status` diz como está tudo no computador**: o que espera a sua resposta e o comando que a dá, o que está em andamento, o que terminou nos últimos 7 dias e onde estão os arquivos, e o que está agendado. `--json` traz o mesmo para um programa.
+- **`nrv job list` se lê como uma lista**: como cada um está, quem faz, a pasta do projeto, quando e o id. `--json` continua igual.
+- **Um trabalho aberto sem nada novo por uma semana é fechado sozinho**, com o motivo no registro dele. A varredura faz isso no projeto dela, e `nrv tidy` no computador inteiro; `nrv tidy --dry-run` diz quantos são. Um que está em andamento ou esperando a cota de um plano continua aberto, e os arquivos ficam onde estão.
+- **`nrv revise`, `nrv versions`, `nrv audit` e `nrv resume` sem um projeto mostram os mais recentes daqui**, ou do computador quando esta pasta não tem nenhum. Os códigos de saída são os mesmos.
+- **`nrv doctor` leva cerca de 1,2 segundo, não 3.** O que ele pergunta a outros programas é perguntado ao mesmo tempo.
+- **`nrv tidy` remove os registros de gasto de trabalhos que terminaram há muito tempo**, arquivos pequenos que se acumulavam na pasta de estado do engine.
+
 ## 0.19.59 — não lançada
 
 A biblioteca diz para que serve cada item, e uma página que lista centenas deles não abre nenhum dos arquivos.

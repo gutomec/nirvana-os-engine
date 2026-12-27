@@ -47,6 +47,7 @@ switch (cmd) {
     process.exit(0);
   }
   case "glance": runScript(join(H, "glance.ts"), rest);
+  case "status": runScript(join(H, "status.ts"), rest);
   case "route": runScript(join(H, "route.ts"), rest);
   case "runtime-pick": runScript(join(H, "runtime-pick.ts"), rest);
   case "use-businesses": case "business": case "businesses":

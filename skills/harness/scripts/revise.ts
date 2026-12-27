@@ -111,6 +111,7 @@ import { proposeLessons } from "../lib/seat-lessons.ts";
 import { callTerms, declaredCalls, runtimeCallsDirective } from "../lib/runtime-calls.ts";
 import { seatsThatWorked } from "../../businesses/scripts/verify-deliverable.ts";
 import { accountIn, ACCOUNT_RULE, rememberAccount } from "../lib/worker-account.ts";
+import { recentWorks } from "../lib/recent-works.ts";
 
 const ANSI = { reset: "\x1b[0m", bold: "\x1b[1m", dim: "\x1b[2m", green: "\x1b[32m", red: "\x1b[31m", yellow: "\x1b[33m", cyan: "\x1b[36m", lime: "\x1b[38;5;154m" };
 const noColor = process.argv.includes("--no-color") || !process.stdout.isTTY;
@@ -188,6 +189,7 @@ if (wantLast && !lastPick && change) {
 if (!projectId || !change) {
   console.error('Usage: nrv revise <project_id> "<change>" [--zip] [--max-budget=<usd>] [--timeout=<min>] [--runtime=<rt>] [--seat=<member>] [--skill <spec>] [--no-auto-skills] [--safe]');
   console.error('       nrv revise --last [<business|squad|agent-x>] "<change>"');
+  if (!projectId) for (const line of recentWorks()) console.error(line);
   process.exit(4);   // EXIT.INVALID_ARGS — 2 now means WITHHELD (see the table above)
 }
 if (reviseJob) { try { noteJob(reviseJob.db, reviseJob.id, { project: projectId }); } catch { /* the end records the rest */ } }

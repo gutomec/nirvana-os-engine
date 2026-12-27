@@ -33,6 +33,7 @@ import {
 import { pidAlive } from "../lib/run-ledger.ts";
 import { endJob, jobResultFile } from "../lib/job-launch.ts";
 import { messageFolderOfJob } from "../lib/run-session.ts";
+import { ago, columns, standing, whereOf, whoOf } from "../lib/job-words.ts";
 
 const USAGE = [
   "usage: nrv job <command>",
@@ -181,9 +182,8 @@ if (cmd === "list") {
     .map((j) => withLiveState(refreshJob(db, j, pidAlive)));
   if (json) { console.log(JSON.stringify({ ok: true, jobs })); process.exit(EXIT.OK); }
   if (!jobs.length) { say(inside ? `No job started in ${inside}.` : status ? `No ${status} job.` : "No job on this computer yet. `nrv dispatch … --exec --detach` starts one."); process.exit(EXIT.OK); }
-  for (const j of jobs) {
-    say(`${j.id}  ${j.status === "finished" || j.state === "waiting_on_person" ? (j.state ?? "finished") : j.status}  ${j.project ?? "-"}  ${j.started_at}${j.detached ? "  detached" : ""}`);
-  }
+  for (const line of columns(jobs.map((j) => [standing(j), whoOf(j), whereOf(j), ago(j.started_at), j.id]))) say(line);
+  say(`\nOne of them: nrv job status ${jobs[0]!.id}`);
   process.exit(EXIT.OK);
 }
 

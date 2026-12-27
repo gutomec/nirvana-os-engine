@@ -124,6 +124,7 @@ function recoveryRuntime() {
 }
 import {
   openLedger,
+  closeForgotten,
   getRun,
   markState,
   renewLease,
@@ -272,6 +273,8 @@ export interface SweepSummary {
   salvaged: number;
   /** Rows left alone because they wait for a quota reset. */
   quotaWaiting: number;
+  /** Open runs nothing had touched for a week, closed (run-ledger's closeForgotten). */
+  forgotten: number;
   errors: number;
 }
 
@@ -841,7 +844,7 @@ export function resolveSweepScope(flagged: boolean, quiet = false): { allProject
 }
 
 export function sweep(deps: SweepDeps = {}): SweepSummary {
-  const summary: SweepSummary = { scanned: 0, skipped: 0, graced: 0, resumed: 0, redispatched: 0, recovered: 0, escalated: 0, salvaged: 0, quotaWaiting: 0, errors: 0 };
+  const summary: SweepSummary = { scanned: 0, skipped: 0, graced: 0, resumed: 0, redispatched: 0, recovered: 0, escalated: 0, salvaged: 0, quotaWaiting: 0, forgotten: 0, errors: 0 };
   // deps.handle => a test drives its own ledger; skip the global lock so
   // in-process tests never contend with a real sweeper on this machine.
   if (deps.handle) return sweepLocked(deps, summary);
@@ -864,6 +867,10 @@ function sweepLocked(deps: SweepDeps, summary: SweepSummary): SweepSummary {
     return summary;
   }
   const now = deps.now ?? Date.now();
+  // What nobody came back to in a week is closed first: it is not taken up again by a dispatch of today.
+  try { summary.forgotten = closeForgotten(h, { allProjects: deps.allProjects, now }).length; } catch (e) {
+    console.error(`[supervisor] closing the forgotten runs failed: ${(e as Error)?.message ?? e}`);
+  }
   let rows: RunRow[] = [];
   try { rows = findNonTerminal(h, { allProjects: deps.allProjects }); } catch (e) {
     console.error(`[supervisor] ledger query failed: ${(e as Error)?.message ?? e}`);
@@ -1392,7 +1399,7 @@ if (import.meta.main) {
       try {
         const s = sweep({ quiet, allProjects: resolveSweepScope(allProjects, quiet).allProjects });
         if (!quiet) {
-          console.log(`sweep: scanned=${s.scanned} skipped=${s.skipped} graced=${s.graced} resumed=${s.resumed} redispatched=${s.redispatched} recovered=${s.recovered} escalated=${s.escalated} salvaged=${s.salvaged} quota_waiting=${s.quotaWaiting} errors=${s.errors}`);
+          console.log(`sweep: scanned=${s.scanned} skipped=${s.skipped} graced=${s.graced} resumed=${s.resumed} redispatched=${s.redispatched} recovered=${s.recovered} escalated=${s.escalated} salvaged=${s.salvaged} quota_waiting=${s.quotaWaiting} forgotten=${s.forgotten} errors=${s.errors}`);
         }
       } catch (e) {
         console.error(`[supervisor] sweep crashed: ${(e as Error)?.message ?? e}`);
