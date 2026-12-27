@@ -912,7 +912,7 @@ function recordAttempts(ws: string, loaded: LoadedPlan, parts: PlanPartStatus[],
   const options = nodeOptionsOf(loaded.file);
   writeAttemptsAccount(ws, attemptsAccount(parts.map((part) => {
     const node = snapshot?.nodes.find((item) => item.nodeId === part.id);
-    return { id: part.id, runtime: options[part.id]?.runtime ?? null, state: part.state, outputs: part.outputs, costUsd: node && node.costObserved !== false ? node.reportedCostUsd : null };
+    return { id: part.id, runtime: options[part.id]?.runtime ?? null, model: options[part.id]?.model ?? null, state: part.state, outputs: part.outputs, costUsd: node && node.costObserved !== false ? node.reportedCostUsd : null };
   })));
 }
 

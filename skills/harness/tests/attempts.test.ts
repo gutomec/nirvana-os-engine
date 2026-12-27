@@ -57,6 +57,14 @@ describe("the plan", () => {
     expect(isAttemptsPlan(plan)).toBe(true);
     expect(isAttemptsPlan({ ...plan, graph: { ...plan.graph, nodes: [...plan.graph.nodes, { id: "x", type: "squad" }] } })).toBe(false);
   });
+
+  test("a model for an attempt goes in its node; an empty place keeps its runtime's own", () => {
+    const plan = attemptsPlan({ request: "Make it", projectId: "p", target: { kind: "agent-x", slug: null }, runtimes: ["claude-code", "codex", "codex"], models: ["claude-haiku-5-5", null] });
+    expect(validatePlanFile(plan).issues).toEqual([]);
+    expect(plan.graph.nodes.slice(1).map((n) => (n.payload as { model?: string }).model ?? null)).toEqual(["claude-haiku-5-5", null, null]);
+    expect(attemptsAccount([{ id: "attempt-1-claude-code", runtime: "claude-code", model: "claude-haiku-5-5", state: "delivered", outputs: "/nowhere", costUsd: null }]).attempts[0])
+      .toMatchObject({ runtime: "claude-code", model: "claude-haiku-5-5" });
+  });
 });
 
 describe("the best attempt", () => {
@@ -233,6 +241,20 @@ describe.skipIf(IS_WINDOWS)("nrv dispatch --attempts, end to end", () => {
     expect(r.status, r.log).toBe(4);
     expect(r.stderr).toContain(message);
     expect(fs.existsSync(path.join(s.projectRoot, ".nirvana", "plans", "no.json"))).toBe(false);
+  }, 60_000);
+
+  test("each attempt runs on the model named in the place of its runtime, and a model with no runtime listed is refused", () => {
+    const s = setup();
+    const r = run(s, "nrv.ts", ["--agent-x", "Write the export", "--exec", "--project", "models", "--attempts=2", "--attempt-runtimes=claude-code,codex", "--attempt-models=claude-haiku-5-5,"]);
+    expect(r.status, r.log).toBe(0);
+    const account = readJson(path.join(s.ws("models"), "_ATTEMPTS.json"));
+    const argvs: string[][] = account.attempts.map((a: any) => readJson(path.join(a.delivery, "argv.json")));
+    expect(argvs[0][argvs[0].indexOf("--model") + 1]).toBe("claude-haiku-5-5");
+    expect(argvs[1]).not.toContain("--model");
+    expect(account.attempts.map((a: any) => a.model ?? null)).toEqual(["claude-haiku-5-5", null]);
+    const refused = run(s, "script", ["--agent-x", "Make it", "--exec", "--attempts", "2", "--attempt-models=claude-haiku-5-5"]);
+    expect(refused.status, refused.log).toBe(4);
+    expect(refused.stderr).toContain("list the runtimes too");
   }, 60_000);
 
   test("--auto is refused: the attempts need the target named", () => {

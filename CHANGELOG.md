@@ -8,10 +8,11 @@ one-line installers and pack setups consume.
 
 ## 0.19.52 — unreleased
 
-A bot answers at the effort set for it, and the measures of each version of a delivery are kept.
+A bot answers at the effort set for it, the measures of each version of a delivery are kept, and each attempt at a brief can run on a model of its own.
 
 - **A bot's effort.** `nrv bot create --effort <level>` and `nrv bot edit --effort <level>` (or `effort` in `NIRVANA_BOT_SPEC` and `NIRVANA_BOT_CHANGES`) set the effort a bot answers at, as its runtime takes it: `low` to `max` on claude-code, `low` to `xhigh` on codex. Each call gives it to the runtime (`claude --effort`, codex's `model_reasoning_effort`), and the call's `agent.started` event names it. `--no-effort` goes back to the runtime's own. An effort the runtime does not take is refused with the ones it does, and a bot moved to such a runtime goes back to that runtime's own. `nrv bot show` and `--json` say it.
 - **The measures of each version.** A revision writes over `measures` in the run's `_STATUS.json`, so the run's delivery and each revision that measured something now also go into `measures_history` (`at`, `revision`, `measures`), oldest first, the newest 50 kept. Every write of the status carries it over, so a revision that changed nothing, failed or waited for a quota keeps it as it was. A host app draws the factor each version reached from it.
+- **A model for each attempt.** `nrv dispatch --attempts <N> --attempt-runtimes a,b --attempt-models x,y` runs each attempt on the model named in the place of its runtime; an empty place keeps that runtime's own. `_ATTEMPTS.json` and `_SUMMARY.md` name the model of each attempt that had one. Without `--attempt-runtimes`, or with more models than runtimes, it is refused with exit 4.
 
 ## 0.19.51 — 2026-12-26
 

@@ -178,7 +178,7 @@ export function argAll(name: string, argv: string[] = process.argv): string[] {
 // filter(!startsWith("--")) treats the "X" in "--project X" as a positional,
 // which made "--project caso-bruno" leak its value as the inline brief and
 // override --brief-file. Skip the token after each known value-flag.
-const VALUE_FLAGS = new Set(["--project", "--runtime", "--model", "--manifest", "--brief-file", "--outputs-root", "--max-budget", "--timeout", "--max-revisions", "--execution-mode", "--gauntlet-intensity", "--business", "--squad", "--run-id", "--mode", "--scope", "-s", "--continue-from", "--intake", "--skill", "--skills", "--part-of", "--look", "--attempts", "--attempt-runtimes"]);
+const VALUE_FLAGS = new Set(["--project", "--runtime", "--model", "--manifest", "--brief-file", "--outputs-root", "--max-budget", "--timeout", "--max-revisions", "--execution-mode", "--gauntlet-intensity", "--business", "--squad", "--run-id", "--mode", "--scope", "-s", "--continue-from", "--intake", "--skill", "--skills", "--part-of", "--look", "--attempts", "--attempt-runtimes", "--attempt-models"]);
 /** Flags that take no value. With VALUE_FLAGS, everything this command reads
  *  (`--scope`/`-s` is read by the scope resolver). */
 const BOOLEAN_FLAGS = new Set(["--auto", "--agent-x", "--judge-x", "--exec", "--run", "--claude-code", "--scaffold-only", "--zip", "--pdf", "--html",
@@ -634,6 +634,8 @@ function printUsage(write: (line: string) => void): void {
     "                            each is judged at its own end, and _ATTEMPTS.json in the plan's folder names the best by what they measured",
     "    --attempt-runtimes=<a,b,c>  the runtimes of the attempts, in order (one listed twice runs twice); default: the usable",
     "                            runtimes, starting with the one this dispatch would pick",
+    "    --attempt-models=<a,b,c>    the model of each attempt, in the order of --attempt-runtimes; an empty place leaves",
+    "                            that runtime's own (claude-haiku-5-5,,gpt-5.5)",
     "    --ask-person            someone follows this run (an app, a bot): the worker may hand a decision to them with",
     "                            `nrv ask-person` (orchestrator.decisions: ask); unanswered, its default stands after",
     "                            orchestrator.question_timeout_min. Follow it with `nrv job events` and `nrv job questions`.",
@@ -952,6 +954,18 @@ if (cliArgs.some((a) => a === "--attempts" || a.startsWith("--attempts="))) {
     if (!given.length) refuse("--attempt-runtimes takes runtime names separated by commas");
     if (missing.length) refuse(`--attempt-runtimes: ${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} not installed here. Installed: ${installedRuntimes().join(", ") || "none"}`);
   }
+  // A model belongs to one runtime: each is named in the place of its runtime, and an empty place keeps the runtime's own.
+  const modelsListed = arg("--attempt-models");
+  let models: (string | null)[] | undefined;
+  if (modelsListed !== undefined) {
+    if (!given) refuse("--attempt-models names the model of each runtime: list the runtimes too, in the same order (--attempt-runtimes)");
+    models = modelsListed.split(",").map((raw) => {
+      if (!raw.trim()) return null;
+      const model = cleanModelId(raw);
+      return model || refuse(`--attempt-models: '${raw.trim()}' is not a model id (letters, digits, '.', '_', '-', ':', '/', '@')`);
+    });
+    if (models.length > given.length) refuse(`--attempt-models: ${models.length} models for ${given.length} runtimes listed`);
+  }
   const cascadeRoot = resolveCascadeRoot(process.cwd());
   const usable = installedRuntimes().filter((rt) => !isInCooldown(cascadeRoot, rt));
   const { runtimes, note } = attemptRuntimes({ n, given, first: runtimeDecision.runtime, usable });
@@ -960,7 +974,7 @@ if (cliArgs.some((a) => a === "--attempts" || a.startsWith("--attempts="))) {
   const planFile = path.join(PROJECT_ROOT, ".nirvana", "plans", `${mtProject}.json`);
   fs.mkdirSync(path.dirname(planFile), { recursive: true });
   fs.writeFileSync(planFile, JSON.stringify(attemptsPlan({
-    request: brief!, projectId: mtProject, target, runtimes,
+    request: brief!, projectId: mtProject, target, runtimes, ...(models ? { models } : {}),
     skills: argAll("--skill"), intake: intakeArgs.answers, safe: process.argv.includes("--safe"), askPerson: process.argv.includes("--ask-person"),
     ...(maxBudget !== undefined ? { budgetUsd: Number(maxBudget) } : {}),
   }), null, 2) + "\n");

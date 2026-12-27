@@ -46,6 +46,8 @@ export const attemptId = (i: number, runtime: string): string => `attempt-${i}-$
 /** The plan of the attempts: one node per attempt, all after the brief and none after another. */
 export function attemptsPlan(input: {
   request: string; projectId: string; target: AttemptTarget; runtimes: string[];
+  /** The model of each attempt, in the order of the runtimes; none (or null) leaves the runtime's own. */
+  models?: (string | null)[];
   skills?: string[]; intake?: Record<string, string>; safe?: boolean; askPerson?: boolean; budgetUsd?: number;
 }): MultiTargetPlanFile {
   const type = input.target.kind === "business" ? "company" : input.target.kind === "squad" ? "squad" : "agent";
@@ -56,7 +58,7 @@ export function attemptsPlan(input: {
   input.runtimes.forEach((runtime, index) => {
     const id = attemptId(index + 1, runtime);
     nodes.push({ id, type, payload: {
-      attempt: true, runtime,
+      attempt: true, runtime, ...(input.models?.[index] ? { model: input.models[index] } : {}),
       ...(input.target.slug && input.target.kind !== "agent-x" ? { slug: input.target.slug } : {}),
       ...(input.skills?.length ? { skills: input.skills } : {}),
       ...(input.intake && Object.keys(input.intake).length ? { intake: input.intake } : {}),
@@ -78,8 +80,8 @@ export function isAttemptsPlan(plan: MultiTargetPlanFile): boolean {
   return workers.length > 0 && workers.every((node) => (node.payload as { attempt?: unknown } | undefined)?.attempt === true);
 }
 
-export interface AttemptPart { id: string; runtime: string | null; state: string; outputs: string; costUsd: number | null }
-export interface AttemptEntry { part: string; runtime: string | null; status: string; delivery: string; measures: CheckedMeasure[] | null; cost_usd: number | null }
+export interface AttemptPart { id: string; runtime: string | null; model?: string | null; state: string; outputs: string; costUsd: number | null }
+export interface AttemptEntry { part: string; runtime: string | null; model?: string; status: string; delivery: string; measures: CheckedMeasure[] | null; cost_usd: number | null }
 export interface AttemptsAccount { attempts: AttemptEntry[]; best: string | null; best_reason: string }
 
 /** What one attempt measured: its `_STATUS.json` as the engine checked it, else its `_MEASURES.json`; null for none. */
@@ -95,7 +97,7 @@ function measuresOf(outputs: string): CheckedMeasure[] | null {
 /** Each attempt with what it measured, and the best: the delivered one with the highest factor on its first measure, the cheaper on a tie. */
 export function attemptsAccount(parts: AttemptPart[]): AttemptsAccount {
   const attempts: AttemptEntry[] = parts.map((p) => ({
-    part: p.id, runtime: p.runtime, status: p.state, delivery: p.outputs, measures: measuresOf(p.outputs), cost_usd: p.costUsd,
+    part: p.id, runtime: p.runtime, ...(p.model ? { model: p.model } : {}), status: p.state, delivery: p.outputs, measures: measuresOf(p.outputs), cost_usd: p.costUsd,
   }));
   const ranked = attempts.filter((a) => a.status === "delivered" && a.measures?.length);
   if (!ranked.length) return { attempts, best: null, best_reason: NO_MEASURES_REASON };
@@ -123,7 +125,7 @@ export function writeAttemptsAccount(ws: string, account: AttemptsAccount): void
       "## Attempts", "",
       ...account.attempts.map((a) => {
         const first = a.measures?.[0];
-        return `- **${a.part}** (${a.runtime ?? "?"}): ${a.status}${first ? `, ${first.name} ${factorText(first.factor)}` : ", no measures"}. Delivery: \`${a.delivery}\``;
+        return `- **${a.part}** (${a.runtime ?? "?"}${a.model ? ` · ${a.model}` : ""}): ${a.status}${first ? `, ${first.name} ${factorText(first.factor)}` : ", no measures"}. Delivery: \`${a.delivery}\``;
       }), "",
       account.best ? `Best: **${account.best}**, ${account.best_reason}.` : `No best: ${account.best_reason}.`, "",
     ];
