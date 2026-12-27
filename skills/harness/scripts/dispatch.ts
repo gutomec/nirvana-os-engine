@@ -2272,7 +2272,7 @@ function printDeliverySummary(res: DeliveryResult, pid: string, oroot: string, z
   console.log(c("dim", `  Status:       ${path.join(oroot, "_STATUS.json")}`));
   if (zipPath) console.log(c("dim", `  Zip:          ${zipPath}`));
   const finalState = res.stopped ? "stopped" : res.quotaWait ? "quota_wait" : status.state;
-  for (const line of returnHandoffLines(oroot, finalState, pid, partOfWork)) console.log(line);
+  for (const line of returnHandoffLines(oroot, finalState, pid, partOfWork, process.stdout.isTTY ? "person" : "agent")) console.log(line);
   notifyFinish(pid, finalState.replace(/_/g, " "), oroot, res.gateOutcome);
   console.log("");
   console.log(c("cyan", "  Ask for changes (keeps the session):"));

@@ -94,6 +94,15 @@ function measure(): ViewportMeasure {
   return { width: W, height: innerHeight, overflow, offenders, coveredHeading };
 }
 
+/** A script that may bring more content after the page loaded: only then is the network waited for to rest. */
+const LOADS_LATER = /<script[^>]+src\s*=|\bfetch\s*\(|XMLHttpRequest|\bimport\s*\(/i;
+
+/** The page drawn at its new width: two frames, and no longer than 300 ms where frames do not come. */
+const drawn = () => Promise.race([
+  new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  new Promise<void>((resolve) => setTimeout(resolve, 300)),
+]).then(() => new Promise<void>((resolve) => setTimeout(resolve, 40)));
+
 export async function evaluate(args: { artifact: string; content: string; offline?: boolean }) {
   if (!resolveSetting("quality_gate.html_layout").value) return skipped("quality_gate.html_layout is off.");
   const executablePath = findChrome();
@@ -110,12 +119,19 @@ export async function evaluate(args: { artifact: string; content: string; offlin
     await page.setViewport({ width: VIEWPORTS[0][0], height: VIEWPORTS[0][1] });
     // CDN styles and fonts change the layout, so the page loads with its network;
     // a slow CDN costs at most the timeout, after which what loaded is measured.
-    await page.goto(pathToFileURL(path.resolve(args.artifact)).href, { waitUntil: "networkidle2", timeout: 15_000 }).catch(() => {});
+    await page.goto(pathToFileURL(path.resolve(args.artifact)).href, { waitUntil: LOADS_LATER.test(args.content) ? "networkidle2" : "load", timeout: 15_000 }).catch(() => {});
+    await page.evaluate(() => Promise.race([document.fonts?.ready, new Promise((resolve) => setTimeout(resolve, 2_000))]).then(() => true));
     const measures: ViewportMeasure[] = [];
     for (const [width, height] of VIEWPORTS) {
       await page.setViewport({ width, height });
-      await new Promise((r) => setTimeout(r, 250));
-      measures.push(await page.evaluate(measure));
+      await page.evaluate(drawn);
+      let seen: ViewportMeasure = await page.evaluate(measure);
+      // What looks wrong is looked at again once the page had time to settle (a menu that folds a moment after the resize).
+      if (seen.overflow > 1 || seen.coveredHeading) {
+        await new Promise((r) => setTimeout(r, 250));
+        seen = await page.evaluate(measure);
+      }
+      measures.push(seen);
     }
     return measures;
   })();

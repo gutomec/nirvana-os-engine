@@ -883,7 +883,7 @@ function printOutcome(result: DeliveryResult): void {
   const finalState = result.stopped ? "stopped" : result.quotaWait ? "quota_wait" : result.state;
   // The judgment that asked for a correction tells the person how the work ended.
   if (correcting) return;
-  for (const line of returnHandoffLines(oroot, finalState, projectId, partOf)) console.log(line);
+  for (const line of returnHandoffLines(oroot, finalState, projectId, partOf, process.stdout.isTTY ? "person" : "agent")) console.log(line);
   notifyFinish(projectId!, finalState.replace(/_/g, " "), oroot, result.gateOutcome);
   proposeSeatLessons();
   console.log("");

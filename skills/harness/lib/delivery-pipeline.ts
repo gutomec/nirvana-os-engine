@@ -602,6 +602,24 @@ export function runGateOnce(files: string[], gate: string | GateRunOpts): GateRu
     }
   }
 
+  // The automatic checks of what no judge sees, side by side: a page is measured in a browser of its own, and one
+  // at a time a site of ten pages waited for ten of them.
+  const checkFlags = (f: string): string[] => (opts.supporting?.has(f) ? [`--rubrics=${supportingRubrics(f).join(",")}`, "--offline"] : ["--offline"]);
+  const unjudged = files.filter(f => !judged(f) && !decided.has(f) && !copyOf.has(f));
+  for (let at = 0; at < unjudged.length; at += JUDGE_PARALLEL_SESSIONS) {
+    if (opts.shouldStop?.()) return stopped();
+    const group = unjudged.slice(at, at + JUDGE_PARALLEL_SESSIONS);
+    for (const f of group) opts.beforeFile?.(f);
+    for (const [i, g] of spawnGates(group.map(f => [f, "--auto", ...checkFlags(f)])).entries()) {
+      // One whose group died with no answer is checked again on its own, below.
+      if (g.status === null) continue;
+      let v: any = null;
+      try { v = JSON.parse(g.stdout); } catch { v = null; }
+      if (v?.judge_unavailable?.reason === "quota") return { pass: false, fails, modes, judgeQuota: judgeQuotaOf(v.judge_unavailable) };
+      decided.set(group[i], { v, failed: g.status !== 0 });
+    }
+  }
+
   const notAssessed: Record<string, string> = {};
   const outcome = new Map<string, { v: any; failed: boolean }>();
   for (const f of files) {
@@ -618,8 +636,7 @@ export function runGateOnce(files: string[], gate: string | GateRunOpts): GateRu
       if (opts.shouldStop?.()) return stopped();
       opts.beforeFile?.(f);
       if (judged(f)) opts.progress?.(`gate: judging ${label(f)} on its own (its batch gave no verdict for it)`);
-      const [g] = spawnGates([[f, "--auto", ...(judged(f) ? ["--with-revisions", ...judgeFlags]
-        : opts.supporting?.has(f) ? [`--rubrics=${supportingRubrics(f).join(",")}`, "--offline"] : ["--offline"])]]);
+      const [g] = spawnGates([[f, "--auto", ...(judged(f) ? ["--with-revisions", ...judgeFlags] : checkFlags(f))]]);
       let v: any = null;
       try { v = JSON.parse(g.stdout); } catch { v = null; }
       if (v?.judge_unavailable?.reason === "quota") return { pass: false, fails, modes, judgeQuota: judgeQuotaOf(v.judge_unavailable) };
