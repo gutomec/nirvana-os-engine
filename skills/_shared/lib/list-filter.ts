@@ -23,8 +23,11 @@ export function matchesWords(words: string[], ...texts: (string | undefined | nu
 }
 
 /** The line under a filtered total: which words, and how to see all again. */
-export function filterNote(words: string[], kind: string): string {
-  return words.length ? `  (only the ${kind} with: ${words.join(" ")} · without the words, all of them)` : "";
+export function filterNote(words: string[], kind: string, shown?: number): string {
+  if (!words.length) return "";
+  // No word matched: the same need may be written another way, and find looks by what an entry does.
+  if (shown === 0) return `  (none of the ${kind} has: ${words.join(" ")} · nrv find "${words.join(" ").replace(/"/g, "")}" looks by what they do · without the words, all of them)`;
+  return `  (only the ${kind} with: ${words.join(" ")} · without the words, all of them)`;
 }
 
 /** What a person with an empty library can do next, for stderr so a script reading stdout sees the same list. */

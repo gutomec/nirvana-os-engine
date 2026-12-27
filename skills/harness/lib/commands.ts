@@ -10,6 +10,8 @@
 // here and that every non-custom target file exists. Adding/renaming a command
 // is a one-line edit here; the parity check forces the dispatchers to follow.
 
+import { closestWords } from "../../_shared/lib/closest.ts";
+
 export type Visibility = "user" | "dev";
 export interface Command {
   name: string;            // canonical subcommand
@@ -182,30 +184,12 @@ export function renderStart(): string {
   ].join("\n");
 }
 
-/** Optimal string alignment distance: insertions, deletions, substitutions and swapped neighbours. */
-function typoDistance(a: string, b: string): number {
-  const d: number[][] = Array.from({ length: a.length + 1 }, (_, i) => Array.from({ length: b.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)));
-  for (let i = 1; i <= a.length; i++) {
-    for (let j = 1; j <= b.length; j++) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      d[i]![j] = Math.min(d[i - 1]![j]! + 1, d[i]![j - 1]! + 1, d[i - 1]![j - 1]! + cost);
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i]![j] = Math.min(d[i]![j]!, d[i - 2]![j - 2]! + 1);
-    }
-  }
-  return d[a.length]![b.length]!;
-}
-
 /** The commands a mistyped name most likely meant: one or two letters off, or a name it starts. Best first. */
 export function suggestCommands(typed: string, limit = 4): string[] {
   const word = typed.trim().toLowerCase();
   if (!word || word.startsWith("-")) return [];
   const names = COMMANDS.filter((c) => c.visibility === "user").flatMap((c) => [c.name, ...(c.aliases ?? []).filter((a) => !a.startsWith("-"))]);
-  const near = Math.max(1, Math.floor(word.length / 4));
-  const scored = [...new Set(names)]
-    .map((name) => ({ name, distance: typoDistance(word, name), starts: word.length >= 3 && name.startsWith(word) }))
-    .filter((c) => c.distance <= near || c.starts)
-    .sort((x, y) => x.distance - y.distance || x.name.length - y.name.length);
-  return scored.slice(0, limit).map((c) => c.name);
+  return closestWords(word, names, limit);
 }
 
 /** Render the full `nrv` help text from the table. The one help source. */

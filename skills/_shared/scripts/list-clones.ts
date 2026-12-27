@@ -303,7 +303,8 @@ if (format === "json") {
 } else {
   // compact (default), grouped by parent_dir
   if (filtered.length === 0 && words.length) {
-    console.log(`No mind-clones with: ${words.join(" ")} (without the words, all of them)`);
+    console.log(`No mind-clones with: ${words.join(" ")}`);
+    console.log(filterNote(words, "mind-clones", 0));
     process.exit(0);
   }
   if (filtered.length === 0) {
@@ -332,7 +333,7 @@ if (format === "json") {
   for (const c of filtered) byFormat.set(c.format, (byFormat.get(c.format) ?? 0) + 1);
   const summary = [...byFormat.entries()].map(([k, v]) => `${k}=${v}`).join(", ");
   console.log(`  total: ${filtered.length} mind-clones (${summary})${filterCategory ? ` [category=${filterCategory}]` : ""}`);
-  if (words.length) console.log(filterNote(words, "mind-clones"));
+  if (words.length) console.log(filterNote(words, "mind-clones", filtered.length));
 
   const dupes = findDuplicates(filtered);
   if (dupes.size > 0) {

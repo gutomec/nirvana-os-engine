@@ -91,7 +91,7 @@ if (fmt === "json") {
     console.log(`      ${s.description}`);
   });
   console.log(`\n  total: ${squads.length} squads (scope=${scope.mode})`);
-  if (words.length) console.log(filterNote(words, "squads"));
+  if (words.length) console.log(filterNote(words, "squads", squads.length));
   else if (!squads.length) console.error(emptyLibraryHint("squads"));
 }
 process.exit(EXIT.OK);

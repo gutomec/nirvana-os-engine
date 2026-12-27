@@ -69,7 +69,7 @@ if (scope.mode === "global" && !scope.projectRoot) {
       console.log(`  [global] ${s}${what ? ` — ${what}` : ""} (v${e.version}, protocol ${e.protocol}, employees ${e.employee_count ?? "?"})`);
     }
     console.log(`\n  total: ${slugs.length} businesses (scope=global)`);
-    if (words.length) console.log(filterNote(words, "businesses"));
+    if (words.length) console.log(filterNote(words, "businesses", slugs.length));
     else if (!slugs.length) console.error(emptyLibraryHint("businesses"));
   }
   process.exit(EXIT.OK);
@@ -84,7 +84,7 @@ if (fmt === "json") {
     console.log(`  [${e.source}] ${e.slug}${what ? ` — ${what}` : ""}  (${e.dir})`);
   }
   console.log(`\n  total: ${shown.length} businesses (scope=${scope.mode})`);
-  if (words.length) console.log(filterNote(words, "businesses"));
+  if (words.length) console.log(filterNote(words, "businesses", shown.length));
   else if (!shown.length) console.error(emptyLibraryHint("businesses"));
 }
 process.exit(EXIT.OK);

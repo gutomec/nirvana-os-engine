@@ -66,7 +66,8 @@ import { recurringFindingsDirective } from "../lib/entity-performance.ts";
 import { ProjectService } from "../lib/control-plane/project-service.ts";
 import { nestedOutputsBase, runFolderOf } from "../../_shared/lib/run-workspace.ts";
 import { briefExcerpt } from "../../_shared/lib/brief-excerpt.ts";
-import { agenticRoute, emptyLibraryDecision, type AgenticRouteDecision } from "../lib/agentic-router.ts";
+import { agenticRoute, emptyLibraryDecision, routerEffort, type AgenticRouteDecision } from "../lib/agentic-router.ts";
+import { closestWords } from "../../_shared/lib/closest.ts";
 import { cardsRoute, withDoneWhen } from "../lib/cards-router.ts";
 import { GATE as JEV_GATE, jevRoute, type JevRouteResult } from "../lib/jev-router.ts";
 import { jevEnabled } from "../../_shared/lib/typesafe-client.ts";
@@ -211,8 +212,15 @@ export function argvWarnings(argv: string[], positionalsUsed: number): string[] 
     return !(VALUE_FLAGS.has(name) || BOOLEAN_FLAGS.has(name));
   });
   const extra = extractPositional(argv).slice(positionalsUsed);
+  // A flag one letter off says which it meant: `--exce` used to pass with the work never run.
+  const known = [...VALUE_FLAGS, ...BOOLEAN_FLAGS, ...OPTIONAL_VALUE_FLAGS].map((f) => f.replace(/^-+/, ""));
+  const meant = (flag: string) => {
+    const name = (flag.includes("=") ? flag.slice(0, flag.indexOf("=")) : flag).replace(/^-+/, "");
+    const near = closestWords(name, known, 1)[0];
+    return near ? `${flag} (did you mean --${near}?)` : flag;
+  };
   return [
-    ...(unknown.length ? [`unknown flag(s) ignored: ${unknown.join(" ")}`] : []),
+    ...(unknown.length ? [`unknown flag(s) ignored: ${unknown.map(meant).join(" ")}`] : []),
     ...(extra.length ? [`extra argument(s) ignored: ${extra.map(quoteArg).join(" ")}`] : []),
   ];
 }
@@ -1626,6 +1634,11 @@ if (briefTarget) {
   if (emptyLibrary) {
     routeMethod = "empty-library";
     console.log(c("dim", "  the library has no business and no squad yet: the generalist takes it, with no router call"));
+  }
+  // The router's call is the quiet part of --auto: say what is happening while it runs.
+  if (!jevDecision && !emptyLibrary) {
+    const effort = routerEffort(brief).effort;
+    console.log(c("dim", `  choosing who takes it: ${rt} reads the library${effort ? ` at ${effort} effort` : ""}, usually 20 to 40 s`));
   }
   const decision = jevDecision ?? emptyLibrary ?? await routeOnce();
   // The agentic router READ the user's USE_* rules; if it suggested a runtime

@@ -7,7 +7,10 @@ import * as path from "node:path";
 import { spawnSync } from "node:child_process";
 import { spawnBudgetMs } from "./helpers/test-budgets.ts";
 import { renderStart, suggestCommands } from "../lib/commands.ts";
-import { filterWords, matchesWords, emptyLibraryHint } from "../../_shared/lib/list-filter.ts";
+import { filterNote, filterWords, matchesWords, emptyLibraryHint } from "../../_shared/lib/list-filter.ts";
+import { closestWords } from "../../_shared/lib/closest.ts";
+import { requireSpec } from "../../_shared/lib/settings.ts";
+import { argvWarnings } from "../scripts/dispatch.ts";
 import { nextCommands } from "../scripts/find.ts";
 import { emptyLibraryDecision, routerEffort } from "../lib/agentic-router.ts";
 
@@ -94,7 +97,8 @@ describe("lists narrowed by words", () => {
     const r = nrv(["list-squads", "nothing-here"]);
     expect(r.status).toBe(0);
     expect(r.stdout).toContain("total: 0 squads");
-    expect(r.stdout).toContain("only the squads with: nothing-here");
+    expect(r.stdout).toContain("none of the squads has: nothing-here");
+    expect(r.stdout).toContain('nrv find "nothing-here"');
     expect(r.stderr).not.toContain("Your library has no");
   }, spawnBudgetMs(1));
 });
@@ -116,6 +120,25 @@ describe("nrv find hands over the commands", () => {
     expect(named[2]).toContain("--squad=copy-squad");
     const squadOnly = nextCommands("x", { named: null, businesses: [], squads: [{ slug: "sq", capability: "write", card: "", coverage: "1/1" }] } as any);
     expect(squadOnly[2]).toContain("--squad=sq:write");
+  });
+});
+
+describe("a word one letter off says what it meant", () => {
+  test("closestWords: a swap or a missing letter is found, a word far from all is not", () => {
+    expect(closestWords("exce", ["exec", "auto", "agent-x"])).toEqual(["exec"]);
+    expect(closestWords("lst-squads", ["list-squads", "list-clones"])).toEqual(["list-squads"]);
+    expect(closestWords("zzzzqq", ["exec", "auto"])).toEqual([]);
+  });
+  test("a mistyped setting key names the key it meant", () => {
+    expect(() => requireSpec("routing.efort")).toThrow(/did you mean routing\.effort\?/);
+  });
+  test("a mistyped dispatch flag names the flag it meant; one far from all stays plain", () => {
+    expect(argvWarnings(["--agent-x", "brief", "--exce"], 1)).toEqual(["unknown flag(s) ignored: --exce (did you mean --exec?)"]);
+    expect(argvWarnings(["--agent-x", "brief", "--zzzzqq"], 1)).toEqual(["unknown flag(s) ignored: --zzzzqq"]);
+  });
+  test("a narrowed list with nothing in it points to find, which looks by what an entry does", () => {
+    expect(filterNote(["video", "edit"], "squads", 0)).toContain('nrv find "video edit"');
+    expect(filterNote(["video"], "squads", 3)).toContain("only the squads with: video");
   });
 });
 
