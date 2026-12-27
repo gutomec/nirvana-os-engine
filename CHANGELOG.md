@@ -6,6 +6,15 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.58 — unreleased
+
+A question to a mind-clone is answered in the terminal, and a search says what to try when it finds nothing.
+
+- **`nrv ask <clone> "<question>" --answer` answers right there**, on the AI program in use. Without `--answer` it still prepares the prompt to paste. A name with a letter wrong gets the ones that are near, and the clones come from the library the project sees.
+- **`nrv search` sees what was just installed.** It reads the library again when it changed, says how many results it shows of how many, and names what to try when there are none.
+- **`nrv find` says what it answers** when it is run with nothing.
+- **The page server opened by an app ends with that app.** One left behind by an app that closed badly used to stay until the computer restarted.
+
 ## 0.19.57 — unreleased
 
 A delivery is checked in a third of the time, and a person at a terminal reads the start and the end of a run in plain sentences.
