@@ -6,6 +6,12 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.52 — não lançada
+
+Um bot responde no esforço definido para ele.
+
+- **O esforço de um bot.** `nrv bot create --effort <nível>` e `nrv bot edit --effort <nível>` (ou `effort` em `NIRVANA_BOT_SPEC` e `NIRVANA_BOT_CHANGES`) definem o esforço com que um bot responde, como o runtime dele aceita: de `low` a `max` no claude-code, de `low` a `xhigh` no codex. Cada chamada passa o esforço ao runtime (`claude --effort`, o `model_reasoning_effort` do codex), e o evento `agent.started` da chamada diz qual foi. `--no-effort` volta ao do próprio runtime. Um esforço que o runtime não aceita é recusado com os que ele aceita, e um bot movido para um runtime assim volta ao esforço desse runtime. `nrv bot show` e `--json` mostram o esforço.
+
 ## 0.19.51 — 2026-12-26
 
 O que uma execução mediu é conferido, um briefing pode rodar em várias tentativas, o Antigravity recebe o effort pedido, e o que uma execução instala vai embora quando ela termina.

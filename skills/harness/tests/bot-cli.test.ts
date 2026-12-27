@@ -264,6 +264,41 @@ describe("nrv bot: the person's own bots", () => {
     expect(run(["edit", "reviewer", "--runtime", "codex"]).code).toBe(0);
   }, spawnBudgetMs(16));
 
+  test("effort: set at creation or in an edit, as its runtime takes it, given to the runtime at each call, and gone with --no-effort or a runtime that does not take it", () => {
+    const yamlOf = (id: string) => fs.readFileSync(path.join(home, "bots", id, "bot.yaml"), "utf8");
+    const set = run(["edit", "cafe-poster-studio", "--effort", "xhigh", "--json"]);
+    expect(set.code, set.err).toBe(0);
+    expect(JSON.parse(set.out).bot.effort).toBe("xhigh");
+    expect(yamlOf("cafe-poster-studio")).toContain("effort: xhigh");
+    expect(run(["show", "cafe-poster-studio"]).out).toContain("at effort xhigh");
+    expect(run(["ask", "cafe-poster-studio", "a poster", "--json"]).code).toBe(0);
+    const args = calls().at(-1).args as string[];
+    expect(args[args.indexOf("--effort") + 1]).toBe("xhigh");
+
+    // From the environment, as the app sends it; one the runtime does not take is refused and nothing changes.
+    expect(run(["edit", "cafe-poster-studio"], { NIRVANA_BOT_CHANGES: JSON.stringify({ effort: "max" }) }).code).toBe(0);
+    const refused = run(["edit", "cafe-poster-studio", "--effort", "turbo"]);
+    expect(refused.code).toBe(4);
+    expect(refused.err).toContain("runs at low, medium, high, xhigh, max");
+    expect(run(["edit", "reviewer", "--effort", "max"]).err).toContain("A bot on codex runs at low, medium, high, xhigh");
+    expect(JSON.parse(run(["show", "cafe-poster-studio", "--json"]).out).bot.effort).toBe("max");
+
+    // Back to the runtime's own: no effort in its file, none given at the next call.
+    expect(run(["edit", "cafe-poster-studio", "--no-effort"]).code).toBe(0);
+    expect(yamlOf("cafe-poster-studio")).not.toContain("effort:");
+    run(["ask", "cafe-poster-studio", "another poster"]);
+    expect(calls().at(-1).args).not.toContain("--effort");
+
+    // At creation; moved to a runtime that does not take it, it goes back to that runtime's own.
+    const made = run(["create", "Quick Drafts", "--runtime", "claude-code", "--effort", "max", "--json"]);
+    expect(made.code, made.err).toBe(0);
+    expect(JSON.parse(made.out).bot).toMatchObject({ id: "quick-drafts", effort: "max" });
+    expect(JSON.parse(run(["edit", "quick-drafts", "--runtime", "codex", "--json"]).out).bot).toMatchObject({ runtime: "codex", effort: null });
+    expect(JSON.parse(run(["edit", "quick-drafts", "--effort", "low", "--json"]).out).bot.effort).toBe("low");
+    expect(run(["create", "Slow Drafts", "--runtime", "codex", "--effort", "max"]).err).toContain("A bot on codex runs at low, medium, high, xhigh");
+    expect(run(["remove", "quick-drafts"]).code).toBe(0);
+  }, spawnBudgetMs(16));
+
   test("remove takes the bot away", () => {
     expect(run(["remove", "reviewer"]).out).toContain("Removed Copy Reviewer (reviewer).");
     expect(fs.existsSync(path.join(home, "bots", "reviewer"))).toBe(false);

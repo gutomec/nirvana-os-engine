@@ -6,6 +6,12 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.52 — unreleased
+
+A bot answers at the effort set for it.
+
+- **A bot's effort.** `nrv bot create --effort <level>` and `nrv bot edit --effort <level>` (or `effort` in `NIRVANA_BOT_SPEC` and `NIRVANA_BOT_CHANGES`) set the effort a bot answers at, as its runtime takes it: `low` to `max` on claude-code, `low` to `xhigh` on codex. Each call gives it to the runtime (`claude --effort`, codex's `model_reasoning_effort`), and the call's `agent.started` event names it. `--no-effort` goes back to the runtime's own. An effort the runtime does not take is refused with the ones it does, and a bot moved to such a runtime goes back to that runtime's own. `nrv bot show` and `--json` say it.
+
 ## 0.19.51 — 2026-12-26
 
 What a run measured is checked, one brief can run as several attempts, Antigravity takes the effort asked for, and what a run installs goes when it ends.
