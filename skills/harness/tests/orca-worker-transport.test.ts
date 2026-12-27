@@ -19,6 +19,7 @@ import {
 } from "../../_shared/lib/orca-worker.ts";
 import { getRun, markState, openLedger, openRun } from "../lib/run-ledger.ts";
 import type { OrcaCall } from "../../_shared/lib/orca.ts";
+import { __testables } from "../../_shared/lib/host-agent-driver.ts";
 
 // ── canned Orca ───────────────────────────────────────────────────────────
 
@@ -68,6 +69,15 @@ describe("the interactive command per runtime", () => {
   test("every runtime with an Orca agent id has a TUI command; qwen has none", () => {
     for (const rt of Object.keys(ORCA_AGENT_ID)) expect(interactiveArgv({ runtime: rt as any, yolo: true, model: "m" })).not.toBeNull();
     expect(interactiveArgv({ runtime: "qwen-code", yolo: true })).toBeNull();
+  });
+
+  test("agy works at the effort asked when it lists --effort, and at its own when it does not", () => {
+    __testables.setAgyTakesEffort(true);
+    try {
+      expect(interactiveArgv({ runtime: "antigravity-cli", yolo: true, model: "a", effort: "high" })).toEqual(["agy", "--dangerously-skip-permissions", "--model", "a", "--effort", "high"]);
+      __testables.setAgyTakesEffort(false);
+      expect(interactiveArgv({ runtime: "antigravity-cli", yolo: true, effort: "high" })).toEqual(["agy", "--dangerously-skip-permissions"]);
+    } finally { __testables.setAgyTakesEffort(null); }
   });
 
   test("autonomy flags match the headless runners, and --safe drops them", () => {

@@ -111,7 +111,7 @@ Say what and why, never how. Mark with `(blocking)` the "Done when" items the de
 nrv dispatch beta-studio --brief-file .nirvana/briefs/beta-studio.md --exec [--review | --no-review]
 ```
 
-The engine builds the worker's prompt (a map of the brief, the business folder, the memory, the seats and the squad cards), starts one agent, and waits for it. The agent works in phases, keeps `_work/PROGRESS.md`, uses squads by reading their work cards (`nrv cards squad <slug>`), and ends with `_SUMMARY.md`, `_CLAIMS.json` and `participation.json`.
+The engine builds the worker's prompt (a map of the brief, the business folder, the memory, the seats and the squad cards), starts one agent, and waits for it. The agent works in phases, keeps `_work/PROGRESS.md`, uses squads by reading their work cards (`nrv cards squad <slug>`), writes `_CLAIMS.json` and `participation.json`, and ends with its summary as its final answer.
 
 A decision you take while it runs reaches the worker without stopping it:
 
@@ -119,7 +119,7 @@ A decision you take while it runs reaches the worker without stopping it:
 nrv brief decide .nirvana/briefs/beta-studio.md "<the decision>"
 ```
 
-Then the engine decides on a review by rule (`review.policy`; `review: required` in the manifest forces it under the default rule), runs the verification and the quality gate, and delivers. Read `<outputs>/_SUMMARY.md`, and `_QA-RESERVATIONS.md` if it exists.
+Then the engine decides on a review by rule (`review.policy`; `review: required` in the manifest forces it under the default rule), runs the verification and the quality gate, and delivers. Read the summary the end of the dispatch prints (also `summary` in `<outputs>/_STATUS.json`), and `_QA-RESERVATIONS.md` if it exists.
 
 ---
 

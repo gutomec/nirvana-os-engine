@@ -70,7 +70,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { measureStatusFields, recordMeasuresInSummary, type CheckedMeasure, type InvalidMeasure } from "./measures.ts";
+import { measureStatusFields, type CheckedMeasure, type InvalidMeasure } from "./measures.ts";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { runHeadless, runtimeAvailable, AUTONOMOUS_DIRECTIVE, type Runtime } from "./host-agent-driver.ts";
@@ -99,6 +99,7 @@ import { collectOwnCalls, type OwnCall } from "./own-calls.ts";
 import { classify, isTransportFailure, quotaStop } from "./quota-detector.ts";
 import { markCooldown } from "./cooldown-registry.ts";
 import { briefWithRequest } from "./work-brief.ts";
+import { accountIn, pendingAccount } from "./worker-account.ts";
 
 // ── deliverable surface (moved verbatim from scripts/dispatch.ts) ─────────
 
@@ -178,7 +179,7 @@ export function nonStubText(dir: string, named: Set<string>): string[] {
  * product. Three sources, none of them a name list invented here:
  *
  *  - `isRunStateFile` (skills/_shared/lib/run-plumbing.ts) — what the run
- *    writes about itself: the worker's `_SUMMARY.md` and `_CLAIMS.json`, the
+ *    writes about itself: the worker's `_CLAIMS.json`, the
  *    gate's `_QA-RESERVATIONS.md`, `_STATUS.json` and `_GATE-FINDINGS.md`,
  *    `_work/`, `_review/`, the prompt, the session. The one list every
  *    counter, gate, verifier, report and export asks, so a run that left only
@@ -937,6 +938,8 @@ export interface DeliveryResult {
 /** What `<outputsRoot>/_STATUS.json` holds. */
 export interface DeliveryStatus {
   state: DeliveryState | typeof NO_CHANGES_APPLIED;
+  /** The worker's account of the work: its final answer (worker-account.ts). A status written without one keeps the one on disk. */
+  summary?: string;
   /** `not_assessed`: the judge gave no verdict on some file while the
    *  heuristics passed it (`not_assessed[]` names the files and why). */
   gate: "pass" | "not_assessed" | "fail" | "skipped";
@@ -989,7 +992,22 @@ export interface DeliveryStatus {
   measures?: CheckedMeasure[];
   /** The entries of `_MEASURES.json` that are not measures, and why. */
   measures_invalid?: InvalidMeasure[];
+  /**
+   * What each end of the run and of its revisions measured, oldest first: a revision writes over `measures`, so
+   * the factor of each version is kept here for a host app to compare. Carried over by every write of the status.
+   */
+  measures_history?: MeasuresAtEnd[];
 }
+
+export interface MeasuresAtEnd {
+  at: string;
+  /** True for the end of a revision, false for the run's own delivery. */
+  revision: boolean;
+  measures: CheckedMeasure[];
+}
+
+/** The ends a status keeps: the newest, when a run is revised over and over. */
+export const MEASURES_HISTORY_MAX = 50;
 
 /** A revision's `changed_files`, for every `_STATUS.json` written on its behalf. */
 function revisionFields(args: Pick<DeliveryArgs, "changedFiles" | "partOf">): Pick<DeliveryStatus, "changed_files" | "part_of"> {
@@ -1070,8 +1088,23 @@ function briefFileOf(projectDir: string): string | null {
 export function writeDeliveryStatus(outputsRoot: string, status: DeliveryStatus): void {
   try {
     fs.mkdirSync(outputsRoot, { recursive: true });
-    fs.writeFileSync(path.join(outputsRoot, STATUS_FILE), JSON.stringify(status, null, 2) + "\n", "utf8");
+    const file = path.join(outputsRoot, STATUS_FILE);
+    // The measures of the earlier ends stay: this end's, when it measured, goes after them.
+    const history = [...earlierMeasures(file), ...(status.measures ? [{ at: new Date().toISOString(), revision: Array.isArray(status.changed_files), measures: status.measures }] : [])].slice(-MEASURES_HISTORY_MAX);
+    // The worker's account: the one it gave in this process, else the one already kept.
+    const summary = status.summary ?? pendingAccount(outputsRoot) ?? accountIn(outputsRoot);
+    fs.writeFileSync(file, JSON.stringify({ ...status, ...(summary ? { summary } : {}), ...(history.length ? { measures_history: history } : {}) }, null, 2) + "\n", "utf8");
   } catch { /* an unwritable outputs root: the returned result carries the same fields */ }
+}
+
+/** The measures history of the status already on disk; none when there is no status or it does not read. */
+function earlierMeasures(file: string): MeasuresAtEnd[] {
+  try {
+    const kept = (JSON.parse(fs.readFileSync(file, "utf8")) as DeliveryStatus).measures_history;
+    return Array.isArray(kept) ? kept.filter(end => end && typeof end.at === "string" && Array.isArray(end.measures)) : [];
+  } catch {
+    return [];
+  }
 }
 
 const SKILLS_DEFAULT = (() => {
@@ -1276,7 +1309,6 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
       ...(ownCalls.length ? { own_calls: ownCalls } : {}),
       ...measureStatusFields(args.outputsRoot),
     });
-    recordMeasuresInSummary(args.outputsRoot);
     if (ownCalls.length && res.delivered) log(`  ${ownCalls.length} choice(s) the brief did not make: own_calls in ${path.join(args.outputsRoot, STATUS_FILE)}; to change one: nrv revise ${args.pid} "<change>"`);
     return res;
   };
@@ -1403,7 +1435,7 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
         ...lacking.map(l => `  - ${l}`),
         "",
         `The deliverables are in ${path.resolve(args.outputsRoot)}.`,
-        ...(solo ? ["Then update _SUMMARY.md and participation.json wherever what they say changed."] : []),
+        ...(solo ? ["Then update participation.json wherever what it says changed."] : []),
         scopeGuard(),
         "Do not print a summary: write the files.",
       ].join("\n");
@@ -1650,7 +1682,7 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
         ...(turn.claims.length
           ? [`Each blocking criterion needs an entry in _CLAIMS.json whose files exist under ${path.resolve(args.outputsRoot)}${workDirs.length ? ` or under ${workDirs.join(", ")}` : ""}. _CLAIMS.json is ${claimsContract(criteria, [path.resolve(args.outputsRoot), ...workDirs])}`]
           : []),
-        ...(solo ? ["Then update _SUMMARY.md and _CLAIMS.json wherever what they say changed."] : []),
+        ...(solo ? ["Then update _CLAIMS.json wherever what it says changed."] : []),
         scopeGuard(),
         "Do not print a summary: deliver the corrected files.",
       ].join("\n");

@@ -89,7 +89,7 @@ function humanize(file: string): string {
 }
 
 // Resolve ordered deliverable list (exclude the summary file if it lives here).
-// The run's own bookkeeping (the worker's _SUMMARY.md, the gate's
+// The run's own bookkeeping (a summary file of older runs, the gate's
 // _QA-RESERVATIONS.md, the prompt) is never a section of the client's report,
 // whoever names it in --order.
 const isWork = (f: string) => !isRunPlumbing(f) && !isRunStateFile(f);

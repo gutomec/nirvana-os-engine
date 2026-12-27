@@ -57,7 +57,6 @@ describe("the dependency folders a run made", () => {
     expect(fs.existsSync(path.join(own, "site", "package.json"))).toBeTrue();
     recordRemoved(own, removed);
     expect(JSON.parse(fs.readFileSync(path.join(own, "_STATUS.json"), "utf8"))).toMatchObject({ state: "delivered", removed_dependency_folders: [{ path: path.join(own, "site", "node_modules") }] });
-    expect(fs.readFileSync(path.join(own, "_SUMMARY.md"), "utf8")).toContain("## Removed when the run ended");
     expect(removedLine(removed)).toContain("removed the dependency folder the run installed");
   });
 

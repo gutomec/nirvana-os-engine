@@ -69,7 +69,7 @@
         },
         "outputs_summary_path": {
           "type": "string",
-          "description": "Relative path to the 1-page exec summary the target writes at completion. Convention: '<outputs_path>/_SUMMARY.md'."
+          "description": "Relative path to the status the target's dispatch leaves at completion; its summary is the target's 1-page account. Convention: '<outputs_path>/_STATUS.json'."
         },
         "dispatch_instruction_path": {
           "type": "string",

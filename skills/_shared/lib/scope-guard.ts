@@ -5,7 +5,7 @@
 // it silently: scope is the deliverable and the acceptance criteria of the
 // instruction the executor received; a suggestion coming from an upstream
 // output, a tool or the brief's context becomes a note for the orchestrator
-// (outputs/_SUMMARY.md, the final report or a plan-change request), never work.
+// (the worker's summary, which is its final answer, the final report or a plan-change request), never work.
 //
 // Single source. Every renderer that hands an instruction to an executor (the
 // employee prompt, the team step brief, the squad prompt, the agent-x prompt,

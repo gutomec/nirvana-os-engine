@@ -1,8 +1,9 @@
 // fake-dispatch.ts — a stand-in for scripts/dispatch.ts, shared by the
 // multi-target tests (adapters and CLI). It records argv, the Nirvana env keys,
 // cwd and the brief it received into the outputs root, appends one
-// agent_executed cost event exactly where the legacy paths write it, produces
-// _SUMMARY.md and exits with the configured code. Zero LLM, zero network.
+// agent_executed cost event exactly where the legacy paths write it, leaves the
+// worker's account in _STATUS.json as a delivery does, and exits with the
+// configured code. Zero LLM, zero network.
 //
 // The cost event lands where the real dispatch puts it: HARNESS_LOGS_DIR when
 // the parent set it, else the harness log of the scaffold the dispatch creates
@@ -121,11 +122,12 @@ if ((process.env.FAKE_DISPATCH_SCORECARD || process.env.FAKE_DISPATCH_SCORECARD_
   if (mode === "invalid-json") fs.writeFileSync(request.scorecardPath, "{ not json", "utf8");
   else if (scorecard) fs.writeFileSync(request.scorecardPath, JSON.stringify(scorecard, null, 2), "utf8");
 }
-fs.writeFileSync(path.join(outputsRoot, "_SUMMARY.md"), "# Summary\n\n" + nodeId + "\n");
 const perNode = (process.env.FAKE_DISPATCH_EXIT_CODE_FOR ?? "").split(",").map((item) => item.split("=")).find(([id]) => id === nodeId);
 const code = Number(perNode?.[1] ?? process.env.FAKE_DISPATCH_EXIT_CODE ?? 0);
 if (code === 75 && process.env.FAKE_DISPATCH_QUOTA_RESET_AT) {
   fs.writeFileSync(path.join(outputsRoot, "_STATUS.json"), JSON.stringify({ state: "quota_wait", exit_code: 75, quota_reset_at: process.env.FAKE_DISPATCH_QUOTA_RESET_AT, quota_step: "worker" }));
+} else if (code === 0) {
+  fs.writeFileSync(path.join(outputsRoot, "_STATUS.json"), JSON.stringify({ state: "delivered", gate: "pass", exit_code: 0, summary: "# Summary\n\n" + nodeId }));
 }
 if (code !== 0) console.error("fake dispatch stopped with exit " + code);
 process.exit(code);

@@ -86,7 +86,7 @@ describe("the signals", () => {
 
   test("the precheck names what is missing, without a model", () => {
     expect(precheckSolo(outputs, CRITERIA).problems).toEqual([
-      "no deliverable file under the outputs root", "_SUMMARY.md is missing", "_CLAIMS.json is missing or not a JSON array",
+      "no deliverable file under the outputs root", "_CLAIMS.json is missing or not a JSON array",
     ]);
     deliver([{ id: "d2", evidence: "cost.md:1-20, the monthly table" }]);
     expect(precheckSolo(outputs, CRITERIA).problems).toEqual(["no evidence claimed for blocking criterion d1"]);

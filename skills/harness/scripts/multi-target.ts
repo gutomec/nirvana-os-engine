@@ -81,6 +81,7 @@ import { resolveSetting } from "../../_shared/lib/settings.ts";
 import { QUOTA_WAIT_EXIT } from "../lib/delivery-pipeline.ts";
 import { findWork } from "../lib/work-record.ts";
 import { attemptsAccount, isAttemptsPlan, writeAttemptsAccount } from "../lib/attempts.ts";
+import { accountIn } from "../lib/worker-account.ts";
 
 const requireCjs = createRequire(import.meta.url);
 const auditLib = requireCjs("../lib/audit.js") as {
@@ -854,16 +855,13 @@ function commandStatus(target: string, argv: string[]): number {
 }
 
 /**
- * The account of the whole plan, in its folder: `_STATUS.json` (how it ended and each part) and `_SUMMARY.md`
- * (each part with where its delivery is), as a single dispatch leaves them, for whoever reads the plan's job.
+ * The account of the whole plan, in its folder's `_STATUS.json`: how it ended, each part, and `summary`
+ * (each part with where its delivery is and the start of its own account), as a single dispatch leaves
+ * it, for whoever reads the plan's job.
  */
 export function writePlanAccount(ws: string, args: { projectId: string; runId: string; kernelState: string; snapshot: MultiTargetCoordinatorSnapshot; judged: boolean; parts: PlanPartStatus[]; closedBy?: "canceller" }): void {
   const state = args.kernelState === "completed" ? "delivered" : args.kernelState === "withheld" ? "withheld" : args.kernelState === "cancelled" ? "cancelled" : "failed";
   const delivered = args.parts.filter((part) => part.state === "delivered").length;
-  const summaryOf = (part: PlanPartStatus): string | null => {
-    const file = path.join(part.outputs, "_SUMMARY.md");
-    return fs.existsSync(file) ? file : null;
-  };
   // A part that stopped on a spent quota says when it resets in its own account: the plan can go on after the latest.
   const quotaOf = (part: PlanPartStatus): string | null => {
     if (part.state !== "failed") return null;
@@ -879,13 +877,6 @@ export function writePlanAccount(ws: string, args: { projectId: string; runId: s
     ? { stop_reason: "cost_limit", cost_limit_usd: args.snapshot.costLimitReachedUsd }
     : quotaResetAt ? { stop_reason: "quota", quota_reset_at: quotaResetAt } : {};
   try {
-    fs.writeFileSync(path.join(ws, "_STATUS.json"), JSON.stringify({
-      state, work: args.projectId, run_id: args.runId, cost_usd: args.snapshot.reportedCostUsd, judged: args.judged,
-      reason: args.snapshot.terminalReason ?? null,
-      ...stop,
-      ...(args.closedBy ? { closed_by: args.closedBy } : {}),
-      parts: args.parts.map((part) => ({ id: part.id, kind: part.kind, slug: part.slug, after: part.after, state: part.state, reason: quotaOf(part) ? `stopped on a spent quota, which resets at ${quotaOf(part)}` : part.reason, outputs: part.outputs, summary: summaryOf(part) })),
-    }, null, 2) + "\n", "utf8");
     const who = (part: PlanPartStatus) => (part.slug ? `${part.kind} ${part.slug}` : part.kind === "agent-x" ? "agent-x" : part.kind);
     const lines = [
       `# ${args.projectId}`, "",
@@ -894,25 +885,31 @@ export function writePlanAccount(ws: string, args: { projectId: string; runId: s
       ...(args.closedBy === "canceller" ? ["", "The plan ended before it could close itself, and was closed by whoever cancelled it."] : []), "",
       "## Parts", "",
       ...args.parts.flatMap((part) => {
-        const summary = summaryOf(part);
-        const head = (summary ? fs.readFileSync(summary, "utf8") : "").split("\n").map((line) => line.trim()).filter((line) => line && !line.startsWith("#")).slice(0, 3);
+        const head = (accountIn(part.outputs) ?? "").split("\n").map((line) => line.trim()).filter((line) => line && !line.startsWith("#")).slice(0, 3);
         return [
           `- **${part.id}** (${who(part)}${part.after.length ? `, after ${part.after.join(", ")}` : ""}): ${part.state}${quotaOf(part) ? ` (stopped on a spent quota, which resets at ${quotaOf(part)})` : part.reason ? ` (${part.reason})` : ""}. Delivery: \`${part.outputs}\``,
           ...head.map((line) => `  > ${line.length > 200 ? line.slice(0, 197) + "..." : line}`),
         ];
       }), "",
     ];
-    fs.writeFileSync(path.join(ws, "_SUMMARY.md"), lines.join("\n"), "utf8");
+    fs.writeFileSync(path.join(ws, "_STATUS.json"), JSON.stringify({
+      state, work: args.projectId, run_id: args.runId, cost_usd: args.snapshot.reportedCostUsd, judged: args.judged,
+      reason: args.snapshot.terminalReason ?? null,
+      ...stop,
+      ...(args.closedBy ? { closed_by: args.closedBy } : {}),
+      parts: args.parts.map((part) => ({ id: part.id, kind: part.kind, slug: part.slug, after: part.after, state: part.state, reason: quotaOf(part) ? `stopped on a spent quota, which resets at ${quotaOf(part)}` : part.reason, outputs: part.outputs })),
+      summary: lines.join("\n").trimEnd(),
+    }, null, 2) + "\n", "utf8");
   } catch { /* the plan's own end is told by its exit code */ }
 }
 
-/** A plan of attempts (attempts.ts) also says which attempt is best, in `_ATTEMPTS.json` and its `_SUMMARY.md`. */
+/** A plan of attempts (attempts.ts) also says which attempt is best, in `_ATTEMPTS.json` and its account. */
 function recordAttempts(ws: string, loaded: LoadedPlan, parts: PlanPartStatus[], snapshot: MultiTargetCoordinatorSnapshot | null): void {
   if (!isAttemptsPlan(loaded.file)) return;
   const options = nodeOptionsOf(loaded.file);
   writeAttemptsAccount(ws, attemptsAccount(parts.map((part) => {
     const node = snapshot?.nodes.find((item) => item.nodeId === part.id);
-    return { id: part.id, runtime: options[part.id]?.runtime ?? null, state: part.state, outputs: part.outputs, costUsd: node && node.costObserved !== false ? node.reportedCostUsd : null };
+    return { id: part.id, runtime: options[part.id]?.runtime ?? null, model: options[part.id]?.model ?? null, state: part.state, outputs: part.outputs, costUsd: node && node.costObserved !== false ? node.reportedCostUsd : null };
   })));
 }
 

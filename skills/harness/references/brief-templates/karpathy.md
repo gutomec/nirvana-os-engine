@@ -26,16 +26,16 @@ Request: <the path `nrv brief request <name>` printed>
 Decisions:
 - <what the user already decided, one per line: squad <slug>, clone <slug>, runtime <rt>, a choice they made>
 Inputs: <paths the work needs>
-Deliver: <the files and formats of the work>; _SUMMARY.md with one diagram; _explain/ for the HTML explainer
+Deliver: <the files and formats of the work>; _explain/ for the HTML explainer; a summary with one diagram as your final answer
 Explain back:
-- _SUMMARY.md about 80% of the way to ASD-STE100, in the user's language: short sentences, active voice, no jargon; every number, name and path exact
-- One diagram of how the result works or where things are: Mermaid in _SUMMARY.md, or an SVG in _explain/
-- An interactive HTML explainer (one self-contained file in _explain/) only when the work has data or structure worth exploring; if you skip it, say why in _SUMMARY.md
+- Your summary (your final answer) about 80% of the way to ASD-STE100, in the user's language: short sentences, active voice, no jargon; every number, name and path exact
+- One diagram of how the result works or where things are: Mermaid in your summary, or an SVG in _explain/
+- An interactive HTML explainer (one self-contained file in _explain/) only when the work has data or structure worth exploring; if you skip it, say why in your summary
 - An explainer video only when the request asks for one
 Done when:
 - <a check that decides, by reference where one exists; end it with (blocking) when the delivery fails without it>
-- _SUMMARY.md explains the result in plain language and holds a diagram, or names the SVG (non-blocking)
-- The HTML explainer exists in _explain/, or _SUMMARY.md says why it was not made (non-blocking)
+- The summary explains the result in plain language and holds a diagram, or names the SVG (non-blocking)
+- The HTML explainer exists in _explain/, or the summary says why it was not made (non-blocking)
 Session: new
 ```
 
@@ -69,8 +69,8 @@ names, paths, quotes and the user's own words are never simplified.
 
 ## What the run can prove
 
-The explain-back files live in `_explain/` and in `_SUMMARY.md`, which the
-quality gate does not judge as deliverables, so the project's prose rules
+The explain-back lives in `_explain/` and in the worker's summary (its final
+answer, kept in `_STATUS.json`), which the quality gate does not judge as deliverables, so the project's prose rules
 cannot fail the work over them. The worker makes the diagram and the
 HTML page but takes no screenshots and drives no GUI to check them, and no
 criterion asks for that: the judge looks at the end (`--look visual`).

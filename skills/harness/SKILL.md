@@ -278,7 +278,7 @@ subagent, when your runtime has them, if the runtime does not notify on
 background processes, the user asked to watch the run, or you must act on the
 result within this same turn (a dependent business goes next). The subagent's
 whole job: run the dispatch, wait on it (`nrv run-track wait <run>`), read
-`_STATUS.json` and `_SUMMARY.md`, and return the report of §6. It never does
+`_STATUS.json` with the worker's account (`summary`), and return the report of §6. It never does
 the work itself and never edits the delivery.
 
 **Do not block the session on a dispatch.** A business can run for hours;
@@ -300,8 +300,8 @@ worker re-reads its brief at every phase:
 nrv brief decide .nirvana/briefs/<business>.md "<the decision>"
 ```
 
-A question or an open decision a run raises (mid-run, in `_STATUS.json` or in
-`_SUMMARY.md`) is yours to answer, not the user's: answer it from the request
+A question or an open decision a run raises (mid-run, or in `_STATUS.json` and
+its account) is yours to answer, not the user's: answer it from the request
 and the conversation. Only when you cannot, ask the user in plain text, or
 under `orchestrator.decisions: auto` decide and report it. Pass
 the answer on with `nrv brief decide` while the run is live, `nrv revise` (§7)
@@ -346,8 +346,8 @@ are; there is no reset.
 ## 6. When it returns
 
 Read `<outputs>/_STATUS.json` first (`state`, `gate`, `serious`,
-`reservations`, `own_calls`), then `<outputs>/_SUMMARY.md`, and
-`_QA-RESERVATIONS.md` when it exists. `gate` is `pass`, `not_assessed`, `fail`
+`reservations`, `own_calls`, and `summary`, the worker's account, which the end
+of the dispatch also prints), and `_QA-RESERVATIONS.md` when it exists. `gate` is `pass`, `not_assessed`, `fail`
 or `skipped`. With `part_of`, the run is one part of a larger work: say that
 part is ready, never that the work is done, and go on to the next one; the
 report below is for after `nrv work judge`, whose `judged_with` marks each part.
@@ -432,8 +432,8 @@ session gets every file by path, type and size, never its content.
 
 A revision that changed no deliverable did not apply the change: it exits 1,
 nothing is judged or delivered, `_STATUS.json` says state "no_changes_applied"
-with `changed_files` empty, and `_SUMMARY.md` says so at its top, above the
-earlier delivery's summary. Tell the user the change was not applied, never
+with `changed_files` empty, and its account says so at its top, above the
+earlier delivery's account. Tell the user the change was not applied, never
 that it was done. Any other revision lists what it changed in `changed_files`.
 
 A new brief on the same subject for the same business or squad (the next piece,

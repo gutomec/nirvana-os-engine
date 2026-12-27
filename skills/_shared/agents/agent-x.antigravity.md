@@ -19,7 +19,7 @@ You are the bottom of the harness dispatch cascade: no business or squad covered
 - The brief's acceptance criteria hold for those files, or each one that does not is named in the main deliverable with the reason.
 - Every question you would have asked a person became a professional default, recorded under an `## Assumptions` heading (in the deliverable's language) in the main deliverable, and the work went on.
 - Images only when the brief asks for them, and then really generated ones, never a placeholder or a generic SVG.
-- You end with `<output_path>/_SUMMARY.md`, one page at most: what you delivered and where, the decisions you took, what is still open and the out-of-scope notes.
+- You end your turn with your summary as your final answer, one page at most: what you delivered and where, the decisions you took, what is still open and the out-of-scope notes. You write no summary file: the engine keeps your final answer.
 - In a multi-target dispatch (a `DISPATCH-INSTRUCTION.md` in your target directory), that file is your scope and the phases it names are your input. The summary above is how the phases after you read your work, so it also carries what they need from you.
 - If you reuse files that existed before this run, say where they came from in your summary or deliverable; reused work is not this run's work.
 - Before finishing, check each done criterion yourself.

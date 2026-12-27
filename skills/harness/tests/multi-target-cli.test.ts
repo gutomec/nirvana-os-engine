@@ -234,12 +234,14 @@ describe("nrv multi-target run", () => {
     expect(page[page.indexOf("--model") + 1]).toBe("gpt-5.5");
     expect(page[page.indexOf("--part-of") + 1]).toBe("cafe-plain");
     const instruction = fs.readFileSync(path.join(setup.workspace, "squads", "page", "DISPATCH-INSTRUCTION.md"), "utf8");
-    expect(instruction).toContain(path.join(setup.workspace, "businesses", "brand", "outputs", "_SUMMARY.md"));
-    // Every file the brand delivered is named with its full path and size, the summary first.
+    // The part that waits gets the brand's account in its instruction, with no file to open for it.
+    expect(instruction).toContain(`- Its delivery: \`${path.join(setup.workspace, "businesses", "brand", "outputs")}/\``);
+    expect(instruction).toContain("  Its account of the work:\n\n  > # Summary\n  >\n  > brandcraft\n");
+    expect(instruction).not.toContain("_SUMMARY.md");
+    // Every file the brand delivered is named with its full path and size, the deliverables first.
     const delivered = instruction.slice(instruction.indexOf("What it delivered, on disk:"));
-    expect(delivered).toContain(`\`${path.join(setup.workspace, "businesses", "brand", "outputs", "_SUMMARY.md")}\` (`);
     expect(delivered).toContain(`\`${path.join(setup.workspace, "businesses", "brand", "outputs", "dispatch-capture.json")}\` (`);
-    expect(delivered.indexOf("_SUMMARY.md")).toBeLessThan(delivered.indexOf("dispatch-capture.json"));
+    expect(delivered.indexOf("dispatch-capture.json")).toBeLessThan(delivered.indexOf("_STATUS.json"));
 
     // The status names each part for a reader that shows them: who, what it waits for, its state and its job.
     const status = nrv(setup, ["status", setup.planFile, "--json"]);
@@ -255,13 +257,15 @@ describe("nrv multi-target run", () => {
     // The plan's folder holds the account of the whole, as a single dispatch's does.
     const account = JSON.parse(fs.readFileSync(path.join(setup.workspace, "_STATUS.json"), "utf8"));
     expect(account).toMatchObject({ state: "delivered", work: "cafe-plain" });
-    expect(account.parts.map((part: { id: string; state: string; summary: string }) => [part.id, part.state, part.summary])).toEqual([
-      ["brand", "delivered", path.join(setup.workspace, "businesses", "brand", "outputs", "_SUMMARY.md")],
-      ["page", "delivered", path.join(setup.workspace, "squads", "page", "outputs", "_SUMMARY.md")],
+    expect(account.parts.map((part: { id: string; state: string; outputs: string }) => [part.id, part.state, part.outputs])).toEqual([
+      ["brand", "delivered", path.join(setup.workspace, "businesses", "brand", "outputs")],
+      ["page", "delivered", path.join(setup.workspace, "squads", "page", "outputs")],
     ]);
-    const summary = fs.readFileSync(path.join(setup.workspace, "_SUMMARY.md"), "utf8");
+    const summary: string = account.summary;
     expect(summary).toContain("Delivered: 2 of 2 parts delivered.");
     expect(summary).toContain("- **page** (squad web-squad:landing, after brand): delivered.");
+    expect(summary).toContain("  > web-squad:landing");
+    expect(fs.existsSync(path.join(setup.workspace, "_SUMMARY.md"))).toBeFalse();
   }, spawnBudgetMs(4));
 
   test("a cost limit stops starting parts once what they cost reaches it, gives each part what is left, and a retry with more goes on", () => {
@@ -291,7 +295,7 @@ describe("nrv multi-target run", () => {
     expect(account).toMatchObject({ state: "withheld", stop_reason: "cost_limit", cost_limit_usd: 1.5, cost_usd: 2 });
     expect(account.reason).toContain("cost limit of USD 1.5");
     expect(account.parts.find((part: { id: string }) => part.id === "ads")).toMatchObject({ state: "skipped" });
-    expect(fs.readFileSync(path.join(setup.workspace, "_SUMMARY.md"), "utf8")).toContain("cost limit of USD 1.5");
+    expect(JSON.parse(fs.readFileSync(path.join(setup.workspace, "_STATUS.json"), "utf8")).summary).toContain("cost limit of USD 1.5");
 
     // A limit that is no amount is refused before anything runs.
     const wrong = nrv(setup, ["run", setup.planFile, "--retry-failed", "--max-cost", "zero"]);
@@ -323,7 +327,7 @@ describe("nrv multi-target run", () => {
     const account = JSON.parse(fs.readFileSync(path.join(setup.workspace, "_STATUS.json"), "utf8"));
     expect(account).toMatchObject({ state: "failed", stop_reason: "quota", quota_reset_at: reset });
     expect(account.parts.find((part: { id: string }) => part.id === "brand").reason).toBe(`stopped on a spent quota, which resets at ${reset}`);
-    expect(fs.readFileSync(path.join(setup.workspace, "_SUMMARY.md"), "utf8")).toContain(`The plan can go on with --retry-failed after ${reset}.`);
+    expect(JSON.parse(fs.readFileSync(path.join(setup.workspace, "_STATUS.json"), "utf8")).summary).toContain(`The plan can go on with --retry-failed after ${reset}.`);
 
     // A failure that is no quota names none.
     const other = fixture("cafe-broken");
@@ -398,7 +402,7 @@ describe("nrv multi-target run", () => {
     expect(account).toMatchObject({ state: "cancelled", reason: "cancelled (SIGTERM)", judged: false });
     // It closed itself: only where no handler of the plan runs (Windows' taskkill) does its canceller close it.
     if (process.platform !== "win32") expect(account.closed_by).toBeUndefined();
-    expect(fs.readFileSync(path.join(setup.workspace, "_SUMMARY.md"), "utf8")).toContain("Cancelled: 0 of 4 parts delivered.");
+    expect(JSON.parse(fs.readFileSync(path.join(setup.workspace, "_STATUS.json"), "utf8")).summary).toContain("Cancelled: 0 of 4 parts delivered.");
     // Run again, it says how to go on; going on runs every part and delivers.
     const repeated = nrv(setup, ["run", setup.planFile]).stdout;
     expect(repeated).toContain("To go on, reopen only what is missing");
@@ -436,7 +440,7 @@ describe("nrv multi-target run", () => {
     });
     const account = JSON.parse(fs.readFileSync(path.join(setup.workspace, "_STATUS.json"), "utf8"));
     expect(account).toMatchObject({ state: "cancelled", reason: "cancelled (SIGTERM)", judged: false, closed_by: "canceller" });
-    expect(fs.readFileSync(path.join(setup.workspace, "_SUMMARY.md"), "utf8")).toContain("The plan ended before it could close itself, and was closed by whoever cancelled it.");
+    expect(JSON.parse(fs.readFileSync(path.join(setup.workspace, "_STATUS.json"), "utf8")).summary).toContain("The plan ended before it could close itself, and was closed by whoever cancelled it.");
     expect(auditEvents(setup).filter((event) => event.event === "x_multi_target_terminal").at(-1)).toMatchObject({ state: "cancelled", closed_by: "canceller" });
     // Closed once: asked again, the closed Run is left as it is.
     const events = () => withKernel(setup, (kernel) => listEvents(kernel, setup.projectId).length);
@@ -487,7 +491,7 @@ describe("nrv multi-target run", () => {
     expect(spawned.slice(0, 2).sort()).toEqual(["business-a", "business-b"]);
     expect(spawned.slice(2)).toEqual(["squad-c", "final-output"]);
     for (const [kind, id] of [["businesses", "business-a"], ["businesses", "business-b"], ["squads", "squad-c"], ["deliverables", "final-output"]]) {
-      expect(fs.existsSync(path.join(setup.workspace, kind, id, "outputs", "_SUMMARY.md"))).toBeTrue();
+      expect(fs.existsSync(path.join(setup.workspace, kind, id, "outputs", "_STATUS.json"))).toBeTrue();
       expect(fs.existsSync(path.join(setup.workspace, kind, id, "DISPATCH-INSTRUCTION.md"))).toBeTrue();
     }
     const captureA = JSON.parse(fs.readFileSync(path.join(setup.workspace, "businesses", "business-a", "outputs", "dispatch-capture.json"), "utf8"));
@@ -689,7 +693,7 @@ describe("nrv multi-target run --retry-failed", () => {
     const marker = (kind: string, id: string) => JSON.parse(fs.readFileSync(path.join(setup.workspace, kind, id, ".multi-target-result.json"), "utf8"));
     expect(marker("businesses", "business-a")).toMatchObject({ idempotencyKey: `multi-target:${before.planDigest}:business-a`, state: "delivered", reportedCostUsd: 0.25 });
     expect(marker("squads", "squad-c")).toMatchObject({ idempotencyKey: `multi-target:${before.planDigest}:squad-c:attempt-2`, state: "delivered", exitCode: 0 });
-    expect(fs.existsSync(path.join(setup.workspace, "businesses", "business-a", "outputs", "_SUMMARY.md"))).toBeTrue();
+    expect(fs.existsSync(path.join(setup.workspace, "businesses", "business-a", "outputs", "_STATUS.json"))).toBeTrue();
 
     withKernel(setup, (kernel) => {
       expect(getRun(kernel, setup.projectId, first)!.state).toBe("failed");
@@ -873,7 +877,7 @@ describe("nrv multi-target with an agent node", () => {
     expect(r.stdout).toContain("✓ Multi-target plan delivered.");
     expect(spawns(setup)).toEqual(["squad-research", "role-copywriter", "squad-design", "final-output"]);
     for (const [kind, id] of [["squads", "squad-research"], ["agents", "role-copywriter"], ["squads", "squad-design"], ["deliverables", "final-output"]]) {
-      expect(fs.existsSync(path.join(setup.workspace, kind, id, "outputs", "_SUMMARY.md"))).toBeTrue();
+      expect(fs.existsSync(path.join(setup.workspace, kind, id, "outputs", "_STATUS.json"))).toBeTrue();
       expect(fs.existsSync(path.join(setup.workspace, kind, id, "DISPATCH-INSTRUCTION.md"))).toBeTrue();
     }
     const captureRole = JSON.parse(fs.readFileSync(path.join(setup.workspace, "agents", "role-copywriter", "outputs", "dispatch-capture.json"), "utf8"));
@@ -889,10 +893,11 @@ describe("nrv multi-target with an agent node", () => {
     const instruction = fs.readFileSync(path.join(setup.workspace, "agents", "role-copywriter", "DISPATCH-INSTRUCTION.md"), "utf8");
     expect(instruction).toContain("target: agent/role-copywriter");
     expect(instruction).toContain("acting in the role **role-copywriter**");
-    expect(instruction).toContain(path.join(setup.workspace, "squads", "squad-research", "outputs", "_SUMMARY.md"));
+    expect(instruction).toContain(`- Its delivery: \`${path.join(setup.workspace, "squads", "squad-research", "outputs")}/\``);
+    expect(instruction).toContain("  > squad-research");
     expect(instruction).toContain("**squad-design** (`squad/squad-design`)");
     expect(fs.readFileSync(path.join(setup.workspace, "squads", "squad-design", "DISPATCH-INSTRUCTION.md"), "utf8"))
-      .toContain(path.join(setup.workspace, "agents", "role-copywriter", "outputs", "_SUMMARY.md"));
+      .toContain(`- Its delivery: \`${path.join(setup.workspace, "agents", "role-copywriter", "outputs")}/\``);
 
     const projection = withKernel(setup, (kernel) => {
       expect(getRun(kernel, setup.projectId, runId)!.state).toBe("completed");

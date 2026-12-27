@@ -128,7 +128,7 @@ export function runBotTurn(bot: NirvanaBot, task: string, opts: BotTurnOptions):
   // Read where the call was made from, so the project's own setting counts.
   const skip = approvalsSkipped({ cwd: opts.cwd });
   appendRunEvent(opts.folder, { type: "run.started", job: opts.job, actor, data: { bot: bot.id, name: bot.name, runtime: bot.runtime, task, ...(skip ? { approvals: "skip" } : {}) } });
-  appendRunEvent(opts.folder, { type: "agent.started", job: opts.job, actor, data: { runtime: bot.runtime, model: bot.model } });
+  appendRunEvent(opts.folder, { type: "agent.started", job: opts.job, actor, data: { runtime: bot.runtime, model: bot.model, ...(bot.effort ? { effort: bot.effort } : {}) } });
   const started = Date.now();
   const launch = serverLaunch(process.env);
   const given = bot.runtime === "claude-code" ? bot.connectors : [];
@@ -139,6 +139,7 @@ export function runBotTurn(bot: NirvanaBot, task: string, opts: BotTurnOptions):
     prompt: task,
     cwd: opts.folder,
     model: bot.model ?? undefined,
+    ...(bot.effort ? { effort: bot.effort } : {}),
     appendSystemPrompt: `${botSoul(bot).trim()}\n\n${botDirective(connectors, skip)}`,
     ...(sessionId ? { sessionId } : {}),
     yolo: false,

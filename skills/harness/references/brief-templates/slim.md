@@ -18,7 +18,7 @@ Goal: <what done looks like and for whom, in one or two sentences; what another 
 Request: <the path `nrv brief request <name>` printed>
 Decisions:
 - <what the user already decided, one per line: squad <slug>, clone <slug>, runtime <rt>, a choice they made>
-Inputs: <paths the work needs: attachments, another business's _SUMMARY.md>
+Inputs: <paths the work needs: attachments, another business's delivery folder>
 Deliver: <what the deliverable is made of: files and formats; the engine sets the folder>
 Done when:
 - <a check that decides, by reference where one exists (a test, a schema, a rubric); end it with (blocking) when the delivery fails without it>

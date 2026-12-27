@@ -12,7 +12,7 @@ outputs/<trace_id>/
 │   ├── DISPATCH-INSTRUCTION.md     ← "your part", written by orchestrator per target
 │   ├── HANDOFF.json                ← phase tracking
 │   └── outputs/
-│       └── _SUMMARY.md             ← 1-page exec summary written at completion
+│       └── _STATUS.json            ← how it ended, with the worker's account (`summary`)
 ├── squads/<slug>/...
 ├── agents/<slug>/...
 └── plan-change-requests/<slug>.md   ← if a target needs the plan to change
@@ -34,7 +34,7 @@ For each wave in manifest.parallel_waves:
     - Dispatch (business/squad/agent-x) with DISPATCH-INSTRUCTION path and --part-of <trace_id>
     - Emit dispatch_<type> audit event
   Wait until every phase in wave has HANDOFF.json status="completed"
-    AND outputs/_SUMMARY.md exists.
+    AND outputs/_STATUS.json exists.
   Update manifest.json (finished_at, status per phase).
   Next wave.
 
@@ -45,10 +45,10 @@ After last wave: nrv work judge <trace_id> --request-file brief-enriched.md, onc
 
 1. `../../brief-enriched.md` (full context — once per session)
 2. Their own `DISPATCH-INSTRUCTION.md` (their specific scope)
-3. `_SUMMARY.md` of each upstream phase in `depends_on` (1 page each — cheap)
+3. The account of each upstream phase in `depends_on`, which their DISPATCH-INSTRUCTION already holds (1 page each, no file to open)
 4. (Only when needed) specific files under `../<upstream>/outputs/` mentioned in their DISPATCH-INSTRUCTION
 
-The `_SUMMARY.md` is the **public API between phases**. Targets write it at completion (1 page max) so downstream targets don't parse all upstream outputs.
+The account is the **public API between phases**: each target ends its turn with it as its final answer (1 page max), the engine keeps it in the phase's `_STATUS.json` (`summary`) and writes it into the downstream instructions, so downstream targets don't parse all upstream outputs and no target spends a turn writing a summary file.
 
 ## Cross-phase coordination signals (audit-only, never inline conversation)
 
@@ -104,7 +104,7 @@ again.
 
 A wave boundary is the only moment in the run where nothing is in flight: every
 target of the wave has returned, the next has not started, and the state the run
-depends on is already on disk (`manifest.json`, each phase's `_SUMMARY.md`).
+depends on is already on disk (`manifest.json`, each phase's `_STATUS.json` with its account).
 That makes it the one place where shedding the orchestrator's context costs
 nothing.
 
@@ -201,6 +201,6 @@ Run that ended `failed`, `withheld` or `cancelled` is terminal; once its cause i
 delivered nodes and executes only the ones that failed, stalled or were skipped.
 
 What does not change: the workspace layout, `DISPATCH-INSTRUCTION.md` per
-target, the `_SUMMARY.md` contract, the audit chain each node writes, and the
+target, the account each phase hands on, the audit chain each node writes, and the
 prose protocol itself, which stays the default whenever you can dispatch
 in-process. Reference: `docs/architecture/gauntlet-multi-target-cli.md`.

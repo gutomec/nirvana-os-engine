@@ -95,7 +95,7 @@ valid zip holding only the manifest, never a 404.
 
 **What is never inside.** The run's instrumentation: `agent-prompt.md` (the
 employee's system prompt, the mind-clone library and the firm's permanent
-memory), `brief.md`, `HANDOFF.json`, `audit.jsonl`, `_SUMMARY.md`,
+memory), `brief.md`, `HANDOFF.json`, `audit.jsonl`, a `_SUMMARY.md` of an older run,
 `_QA-RESERVATIONS.md`, the project's own `AGENTS.md` / `CLAUDE.md` /
 `GEMINI.md`, and every run-state directory. One list — `run-plumbing.ts` —
 shared with the artifact listing, the report renderer, the verifier and
@@ -159,7 +159,7 @@ NIRVANA_SERVE_SESSIONS_ROOT=/data/nirvana-sessions nrv serve --port 7777
   "gate": "pass | not_assessed | fail-accepted | fail | indeterminate | null",
   "artifacts": [{ "path": "report.md", "bytes": 2413, "content_type": "text/markdown" }],
   "archive_url": "/v1/jobs/run_…/archive",
-  "summary": "…contents of _SUMMARY.md…",
+  "summary": "…the worker's account of the work: its final answer, kept in _STATUS.json…",
   "reservations": "…contents of _QA-RESERVATIONS.md, when the gate ran out of retries…",
   "exit_code": 0
 }
@@ -176,8 +176,10 @@ and `own_calls[]` (the choices the brief did not make, `{ text, file, line }`).
 A run whose worker wrote `_MEASURES.json` (`{"measures":[{name, unit, better: "lower"|"higher", method, before, after, gain_from: "work"|"reuse"}]}`)
 also carries `measures[]`, each entry checked and with its `factor` (before/after when lower is
 better, after/before when higher is; truncated to one decimal from 10, two below), and
-`measures_invalid[]` (`{ index, reason }`) for the entries that are not measures; `_SUMMARY.md` gets a
-"Measures (checked by the engine)" section, written again at the end of each revision.
+`measures_invalid[]` (`{ index, reason }`) for the entries that are not measures; the end of the dispatch
+prints them under "Measures, checked by the engine". A revision writes over
+`measures`, so `measures_history[]` (`{ at, revision, measures }`, oldest first, the newest 50) keeps what the
+run's delivery and each revision measured, for a host app to compare the factor of each version.
 
 ## Jobs — the polling floor
 

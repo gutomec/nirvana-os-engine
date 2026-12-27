@@ -106,7 +106,7 @@ const SURFACES: Surface[] = [
       phase: { id: "node-a", target: "squad/fixture-squad", status: "pending", depends_on: [], consumed_by: [], outputs_path: "squads/fixture-squad/outputs/" },
       input: { nodeId: "node-a", target: { kind: "squad", id: "fixture-squad" }, mode: "standard", grantedCostUsd: 0, upstreamPaths: [], outputPath: "squads/fixture-squad/outputs/", idempotencyKey: "gate", resume: false },
       projectId: "scope-guard-gate", workspaceRoot: TMP, nodeDir: path.join(TMP, "node-a"), outputsDir: path.join(TMP, "node-a", "outputs"),
-      deliverable: BRIEF, upstreamSummaries: [], downstreams: [],
+      deliverable: BRIEF, upstreams: [], downstreams: [],
     }) },
   { label: "Gauntlet revision brief (skills/harness/lib/gauntlet/agent-x-cutover.ts revisionDefectsSection)", kind: "render",
     render: () => revisionDefectsSection({

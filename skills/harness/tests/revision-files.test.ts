@@ -5,7 +5,8 @@ import { afterAll, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { changedFiles, clearRevisionNote, deliverablePaths, fileLines, snapshotFiles, writeRevisionNote } from "../lib/revision-files.ts";
+import { accountWithRevisionNote, changedFiles, clearRevisionNote, deliverablePaths, fileLines, snapshotFiles } from "../lib/revision-files.ts";
+import { accountIn, setAccount } from "../lib/worker-account.ts";
 import { TEARDOWN_BUDGET_MS } from "./helpers/test-budgets.ts";
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-revision-files-"));
@@ -79,23 +80,24 @@ describe("the files a fresh session is told about", () => {
   });
 });
 
-describe("the note in the summary", () => {
-  test("goes on top of what the summary says, and the next revision takes it out", () => {
-    const dir = folder({ "_SUMMARY.md": "# Summary\n\nThe report." });
-    writeRevisionNote(dir, ["> **No change applied.**"]);
-    const noted = fs.readFileSync(path.join(dir, "_SUMMARY.md"), "utf8");
+describe("the note in the account", () => {
+  const status = (summary: string) => JSON.stringify({ state: "delivered", summary });
+  test("goes on top of what the account says, and the next revision takes it out", () => {
+    const dir = folder({ "_STATUS.json": status("# Summary\n\nThe report.") });
+    const noted = accountWithRevisionNote(dir, ["> **No change applied.**"]);
     expect(noted.startsWith("<!-- nrv:revision-note -->\n> **No change applied.**\n<!-- /nrv:revision-note -->")).toBe(true);
     expect(noted).toContain("# Summary\n\nThe report.");
+    setAccount(dir, noted);
     // A second note replaces the first instead of stacking.
-    writeRevisionNote(dir, ["> second"]);
-    expect(fs.readFileSync(path.join(dir, "_SUMMARY.md"), "utf8").match(/<!-- nrv:revision-note -->/g)).toHaveLength(1);
+    setAccount(dir, accountWithRevisionNote(dir, ["> second"]));
+    expect(accountIn(dir)!.match(/<!-- nrv:revision-note -->/g)).toHaveLength(1);
     clearRevisionNote(dir);
-    expect(fs.readFileSync(path.join(dir, "_SUMMARY.md"), "utf8")).toBe("# Summary\n\nThe report.");
+    expect(accountIn(dir)).toBe("# Summary\n\nThe report.");
   });
 
-  test("is the whole summary when there was none", () => {
+  test("is the whole account when there was none", () => {
     const dir = folder({});
-    writeRevisionNote(dir, ["> **No change applied.**"]);
-    expect(fs.readFileSync(path.join(dir, "_SUMMARY.md"), "utf8")).toContain("> **No change applied.**");
+    expect(accountWithRevisionNote(dir, ["> **No change applied.**"])).toContain("> **No change applied.**");
   });
 });
+

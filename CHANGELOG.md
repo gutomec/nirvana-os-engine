@@ -6,6 +6,17 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.52 — 2026-12-27
+
+A bot answers at the effort set for it, the measures of each version of a delivery are kept, each attempt at a brief can run on a model of its own, and the worker's final answer replaces the summary file.
+
+- **A bot's effort.** `nrv bot create --effort <level>` and `nrv bot edit --effort <level>` (or `effort` in `NIRVANA_BOT_SPEC` and `NIRVANA_BOT_CHANGES`) set the effort a bot answers at, as its runtime takes it: `low` to `max` on claude-code, `low` to `xhigh` on codex. Each call gives it to the runtime (`claude --effort`, codex's `model_reasoning_effort`), and the call's `agent.started` event names it. `--no-effort` goes back to the runtime's own. An effort the runtime does not take is refused with the ones it does, and a bot moved to such a runtime goes back to that runtime's own. `nrv bot show` and `--json` say it.
+- **The measures of each version.** A revision writes over `measures` in the run's `_STATUS.json`, so the run's delivery and each revision that measured something now also go into `measures_history` (`at`, `revision`, `measures`), oldest first, the newest 50 kept. Every write of the status carries it over, so a revision that changed nothing, failed or waited for a quota keeps it as it was. A host app draws the factor each version reached from it.
+- **A model for each attempt.** `nrv dispatch --attempts <N> --attempt-runtimes a,b --attempt-models x,y` runs each attempt on the model named in the place of its runtime; an empty place keeps that runtime's own. `_ATTEMPTS.json` and `_SUMMARY.md` name the model of each attempt that had one. Without `--attempt-runtimes`, or with more models than runtimes, it is refused with exit 4.
+- **Effort for agy in Orca.** A member of a team that works in an Orca terminal on Antigravity now gets the effort set for the work, as a dispatch already passes it, when the installed agy lists `--effort`; an older agy runs at its own effort.
+- **No summary file: the worker's final answer is its account.** A worker used to write `_SUMMARY.md` and then say much the same again in its final answer: one more file, one more turn and the same words twice at the end of every run, and a plan part made the next one open that file before it started. Now every worker (business, squad, agent-x, a revision, a plan part) ends its turn with its summary as its final answer and writes no summary file. The engine keeps it in the run's `_STATUS.json` (`summary`), prints it whole at the end of the dispatch with the measures it checked, so whoever reports opens no file for it, and writes each earlier part's account into the instruction of the part that starts after it. The plan's account, the attempts' best and the note of a revision that changed nothing go into `summary` too. The solo review no longer refuses a delivery for a missing `_SUMMARY.md`, and a run made before keeps being read from its `_SUMMARY.md`.
+- **The attempts' section no longer lands twice.** The section that names the best attempt is replaced in the plan's account at each end of the plan, and never written over the plan's own lines.
+
 ## 0.19.51 — 2026-12-26
 
 What a run measured is checked, one brief can run as several attempts, Antigravity takes the effort asked for, and what a run installs goes when it ends.

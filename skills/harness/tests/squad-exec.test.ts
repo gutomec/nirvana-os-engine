@@ -15,7 +15,7 @@ import { runSquadHeadless, squadCloneInjection, buildSquadPrompt, capabilityCont
 import { sessionKey, putSession } from "../lib/session-store.ts";
 import { SCOPE_GUARD_EN, scopeBoundary } from "../../_shared/lib/scope-guard.ts";
 import { LIMITS } from "../../_shared/validators/limits.ts";
-import { SUMMARY_HANDOFF_RULE } from "../lib/business-solo.ts";
+import { ACCOUNT_RULE } from "../lib/worker-account.ts";
 import { overridePath, paths } from "../../_shared/lib/bun-helpers.ts";
 
 let tmp: string;
@@ -69,11 +69,11 @@ describe("buildSquadPrompt — framing", () => {
     expect(p).not.toContain("synthesizer do business");
   });
 
-  test("the output ends with _SUMMARY.md, and work the brief places elsewhere is done there", () => {
+  test("the output ends with the worker's account as its final answer, and work the brief places elsewhere is done there", () => {
     const squadDir = scaffoldSquad(path.join(tmp, "squads"), "brandcraft");
     const p = buildSquadPrompt({ squadSlug: "brandcraft", squadDir, brief: "the brief", outDir: "/out/dir", cloneInjection: { block: "", decision: "DEFAULT" } });
-    expect(p.slice(p.indexOf("## OUTPUT"))).toContain(path.join("/out/dir", "_SUMMARY.md"));
-    expect(p.slice(p.indexOf("## OUTPUT"))).toContain("Do not print a summary to stdout");
+    expect(p.slice(p.indexOf("## OUTPUT"))).toContain(ACCOUNT_RULE);
+    expect(p).not.toContain("_SUMMARY.md");
     expect(p).toContain("When the brief's work lives in another folder (a project to review or fix, a new project to create), do that work there");
     expect(p).not.toContain("nothing anywhere else");
   });
@@ -150,7 +150,7 @@ If the brief mentions you by name (e.g. "use the brandcraft squad"), prioritize 
 ${SCOPE_GUARD_EN} Scope is the brief above and the acceptance criteria of your sub-task. ${scopeBoundary()}
 
 ## OUTPUT
-Files in the directory above, then \`${path.join("/out/dir", "_SUMMARY.md")}\`: one page at most with what you delivered and where, the decisions you took, what is still open and the out-of-scope notes. ${SUMMARY_HANDOFF_RULE} Do not print a summary to stdout: the deliverables and that file are the output. Finish when the work is ready to hand to the user.`;
+Files in the directory above. ${ACCOUNT_RULE} Finish when the work is ready to hand to the user.`;
     const args = { squadSlug: "brandcraft", squadDir, brief: "the brief", outDir: "/out/dir", cloneInjection: { block: "", decision: "DEFAULT" } };
     expect(buildSquadPrompt(args)).toBe(expected);
     // The three ways of saying "no capability" all land on the same bytes.

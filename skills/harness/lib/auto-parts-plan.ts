@@ -37,7 +37,7 @@ export function partBrief(input: PartsPlanInput, part: RoutedPart): string {
   ];
   const others = input.parts.filter((p) => p !== part)
     .map((p) => `- ${p.kind} ${p.slug}: ${p.part || "its part of the request"}${p.after.includes(part.slug) ? " (it reads what you deliver)" : ""}`);
-  const waits = part.after.length ? `\n\nYou start after ${part.after.join(", ")}: read their _SUMMARY.md first.` : "";
+  const waits = part.after.length ? `\n\nYou start after ${part.after.join(", ")}: their accounts of the work come first in your instruction file.` : "";
   return [
     "## Request (verbatim)", input.request.trim(), "",
     "## Decisions", decisions.join("\n") || "- None.", "",

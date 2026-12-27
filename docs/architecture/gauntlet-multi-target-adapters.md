@@ -18,11 +18,11 @@
 
 The node's directory comes from the manifest's `outputs_path` under `workspaceRoot` (`businesses/<slug>/`, `squads/<slug>/`, `agents/<id>/`, `deliverables/<id>/`). Before the spawn, the adapter writes:
 
-- `DISPATCH-INSTRUCTION.md`, following the harness template: the target's identity (in an `agent` node, agent-x in the role named by the node id, which no squad covers), a pointer to `brief-enriched.md`, the deliverable, absolute paths of the `_SUMMARY.md` files of delivered upstreams, downstream phases and the output path;
+- `DISPATCH-INSTRUCTION.md`, following the harness template: the target's identity (in an `agent` node, agent-x in the role named by the node id, which no squad covers), a pointer to `brief-enriched.md`, the deliverable, the absolute path and the account (its worker's final answer, from its `_STATUS.json`) of each delivered upstream, downstream phases and the output path;
 - `dispatch-brief.md`, the brief handed to the dispatch through `--brief-file`, with the sub-brief and the pointer to the instruction;
 - `outputs/`, the destination of `--outputs-root`.
 
-`support` upstreams, such as the brief, are left out of the summary list because they do not produce `_SUMMARY.md`.
+`support` upstreams, such as the brief, are left out of the upstream list because they deliver no work.
 
 The dispatch's legacy scaffold (agent-prompt, session.json, handoffs) stays where the dispatch has always written it, in `outputs/<projectId>/...` under `projectRoot`. Only the deliverables and the instruction live in the multi-target workspace.
 
@@ -34,7 +34,7 @@ The dispatch's legacy scaffold (agent-prompt, session.json, handoffs) stays wher
 | `squad` | `bun dispatch.ts --squad <slug> --brief-file <...> --exec --project <id> --run-id <node Run id> --outputs-root <abs>` |
 | `agent-x` (`agent` node) and `synthesis` | `bun dispatch.ts --agent-x --brief-file <...> --exec --project <id> --run-id <node Run id> --outputs-root <abs>` |
 
-The two agent-x targets are told apart by brief and directory: the `agent` node gets its own sub-brief, which is required, in `agents/<id>/`; the synthesis gets the default text plus the list of upstream `_SUMMARY.md` files, in `deliverables/<id>/`.
+The two agent-x targets are told apart by brief and directory: the `agent` node gets its own sub-brief, which is required, in `agents/<id>/`; the synthesis gets the default text plus the list of upstream delivery folders, whose accounts are in its instruction, in `deliverables/<id>/`.
 
 `--runtime <rt>` is appended when given. `--max-budget` gets the smaller of the reservation grant (`gauntlet` mode) and `budgetUsd[nodeId]`.
 
@@ -85,7 +85,7 @@ A `signal` aborted before the spawn returns `failed` with no subprocess. Aborted
 
 ## What a node reads from the nodes before it
 
-`DISPATCH-INSTRUCTION.md` names each delivered predecessor's `_SUMMARY.md` and, under it, every file that predecessor delivered (`deliveredFiles`): full path and size, the summary first, at most 40 shown and the rest counted, hidden files left out.
+`DISPATCH-INSTRUCTION.md` gives each delivered predecessor's account and, under it, every file that predecessor delivered (`deliveredFiles`): full path and size, the deliverables first, at most 40 shown and the rest counted, hidden files left out.
 
 ## Limitations
 

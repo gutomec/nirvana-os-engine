@@ -43,6 +43,7 @@ import { cloneNamesOf } from "./clone-names.ts";
 import { recordCloneGap } from "../../_shared/lib/clone-gaps.ts";
 import { readAcceptance } from "../../businesses/lib/acceptance.ts";
 import { seatLessonsSection } from "./seat-lessons.ts";
+import { ACCOUNT_RULE, rememberAccount } from "./worker-account.ts";
 
 export interface SeatVoice { slug: string; name?: string; dir: string | null; files: string[]; pinned?: boolean }
 
@@ -133,7 +134,6 @@ export interface BusinessSoloResult {
   finalRuntime: Runtime;
   /** Seats the worker declares it played (participation.json). */
   seatsPlayed: string[];
-  summaryFile: string;
   claimsFile: string;
   /** The brief the worker read, for the review stage. */
   briefFile: string;
@@ -142,11 +142,6 @@ export interface BusinessSoloResult {
 }
 
 export const workDir = (outputsRoot: string) => path.join(outputsRoot, "_work");
-export const summaryFileOf = (outputsRoot: string) => path.join(outputsRoot, "_SUMMARY.md");
-/** What every worker's `_SUMMARY.md` carries besides the account of the work:
- *  the orchestrator reports to the user from it: paths, next steps and the
- *  decisions the worker took in the user's place. */
-export const SUMMARY_HANDOFF_RULE = "Name every file by its full path. When the delivery must be run, installed, published or deployed to be used, add a `## Going live` section: the exact steps the user takes, and what you would need from them (an account, a credential, access) to do it for them. Add a `## Decisions made for you` section: every choice you made where the user could reasonably have wanted otherwise, one line each with what you decided, why, and the alternative you passed over. Omit either section when it would be empty.";
 export const claimsFileOf = (outputsRoot: string) => path.join(outputsRoot, "_CLAIMS.json");
 export const participationFile = (projectDir: string) => path.join(projectDir, "participation.json");
 
@@ -567,13 +562,12 @@ export function buildSoloPrompt(
     "2. Read with purpose: locate with a search, then read the part you need. Put independent reads in the same turn. Do not print back a file you just wrote.",
     `3. Deliverables go under \`${args.outputsRoot}\`, working files under \`${workDir(args.outputsRoot)}\`; a copy of the brief or of an input is a working file, never a deliverable (the gate judges every file beside the deliverables as one). When the brief's work lives in another folder (a project to review or fix, a new project to create), do that work there and list every path you created or changed in the summary. participation.json goes where the end of this prompt names it.`,
     "4. Deliverables follow the language of the request; a document governed by local law, that jurisdiction's. Code and file names are in English.",
-    "5. Deliver the whole of your part and nothing beyond it. Anything beyond it goes in the summary as a note.",
+    "5. Deliver the whole of your part and nothing beyond it. Anything beyond it goes in your account as a note.",
     "",
   );
 
-  lines.push("## When you finish", "", "Write these, then end your turn:", "");
+  lines.push("## When you finish", "", `Write these, then end your turn. ${ACCOUNT_RULE} The orchestrator reports to the user from it.`, "");
   lines.push(
-    `- \`${summaryFileOf(args.outputsRoot)}\`: one page at most. What you delivered and where, the decisions you took, what is still open. ${SUMMARY_HANDOFF_RULE} The orchestrator reads only this.`,
     extras.criteria?.length
       ? `- \`${claimsFileOf(args.outputsRoot)}\`: ${claimsContract(extras.criteria, [args.outputsRoot])}`
       : `- \`${claimsFileOf(args.outputsRoot)}\`: a JSON array with one entry per "Done when" item of the brief, in order: \`{"id": "d1", "evidence": "<file>:<lines>, <what it shows>"}\`. A file under \`_work/\` or \`_review/\` is run state, never proof.`,
@@ -809,6 +803,7 @@ export function runBusinessSolo(args: BusinessSoloArgs): BusinessSoloResult {
   });
   // The last seat it worked as is done: it does not look busy while the engine verifies and delivers.
   endSeat(prep.launch.workspace);
+  rememberAccount(args.outputsRoot, res);
 
   const finalRuntime = res.finalRuntime ?? args.runtime;
   const played = creditSoloRun({ emit, projectId: args.projectId, projectDir: args.projectDir, slug: args.slug, runtime: finalRuntime, seats: prep.seats, voices: prep.voices });
@@ -822,7 +817,7 @@ export function runBusinessSolo(args: BusinessSoloArgs): BusinessSoloResult {
   return {
     ok: res.ok, sessionId: res.sessionId, costUsd: res.costUsd, durationMs: res.durationMs,
     exitCode: res.exitCode, error: res.error, stderr: res.stderr, finalRuntime, seatsPlayed: played,
-    summaryFile: summaryFileOf(args.outputsRoot), claimsFile: claimsFileOf(args.outputsRoot), briefFile: prep.briefFile,
+    claimsFile: claimsFileOf(args.outputsRoot), briefFile: prep.briefFile,
     launch: prep.launch,
   };
 }

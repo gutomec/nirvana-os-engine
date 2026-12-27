@@ -25,7 +25,7 @@ as below, content in the user's language.
 <what THIS business delivers, and what another business covers instead>
 
 ## Inputs
-- <paths: attachments, another business's _SUMMARY.md; "None." when there is none>
+- <paths: attachments, another business's delivery folder; "None." when there is none>
 
 ## Suggested structure
 <the structure you suggest: sections, order, outline; the worker may adapt it>

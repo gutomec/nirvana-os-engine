@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { attemptRuntimes, attemptsAccount, attemptsPlan, isAttemptsPlan, NO_MEASURES_REASON } from "../lib/attempts.ts";
+import { attemptRuntimes, attemptsAccount, attemptsPlan, isAttemptsPlan, NO_MEASURES_REASON, writeAttemptsAccount } from "../lib/attempts.ts";
 import { validatePlanFile } from "../scripts/multi-target.ts";
 import { IS_WINDOWS, writeFakeCli } from "./helpers/fake-cli.ts";
 import { openJobStore, waitJob } from "../../_shared/lib/job-store.ts";
@@ -57,6 +57,14 @@ describe("the plan", () => {
     expect(isAttemptsPlan(plan)).toBe(true);
     expect(isAttemptsPlan({ ...plan, graph: { ...plan.graph, nodes: [...plan.graph.nodes, { id: "x", type: "squad" }] } })).toBe(false);
   });
+
+  test("a model for an attempt goes in its node; an empty place keeps its runtime's own", () => {
+    const plan = attemptsPlan({ request: "Make it", projectId: "p", target: { kind: "agent-x", slug: null }, runtimes: ["claude-code", "codex", "codex"], models: ["claude-haiku-5-5", null] });
+    expect(validatePlanFile(plan).issues).toEqual([]);
+    expect(plan.graph.nodes.slice(1).map((n) => (n.payload as { model?: string }).model ?? null)).toEqual(["claude-haiku-5-5", null, null]);
+    expect(attemptsAccount([{ id: "attempt-1-claude-code", runtime: "claude-code", model: "claude-haiku-5-5", state: "delivered", outputs: "/nowhere", costUsd: null }]).attempts[0])
+      .toMatchObject({ runtime: "claude-code", model: "claude-haiku-5-5" });
+  });
 });
 
 describe("the best attempt", () => {
@@ -101,6 +109,24 @@ describe("the best attempt", () => {
     expect(attemptsAccount([{ id: "a1", runtime: "codex", state: "delivered", outputs: a, costUsd: null }]))
       .toMatchObject({ best: null, best_reason: NO_MEASURES_REASON, attempts: [{ part: "a1", measures: null }] });
   });
+
+  test("the plan's account keeps its own lines and holds one Attempts section, however many times the plan ends", () => {
+    const dir = tempDir("nrv-attempts-account-");
+    const a = attempt(dir, "a1", { state: "delivered" });
+    const ws = path.join(dir, "plan");
+    fs.mkdirSync(ws);
+    fs.writeFileSync(path.join(ws, "_STATUS.json"), JSON.stringify({ state: "delivered", summary: "# plan\n\nDelivered: 1 of 1 parts delivered." }));
+    const account = attemptsAccount([{ id: "a1", runtime: "codex", state: "delivered", outputs: a, costUsd: null }]);
+    writeAttemptsAccount(ws, account);
+    writeAttemptsAccount(ws, account);
+    const status = JSON.parse(fs.readFileSync(path.join(ws, "_STATUS.json"), "utf8"));
+    expect(status.state).toBe("delivered");
+    expect(status.summary.startsWith("# plan\n\nDelivered: 1 of 1 parts delivered.\n\n## Attempts")).toBe(true);
+    expect(status.summary.split("## Attempts")).toHaveLength(2);
+    expect(status.summary).toContain(`No best: ${NO_MEASURES_REASON}.`);
+    expect(fs.existsSync(path.join(ws, "_SUMMARY.md"))).toBe(false);
+    expect(fs.existsSync(path.join(ws, "_ATTEMPTS.json"))).toBe(true);
+  });
 });
 
 // ── end to end ───────────────────────────────────────────────────────────────
@@ -123,9 +149,8 @@ adoptJob(["dispatch", ...argv], () => outputs);
 fs.mkdirSync(outputs, { recursive: true });
 fs.writeFileSync(path.join(outputs, "argv.json"), JSON.stringify(argv));
 fs.writeFileSync(path.join(outputs, "export.ts"), "export {};\n");
-fs.writeFileSync(path.join(outputs, "_SUMMARY.md"), "# Summary\n\nThe export.\n");
 const after = JSON.parse(process.env.FAKE_ATTEMPT_AFTER || "{}")[value("--runtime")];
-const status = { state: "delivered", gate: "pass", exit_code: 0 };
+const status = { state: "delivered", gate: "pass", exit_code: 0, summary: "# Summary\n\nThe export." };
 if (after) status.measures = [{ name: "export", unit: "s", better: "lower", method: "same rows, median of 3", before: 100, after, gain_from: "work", factor: Math.floor((100 / after) * 10) / 10 }];
 fs.writeFileSync(path.join(outputs, "_STATUS.json"), JSON.stringify(status));
 process.exit(0);
@@ -188,7 +213,7 @@ describe.skipIf(IS_WINDOWS)("nrv dispatch --attempts, end to end", () => {
       expect(argv).not.toContain("--part-of");
       expect(path.basename(a.delivery)).toBe("outputs");
     }
-    expect(fs.readFileSync(path.join(s.ws("att"), "_SUMMARY.md"), "utf8")).toContain("Best: **attempt-2-codex**");
+    expect(JSON.parse(fs.readFileSync(path.join(s.ws("att"), "_STATUS.json"), "utf8")).summary).toContain("Best: **attempt-2-codex**");
   }, 120_000);
 
   test("a runtime listed twice runs twice; with no measures, best is null and says why", () => {
@@ -198,7 +223,7 @@ describe.skipIf(IS_WINDOWS)("nrv dispatch --attempts, end to end", () => {
     const account = readJson(path.join(s.ws("twice"), "_ATTEMPTS.json"));
     expect(account.attempts.map((a: any) => a.part)).toEqual(["attempt-1-codex", "attempt-2-codex"]);
     expect(account).toMatchObject({ best: null, best_reason: NO_MEASURES_REASON });
-    expect(fs.readFileSync(path.join(s.ws("twice"), "_SUMMARY.md"), "utf8")).toContain(`No best: ${NO_MEASURES_REASON}`);
+    expect(JSON.parse(fs.readFileSync(path.join(s.ws("twice"), "_STATUS.json"), "utf8")).summary).toContain(`No best: ${NO_MEASURES_REASON}`);
   }, 120_000);
 
   test("--detach prints only the plan's job id, and the job ends with the account written", async () => {
@@ -233,6 +258,20 @@ describe.skipIf(IS_WINDOWS)("nrv dispatch --attempts, end to end", () => {
     expect(r.status, r.log).toBe(4);
     expect(r.stderr).toContain(message);
     expect(fs.existsSync(path.join(s.projectRoot, ".nirvana", "plans", "no.json"))).toBe(false);
+  }, 60_000);
+
+  test("each attempt runs on the model named in the place of its runtime, and a model with no runtime listed is refused", () => {
+    const s = setup();
+    const r = run(s, "nrv.ts", ["--agent-x", "Write the export", "--exec", "--project", "models", "--attempts=2", "--attempt-runtimes=claude-code,codex", "--attempt-models=claude-haiku-5-5,"]);
+    expect(r.status, r.log).toBe(0);
+    const account = readJson(path.join(s.ws("models"), "_ATTEMPTS.json"));
+    const argvs: string[][] = account.attempts.map((a: any) => readJson(path.join(a.delivery, "argv.json")));
+    expect(argvs[0][argvs[0].indexOf("--model") + 1]).toBe("claude-haiku-5-5");
+    expect(argvs[1]).not.toContain("--model");
+    expect(account.attempts.map((a: any) => a.model ?? null)).toEqual(["claude-haiku-5-5", null]);
+    const refused = run(s, "script", ["--agent-x", "Make it", "--exec", "--attempts", "2", "--attempt-models=claude-haiku-5-5"]);
+    expect(refused.status, refused.log).toBe(4);
+    expect(refused.stderr).toContain("list the runtimes too");
   }, 60_000);
 
   test("--auto is refused: the attempts need the target named", () => {

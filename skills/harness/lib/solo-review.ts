@@ -174,7 +174,7 @@ export type EvidenceVerdict = { file: string } | { file: null; why: string };
  * outputs root, then against each work folder.
  *
  * When nothing counts, `why` says what is true of the files it named: one that
- * exists but is run state (`_work/`, `_review/`, `_SUMMARY.md`) is refused as
+ * exists but is run state (`_work/`, `_review/`, `_CLAIMS.json`) is refused as
  * run state, one that exists elsewhere as outside the folders, and only a path
  * that names nothing on disk "names no file that exists". The old single
  * message called `_work/revisao.md` nonexistent while it sat on disk
@@ -201,7 +201,7 @@ export function evidenceVerdict(outputsRoot: string, evidence: string, workDirs:
     }
   }
   const quoted = `"${evidence.slice(0, 160)}"`;
-  if (runState) return { file: null, why: `its evidence (${quoted}) cites ${runState}, which is run state (_work/, _review/, _SUMMARY.md, _CLAIMS.json): it exists, but it is not a deliverable and does not count as proof; cite the deliverable it checks` };
+  if (runState) return { file: null, why: `its evidence (${quoted}) cites ${runState}, which is run state (_work/, _review/, _CLAIMS.json): it exists, but it is not a deliverable and does not count as proof; cite the deliverable it checks` };
   if (outside) return { file: null, why: `its evidence (${quoted}) cites ${outside}, which exists but sits outside the outputs root${workDirs.length ? " and the brief's work folders" : ""}` };
   return { file: null, why: `its evidence (${quoted}) names no file that exists under the outputs root${workDirs.length ? " or the brief's work folders" : ""}` };
 }
@@ -252,13 +252,12 @@ export interface Precheck { ok: boolean; problems: string[] }
 
 export const NO_DELIVERABLE = "no deliverable file under the outputs root";
 
-/** What can be checked without a model: there is a delivery, a summary, and,
+/** What can be checked without a model: there is a delivery and,
  *  for every blocking criterion, a claim whose evidence names a file that
  *  exists under the outputs root or a folder the brief places the work in. */
 export function precheckSolo(outputsRoot: string, criteria: Criterion[], workDirs: readonly string[] = []): Precheck {
   const problems: string[] = [];
   if (!deliverableFiles(outputsRoot).length) problems.push(NO_DELIVERABLE);
-  if (!fs.existsSync(path.join(outputsRoot, "_SUMMARY.md"))) problems.push("_SUMMARY.md is missing");
   const claims = readClaims(path.join(outputsRoot, "_CLAIMS.json"));
   if (!claims) problems.push("_CLAIMS.json is missing or not a JSON array");
   else {
@@ -288,7 +287,7 @@ export function buildSoloReviewPrompt(o: { business: string; briefFile: string; 
     "",
     `- Brief: \`${o.briefFile}\``,
     ...(o.requestFile ? [`- The user's words, verbatim: \`${o.requestFile}\` (they win over any summary in the brief)`] : []),
-    `- Delivery: \`${o.outputsRoot}\` (the worker's summary is \`_SUMMARY.md\` there)`,
+    `- Delivery: \`${o.outputsRoot}\``,
     "",
     "## Criteria",
     list,
@@ -412,7 +411,7 @@ export function buildRevisionPrompt(gaps: ReviewScore["gaps"], criteria: Criteri
   const byId = new Map(criteria.map((c) => [c.id, c]));
   const known = gaps.filter((g) => byId.has(g.id));
   return [
-    "The review did not confirm your delivery. Fix it, then update _CLAIMS.json and _SUMMARY.md, and end your turn.",
+    "The review did not confirm your delivery. Fix it, then update _CLAIMS.json, and end your turn.",
     ...(answerFile ? [`The reviewer's full answer, with what it confirmed and what it did not, is \`${answerFile}\`: read it before you correct, and keep what it already confirmed.`] : []),
     ...(known.length ? ["", "Criteria of your brief the review could not confirm:",
       ...known.map((g) => `- \`${g.id}\`${g.blocking ? " (blocking)" : ""}: ${byId.get(g.id)?.description ?? ""}. Reviewer: ${g.why}`)] : []),
@@ -425,7 +424,7 @@ export function buildRevisionPrompt(gaps: ReviewScore["gaps"], criteria: Criteri
  *  is nothing for a reviewer to open yet. */
 export function buildPrecheckRevisionPrompt(problems: string[], outputsRoot: string): string {
   return [
-    `Your delivery is not on disk: the engine found no deliverable under ${outputsRoot}. Write the deliverables your brief asks for there, then _SUMMARY.md and _CLAIMS.json, and end your turn.`,
+    `Your delivery is not on disk: the engine found no deliverable under ${outputsRoot}. Write the deliverables your brief asks for there, then _CLAIMS.json, and end your turn with your account of the work.`,
     "",
     ...problems.map((p) => `- ${p}`),
   ].join("\n");

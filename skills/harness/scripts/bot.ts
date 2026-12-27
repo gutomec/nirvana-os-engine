@@ -53,10 +53,10 @@ const USAGE = [
   '  ask "<agent>" "<task>" [--out <dir>]    send the task, wait for the answer, copy the files it made',
   "  ask … --detach                          the same call as a background job; follow it with nrv job",
   "  status <deliveryId> [--out <dir>]       pick up a call that waited for its person or ran out of time",
-  `  create "<name>" --runtime <${BOT_RUNTIMES.join("|")}> [--description "<what it does>"] [--model <id>] [--id <id>]`,
+  `  create "<name>" --runtime <${BOT_RUNTIMES.join("|")}> [--description "<what it does>"] [--model <id>] [--effort <level>] [--id <id>]`,
   "                                          a bot of your own, in BOTS_DIR (~/bots)",
   "  show <id>                               one of your bots, with its instructions (SOUL.md)",
-  '  edit <id> [--name "<name>"] [--description "<what it does>"] [--runtime <r>] [--model <id>|--no-model] [--instructions <file>|--default-instructions]',
+  '  edit <id> [--name "<name>"] [--description "<what it does>"] [--runtime <r>] [--model <id>|--no-model] [--effort <level>|--no-effort] [--instructions <file>|--default-instructions]',
   "                                          change it; NIRVANA_BOT_CHANGES (JSON) takes the same, soul for the instructions",
   "  remove <id>                             remove one of your bots (its calls' files stay)",
   "  connectors <id>                         the connectors of yours it may use, and the ones its runtime offers",
@@ -331,7 +331,7 @@ if (cmd === "create") {
   const refused = creationRefusal("bot");
   if (refused) fail(`bot: ${refused}`);
   // The name and description may come in the environment, as JSON: a caller's words never pass through a shell that way.
-  let spec: { name?: unknown; description?: unknown; runtime?: unknown; model?: unknown; id?: unknown } = {};
+  let spec: { name?: unknown; description?: unknown; runtime?: unknown; model?: unknown; effort?: unknown; id?: unknown } = {};
   if (process.env.NIRVANA_BOT_SPEC) {
     try { spec = JSON.parse(process.env.NIRVANA_BOT_SPEC); } catch { fail("bot: NIRVANA_BOT_SPEC is not JSON", EXIT.INVALID_ARGS); }
   }
@@ -340,7 +340,7 @@ if (cmd === "create") {
   const runtime = text(flags.runtime) ?? text(spec.runtime);
   if (!name || rest.length > 1 || !runtime) fail(USAGE, EXIT.INVALID_ARGS);
   try {
-    const bot = createBot({ name: name!, description: text(flags.description) ?? text(spec.description) ?? "", runtime: runtime!, model: text(flags.model) ?? text(spec.model) ?? null, id: text(flags.id) ?? text(spec.id) });
+    const bot = createBot({ name: name!, description: text(flags.description) ?? text(spec.description) ?? "", runtime: runtime!, model: text(flags.model) ?? text(spec.model) ?? null, effort: text(flags.effort) ?? text(spec.effort) ?? null, id: text(flags.id) ?? text(spec.id) });
     if (json) { console.log(JSON.stringify({ ok: true, bot })); process.exit(EXIT.OK); }
     say(`Made ${bot.name} (${bot.id}), on ${bot.runtime}, in ${bot.dir}.`);
     say(`Its instructions are ${path.join(bot.dir, "SOUL.md")}; change them as you like.`);
@@ -358,7 +358,7 @@ if (cmd === "show") {
   if (!bot) fail(`bot: you have no bot "${id}". nrv bot list shows them.`);
   const soul = botSoul(bot!);
   if (json) { console.log(JSON.stringify({ ok: true, bot, soul, soul_written: soulIsWritten(bot!, soul) })); process.exit(EXIT.OK); }
-  say(`${bot!.name} (${bot!.id}), on ${bot!.runtime}${bot!.model ? ` with ${bot!.model}` : ""}${bot!.connectors.length ? `, with ${bot!.connectors.length} connector(s)` : ""}.`);
+  say(`${bot!.name} (${bot!.id}), on ${bot!.runtime}${bot!.model ? ` with ${bot!.model}` : ""}${bot!.effort ? ` at effort ${bot!.effort}` : ""}${bot!.connectors.length ? `, with ${bot!.connectors.length} connector(s)` : ""}.`);
   if (bot!.description) say(bot!.description);
   say("");
   say(`Its instructions (${path.join(bot!.dir, "SOUL.md")}${soulIsWritten(bot!, soul) ? ", as Nirvana wrote them" : ", as you wrote them"}):`);
@@ -377,8 +377,9 @@ if (cmd === "edit") {
     try { changes = JSON.parse(process.env.NIRVANA_BOT_CHANGES) as BotChanges; } catch { fail("bot: NIRVANA_BOT_CHANGES is not JSON", EXIT.INVALID_ARGS); }
     if (!changes || typeof changes !== "object" || Array.isArray(changes)) fail("bot: NIRVANA_BOT_CHANGES is an object", EXIT.INVALID_ARGS);
   }
-  for (const key of ["name", "description", "runtime", "model"] as const) if (typeof flags[key] === "string") changes[key] = flags[key];
+  for (const key of ["name", "description", "runtime", "model", "effort"] as const) if (typeof flags[key] === "string") changes[key] = flags[key];
   if (flags["no-model"] === true) changes.model = null;
+  if (flags["no-effort"] === true) changes.effort = null;
   if (flags["default-instructions"] === true) changes.soul = null;
   if (typeof flags.instructions === "string") {
     try { changes.soul = fs.readFileSync(path.resolve(flags.instructions), "utf8"); } catch { fail(`bot: cannot read ${flags.instructions}`, EXIT.INVALID_ARGS); }
@@ -387,7 +388,7 @@ if (cmd === "edit") {
   try {
     const saved = updateBot(bot!.id, changes);
     if (json) { console.log(JSON.stringify({ ok: true, bot: saved })); process.exit(EXIT.OK); }
-    say(`${saved.name} (${saved.id}) is on ${saved.runtime}${saved.model ? ` with ${saved.model}` : ""}. Its instructions are ${path.join(saved.dir, "SOUL.md")}.`);
+    say(`${saved.name} (${saved.id}) is on ${saved.runtime}${saved.model ? ` with ${saved.model}` : ""}${saved.effort ? ` at effort ${saved.effort}` : ""}. Its instructions are ${path.join(saved.dir, "SOUL.md")}.`);
     process.exit(EXIT.OK);
   } catch (e) {
     fail(`bot: ${(e as Error).message}`, EXIT.INVALID_ARGS);

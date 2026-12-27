@@ -25,6 +25,7 @@ import * as path from "node:path";
 import { isDependencyDirName } from "../../_shared/lib/deliverable-noise.ts";
 import { isRunStateFile } from "../../_shared/lib/run-plumbing.ts";
 import { contentTypeOf } from "./serve/artifacts.ts";
+import { accountIn, setAccount } from "./worker-account.ts";
 
 export interface FileSnapshot {
   /** Every file read, by absolute path. */
@@ -124,32 +125,24 @@ export function fileLines(snapshot: FileSnapshot, outputsRoot: string, max = LIS
   return lines;
 }
 
-// ── the note a revision that changed nothing leaves in the summary ──────────
+// ── the note a revision that changed nothing leaves in the account ──────────
 
-export const SUMMARY_FILE = "_SUMMARY.md";
 const NOTE_OPEN = "<!-- nrv:revision-note -->";
 const NOTE_CLOSE = "<!-- /nrv:revision-note -->";
 const NOTE_RE = /<!-- nrv:revision-note -->[\s\S]*?<!-- \/nrv:revision-note -->\n*/g;
 
-/** Takes the engine's revision note out of `_SUMMARY.md`: it spoke of the revision before this one. */
+/** Takes the engine's revision note out of the run's account (`summary` in
+ *  `_STATUS.json`): it spoke of the revision before this one. */
 export function clearRevisionNote(outputsRoot: string): void {
-  const file = path.join(outputsRoot, SUMMARY_FILE);
-  try {
-    const text = fs.readFileSync(file, "utf8");
-    const cleared = text.replace(NOTE_RE, "");
-    if (cleared !== text) fs.writeFileSync(file, cleared, "utf8");
-  } catch { /* no summary, or not writable: nothing to take out */ }
+  const text = accountIn(outputsRoot);
+  if (!text) return;
+  const cleared = text.replace(NOTE_RE, "");
+  if (cleared !== text) setAccount(outputsRoot, cleared.trim());
 }
 
-/** Puts `lines` at the top of `_SUMMARY.md`, inside the engine's markers, above
- *  what the summary already says (created when there is none). */
-export function writeRevisionNote(outputsRoot: string, lines: readonly string[]): string | null {
-  const file = path.join(outputsRoot, SUMMARY_FILE);
-  let existing = "";
-  try { existing = fs.readFileSync(file, "utf8").replace(NOTE_RE, ""); } catch { /* none yet */ }
-  try {
-    fs.mkdirSync(outputsRoot, { recursive: true });
-    fs.writeFileSync(file, [NOTE_OPEN, ...lines, NOTE_CLOSE, "", existing].join("\n"), "utf8");
-    return file;
-  } catch { return null; }
+/** The account with `lines` at its top, inside the engine's markers, above what
+ *  it already said: for `writeDeliveryStatus`'s `summary`. */
+export function accountWithRevisionNote(outputsRoot: string, lines: readonly string[]): string {
+  const existing = (accountIn(outputsRoot) ?? "").replace(NOTE_RE, "");
+  return [NOTE_OPEN, ...lines, NOTE_CLOSE, "", existing].join("\n").trimEnd();
 }

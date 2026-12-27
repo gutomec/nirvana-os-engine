@@ -13,6 +13,7 @@ import {
   factorText, findMeasuresFile, measureFactor, measureLine, measureProblem, measuresDirective, measureStatusFields, readMeasures,
 } from "../lib/measures.ts";
 import { isRunStateFile } from "../../_shared/lib/run-plumbing.ts";
+import { MEASURES_HISTORY_MAX, writeDeliveryStatus } from "../lib/delivery-pipeline.ts";
 
 const roots: string[] = [];
 afterAll(() => { for (const r of roots.splice(0)) fs.rmSync(r, { recursive: true, force: true }); });
@@ -113,5 +114,30 @@ describe("what the worker is told", () => {
     expect(measuresDirective("change the title", d)).toBe("");
     fs.writeFileSync(path.join(d, "_MEASURES.json"), JSON.stringify({ measures: [good] }));
     expect(measuresDirective("change the title", d)).toContain("gain_from");
+  });
+});
+
+describe("the measures of each end", () => {
+  const end = { state: "delivered" as const, gate: "pass" as const, serious: [], reservations: null, exit_code: 0 };
+  const measured = (factor: number) => [{ ...good, before: 100, after: 100 / factor, factor }] as never;
+  const read = (dir: string) => JSON.parse(fs.readFileSync(path.join(dir, "_STATUS.json"), "utf8"));
+  test("the delivery and each revision keep what they measured, in order, through a write that measured nothing", () => {
+    const dir = folder();
+    writeDeliveryStatus(dir, { ...end, measures: measured(2) });
+    writeDeliveryStatus(dir, { ...end, state: "failed", exit_code: 1 });
+    writeDeliveryStatus(dir, { ...end, changed_files: ["page.html"], measures: measured(3.5) });
+    const status = read(dir);
+    expect(status.measures[0].factor).toBe(3.5);
+    expect(status.measures_history.map((e: { revision: boolean; measures: { factor: number }[] }) => [e.revision, e.measures[0]!.factor])).toEqual([[false, 2], [true, 3.5]]);
+    expect(typeof status.measures_history[0].at).toBe("string");
+  });
+  test("a run that never measured has no history; a long one keeps its newest ends", () => {
+    const dir = folder();
+    writeDeliveryStatus(dir, end);
+    expect(read(dir).measures_history).toBeUndefined();
+    for (let i = 1; i <= MEASURES_HISTORY_MAX + 3; i++) writeDeliveryStatus(dir, { ...end, changed_files: [], measures: measured(i) });
+    const history = read(dir).measures_history;
+    expect(history).toHaveLength(MEASURES_HISTORY_MAX);
+    expect(history.at(-1).measures[0].factor).toBe(MEASURES_HISTORY_MAX + 3);
   });
 });

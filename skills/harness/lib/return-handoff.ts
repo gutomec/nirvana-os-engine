@@ -9,6 +9,8 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { deliverableFiles } from "./solo-review.ts";
+import { accountIn, pendingAccount } from "./worker-account.ts";
+import { measureLine, readMeasures } from "./measures.ts";
 
 /** Files listed one by one; past this the rest is a count and the folder. */
 export const HANDOFF_FILE_CAP = 25;
@@ -30,8 +32,17 @@ export function returnHandoffLines(outputsRoot: string, state: string, projectId
   lines.push(withheld ? `  Files on disk, NOT delivered (${files.length}):` : `  Delivered files (${files.length}):`);
   for (const file of files.slice(0, HANDOFF_FILE_CAP)) lines.push(`    ${file}`);
   if (files.length > HANDOFF_FILE_CAP) lines.push(`    +${files.length - HANDOFF_FILE_CAP} more under ${root}`);
-  const summary = path.join(root, "_SUMMARY.md");
-  lines.push(`  Summary:      ${fs.existsSync(summary) ? summary : "(no _SUMMARY.md was written)"}`);
+  // The worker's account goes here whole: whoever reports reads it from this output, with no file to open.
+  const account = pendingAccount(root) ?? accountIn(root);
+  if (account) {
+    lines.push("  Account of the work (the worker's final answer):");
+    for (const line of account.split("\n")) lines.push(line.trim() ? `    ${line}` : "");
+  } else lines.push("  Account of the work: the worker gave none; read the files.");
+  const measured = readMeasures(root);
+  if (measured?.measures.length) {
+    lines.push("  Measures, checked by the engine:");
+    for (const m of measured.measures) lines.push(`    - ${measureLine(m)}`);
+  }
   lines.push("");
   if (partOf && !withheld) {
     lines.push(`  This is one part of ${partOf}, and nobody has judged it yet. When every part has ended (nrv work status ${partOf}):`);
@@ -41,11 +52,11 @@ export function returnHandoffLines(outputsRoot: string, state: string, projectId
   }
   lines.push("  Report to the user now, in their language:");
   lines.push(withheld
-    ? "    1. that the delivery was withheld and why (_STATUS.json, _GATE-FINDINGS.md), and what was done (from _SUMMARY.md)"
-    : "    1. what was done (from _SUMMARY.md)");
+    ? "    1. that the delivery was withheld and why (_STATUS.json, _GATE-FINDINGS.md), and what was done (from the account above)"
+    : "    1. what was done (from the account above)");
   lines.push(`    2. each ${withheld ? "file on disk" : "delivered file"} by its full path, and how to open it`);
-  lines.push('    3. the "Going live" steps in _SUMMARY.md, when it has them: what the user must do, and what you need from them to do it for them');
-  lines.push(`    4. the decisions made for them and why (from "Decisions made for you" in _SUMMARY.md); a different choice is nrv revise ${projectId} "<change>", which goes back to the same worker in the same session`);
+  lines.push('    3. the "Going live" steps of the account, when it has them: what the user must do, and what you need from them to do it for them');
+  lines.push(`    4. the decisions made for them and why (from "Decisions made for you" in the account); a different choice is nrv revise ${projectId} "<change>", which goes back to the same worker in the same session`);
   lines.push("    5. what is still open");
   return lines;
 }

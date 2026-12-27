@@ -132,7 +132,7 @@ export function creationRefusal(what: string, target?: string, env: NodeJS.Proce
     const rel = path.relative(path.resolve(work), path.resolve(target));
     if (rel && !rel.startsWith("..") && !path.isAbsolute(rel)) return null;
   }
-  return `refused: this is a running ${role}, and work in progress makes no ${what} in the person's library. If the request needs one, say so in _SUMMARY.md: the person creates it`;
+  return `refused: this is a running ${role}, and work in progress makes no ${what} in the person's library. If the request needs one, say so in your account of the work: the person creates it`;
 }
 
 const article = (word: string) => (/^[aeiou]/i.test(word) ? "an" : "a");
