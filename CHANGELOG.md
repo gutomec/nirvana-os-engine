@@ -6,6 +6,16 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.57 — unreleased
+
+A delivery is checked in a third of the time, and a person at a terminal reads the start and the end of a run in plain sentences.
+
+- **A page is measured in about a second, not three.** The layout check waits for the page to be drawn instead of a fixed time, and looks a second time only at what seems wrong, so a page still settling is never failed for it.
+- **The automatic checks of several files run side by side.** A spent quota seen by one of them still stops the run, as before.
+- **At a terminal, the end of a run is written for a person**: what was delivered, with the files from the folder they are in and how to open the first. An agent reading the output gets the same lines as before.
+- **At a terminal, a run opens with two sentences**: where the files go and how hard it works, with how often the final check may send it back. An agent still reads each setting by its name.
+- **The converter of v4 squads to v5 loads the validator in a way that works on Windows.** Since 0.19.56 it could stop there before converting anything. The quick check of the source now refuses that kind of call.
+
 ## 0.19.56 — unreleased
 
 The first project of a new computer is ready at once, a repeated request skips the router, and the setup stops calling missing what is in place.

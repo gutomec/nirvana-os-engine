@@ -6,6 +6,16 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.57 — não lançada
+
+Uma entrega é conferida em um terço do tempo, e quem está num terminal lê o começo e o fim de um trabalho em frases simples.
+
+- **Uma página é medida em cerca de um segundo, não três.** A conferência de layout espera a página ser desenhada, em vez de um tempo fixo, e só olha uma segunda vez o que parece errado, para nunca reprovar uma página que ainda estava se ajeitando.
+- **As conferências automáticas de vários arquivos rodam lado a lado.** Uma cota esgotada vista por uma delas ainda para o trabalho, como antes.
+- **Num terminal, o fim de um trabalho é escrito para uma pessoa**: o que foi entregue, com os arquivos a partir da pasta onde ela está e como abrir o primeiro. Um agente que lê a saída recebe as mesmas linhas de antes.
+- **Num terminal, um trabalho começa com duas frases**: para onde vão os arquivos e com que esforço ele trabalha, com quantas vezes a conferência final pode devolvê-lo. Um agente continua lendo cada configuração pelo nome.
+- **O conversor de squads v4 para v5 carrega o validador de um jeito que funciona no Windows.** Desde a 0.19.56, ele podia parar ali antes de converter qualquer coisa. A verificação rápida do código agora recusa esse tipo de chamada.
+
 ## 0.19.56 — não lançada
 
 O primeiro projeto de um computador novo fica pronto na hora, um pedido repetido pula o roteador e a instalação para de chamar de ausente o que está no lugar.
