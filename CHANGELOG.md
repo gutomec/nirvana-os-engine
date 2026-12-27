@@ -6,6 +6,19 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.55 — unreleased
+
+The engine answers a person who is starting out faster and says more of what it does: no router call on an empty library, a guess at a word one letter off, and the library's size at the start.
+
+- **An empty library skips the router.** With both registries read and no business or squad in them, `--auto` hands the request to the generalist with no router call, which took 20 to 30 seconds to say the same. A registry missing or unreadable still gets the call.
+- **The skill pick runs at the effort of the engine's choices** (`routing.effort`, `auto` by default), like the router's own call.
+- **`--auto` says what happens while the router chooses**: which runtime reads the library, at what effort, and that it usually takes 20 to 40 seconds.
+- **A word one letter off names the one it meant**: a dispatch flag (`--exce (did you mean --exec?)`) and a setting key (`routing.efort (did you mean routing.effort?)`), through one helper shared with the mistyped commands.
+- **A narrowed list with nothing in it points to `nrv find`**, which looks by what an entry does rather than by its words.
+- **`nrv` alone says what the library holds**: `Your library: 3 businesses · 12 squads · 40 mind-clones`, or that it is empty and the work still runs on the generalist. The Windows dispatcher prints the same start.
+- **`nrv doctor --brief`** prints only what needs a hand and the verdict.
+- **`nrv find --json` carries the ready commands** (`next_commands`), and the best match by words is labelled as such, to check before running.
+
 ## 0.19.54 — unreleased
 
 A person new to `nrv` finds the way: a short start, a guess at a mistyped command, lists narrowed by words, next steps on an empty library, and the router's decision two to three times faster.

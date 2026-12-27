@@ -6,6 +6,19 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.55 — não lançada
+
+O motor responde mais rápido a quem está começando e diz mais do que faz: nenhuma chamada ao roteador com a biblioteca vazia, um palpite para a palavra com uma letra trocada e o tamanho da biblioteca logo no início.
+
+- **Biblioteca vazia pula o roteador.** Com os dois registros lidos e nenhuma empresa nem squad neles, o `--auto` entrega o pedido ao generalista sem chamar o roteador, que levava de 20 a 30 segundos para dizer o mesmo. Um registro ausente ou ilegível ainda recebe a chamada.
+- **A escolha das skills roda no esforço das escolhas do motor** (`routing.effort`, `auto` por padrão), como a chamada do próprio roteador.
+- **O `--auto` diz o que acontece enquanto o roteador escolhe**: qual programa lê a biblioteca, em que esforço, e que isso costuma levar de 20 a 40 segundos.
+- **Uma palavra com uma letra trocada recebe a que se quis dizer**: uma opção do dispatch (`--exce (did you mean --exec?)`) e uma chave de configuração (`routing.efort (did you mean routing.effort?)`), por um só helper, o mesmo dos comandos digitados errado.
+- **Uma lista filtrada sem nada nela aponta para o `nrv find`**, que procura pelo que cada entrada faz, e não pelas palavras.
+- **O `nrv` sozinho diz o que a biblioteca tem**: `Your library: 3 businesses · 12 squads · 40 mind-clones`, ou que ela está vazia e o trabalho ainda roda no generalista. O dispatcher do Windows mostra o mesmo início.
+- **`nrv doctor --brief`** mostra só o que pede ação e o veredito.
+- **`nrv find --json` traz os comandos prontos** (`next_commands`), e a melhor correspondência por palavras vem marcada assim, para conferir antes de rodar.
+
 ## 0.19.54 — não lançada
 
 Quem chega ao `nrv` encontra o caminho: um começo curto, um palpite para o comando digitado errado, listas filtradas por palavras, próximos passos com a biblioteca vazia e a decisão do roteador duas a três vezes mais rápida.
