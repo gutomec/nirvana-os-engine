@@ -6,6 +6,17 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.56 — não lançada
+
+O primeiro projeto de um computador novo fica pronto na hora, um pedido repetido pula o roteador e a instalação para de chamar de ausente o que está no lugar.
+
+- **A escolha do roteador é reaproveitada para o mesmo pedido** dentro de `routing.reuse_hours` (24 por padrão, 0 desliga): uma preparação seguida do mesmo dispatch com `--exec`, ou uma nova tentativa, começa em cerca de um segundo, sem pagar uma segunda chamada ao roteador. Uma mudança na biblioteca, no runtime do roteamento ou na regra de runtime escolhe de novo. Só um hash do pedido é guardado, no `.nirvana/state` do projeto.
+- **O primeiro `nrv init` de um computador novo leva 0,2 segundo, não 4,5.** Ele roda o `install.ts --check`, que chamava `pip install` no Python da própria pessoa. Uma conferência agora não instala nada.
+- **O instalador deixa o Python do computador em paz.** O último uso daqueles pacotes, o conversor de squads v4 para v5, confere o resultado com o validador do próprio motor. O `requirements.txt` fica para rodar à mão o espelho dos validadores em Python.
+- **Ganchos no lugar são reconhecidos onde quer que estejam.** Um gancho de outro programa escrito depois dos nossos, ou um rótulo que ele descartou, fazia a instalação dar o Claude Code como não instalado e regravar as configurações dele a cada atualização. O que conta agora é quando cada gancho roda e o que ele roda.
+- **O `nrv init` diz que o projeto está pronto e o que vem depois.** Cada arquivo novo é listado com `--verbose`; uma mudança num arquivo que já existia é sempre dita.
+- **`nrv config list <palavras>`** mostra as configurações sobre um assunto, com o que cada uma faz, e `--changed`, só as que diferem do padrão.
+
 ## 0.19.55 — não lançada
 
 O motor responde mais rápido a quem está começando e diz mais do que faz: nenhuma chamada ao roteador com a biblioteca vazia, um palpite para a palavra com uma letra trocada e o tamanho da biblioteca logo no início.

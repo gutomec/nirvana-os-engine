@@ -6,6 +6,17 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.56 — unreleased
+
+The first project of a new computer is ready at once, a repeated request skips the router, and the setup stops calling missing what is in place.
+
+- **The router's choice is reused for the same request** within `routing.reuse_hours` (24 by default, 0 turns it off): a scaffold followed by the same dispatch with `--exec`, or a retry, starts in about a second instead of paying a second router call. A changed library, routing runtime or runtime rule routes afresh. Only a hash of the request is kept, in the project's `.nirvana/state`.
+- **The first `nrv init` of a new computer takes 0.2 seconds, not 4.5.** It runs `install.ts --check`, which called `pip install` in the person's own Python. A check installs nothing now.
+- **The installer leaves the computer's Python alone.** The last use of those packages, the converter of v4 squads to v5, checks its result with the engine's own validator. `requirements.txt` stays for running the Python mirror of the validators by hand.
+- **Hooks in place are recognized wherever they sit.** Another program's hook written after ours, or a label it dropped, made the setup report Claude Code as not installed and rewrite its settings at every update. What counts now is when each hook runs and what it runs.
+- **`nrv init` says that the project is ready and what comes next.** Each new file is listed with `--verbose`; a change to a file that was already there is always said.
+- **`nrv config list <words>`** shows the settings about something, with what each does, and `--changed` only those that differ from their default.
+
 ## 0.19.55 — unreleased
 
 The engine answers a person who is starting out faster and says more of what it does: no router call on an empty library, a guess at a word one letter off, and the library's size at the start.
