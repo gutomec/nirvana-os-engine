@@ -6,6 +6,13 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.59 — unreleased
+
+The library says what each entry is for, and a page that lists hundreds of them opens none of their files.
+
+- **`nrv list-clones` says what each mind-clone is for**, one line each: the name, the slug to call it by and its purpose. The search by words looks in the purpose too. The numbers of its compilation are in `--format=table`, and `one_liner` is in `--format=json`.
+- **The lists of the page server carry the line of each entry**, read from the index: `description` for squads and businesses, and for mind-clones the name, the purpose, the area and the tags. An entry newer than the index is still listed.
+
 ## 0.19.58 — unreleased
 
 A question to a mind-clone is answered in the terminal, and a search says what to try when it finds nothing.

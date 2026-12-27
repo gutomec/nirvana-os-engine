@@ -23,7 +23,7 @@ import {
   tailLogs,
   tailJsonlEvents,
   listAvailableLogDates,
-  listMindClones,
+  listMindClones, listMindCloneCards,
   getMindClone,
   getMindCloneFile,
   getDecisions,
@@ -2179,7 +2179,7 @@ export async function startServer(opts: ServerOptions) {
         return json(result);
       }
 
-      if (p === "/api/mind-clones") return json({ mind_clones: listMindClones() });
+      if (p === "/api/mind-clones") return json({ mind_clones: listMindCloneCards() });
       // GET /api/mind-clones/<category>/<slug>[?files=list]   the clone; files=list leaves each file's content out
       // GET /api/mind-clones/<category>/<slug>/files/<path>    one document of it
       if (p.startsWith("/api/mind-clones/")) {

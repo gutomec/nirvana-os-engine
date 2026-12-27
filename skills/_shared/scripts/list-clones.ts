@@ -12,8 +12,8 @@
  *   - canonical-in-category: <category>/<slug>/MANIFEST.yaml (Phase A converted)
  *
  * Usage:
- *   bun list-clones.ts                  # compact, grouped by category
- *   bun list-clones.ts --format=table
+ *   bun list-clones.ts                  # one line each: the name, the slug to call it by, what it is for
+ *   bun list-clones.ts --format=table   # with the numbers of its compilation
  *   bun list-clones.ts --format=json
  *   bun list-clones.ts --category=marketing
  *   bun list-clones.ts --canonical-only # exclude simplified-legacy
@@ -44,7 +44,7 @@ const format = args.find((a) => a.startsWith("--format="))?.split("=")[1] ?? "co
 const filterCategory = args.find((a) => a.startsWith("--category="))?.split("=")[1];
 const canonicalOnly = args.includes("--canonical-only");
 const dupesOnly = args.includes("--duplicates");
-// `nrv list-clones copywriting`: only the mind-clones whose name, category or tags have every word.
+// `nrv list-clones copywriting`: only the mind-clones whose name, purpose, category or tags have every word.
 const words = filterWords(args.filter((a) => !a.startsWith("-")));
 
 type FormatType = "canonical" | "canonical-in-category" | "simplified-legacy";
@@ -52,6 +52,7 @@ type FormatType = "canonical" | "canonical-in-category" | "simplified-legacy";
 interface CloneInfo {
   slug: string;
   display_name: string;
+  one_liner: string;       // what it is for, in the words of its own record
   category: string;        // semantic category from MANIFEST or parent dir
   parent_dir: string;      // top-level dir name (e.g., "01-marketing-copy-vendas" or slug itself)
   tags: string[];
@@ -96,6 +97,7 @@ function parseManifest(manifestPath: string): Partial<CloneInfo> | null {
 
     return {
       display_name: (m.display_name as string) ?? (m.name as string) ?? "?",
+      one_liner: oneLine((data.routing as Record<string, unknown> | undefined)?.one_liner ?? data.description ?? data.tagline),
       category: (m.category as string) ?? "uncategorized",
       tags: (m.tags as string[]) ?? [],
       compilation_method: (m.compilation_method as string) ?? "unknown",
@@ -108,7 +110,16 @@ function parseManifest(manifestPath: string): Partial<CloneInfo> | null {
   }
 }
 
-function parseSimplifiedFrontmatter(mdPath: string): { display_name: string; tags: string[] } | null {
+/** Text in one line, cut at a word. */
+function oneLine(text: unknown, max = 150): string {
+  if (typeof text !== "string") return "";
+  const flat = text.replace(/\s+/g, " ").trim();
+  if (flat.length <= max) return flat;
+  const cut = flat.slice(0, max);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), max / 2)).replace(/[\s,;:—–-]+$/, "")}…`;
+}
+
+function parseSimplifiedFrontmatter(mdPath: string): { display_name: string; one_liner: string; tags: string[] } | null {
   if (!safeExists(mdPath)) return null;
   try {
     const text = readFileSync(mdPath, "utf8");
@@ -123,6 +134,7 @@ function parseSimplifiedFrontmatter(mdPath: string): { display_name: string; tag
     const h1 = text.match(/^#\s+(?:🧬\s+)?([^—\n]+?)(?:\s+—|\s*$)/m);
     return {
       display_name: h1 ? h1[1].trim() : (fm.name ?? basename(mdPath, ".md")),
+      one_liner: oneLine(fm.description),
       tags: [],
     };
   } catch {
@@ -172,6 +184,7 @@ function listClonesIn(DNA_DIR: string): CloneInfo[] {
         clones.push({
           slug: topName,
           display_name: parsed.display_name ?? topName,
+          one_liner: parsed.one_liner ?? "",
           category: parsed.category ?? "uncategorized",
           parent_dir: topName,
           tags: parsed.tags ?? [],
@@ -207,6 +220,7 @@ function listClonesIn(DNA_DIR: string): CloneInfo[] {
             clones.push({
               slug: sub,
               display_name: parsed.display_name ?? sub,
+              one_liner: parsed.one_liner ?? "",
               category: parsed.category ?? inferredCategory,
               parent_dir: topName,
               tags: parsed.tags ?? [],
@@ -230,6 +244,7 @@ function listClonesIn(DNA_DIR: string): CloneInfo[] {
         clones.push({
           slug,
           display_name: fm?.display_name ?? slug,
+          one_liner: fm?.one_liner ?? "",
           category: inferredCategory,
           parent_dir: topName,
           tags: fm?.tags ?? [],
@@ -265,7 +280,7 @@ function findDuplicates(clones: CloneInfo[]): Map<string, CloneInfo[]> {
 
 const all = listClones();
 let filtered = (filterCategory ? all.filter((c) => c.category === filterCategory) : all)
-  .filter((c) => matchesWords(words, c.slug, c.display_name, c.category, c.tags.join(" ")));
+  .filter((c) => matchesWords(words, c.slug, c.display_name, c.one_liner, c.category, c.tags.join(" ")));
 
 if (dupesOnly) {
   const dupes = findDuplicates(filtered);
@@ -301,7 +316,7 @@ if (format === "json") {
     console.log(`    run with --duplicates to see all`);
   }
 } else {
-  // compact (default), grouped by parent_dir
+  // compact (default): what a person looks for in it. The clones filed under a folder come under its name.
   if (filtered.length === 0 && words.length) {
     console.log(`No mind-clones with: ${words.join(" ")}`);
     console.log(filterNote(words, "mind-clones", 0));
@@ -312,27 +327,17 @@ if (format === "json") {
     console.log("Create one from prose through the harness, or install a pack from https://squads.sh");
     process.exit(0);
   }
-  const byParent = new Map<string, CloneInfo[]>();
+  const byFolder = new Map<string, CloneInfo[]>();
   for (const c of filtered) {
-    if (!byParent.has(c.parent_dir)) byParent.set(c.parent_dir, []);
-    byParent.get(c.parent_dir)!.push(c);
+    const folder = c.format === "canonical" ? "" : c.parent_dir;
+    byFolder.set(folder, [...(byFolder.get(folder) ?? []), c]);
   }
-  for (const [parent, clones] of [...byParent.entries()].sort()) {
-    const isCategory = clones[0].format !== "canonical";
-    const label = isCategory ? `${parent}/  [category]` : `${parent}/  [top-level canonical]`;
-    console.log(`\n${label}`);
-    for (const c of clones) {
-      const cov = `${Math.round((c.source_coverage ?? 0) * 100)}%`;
-      const verdict = c.format === "simplified-legacy" ? "simplified" : c.validation_verdict;
-      console.log(`  ${c.display_name.padEnd(28)} (${c.slug.padEnd(22)}) — DNA=${String(c.dna_total).padStart(3)}, cov=${cov.padStart(4)}, ${verdict}`);
-    }
+  for (const [folder, clones] of [...byFolder.entries()].sort(([x], [y]) => x.localeCompare(y))) {
+    if (folder) console.log(`\n${folder}/`);
+    for (const c of clones) console.log(`  ${c.display_name} (${c.slug})${c.one_liner ? ` — ${c.one_liner}` : ""}`);
   }
   console.log("");
-  // Summary
-  const byFormat = new Map<string, number>();
-  for (const c of filtered) byFormat.set(c.format, (byFormat.get(c.format) ?? 0) + 1);
-  const summary = [...byFormat.entries()].map(([k, v]) => `${k}=${v}`).join(", ");
-  console.log(`  total: ${filtered.length} mind-clones (${summary})${filterCategory ? ` [category=${filterCategory}]` : ""}`);
+  console.log(`  total: ${filtered.length} mind-clones${filterCategory ? ` [category=${filterCategory}]` : ""}`);
   if (words.length) console.log(filterNote(words, "mind-clones", filtered.length));
 
   const dupes = findDuplicates(filtered);

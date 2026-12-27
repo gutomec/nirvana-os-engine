@@ -6,6 +6,13 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.59 — não lançada
+
+A biblioteca diz para que serve cada item, e uma página que lista centenas deles não abre nenhum dos arquivos.
+
+- **`nrv list-clones` diz para que serve cada mind-clone**, uma linha para cada: o nome, o slug para chamá-lo e a finalidade. A busca por palavras olha também a finalidade. Os números da compilação ficam em `--format=table`, e `one_liner` vem em `--format=json`.
+- **As listas do servidor de páginas trazem a linha de cada item**, lida do índice: `description` para squads e empresas e, para mind-clones, o nome, a finalidade, a área e as etiquetas. Um item mais novo que o índice continua listado.
+
 ## 0.19.58 — não lançada
 
 Uma pergunta a um mind-clone é respondida no terminal, e uma busca diz o que tentar quando não acha nada.
