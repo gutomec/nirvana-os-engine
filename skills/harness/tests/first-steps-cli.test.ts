@@ -190,3 +190,61 @@ describe("the router's effort", () => {
     expect(routerEffort("short")).toEqual({});
   });
 });
+
+describe("asking one mind-clone, and words that find nothing", () => {
+  const dna = path.join(TMP, "clones");
+  const clone = (slug: string, name: string) => {
+    fs.mkdirSync(path.join(dna, slug, "agent"), { recursive: true });
+    fs.writeFileSync(path.join(dna, slug, "MANIFEST.yaml"), `slug: ${slug}\ndisplay_name: "${name}"\ncategory: "marketing"\n`);
+    fs.writeFileSync(path.join(dna, slug, "agent", "AGENT.md"), `You speak as ${name}.\n`);
+  };
+  clone("ana-prado", "Ana Prado");
+  clone("rui-prado", "Rui Prado");
+  const env = { DNA_LIBRARY: dna, TMPDIR: TMP, TEMP: TMP, TMP };
+
+  test("the clone is read from the library the person set, and its prompt goes to a file with how to be answered", () => {
+    const old = path.join(TMP, "nirvana-ask", "ana-prado-1.md");
+    fs.mkdirSync(path.dirname(old), { recursive: true });
+    fs.writeFileSync(old, "of another day");
+    fs.utimesSync(old, new Date(0), new Date(0));
+    const r = nrv(["ask", "ana-prado", "Is it good?"], env);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain("Ana Prado");
+    expect(r.stdout).toContain('nrv ask ana-prado "Is it good?" --answer');
+    const kept = fs.readdirSync(path.dirname(old));
+    expect(kept).toHaveLength(1);
+    expect(kept[0]).not.toBe("ana-prado-1.md");
+    expect(fs.readFileSync(path.join(path.dirname(old), kept[0]!), "utf8")).toContain("You speak as Ana Prado.");
+  }, spawnBudgetMs(1));
+
+  test("a name that is not there, or is a part of one, names the ones it may mean; a path is never read as a name", () => {
+    const part = nrv(["ask", "prado"], env);
+    expect(part.status).toBe(1);
+    expect(part.stderr).toContain("nrv ask ana-prado");
+    expect(part.stderr).toContain("nrv ask rui-prado");
+    expect(nrv(["ask", "Ana Prdo"], env).stderr).toContain("did you mean: nrv ask ana-prado");
+    expect(nrv(["ask", "../clones/ana-prado"], env).status).toBe(1);
+    expect(nrv(["ask", "ana-prado"]).stderr).toContain("no mind-clones yet");
+  }, spawnBudgetMs(4));
+
+  test("--answer needs a question, and starts nothing without one", () => {
+    const r = nrv(["ask", "ana-prado", "--answer"], env);
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('nrv ask ana-prado "<question>" --answer');
+  }, spawnBudgetMs(1));
+
+  test("find with no request says what it answers; search says when nothing was found, and what to try", () => {
+    const find = nrv(["find"]);
+    expect(find.status).not.toBe(0);
+    expect(find.stderr).toContain('Usage: nrv find "<what you need>"');
+    const none = nrv(["search", "zzqqkk"], env);
+    expect(none.status).toBe(0);
+    expect(none.stdout).toContain("nothing found");
+    expect(none.stdout).toContain("nrv find");
+    const one = nrv(["search", "ana", "--kind=mind-clone"], env);
+    expect(one.stdout).toContain("1 match");
+    const empty = path.join(TMP, "empty");
+    fs.mkdirSync(empty);
+    expect(nrv(["search", "zzqqkk"], { NIRVANA_HOME: empty, DNA_LIBRARY: path.join(empty, "dna") }).stdout).toContain("Your library has no squads yet");
+  }, spawnBudgetMs(4));
+});

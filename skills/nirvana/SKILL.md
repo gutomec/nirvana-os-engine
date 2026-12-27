@@ -103,7 +103,7 @@ say exactly that and stop. A Nirvana answer with no engine behind it is fiction.
 | "which squads do I have", "list my squads" | `nrv list-squads` |
 | "which mind-clones do I have", "my personas" | `nrv list-clones` |
 | details of one mind-clone | `nrv inspect-clone <slug>` (add `--dna`) |
-| consult one mind-clone | `nrv ask <slug> "<question>"` |
+| consult one mind-clone | `nrv ask <slug> "<question>" --stdout` and answer as the prompt says; a person at a terminal adds `--answer` instead |
 | "what can nirvana do about X" | `nrv search "<topic>"` |
 | which entity fits a need | `nrv find "<need>"` |
 | decision models: what is configured, can this machine host JEV-27B | `nrv decide status` |

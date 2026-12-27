@@ -109,6 +109,19 @@ export function renderJev(r: JevRouteResult): string {
   ].join("\n");
 }
 
+/** What `nrv find` with no request says: what it answers, and how to ask it. */
+export const FIND_USAGE = [
+  'Usage: nrv find "<what you need>" [--json] [--amplify]',
+  "",
+  "Who in the library could do it: the businesses and the squads that fit best, with what each one produces. It starts no work.",
+  "",
+  "Examples:",
+  '  nrv find "launch an online course with emails and ads"',
+  '  nrv find "a 30 second product video"',
+  "",
+  "To look for one word in names and descriptions, mind-clones included: nrv search \"<words>\"",
+].join("\n");
+
 export interface FindArgs {
   brief: string;
   json: boolean;
@@ -146,15 +159,11 @@ export function parseFindArgs(raw: string[]): FindArgs {
 
 if (import.meta.main) {
   const raw = process.argv.slice(2);
-  if (raw.length === 0) {
-    console.error("usage: find <brief> [--json] [--amplify]");
-    process.exit(EXIT.INVALID_ARGS);
-  }
   const args = parseFindArgs(raw);
   const wantJson = args.json;
   const brief = args.brief;
   if (!brief) {
-    console.error("find: brief is empty");
+    console.error(FIND_USAGE);
     process.exit(EXIT.INVALID_ARGS);
   }
   // Never rank against a stale corpus (routing-360 Phase 2.5); <50ms when fresh.

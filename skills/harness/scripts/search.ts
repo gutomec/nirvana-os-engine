@@ -30,6 +30,8 @@
 
 import * as path from "node:path";
 import { buildCloneCorpus } from "../../_shared/lib/clone-search.ts";
+import { emptyLibraryHint } from "../../_shared/lib/list-filter.ts";
+import { preflightReindex } from "../lib/preflight-index.ts";
 
 const bm25 = require(path.join(import.meta.dir, "..", "lib", "bm25.js"));
 const router = require(path.join(import.meta.dir, "..", "lib", "router.js"));
@@ -54,7 +56,7 @@ const jsonOut = args.includes("--json");
 if (!query) {
   console.error("Usage: nrv search \"<query>\" [--kind=business|squad|mind-clone] [--limit=N]");
   console.error("");
-  console.error("Exemplos:");
+  console.error("Examples:");
   console.error("  nrv search \"copy direct response\"");
   console.error("  nrv search \"image generation\" --kind=squad");
   console.error("  nrv search \"brand strategy\" --kind=mind-clone --limit=5");
@@ -76,6 +78,8 @@ type Hit = {
 //    BUSINESSES_REGISTRY_PATH / NIRVANA_HOME env overrides via paths.js, and
 //    falls back project → legacy → global — the Phase 0 scope chain) ─────────
 
+// What was installed or edited since the last index is found too, as `nrv find` does.
+preflightReindex();
 const all = registryLoader.loadAll();
 for (const w of all.warnings || []) {
   // Keep the loader's failure visibility on stderr (the old inline readers
@@ -165,8 +169,9 @@ if (jsonOut) {
   process.exit(0);
 }
 
+const found = hits.length === 0 ? "nothing found" : hits.length === 1 ? "1 match" : `${hits.length} matches${hits.length > top.length ? `, showing the best ${top.length}` : ""}`;
 console.log("");
-console.log(c("bold", `Search: "${query}"`) + c("dim", `  ·  ${hits.length} matches, showing top ${top.length}`));
+console.log(c("bold", `Search: "${query}"`) + c("dim", `  ·  ${found}`));
 console.log("");
 for (const h of top) {
   const kindColor: keyof typeof ANSI = h.kind === "squad" ? "lime" : h.kind === "business" ? "magenta" : "cyan";
@@ -179,9 +184,13 @@ for (const h of top) {
 }
 
 if (hits.length === 0) {
-  console.log(c("yellow", "  No match. Try broader terms, or check:"));
-  console.log("    " + c("yellow", "nrv index") + c("dim", "  # rebuild registries"));
-  console.log("    " + c("yellow", "nrv doctor") + c("dim", "  # check library counts"));
+  if (docs.length === 0) {
+    console.log(`  ${emptyLibraryHint(kindArg === "business" ? "businesses" : kindArg === "mind-clone" ? "mind-clones" : "squads")}`);
+  } else {
+    console.log("  It looks for whole words, in names, descriptions and what each one makes. Try another word for the same thing, or:");
+    console.log(`    ${c("yellow", 'nrv find "<what you need>"')}   who could do it, from a sentence`);
+    console.log(`    ${c("yellow", "nrv list-businesses · nrv list-squads · nrv list-clones")}   everything there is`);
+  }
 }
 
 process.exit(0);

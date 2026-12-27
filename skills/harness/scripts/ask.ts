@@ -1,22 +1,23 @@
 #!/usr/bin/env bun
-// ask.ts — interactive REPL with a Nirvana mind-clone.
+// ask.ts — a question to one mind-clone of the library.
 //
-// Loads the canonical DNA of a mind-clone and creates a prompt that the user
-// can copy into Claude Code / Codex / Antigravity, OR pipes through a runtime if
-// stdin is a TTY.
+//   nrv ask <clone> "<question>" --answer   the clone answers here, on the runtime in use
+//   nrv ask <clone> "<question>"            the clone's prompt in a file, to give to any runtime
+//   nrv ask <clone> "<question>" --stdout   the same prompt, printed
 //
-// Two modes:
-//   1. nrv ask <clone-slug>                 # interactive (prints DNA-loaded prompt + opens chat hint)
-//   2. nrv ask <clone-slug> "<question>"    # one-shot (returns the persona's expected angle)
-//
-// The "interactive" version writes the DNA prompt to a file the user can pipe
-// into any runtime. We don't actually shell out to claude-code etc. because
-// each runtime has its own session model — but we make it 1 copy-paste away.
+// `--answer` is one call to a runtime (`nrv exec`, which takes --runtime,
+// --model and --effort), so it is asked for and never the default: an agent
+// that calls `nrv ask` reads the prompt and speaks as the clone itself.
 
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
+import { spawnSync } from "node:child_process";
 import { harnessLogsDir } from "../../_shared/lib/log-paths.ts";
+import { BUN_BIN, paths } from "../../_shared/lib/bun-helpers.ts";
+import { resolveScope } from "../../_shared/lib/scope.ts";
+import { closestWords } from "../../_shared/lib/closest.ts";
+import { emptyLibraryHint, filterWords, matchesWords } from "../../_shared/lib/list-filter.ts";
 
 const ANSI = {
   reset: "\x1b[0m", bold: "\x1b[1m", dim: "\x1b[2m",
@@ -32,49 +33,50 @@ const positional = process.argv.slice(2).filter(a => !a.startsWith("--"));
 const slug = positional[0];
 const question = positional.slice(1).join(" ");
 const writeFile = !process.argv.includes("--stdout");
+const answer = process.argv.includes("--answer");
 
 if (!slug) {
-  console.error("Usage: nrv ask <clone-slug> [question]");
+  console.error("Usage: nrv ask <mind-clone> \"<question>\" [--answer | --stdout]");
   console.error("");
-  console.error("  --stdout       Print prompt to stdout instead of writing file");
+  console.error("  --answer       the mind-clone answers here, on the runtime in use (also --runtime=, --model=, --effort=)");
+  console.error("  --stdout       print its prompt, to give to a runtime yourself");
+  console.error("  with neither   its prompt is written to a file");
   console.error("");
   console.error("Examples:");
-  console.error("  nrv ask naval-ravikant");
+  console.error("  nrv ask ray-dalio \"Should I bootstrap or raise?\" --answer");
   console.error("  nrv ask rory-sutherland \"Critique this headline: ...\"");
-  console.error("  nrv ask ray-dalio \"Should I bootstrap or raise?\"");
   console.error("");
   console.error("To list the available clones: nrv list-clones");
   process.exit(2);
 }
 
-// Resolve the mind-clone in the library
-const dnaLib = path.join(os.homedir(), "businesses/_library/dna");
-if (!fs.existsSync(dnaLib)) {
-  console.error(c("red", `ERROR: DNA library not found at ${dnaLib}`));
-  console.error("Run `nrv install --bootstrap --starter` first.");
-  process.exit(1);
+if (answer && !question) {
+  console.error(`Say what to ask: nrv ask ${slug} "<question>" --answer`);
+  process.exit(2);
 }
 
-// Resolve the slug directly (flat layout: dna/<slug>/)
-let cloneDir: string | null = null;
-let category = "";
-const candidateDir = path.join(dnaLib, slug);
-if (
-  fs.existsSync(candidateDir) &&
-  fs.statSync(candidateDir).isDirectory() &&
-  fs.existsSync(path.join(candidateDir, "MANIFEST.yaml"))
-) {
-  cloneDir = candidateDir;
-  category =
-    fs.readFileSync(path.join(candidateDir, "MANIFEST.yaml"), "utf8")
-      .match(/category:\s*["']?([^"'\n]+)/)?.[1]?.trim() || "";
-}
+// The clone roots of the resolved scope, the project's first, as list-clones and dispatch read them.
+const roots = (() => { try { return resolveScope().mindCloneDirs; } catch { return []; } })();
+if (!roots.length) roots.push((paths as Record<string, string>).DNA_LIBRARY);
+const isClone = (dir: string) => fs.existsSync(path.join(dir, "MANIFEST.yaml"));
+const cloneDir = /^[\w.-]+$/.test(slug) ? roots.map((root) => path.join(root, slug)).find(isClone) : undefined;
 
 if (!cloneDir) {
-  console.error(c("red", `Clone '${slug}' not found in ${dnaLib}`));
-  console.error("To list them: `nrv list-clones`");
+  const known = [...new Set(roots.flatMap((root) => {
+    try { return fs.readdirSync(root).filter((name) => !name.startsWith(".") && isClone(path.join(root, name))); } catch { return []; }
+  }))];
+  console.error(c("red", `✗ no mind-clone '${slug}' in the library`));
+  if (!known.length) console.error(emptyLibraryHint("mind-clones"));
+  else {
+    // A name typed with spaces, a part of one, or a letter off.
+    const words = filterWords([slug.replace(/[-_.]/g, " ")]);
+    const near = [...new Set([...known.filter((name) => matchesWords(words, name.replace(/-/g, " "))), ...closestWords(slug.replace(/\s+/g, "-"), known)])].slice(0, 4);
+    if (near.length) console.error(`  did you mean: ${near.map((name) => `nrv ask ${name}`).join("  ·  ")}`);
+    console.error(`  By subject: nrv find-clone "<subject>"  ·  all ${known.length}: nrv list-clones`);
+  }
   process.exit(1);
 }
+const category = fs.readFileSync(path.join(cloneDir, "MANIFEST.yaml"), "utf8").match(/category:\s*["']?([^"'\n]+)/)?.[1]?.trim() || "";
 
 // Load the DNA (prefer agent/AGENT.md → MANIFEST.yaml)
 const candidates = [
@@ -127,18 +129,6 @@ ${question || "(no question provided yet — wait for the user's next message)"}
 
 `;
 
-if (question && !writeFile) {
-  // one-shot mode to stdout
-  console.log(promptHeader);
-  process.exit(0);
-}
-
-// Interactive mode: write prompt to a temp file and tell the user how to use it
-const tmpDir = path.join(os.tmpdir(), "nirvana-ask");
-fs.mkdirSync(tmpDir, { recursive: true });
-const promptFile = path.join(tmpDir, `${slug}-${Date.now()}.md`);
-fs.writeFileSync(promptFile, promptHeader);
-
 // Emit audit event
 try {
   const today = new Date().toISOString().slice(0, 10);
@@ -150,26 +140,38 @@ try {
     clone_slug: slug,
     category,
     has_question: !!question,
+    answered_here: answer,
     prompt_size: promptHeader.length,
   }) + "\n");
 } catch {}
 
-console.log("");
-console.log(c("lime", "▶ ") + c("bold", `Channeling ${displayName}`));
-console.log(c("dim", `  category: ${category} · source: ${path.relative(os.homedir(), dnaSource)}`));
-console.log(c("dim", `  prompt: ${promptHeader.length.toLocaleString()} chars · written to ${promptFile}`));
-console.log("");
-console.log(c("cyan", "  Copy and paste into your runtime:"));
-console.log("");
-console.log("    " + c("yellow", `cat ${promptFile} | pbcopy   # macOS`));
-console.log("    " + c("yellow", `cat ${promptFile} | xclip    # Linux`));
-console.log("    " + c("yellow", `claude < ${promptFile}        # claude-code stdin`));
-console.log("    " + c("yellow", `codex exec "$(cat ${promptFile})"`));
-console.log("");
-if (!question) {
-  console.log(c("cyan", "  Or run it one-shot:"));
-  console.log("    " + c("yellow", `nrv ask ${slug} "your question here"`));
+if (answer) {
+  const chosen = process.argv.slice(2).filter((a) => /^--(runtime|model|effort)=/.test(a));
+  console.error(c("dim", `${displayName} is thinking…`));
+  const run = spawnSync(BUN_BIN, [path.join(import.meta.dir, "exec.ts"), "--quiet", ...chosen], { input: promptHeader, stdio: ["pipe", "inherit", "inherit"], windowsHide: true });
+  process.exit(run.status ?? 1);
 }
-console.log("");
 
-process.exit(0);
+if (!writeFile) {
+  console.log(promptHeader);
+  process.exit(0);
+}
+
+// The prompt goes to a file for the runtime the reader chooses; those of other days are removed.
+const tmpDir = path.join(os.tmpdir(), "nirvana-ask");
+fs.mkdirSync(tmpDir, { recursive: true });
+for (const name of fs.readdirSync(tmpDir)) {
+  const old = path.join(tmpDir, name);
+  try { if (Date.now() - fs.statSync(old).mtimeMs > 86_400_000) fs.rmSync(old); } catch { /* another process took it */ }
+}
+const promptFile = path.join(tmpDir, `${slug}-${Date.now()}.md`);
+fs.writeFileSync(promptFile, promptHeader);
+
+const copy = process.platform === "darwin" ? "pbcopy <" : process.platform === "win32" ? "clip <" : "xclip -selection clipboard <";
+console.log("");
+console.log(c("lime", "▶ ") + c("bold", displayName) + (category ? c("dim", `  ${category}`) : ""));
+console.log("");
+console.log(`  To have the answer here:   ${c("yellow", `nrv ask ${slug} "${question ? question.replace(/(["\\$`])/g, "\\$1") : "<question>"}" --answer`)}`);
+console.log(`  To ask in another program: ${c("yellow", `${copy} "${promptFile}"`)}   copies the prompt; paste it there`);
+console.log(c("dim", `  The prompt (${promptHeader.length.toLocaleString("en-US")} characters): ${promptFile}`));
+console.log("");
