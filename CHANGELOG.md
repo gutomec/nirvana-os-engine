@@ -6,6 +6,16 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.67 — unreleased
+
+The judge sees what it judges, and the parts of a work agree on their numbers.
+
+- **What is judged is seen whole, whatever its size.** Every page is pictured from its top to its end, on a computer and on a phone, with no limit of pictures or of pages (it was the top of each page, on the first 12). Text always travels in the message; what one session does not hold is shared among several at the same time, each with a whole piece. A piece that gets no verdict leaves the file without one. In a later round only the pictures that changed are looked at again.
+- **The pictures and fonts inside a page no longer drown its text.** Their bytes are taken out of what the judge reads, each replaced by its type and size, and it sees them in the pictures of the page (or as files, where no browser can show it), so a page of 18 MB is about 190,000 characters. Pages of 2 to 4 MB used to make the judge's call fail, and the delivery came with a reservation that said nothing about the work. A font is no longer put in front of the judge: it is seen in the pages written with it.
+- **A judge's call that failed is made once more.** A spent quota, a program nobody signed in to, a text too long and a program that went silent are not: they would fail again.
+- **Each page is measured by a program**, in the same browser visit that takes its pictures, with no model called: whether anything passes the edge of the screen at 320, 360 and 412 px and what does, which pictures did not load, which links and files are not there, and whether the page's own code stopped. The judge gets it as fact, also when it only reads the text.
+- **One sheet of numbers and facts for a work in parts** (`<outputs>/<work>/judgment/FACTS.md`). A plan opens it with `facts`, each part reads it, uses what is there and adds the numbers it settles, and the judge checks every file against it. Parts that ran at the same time used to work out the same number in two ways.
+
 ## 0.19.66 — unreleased
 
 A PDF is read by the AI program, never turned into text on the way.

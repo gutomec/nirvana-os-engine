@@ -79,7 +79,8 @@ import { harnessLogsDir } from "../../_shared/lib/log-paths.ts";
 import { MULTI_TARGET_ENGINE_ENV, MULTI_TARGET_KILL_SWITCH_ENV } from "../../_shared/lib/settings-schema.ts";
 import { resolveSetting } from "../../_shared/lib/settings.ts";
 import { QUOTA_WAIT_EXIT } from "../lib/delivery-pipeline.ts";
-import { findWork } from "../lib/work-record.ts";
+import { openFacts } from "../lib/work-facts.ts";
+import { findWork, workFolder } from "../lib/work-record.ts";
 import { attemptsAccount, isAttemptsPlan, writeAttemptsAccount } from "../lib/attempts.ts";
 import { accountIn } from "../lib/worker-account.ts";
 
@@ -126,6 +127,8 @@ const PlanFileSchema = z.strictObject({
   schemaVersion: z.literal(PLAN_SCHEMA_VERSION),
   projectId: z.string().min(1).optional(),
   brief: z.string().min(1),
+  // Numbers, names, prices and dates more than one part gives, settled before any part starts (work-facts.ts).
+  facts: z.array(z.string().min(1)).optional(),
   briefs: z.record(z.string(), z.string().min(1)),
   graph: z.strictObject({ nodes: z.array(NodeSchema), edges: z.array(EdgeSchema) }),
   // Handed to the policy compiler untouched: it owns every semantic check.
@@ -310,6 +313,7 @@ function writeWorkspace(projectRoot: string, projectId: string, loaded: LoadedPl
   fs.writeFileSync(path.join(ws, "manifest.json"), JSON.stringify(loaded.compiled.manifest, null, 2) + "\n", "utf8");
   const brief = loaded.file.brief;
   fs.writeFileSync(path.join(ws, "brief-enriched.md"), brief.endsWith("\n") ? brief : `${brief}\n`, "utf8");
+  openFacts(workFolder(projectId, projectRoot), loaded.file.facts);
   return ws;
 }
 

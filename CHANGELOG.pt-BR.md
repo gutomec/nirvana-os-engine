@@ -6,6 +6,16 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.67 — não lançada
+
+O juiz vê o que julga, e as partes de uma obra concordam nos números.
+
+- **O que é julgado é visto por inteiro, seja qual for o tamanho.** Cada página é fotografada do começo ao fim, no computador e no celular, sem limite de imagens nem de páginas (antes era só o topo de cada página, nas 12 primeiras). O texto vai sempre na mensagem; o que uma sessão não comporta é dividido entre várias ao mesmo tempo, cada uma com um pedaço inteiro. Um pedaço sem veredito deixa o arquivo sem veredito. Numa rodada seguinte, só as imagens que mudaram são vistas de novo.
+- **As imagens e fontes embutidas numa página não afogam mais o texto.** Os bytes delas saem do que o juiz lê, cada uma trocada pelo tipo e pelo tamanho, e ele as vê nas imagens da página (ou como arquivos, onde nenhum navegador pode mostrá-la), então uma página de 18 MB fica com cerca de 190 mil caracteres. Páginas de 2 a 4 MB faziam a chamada do juiz falhar, e a entrega saía com uma ressalva que nada dizia do trabalho. Uma fonte não vai mais para o juiz: ela é vista nas páginas escritas com ela.
+- **Uma chamada do juiz que falhou é feita mais uma vez.** Cota esgotada, programa sem login, texto longo demais e programa que ficou em silêncio não são repetidos: falhariam de novo.
+- **Cada página é medida por um programa**, na mesma visita do navegador que tira as imagens dela, sem chamar nenhum modelo: se algo passa da borda da tela em 320, 360 e 412 px e o quê, quais imagens não carregaram, quais links e arquivos não existem e se o código da página parou. O juiz recebe isso como fato, também quando só lê o texto.
+- **Uma folha única de números e fatos para uma obra em partes** (`<outputs>/<obra>/judgment/FACTS.md`). O plano a abre com `facts`, cada parte lê, usa o que está lá e acrescenta os números que fecha, e o juiz confere cada arquivo com ela. Partes que rodavam ao mesmo tempo calculavam o mesmo número de duas maneiras.
+
 ## 0.19.66 — não lançada
 
 Um PDF é lido pelo programa de IA, nunca transformado em texto no caminho.

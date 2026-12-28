@@ -100,6 +100,7 @@ import { ATTEMPTS_MAX, ATTEMPTS_MIN, attemptRuntimes, attemptsPlan } from "../li
 import { engineGate } from "./multi-target.ts";
 import { prepareSquadEnvs, squadRunEnv } from "../../_shared/lib/squad-env.ts";
 import { readRunSession, sessionTarget, writeWorkerSession, restrictedRecord } from "../lib/run-session.ts";
+import { openFacts, workFactsDirective } from "../lib/work-facts.ts";
 import { openPart, recordPartSession, saveSession, workFolder, WORK_NAME_RE, type PartWorker, type WorkPart } from "../lib/work-record.ts";
 import { sessionHome } from "../../_shared/lib/host-agent-driver.ts";
 import { parseSquadTarget, resolveSquadCapability } from "../lib/capability-resolver.ts";
@@ -1514,7 +1515,9 @@ if (!process.env.PLAYWRIGHT_CLI_SESSION) process.env.PLAYWRIGHT_CLI_SESSION = `n
 const rulesDirective = formatRulesForDirective(runtimeRules) + openBotSpecialistsDirective() + await hostServicesDirective() + askPersonDirective()
   + agentToolsDirective({ browser: resolveSetting("tools.browser").value === true, computer: resolveSetting("tools.computer").value === true })
   // `_MEASURES.json` (measures.ts), told only when the brief asks for a measured result.
-  + measuresDirective(brief ?? "");
+  + measuresDirective(brief ?? "")
+  // The numbers and facts the parts of one work share (work-facts.ts).
+  + (partOfWork ? workFactsDirective(workFolder(partOfWork, DECLARED_PROJECT_ROOT)) : "");
 // The work's quota of calls to other runtimes, read from the brief as the person
 // declared it. It opens once the run has a folder, where its worker is told of
 // it; every correction of the delivery is told too.
@@ -2194,6 +2197,7 @@ interface DeliverOpts {
 let workPart: WorkPart | null = null;
 function openWorkPart(p: { pid: string; oroot: string; projectRoot: string; workers: Array<Omit<PartWorker, "session_file">> }): void {
   if (!partOfWork) return;
+  openFacts(workFolder(partOfWork, DECLARED_PROJECT_ROOT));
   workPart = openPart(workFolder(partOfWork, DECLARED_PROJECT_ROOT), { project: p.pid, run_id: ledgerRunId, outputs_root: p.oroot, project_root: p.projectRoot,
     workers: p.workers.map(w => ({ ...w, session_file: null })), brief: briefWithRequest(brief!, { baseDirs: [p.projectRoot] }), node: process.env[MULTI_TARGET_NODE_ID_ENV] ?? null });
 }

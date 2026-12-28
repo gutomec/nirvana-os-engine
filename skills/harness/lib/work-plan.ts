@@ -11,6 +11,7 @@
 //     "request": "the whole request, verbatim",
 //     "runtime": "claude-code",                   optional: for every part
 //     "max_cost_usd": 3,                          optional: the most one run of the plan may cost
+//     "facts": ["price of the plan: US$ 29 a month"],  optional: what more than one part states, settled first
 //     "parts": [
 //       { "id": "brand", "business": "brandcraft", "brief": "..." },
 //       { "id": "page", "squad": "web-squad:landing", "brief_file": "briefs/page.md", "after": ["brand"] },
@@ -53,6 +54,8 @@ export interface WorkPlan {
   runtime?: string;
   /** The most one run of the plan may cost (USD): no part starts once what the parts reported reaches it. */
   max_cost_usd?: number;
+  /** Numbers, names, prices and dates more than one part states, one a line: every part and the judge read them. */
+  facts?: string[];
   parts: WorkPlanPart[];
 }
 
@@ -141,7 +144,8 @@ export function workPlanToPlan(raw: unknown, readBrief: (file: string) => string
   if (typeof value.request !== "string" || !value.request.trim()) issues.push({ path: "/request", message: "the whole request, in words, is required: every part reads it" });
   if (value.runtime !== undefined && (typeof value.runtime !== "string" || !/^[a-z0-9][a-z0-9-]*$/.test(value.runtime))) issues.push({ path: "/runtime", message: "a runtime id, such as claude-code or codex" });
   if (value.max_cost_usd !== undefined && !(typeof value.max_cost_usd === "number" && Number.isFinite(value.max_cost_usd) && value.max_cost_usd > 0)) issues.push({ path: "/max_cost_usd", message: "an amount in USD above 0" });
-  for (const key of Object.keys(value)) if (!["schemaVersion", "work", "request", "runtime", "max_cost_usd", "parts"].includes(key)) issues.push({ path: `/${key}`, message: "not a field of a work plan (work, request, runtime, max_cost_usd, parts)" });
+  if (value.facts !== undefined && !(Array.isArray(value.facts) && value.facts.every((fact) => typeof fact === "string" && fact.trim()))) issues.push({ path: "/facts", message: "a list of texts, one fact each: what it is and its value" });
+  for (const key of Object.keys(value)) if (!["schemaVersion", "work", "request", "runtime", "max_cost_usd", "facts", "parts"].includes(key)) issues.push({ path: `/${key}`, message: "not a field of a work plan (work, request, runtime, max_cost_usd, facts, parts)" });
   const parts = (value.parts ?? []) as WorkPlanPart[];
   if (!parts.length) issues.push({ path: "/parts", message: "a plan has at least one part" });
 
@@ -215,6 +219,7 @@ export function workPlanToPlan(raw: unknown, readBrief: (file: string) => string
       graph: { nodes, edges },
       ...(plan.runtime ? { runtime: plan.runtime } : {}),
       ...(plan.max_cost_usd !== undefined ? { maxCostUsd: plan.max_cost_usd } : {}),
+      ...(plan.facts?.length ? { facts: plan.facts } : {}),
     } as MultiTargetPlanFile,
     issues: [],
   };

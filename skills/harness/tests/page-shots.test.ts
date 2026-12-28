@@ -24,7 +24,7 @@ describe.skipIf(!findChrome())("shootPages", () => {
     const { shots, missing } = await shootPages([tall, short], path.join(R, "out"));
     for (const [name, value] of Object.entries(before)) { if (value === undefined) delete process.env[name]; else process.env[name] = value; }
     expect(missing).toBeUndefined();
-    expect(shots.get(tall)!.map(sizeOf)).toEqual([[1440, 1800], [1440, 1800], [1440, 400], [390, 1500], [390, 1500]]);
+    expect(shots.get(tall)!.map(sizeOf)).toEqual([[1440, 1800], [1440, 1800], [1440, 400], [390, 1500], [390, 1500], [390, 1000]]);
     expect(shots.get(short)!.map((f) => sizeOf(f)[0])).toEqual([1440, 390]);
     expect(fs.readdirSync(temporary)).toEqual([]);
   }, 60_000);
@@ -41,6 +41,36 @@ describe.skipIf(!findChrome())("shootPages", () => {
       <script>new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && setTimeout(() => (document.getElementById("r").style.display = "block"), 400)).observe(document.body.appendChild(document.createElement("i")))</script>`);
     const { shots } = await shootPages([late], path.join(R, "late"));
     expect(shots.get(late)!.filter((f) => f.includes("desktop")).map(sizeOf).reduce((sum, [, h]) => sum + h, 0)).toBeGreaterThan(4000);
+  }, 60_000);
+
+  test("a very tall page is seen to its last line, with what shows only when it is scrolled to", async () => {
+    const book = page("book.html", `<div style="height:59000px;background:linear-gradient(red,blue)"></div><div style="height:1000px" id="last"></div>
+      <script>new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && (document.getElementById("last").style.height = "2000px")).observe(document.body.appendChild(Object.assign(document.createElement("i"), { style: "position:absolute;top:57000px;height:9px;width:9px" })))</script>`);
+    const { shots } = await shootPages([book], path.join(R, "book"));
+    const tall = (name: string) => shots.get(book)!.filter((f) => f.includes(name)).map(sizeOf).reduce((sum, [, h]) => sum + h, 0);
+    expect([tall("desktop"), tall("phone")]).toEqual([61_000, 61_000]);
+  }, 90_000);
+
+  test("what a program tells of a page: the phone widths, the pictures, the links and its own code", async () => {
+    fs.writeFileSync(path.join(R, "there.html"), "<p>here</p>");
+    const pixel = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
+    const good = page("good.html", `<a href="#end">down</a><a href="there.html?x=1#y">next</a><a href="https://example.com/x">out</a><a href="mailto:a@b.co">write</a><img src="${pixel}"><div style="overflow-x:auto"><table style="width:900px"><tr><td>wide on purpose</td></tr></table></div><p id="end">end</p>`);
+    const bad = page("bad.html", `<div class="hero" style="width:380px">Prices for the whole year</div><a href="#nowhere">x</a><a href="gone.html">y</a><img src="missing.png" alt="team"><script>null.start()</script>`);
+    const { shots, measured } = await shootPages([good, bad], path.join(R, "measured"), { pictures: false });
+    expect(shots.size).toBe(0);
+    expect(measured!.get(good)).toEqual([
+      "At 320, 360, 412 px wide nothing passes the edge of the screen.",
+      "Every picture of the delivery on the page loaded.",
+      "Every link inside the page and every file it points at is there.",
+    ]);
+    const told = measured!.get(bad)!;
+    expect(told.slice(0, 2)).toEqual([
+      'At 320 px wide the page is 60 px wider than the screen, and scrolls sideways: <div.hero> "Prices for the whole year".',
+      'At 360 px wide the page is 20 px wider than the screen, and scrolls sideways: <div.hero> "Prices for the whole year".',
+    ]);
+    expect(told[2]).toBe("Pictures of the delivery that did not load: missing.png.");
+    expect(told[3]).toBe("Links and files the page points at that are not there: #nowhere, gone.html.");
+    expect(told[4]).toContain("The page's own code stopped with an error: TypeError");
   }, 60_000);
 });
 

@@ -107,6 +107,10 @@ describe("a work of two parts", () => {
     expect(status("identity")).toMatchObject({ state: "delivered", gate: "skipped", part_of: "brand" });
     expect(a.out).toContain("nrv work judge brand");
     expect(calls().some((c) => c.judging)).toBe(false);
+    // The sheet the parts share is made with the first of them, which is told of it.
+    const facts = path.join(projectRoot, "outputs", "brand", "judgment", "FACTS.md");
+    expect(calls().at(-1)!.said).toContain(facts);
+    fs.appendFileSync(facts, "- name of the brand: Acme (identity)\n");
   }, spawnBudgetMs(2));
 
   test("a part that ended without a delivery is named, and the work is not judged", () => {
@@ -132,6 +136,10 @@ describe("a work of two parts", () => {
 
     const made = calls().slice(before);
     expect(made.map((c) => (c.judging ? "judge" : c.resumed))).toEqual(["judge", "sess-page.md", "judge"]);
+    // The part that came later read the first one's facts, and so did the judge.
+    expect(calls()[before - 1].said).toContain("- name of the brand: Acme (identity)");
+    expect(made[0].said).toContain("## Numbers and facts the parts share\n\n- name of the brand: Acme (identity)");
+    expect(made[1].said).toContain("FACTS.md");
     // One reading of the whole: the request, what each part was asked, both files.
     for (const text of ["Create the identity of my brand", "Define the identity of the brand", "Write the front page of the brand", "The brand is called Acme.", "Welcome to Acmee."]) expect(made[0].said).toContain(text);
     expect(made[1].said).toContain("The page calls the brand Acmee");

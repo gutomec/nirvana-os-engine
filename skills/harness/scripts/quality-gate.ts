@@ -32,6 +32,7 @@ import * as os from "node:os";
 import { quotaStop } from "../lib/quota-detector.ts";
 import { isMediaOrBinary, mediaRef, type MediaRef } from "../../_shared/lib/media-ref.ts";
 import { shootPages } from "../lib/page-shots.ts";
+import { withoutEmbedded } from "../../_shared/lib/light-text.ts";
 
 export type RubricResult = {
   name: string;
@@ -293,18 +294,21 @@ function judgeRubricsFor(ctx: JudgeContext, artifact: string): Rubric[] {
  *  what is seen: the pictures are its, and a judgment that only looks keeps it alone. */
 const onlyLooked = (ctx: JudgeContext, rubrics: Rubric[], seen?: MediaRef[]): Rubric[] => (seen?.length && ctx.look === "visual" ? rubrics.slice(-1) : rubrics);
 
-/** The pictures of the HTML pages among `files`, for a judgment that looks. A
- *  page with none (no browser here) is judged by its text, and said so. */
-async function picturesOf(ctx: JudgeContext, files: string[]): Promise<Map<string, MediaRef[]>> {
+interface Visited { seen: Map<string, MediaRef[]>; measured: Map<string, string[]> }
+
+/** What a browser tells of the HTML pages among `files`: the measurements, and
+ *  the pictures for a judgment that looks. A page with none (no browser here)
+ *  is judged by its text, and said so. */
+async function visitPages(ctx: JudgeContext, files: string[]): Promise<Visited> {
   const seen = new Map<string, MediaRef[]>();
-  const pages = ctx.look ? files.filter(f => path.extname(f).toLowerCase() === ".html") : [];
-  if (!pages.length) return seen;
+  const pages = files.filter(f => path.extname(f).toLowerCase() === ".html");
+  if (!pages.length) return { seen, measured: new Map() };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-shots-"));
   process.on("exit", () => fs.rmSync(dir, { recursive: true, force: true }));
-  const { shots, missing } = await shootPages(pages, dir);
-  if (missing) console.error(`[gate] pages judged without pictures: ${missing}.`);
+  const { shots, measured, missing } = await shootPages(pages, dir, { pictures: !!ctx.look });
+  if (missing && ctx.look) console.error(`[gate] pages judged without pictures: ${missing}.`);
   for (const [file, taken] of shots) seen.set(file, taken.flatMap(t => mediaRef(t) ?? []));
-  return seen;
+  return { seen, measured: measured ?? new Map() };
 }
 
 /** The gate verdict of a judged file, from its judge verdicts (one per judge
@@ -462,11 +466,13 @@ async function runWithRevisions(artifact: string, content: string, args: string[
   const unassessed: Unassessed[] = [];
   // A media file goes to the judge as its path, type and size, never its bytes.
   const media = mediaRef(artifact);
-  const seen = (await picturesOf(ctx, [artifact])).get(artifact);
+  const visited = await visitPages(ctx, [artifact]);
+  const seen = visited.seen.get(artifact);
+  const measured = visited.measured.get(artifact);
   const rubrics = onlyLooked(ctx, matching, seen);
   for (const rubric of rubrics) {
     const result = await ctx.judgeMod.judge(
-      { rubric, artifact: seen?.length && ctx.look === "visual" ? "" : content, ...(media ? { media } : {}), ...(seen?.length && rubric === rubrics.at(-1) ? { seen } : {}), brief: ctx.brief, trace_id: process.env.NIRVANA_TRACE_ID || undefined,
+      { rubric, artifact: seen?.length && ctx.look === "visual" ? "" : withoutEmbedded(content), ...(media ? { media } : {}), ...(measured?.length ? { measured } : {}), ...(seen?.length && rubric === rubrics.at(-1) ? { seen } : {}), brief: ctx.brief, trace_id: process.env.NIRVANA_TRACE_ID || undefined,
         business_slug: process.env.NIRVANA_BUSINESS_SLUG || undefined },
     );
     if (result.schema_valid) { verdicts.push({ rubric, result }); continue; }
@@ -548,14 +554,20 @@ async function runBatch(artifacts: string[], args: string[]): Promise<GateBatchO
   }
   // A media file is given to the judge by its absolute path (it opens the file);
   // the label stays the short name the judge answers about.
-  const pictures = await picturesOf(ctx, artifacts);
-  const items: Array<{ id: string; label: string; artifact: string; media?: MediaRef; seen?: MediaRef[]; rubrics: Rubric[]; file: string }> = [];
+  const visited = await visitPages(ctx, artifacts);
+  const items: Array<{ id: string; label: string; artifact: string; media?: MediaRef; seen?: MediaRef[]; measured?: string[]; rubrics: Rubric[]; file: string }> = [];
+  let carried = 0;
   for (const a of artifacts) {
+    // A page whose pictures do not fit beside the others' is judged on its own, in as many sessions as it takes.
+    const pictures = visited.seen.get(a)?.length ?? 0;
+    if (pictures && carried + pictures > ctx.judgeMod.SESSION_PICTURES) { out.unjudged.push(a); continue; }
+    carried += pictures;
     const rubrics = judgeRubricsFor(ctx, a);
     if (!rubrics.length) { await heuristic(a, [{ reason: "no judge rubric resolves for this file" }]); continue; }
     const media = mediaRef(a);
-    const seen = pictures.get(a);
-    items.push({ id: `F${items.length + 1}`, label: path.relative(common, path.resolve(a)).replace(/\\/g, "/"), artifact: media || (seen?.length && ctx.look === "visual") ? "" : readArtifact(a), ...(media ? { media } : {}), ...(seen?.length ? { seen } : {}), rubrics: onlyLooked(ctx, rubrics, seen), file: a });
+    const seen = visited.seen.get(a);
+    const measured = visited.measured.get(a);
+    items.push({ id: `F${items.length + 1}`, label: path.relative(common, path.resolve(a)).replace(/\\/g, "/"), artifact: media || (seen?.length && ctx.look === "visual") ? "" : withoutEmbedded(readArtifact(a)), ...(media ? { media } : {}), ...(seen?.length ? { seen } : {}), ...(measured?.length ? { measured } : {}), rubrics: onlyLooked(ctx, rubrics, seen), file: a });
   }
   if (!items.length) return out;
 

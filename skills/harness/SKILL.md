@@ -229,6 +229,7 @@ waits for in `.nirvana/plans/<work>.json`, one brief per part (§3), then run it
 {
   "work": "20261001-acme-launch",
   "request": "<the user's request, verbatim>",
+  "facts": ["price of the plan: US$ 29 a month", "opening day: 3 March 2027"],
   "parts": [
     { "id": "brand", "business": "brandcraft", "brief_file": "../briefs/brandcraft.md" },
     { "id": "copy", "squad": "copy-squad:landing", "brief_file": "../briefs/copy.md" },
@@ -242,6 +243,12 @@ nrv multi-target plan .nirvana/plans/<work>.json            # checks it and show
 nrv multi-target run .nirvana/plans/<work>.json --detach    # a job id at once; nrv job wait <id> until it ends
 nrv multi-target status .nirvana/plans/<work>.json          # each part: waiting, running, delivered, failed, and why
 ```
+
+`facts` holds every number, name, price and date more than one part states, one a
+line, as you know them now; leave out what you do not know. Each part reads that
+sheet, adds the numbers it settles, and the judge checks the files against it.
+Parts of a work dispatched one by one share the same sheet
+(`<outputs>/<work>/judgment/FACTS.md`), which starts empty.
 
 Who does a part is exactly one of `business`, `squad` (`<slug>:<capability>`)
 or `agent` (a role no business or squad covers, in a few words). A part may

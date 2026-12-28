@@ -217,6 +217,7 @@ describe("nrv multi-target run", () => {
     const setup = fixture("cafe-plain");
     fs.writeFileSync(setup.planFile, JSON.stringify({
       request: "Launch my café: a brand and a landing page that uses it.",
+      facts: ["seats: 40"],
       parts: [
         { id: "page", squad: "web-squad:landing", brief: "Build the landing page with the brand.", after: ["brand"], model: "gpt-5.5" },
         { id: "brand", business: "brandcraft", brief: "Draw the brand." },
@@ -238,6 +239,10 @@ describe("nrv multi-target run", () => {
     expect(instruction).toContain(`- Its delivery: \`${path.join(setup.workspace, "businesses", "brand", "outputs")}/\``);
     expect(instruction).toContain("  Its account of the work:\n\n  > # Summary\n  >\n  > brandcraft\n");
     expect(instruction).not.toContain("_SUMMARY.md");
+    // The numbers the parts share are in one file of the work, and its folder rule lets a part write there.
+    const facts = path.join(setup.workspace, "judgment", "FACTS.md");
+    expect(fs.readFileSync(facts, "utf8")).toContain("- seats: 40");
+    expect(instruction).toContain(`add lines to the work's shared sheet of numbers and facts, \`${facts}\``);
     // Every file the brand delivered is named with its full path and size, the deliverables first.
     const delivered = instruction.slice(instruction.indexOf("What it delivered, on disk:"));
     expect(delivered).toContain(`\`${path.join(setup.workspace, "businesses", "brand", "outputs", "dispatch-capture.json")}\` (`);
