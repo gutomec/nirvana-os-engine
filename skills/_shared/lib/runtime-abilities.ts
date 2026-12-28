@@ -1,4 +1,4 @@
-// runtime-abilities.ts: what each runtime makes with tools of its own.
+// runtime-abilities.ts: what each runtime does with tools of its own.
 //
 // A worker and whoever writes its brief have to know what the runtime can make
 // before they decide what the work is made of: one that did not know Codex
@@ -31,9 +31,17 @@ export const ownTools = (runtime: string): readonly OwnTool[] => OWN_TOOLS[runti
 /** The tools in words: "image_gen (makes images), image_to_video (makes a video from an image)". */
 export const ownToolsInWords = (runtime: string): string => ownTools(runtime).map((t) => `${t.tool} (${t.does})`).join(", ");
 
+/** Every program reaches the internet and runs commands with tools of its own. A page written with nothing
+ *  about the product in it came from a worker that had its search open and was never told to use it. */
+export const OWN_WEB = "THE INTERNET AND THE SHELL ARE YOURS, ALWAYS: search the web, open pages and run commands with this program's own tools (your tool list names them; with no search tool, use `curl` in the shell), without waiting to be told. When the work is about a product, a company, a person, a place, a price or a date that the brief does not explain, search it and open the sources before you write; \"the brief did not say\" is never a reason to stay vague. Name in your account the pages you relied on, and never put a secret or the user's private data in a search. This is not the user's own browser or screen, which act on this computer as a person would and are yours only where BROWSER AND COMPUTER says so.";
+
 /** What a worker is told of the runtime it runs on, after its directive. */
 export function ownToolsDirective(runtime: string): string {
   const tools = ownToolsInWords(runtime);
+  return `${OWN_WEB}\n\n${makesDirective(tools)}`;
+}
+
+function makesDirective(tools: string): string {
   return tools
     ? `WHAT THIS PROGRAM MAKES ON ITS OWN: ${tools}. Use it where it makes this work better, beside all you can write and run, and any tool connected to this program. Your tool list has the last word: what else it makes is yours to use too.`
     : "WHAT THIS PROGRAM MAKES ON ITS OWN: text and code. It has no image, video or speech tool of its own, so draw and animate in code (SVG, CSS, canvas, WebGL), or with a tool connected to this program. Your tool list has the last word: what it makes is yours to use.";

@@ -6,6 +6,15 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.73 — unreleased
+
+Every worker knows that the internet and the shell are its own, and looks up what the brief does not explain.
+
+### Changed
+
+- Every worker, whatever its runtime, is told that searching the web, opening pages and running commands with its runtime's own tools are always open to it, and to look up a product, a company, a person, a price or a date the brief does not explain before it writes about it. The search was there and nothing said to use it, so a page about a product came out with nothing about the product. The user's own browser and screen stay a separate thing.
+- The orchestrator looks up what it does not know before it writes a brief, and puts the facts and their sources in it.
+
 ## 0.19.72 — unreleased
 
 A worker reads its files whole, hears the voices chosen for each seat, and uses all its runtime can make.

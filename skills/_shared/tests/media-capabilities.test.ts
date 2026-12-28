@@ -135,6 +135,15 @@ describe("what each runtime makes with tools of its own", () => {
     for (const runtime of ["codex", "claude-code", "pi"]) expect(ownToolsDirective(runtime)).toContain("Your tool list has the last word");
   });
 
+  test("every worker is told that the internet and the shell are its own, whatever its runtime", () => {
+    for (const runtime of ["codex", "claude-code", "antigravity-cli", "grok-cli", "muse-code", "pi", "kimi-cli", "opencode"]) {
+      const told = ownToolsDirective(runtime);
+      expect(told).toStartWith("THE INTERNET AND THE SHELL ARE YOURS, ALWAYS");
+      expect(told).toContain("search it and open the sources before you write");
+      expect(told).toContain("not the user's own browser or screen");
+    }
+  });
+
   test("nrv media lists them", () => {
     expect(renderMediaCapabilities(nothing)).toContain("antigravity-cli  generate_image (makes and edits images)");
   });

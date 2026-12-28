@@ -6,6 +6,15 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.73 — não lançada
+
+Quem trabalha sabe que a internet e o terminal são seus, e pesquisa o que o briefing não explica.
+
+### Alterado
+
+- Quem trabalha, em qualquer programa, é avisado de que pesquisar na internet, abrir páginas e rodar comandos com as ferramentas do próprio programa está sempre liberado, e de que deve pesquisar um produto, uma empresa, uma pessoa, um preço ou uma data que o briefing não explica antes de escrever sobre isso. A busca estava lá e nada dizia para usá-la, e uma página sobre um produto saiu sem nada do produto. O navegador e a tela do usuário continuam sendo outra coisa.
+- O orquestrador pesquisa o que não conhece antes de escrever um briefing, e põe nele os fatos e as fontes.
+
 ## 0.19.72 — não lançada
 
 Quem faz o trabalho lê os arquivos inteiros, ouve as vozes escolhidas para cada cargo e usa tudo o que o runtime dele faz.
