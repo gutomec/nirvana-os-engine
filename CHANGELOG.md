@@ -6,6 +6,15 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.64 — unreleased
+
+A computer with no Chrome, as a server usually is, reads public web pages too.
+
+- **`nrv browser read <url>` gives a public page as text where there is no Google Chrome**, pages built by their scripts included; `--links` adds the links and `--json` gives it all. Before, a worker there was told of a browser it could not open. It reads; to click, fill or sign in, Chrome is still needed, and the worker says so.
+- **The reader is obscura 0.3.0** (Apache-2.0, about 70 MB), brought on its first use for macOS, Linux and Windows and installed only when its sum is the one written in the engine. A computer with Chrome never gets it.
+- **What it refuses, in code**: anything but http and https, this computer and its network by name, by address or by what a name resolves to, and redirects that lead there. It gets none of the worker's keys, says it is Nirvana-OS, and keeps nothing between pages.
+- **Opening the engine's package on Linux is quiet**: it no longer warns once per file of a mark macOS leaves.
+
 ## 0.19.63 — unreleased
 
 What was stopped is said where the person looks, with the command that goes on with it.

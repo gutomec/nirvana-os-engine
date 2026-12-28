@@ -130,7 +130,7 @@ describe("a missing tool is named before the expensive run", () => {
   test("a declared tool that is not on PATH is named in the doctor, with the fix", () => {
     const root = library([{ slug: "needs-tool-squad", check: "command -v nirvana-absent-binary-xyz" }]);
     const doctor = join(REPO, "skills", "harness", "scripts", "doctor-system.ts");
-    const r = spawnSync(process.execPath, [doctor], {
+    const r = spawnSync(process.execPath, [doctor, "--all"], {   // information, not a fault: the full list has it
       cwd: root,
       encoding: "utf8",
       env: { ...process.env, NIRVANA_PROJECT_ROOT: root, NIRVANA_SCOPE: "project" },

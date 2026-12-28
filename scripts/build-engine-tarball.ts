@@ -134,7 +134,8 @@ const relTarball = (relTarballRaw === "" || relTarballRaw.includes(":") ? TARBAL
 // COPYFILE_DISABLE: without it macOS bsdtar embeds AppleDouble (._*) files from
 // xattrs in the tarball — extracted junk on Linux/Windows (and a ._*.test.ts
 // breaks the buyer's bun test).
-if (spawnSync("tar", ["-czf", relTarball, "."], { stdio: "inherit", cwd: STAGE, env: { ...process.env, COPYFILE_DISABLE: "1" } }).status !== 0) {
+// A Mac marks files with where they came from, which a Linux tar warns of once per file.
+if (spawnSync("tar", ["--no-xattrs", "-czf", relTarball, "."], { stdio: "inherit", cwd: STAGE, env: { ...process.env, COPYFILE_DISABLE: "1" } }).status !== 0) {
   console.error("tar failed");
   process.exit(1);
 }

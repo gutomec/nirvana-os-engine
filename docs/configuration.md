@@ -65,6 +65,10 @@ computer use of the runtime it runs on. `NIRVANA_TOOLS_BROWSER=1` and
 work started where the person turned them on. Each tool installs itself on its
 first use. Which browser a run uses is never asked: see `nrv browser status`.
 
+On a computer with no Google Chrome there is no browser to turn on. Workers are
+told there, whatever `tools.browser` says, that `nrv browser read <url>` gives a
+public page as text; it does not click, fill or sign in.
+
 `delivery.check` (`true`) is the one switch for everything that checks a
 delivery before it reaches you: the second review, the verification, the
 quality gate with its judge, and the corrections they ask for. With it off,
