@@ -114,17 +114,16 @@ images, up to 25` (`references/07-while-it-runs.md`).
 Know the runtime and model the work runs on, and plan with all of it: `nrv media`
 says what each runtime makes with tools of its own (images, video) and what this
 machine adds, and `nrv models [<runtime>]` names each of its models, best placed
-first, with what it reads and its place in the public rankings for agent work,
-web pages, text and images. Both answer at once: ask them, never look for it
-another way. The work runs on the model in use; when another of that runtime is
-clearly better for it, say so in one line, and pass `--model <id>` only when the
-user agrees. Every worker is told the same and may use all it can make, so rule
-an image, a video or a sound out only when the user did. Searching the web,
-opening pages and running commands are every runtime's own tools, always open,
-yours included: before you write a brief about something you do not know, search
-it and put the facts and their sources under `Inputs`. Commands and artifacts
-only your own runtime has (its slash commands, its artifact pages) are yours to
-offer the user, never the worker's.
+first, with what it reads and its place in the public rankings. Both answer at
+once: ask them, never look for it another way. The work runs on the model in use;
+when another of that runtime is clearly better for it, say so in one line, and
+pass `--model <id>` only when the user agrees. Every worker is told the same and
+may use all it can make, so rule an image, a video or a sound out only when the
+user did. Searching the web, opening pages and running commands are every
+runtime's own tools, always open, yours included: before you write a brief about
+something you do not know, search it and put the facts and their sources under
+`Inputs`. Commands and artifacts only your own runtime has (its slash commands,
+its artifact pages) are yours to offer the user, never the worker's.
 
 ## 4. Dispatch
 

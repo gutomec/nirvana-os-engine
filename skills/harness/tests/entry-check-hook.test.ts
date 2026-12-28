@@ -19,7 +19,8 @@ test("nrv and plain file commands do", () => {
     expect([command, refusal(command, HOME, "/tmp/desk")]).toEqual([command, null]);
 });
 
-test("a command sees the case's folder as its home, and a file is written nowhere else", () => {
+// The check runs its commands in bash, on macOS and Linux.
+test.skipIf(process.platform === "win32")("a command sees the case's folder as its home, and a file is written nowhere else", () => {
   const desk = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "entry-hook-")));
   try {
     const { updatedInput } = decide("Bash", { command: "echo \"$HOME $NIRVANA_HOME\"; command -v nrv || echo none" }, desk, HOME) as { updatedInput: { command: string } };

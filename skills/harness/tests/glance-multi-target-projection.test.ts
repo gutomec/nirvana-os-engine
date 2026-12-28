@@ -62,9 +62,10 @@ async function adapter(input: MultiTargetAdapterInput) {
   return { state: "delivered" as const, reportedCostUsd: input.mode === "gauntlet" ? Math.min(0.25, input.grantedCostUsd) : 0.25, outputPaths: [`${input.outputPath}artifact.md`] };
 }
 
+// A lease longer than any slow runner takes: at 1 s a loaded windows-latest let it run out and the plan ended failed.
 function ports(kernel: KernelHandle, runId: string) {
   return createRunKernelMultiTargetPorts({ kernel, projectId, runId, ownerId: "worker-a", actor: { kind: "kernel", id: "worker-a" },
-    correlationId: `cor_${runId}`, leaseDurationMs: 1_000, standard: { run: adapter }, gauntlet: { run: adapter } });
+    correlationId: `cor_${runId}`, leaseDurationMs: 60_000, standard: { run: adapter }, gauntlet: { run: adapter } });
 }
 
 // KERNEL_BUDGET_MS: this hook seeds a file-backed Run Kernel, coordinates a

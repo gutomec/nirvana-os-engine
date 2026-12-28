@@ -61,7 +61,7 @@ describe("where it is kept", () => {
     const project = path.join(TMP, "project");
     fs.mkdirSync(path.join(project, ".nirvana"), { recursive: true });
     fs.writeFileSync(path.join(project, ".nirvana", "project.yaml"), "schema_version: nirvana.project/v1alpha1\nproject_id: prj_test\n");
-    expect(routeReuseFile(project)).toBe(path.join(fs.realpathSync(project), ".nirvana", "state", "route-reuse.json"));
+    expect(routeReuseFile(project)).toBe(path.join(fs.realpathSync.native(project), ".nirvana", "state", "route-reuse.json"));
     const stray = fs.mkdtempSync(path.join(os.tmpdir(), "stray-"));
     const home = process.env.NIRVANA_HOME;
     process.env.NIRVANA_HOME = path.join(TMP, "home");
