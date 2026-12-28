@@ -305,7 +305,7 @@ export const SETTINGS = {
   // profile, each an image the model reads. The user reviews the result and
   // asks for changes; only the max profile pays for it.
   "execution.visual_checks": booleanSetting("execution.visual_checks",
-    "Lets dispatched agents check their own visual work by rendering it: screenshots, capture passes across viewports, Lighthouse runs, reading images of their output. Off, they skip those steps even when a squad's workflow asks for them: looking at the work is the judge's, once, when everything is ready (quality_gate.judge_enabled visual or true). Off in every profile.",
+    "Lets dispatched agents check their own visual work by rendering it: screenshots, capture passes across viewports, Lighthouse runs, reading images of their output. Off, whoever makes a page looks at it once before delivering (nrv look: a computer and a phone) and skips every other such step, even when a squad's workflow asks for it; the judge looks at the whole when everything is ready (quality_gate.judge_enabled visual or true). Off in every profile.",
     { default: false, env: "NIRVANA_VISUAL_CHECKS", fromEnv: (raw) => parseBooleanWord(raw) ?? raw }),
   "execution.context_window": numberSetting("execution.context_window",
     "Context ceiling, in tokens, for the agents Nirvana dispatches: above it the runtime compacts the conversation. 0 = the runtime default. Applies to claude-code (CLAUDE_CODE_AUTO_COMPACT_WINDOW) and codex (model_auto_compact_token_limit).",

@@ -39,7 +39,7 @@ import {
 const VISUAL_EVIDENCE = /screenshots?|screen ?captures?|capturas? de tela|revis[aã]o visual|visual review|evid[eê]ncias? (de )?(revis[aã]o )?visua|visual evidence|lighthouse/i;
 
 /** What the brief asks that the run's settings forbid. A run with
- *  execution.visual_checks off takes no screenshots and drives no GUI, so a
+ *  execution.visual_checks off keeps no picture and drives no GUI, so a
  *  criterion that needs them can never pass the gate: a test run failed it in
  *  five correction rounds. And a brief cannot switch a setting on by saying so:
  *  a worker read "visual_checks enabled" in one and drove the user's app on
@@ -48,7 +48,7 @@ function settingProblems(text: string, criteria: Criterion[]): string[] {
   if (resolveSetting("execution.visual_checks").value) return [];
   const out = criteria
     .filter((c) => VISUAL_EVIDENCE.test(c.description))
-    .map((c) => `"Done when" ${c.id} asks for visual evidence, but execution.visual_checks is off: workers take no screenshots and drive no GUI, so the gate cannot pass it. Drop it. If the user asked for the work to be looked at, pass --look visual (or full) to the dispatch, or to nrv work judge when the work has several parts: the judge looks at it once, at the end.`);
+    .map((c) => `"Done when" ${c.id} asks for visual evidence, but execution.visual_checks is off: a worker looks once at a page it made and keeps no picture of it, so the gate cannot pass it. Drop it. If the user asked for the work to be looked at, pass --look visual (or full) to the dispatch, or to nrv work judge when the work has several parts: the judge looks at it once, at the end.`);
   if (/visual_checks/.test(text)) out.push("The brief mentions execution.visual_checks: a brief does not change settings. Remove the mention; if the user asked, change the setting with nrv config set.");
   return out;
 }

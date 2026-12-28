@@ -3484,6 +3484,9 @@ export function runHeadless(opts: RunHeadlessOpts): RunHeadlessResult {
   // leaves running when it ends are ended with it.
   const worker = opts.workspace && (opts.dispatchRole === "solo" || opts.dispatchRole === "squad") ? randomUUID() : null;
   if (worker) opts = { ...opts, env: { ...(opts.env ?? {}), NIRVANA_WORKER_ID: worker } };
+  // The pictures a worker takes of its own page (nrv look) go with its run.
+  const looks = WORK_ROLES.has(opts.dispatchRole ?? "") && !opts.noTools ? path.join(os.tmpdir(), `nrv-look-${randomUUID()}`) : null;
+  if (looks) opts = { ...opts, env: { ...(opts.env ?? {}), NIRVANA_LOOK_DIR: looks } };
   // Ledgered runs get the heartbeat sidecar + the 7-day wall-clock backstop;
   // unledgered calls are byte-for-byte the historical behavior.
   try {
@@ -3491,6 +3494,7 @@ export function runHeadless(opts: RunHeadlessOpts): RunHeadlessResult {
     return dispatchToRunner(opts);
   } finally {
     if (worker) endCallsOfWorker(worker);
+    if (looks) try { fs.rmSync(looks, { recursive: true, force: true }); } catch { /* the system empties its temporary folder */ }
   }
 }
 

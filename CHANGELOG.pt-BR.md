@@ -6,6 +6,20 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.74 — não lançada
+
+Todos os modelos de todos os runtimes daqui em uma resposta imediata, e uma página é vista por quem a fez antes de ser entregue.
+
+### Adicionado
+
+- `nrv models [<runtime>]`: os modelos de cada runtime deste computador, os mais bem colocados primeiro, com o que cada um lê e escreve, quanto comporta, a posição nos rankings públicos do LMArena (trabalho de agente, texto, desenvolvimento web, entendimento de imagem, geração e edição de imagem) e o que o runtime faz. Ele lê um arquivo que o Nirvana Desktop mantém pronto, então responde na hora; sem o app, diz com que comando cada runtime lista os seus.
+- `nrv look <página>`: fotos de uma página, inteira, no computador e no celular, e o que um programa mede nela (o que passa da borda do celular, imagens que não carregaram, links que não levam a lugar nenhum, erros do código). Também aceita uma página servida por um servidor deste computador, para o que um build gera.
+
+### Alterado
+
+- Quem faz uma página olha o resultado uma vez com `nrv look` antes de entregar e corrige o que estiver errado, também com `execution.visual_checks` desligado. Qualquer outra captura do próprio trabalho continua desligada nesse caso. As fotos somem junto com a execução.
+- O orquestrador e todos os executores conhecem o `nrv models`, então nenhum procura de outro jeito o que um modelo sabe fazer. O trabalho continua no modelo em uso; um melhor é dito ao usuário, que decide.
+
 ## 0.19.73 — não lançada
 
 Quem trabalha sabe que a internet e o terminal são seus, e pesquisa o que o briefing não explica.

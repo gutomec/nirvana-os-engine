@@ -38,7 +38,7 @@ export const OWN_WEB = "THE INTERNET AND THE SHELL ARE YOURS, ALWAYS: search the
 /** What a worker is told of the runtime it runs on, after its directive. */
 export function ownToolsDirective(runtime: string): string {
   const tools = ownToolsInWords(runtime);
-  return `${OWN_WEB}\n\n${makesDirective(tools)}`;
+  return `${OWN_WEB}\n\n${makesDirective(tools)} What any other program or model here reads, makes and is best at: \`nrv models [<runtime>]\`, answered at once.`;
 }
 
 function makesDirective(tools: string): string {

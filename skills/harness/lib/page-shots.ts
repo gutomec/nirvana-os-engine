@@ -35,6 +35,8 @@ export const SHOTS: ReadonlyArray<{ name: string; width: number; height: number 
 /** Widths a page is measured at: the narrowest phone in use, the most common one and a large one. */
 export const PHONE_WIDTHS: readonly number[] = [320, 360, 412];
 const PAGE_TIMEOUT_MS = 15_000;
+/** A page a server of this computer serves: what a build made that does not open as a file. */
+export const LOCAL_PAGE = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i;
 
 export interface PageShots {
   /** The pictures of each page, top to bottom, the computer's first. */
@@ -209,21 +211,22 @@ const FROM_A_FILE = /fetch|import|module|origin|network|security|serviceworker|x
 const some = (list: readonly string[], max = 5): string => `${[...new Set(list)].slice(0, max).join(", ")}${new Set(list).size > max ? ` and ${new Set(list).size - max} more` : ""}`;
 
 /** The measurements as lines a judge reads: what was looked for and is fine is said too. */
-function measuredLinesOf(facts: Facts, sideways: Array<{ width: number; over: number; cut: boolean; by: string[] }>, errors: readonly string[]): string[] {
+function measuredLinesOf(facts: Facts, sideways: Array<{ width: number; over: number; cut: boolean; by: string[] }>, errors: readonly string[], served: boolean): string[] {
   const wide = sideways.filter((s) => s.over > 0);
   const gone = facts.files.filter((href) => { try { return !fs.existsSync(fileURLToPath(href.replace(/[?#].*$/, ""))); } catch { return false; } }).map((href) => decodeURIComponent(href.split("/").at(-1)!));
-  const own = errors.filter((e) => e && !FROM_A_FILE.test(e));
+  const own = errors.filter((e) => e && (served || !FROM_A_FILE.test(e)));
   return [
     ...(wide.length ? wide.map((s) => `At ${s.width} px wide the page is ${s.over} px wider than the screen${s.cut ? ", and what passes the edge is cut off" : ", and scrolls sideways"}${s.by.length ? `: ${s.by.join(", ")}` : ""}.`) : [`At ${PHONE_WIDTHS.join(", ")} px wide nothing passes the edge of the screen.`]),
     facts.pictures.length ? `Pictures of the delivery that did not load: ${some(facts.pictures)}.` : "Every picture of the delivery on the page loaded.",
-    facts.anchors.length || gone.length ? `Links and files the page points at that are not there: ${some([...facts.anchors, ...gone])}.` : "Every link inside the page and every file it points at is there.",
+    facts.anchors.length || gone.length ? `Links and files the page points at that are not there: ${some([...facts.anchors, ...gone])}.` : served ? "Every link inside the page leads to a place on it." : "Every link inside the page and every file it points at is there.",
     ...(own.length ? [`The page's own code stopped with an error: ${some(own, 3)}.`] : []),
   ];
 }
 
 /** Opens one page, takes its pictures when there is a folder for them, and measures it. */
 async function visitPage(browser: Browser, file: string, outDir: string | null): Promise<{ taken: string[]; measured: string[] }> {
-  const absolute = path.resolve(file);
+  const served = LOCAL_PAGE.test(file);
+  const absolute = served ? file : path.resolve(file);
   const stem = `${path.basename(file).replace(/[^\w.-]+/g, "-").slice(0, 60)}-${createHash("sha256").update(absolute).digest("hex").slice(0, 8)}`;
   const taken: string[] = [];
   const { targetId } = await browser.send("Target.createTarget", { url: "about:blank" });
@@ -236,7 +239,7 @@ async function visitPage(browser: Browser, file: string, outDir: string | null):
     for (const shot of outDir ? SHOTS : SHOTS.slice(-1)) {
       await page("Emulation.setDeviceMetricsOverride", { width: shot.width, height: 900, deviceScaleFactor: 1, mobile: shot.name === "phone" });
       const loaded = browser.event("Page.loadEventFired", sessionId, PAGE_TIMEOUT_MS);
-      await page("Page.navigate", { url: pathToFileURL(absolute).href });
+      await page("Page.navigate", { url: served ? file : pathToFileURL(absolute).href });
       await loaded;
       const { result } = await page("Runtime.evaluate", { expression: SCROLL, awaitPromise: true, returnByValue: true });
       if (!outDir) continue;
@@ -256,7 +259,7 @@ async function visitPage(browser: Browser, file: string, outDir: string | null):
       await page("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
       sideways.push({ width, ...await ask<{ over: number; cut: boolean; by: string[] }>(SIDEWAYS) });
     }
-    return { taken, measured: measuredLinesOf(facts, sideways, browser.errors(sessionId)) };
+    return { taken, measured: measuredLinesOf(facts, sideways, browser.errors(sessionId), served) };
   } finally {
     await browser.send("Target.closeTarget", { targetId }).catch(() => {});
   }

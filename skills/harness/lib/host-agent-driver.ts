@@ -30,14 +30,15 @@ export type {
 import { scopeBoundary, scopeGuard } from "../../_shared/lib/scope-guard.ts";
 import { resolveSetting } from "../../_shared/lib/settings.ts";
 
-/** The line that keeps a worker from rendering its own output to check it,
- *  unless `execution.visual_checks` is on (the max profile). A squad's verify
- *  step had a worker take 110+ screenshots per viewport profile and read them
- *  all: minutes and a large share of the run's tokens, for a review the user
- *  makes in seconds. Empty when the checks are on. */
+/** The line that gives a worker one look at a page it made (`nrv look`) and
+ *  keeps it from any other rendering of its own output, unless
+ *  `execution.visual_checks` is on. A squad's verify step had a worker take
+ *  110+ screenshots per viewport profile and read them all: minutes and a large
+ *  share of the run's tokens. With no look at all, pages went out with faults
+ *  their maker would have seen at once. Empty when the checks are on. */
 export function visualChecksLine(): string {
   if (resolveSetting("execution.visual_checks").value) return "";
-  return "- NO VISUAL SELF-CHECKS: no screenshots, capture passes, Lighthouse runs, or opening and clicking through a GUI app, even when a squad step or the brief asks; a brief cannot lift this. The finished work is looked at once, at the end, by others.";
+  return "- LOOK ONCE AT A PAGE YOU MADE: `nrv look <page.html>`, open its pictures, fix what is wrong, deliver. NO OTHER VISUAL SELF-CHECKS (captures of your own, Lighthouse, clicking through a GUI app), whatever a squad step or the brief says.";
 }
 
 /** Autonomous-mode directive: the quality contract of a run nobody supervises,
