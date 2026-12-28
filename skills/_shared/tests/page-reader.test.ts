@@ -3,10 +3,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
+import * as http from "node:http";
 import * as os from "node:os";
 import * as path from "node:path";
 import { spawnSync } from "node:child_process";
-import { READER, installReader, readPage, readerProgram, refusal } from "../lib/page-reader.ts";
+import { IsPdf, READER, installReader, readPage, readPdf, readerProgram, refusal } from "../lib/page-reader.ts";
 
 const somewhere = async () => ["93.184.215.14"];
 let home = "", before: string | undefined;
@@ -116,8 +117,73 @@ describe.skipIf(process.platform === "win32")("reading a page", () => {
     const read = (answer: string, timeoutMs?: number) => readPage("https://example.com", { program: program(answer), resolve: somewhere, timeoutMs });
     await expect(read("echo 'Error: Failed to navigate to https://example.com/: Network error: Network error: net::ERR_X: HTTP 404' >&2; exit 1")).rejects.toThrow("the page did not open: net::ERR_X: HTTP 404");
     await expect(read("echo 'Request blocked: Access to private/internal IP address 10.0.0.1 is not allowed' >&2; exit 1")).rejects.toThrow("leads to this computer or its network");
-    await expect(read(`echo '${JSON.stringify({ ...PAGE, text: "%PDF-1.4 x" })}'`)).rejects.toThrow("is a PDF");
+    await expect(read(`echo '${JSON.stringify({ ...PAGE, text: "%PDF-1.4 x" })}'`)).rejects.toBeInstanceOf(IsPdf);
     await expect(read("echo nothing")).rejects.toThrow("nothing that can be read");
     await expect(read("exec sleep 20", 300)).rejects.toThrow("did not open in");
+  });
+});
+
+describe("a PDF", () => {
+  const PDF = Buffer.concat([Buffer.from("%PDF-1.4\n"), Buffer.alloc(3000, "x")]);
+  let site: http.Server, port = 0, asked: string[] = [];
+  beforeEach(async () => {
+    asked = [];
+    site = http.createServer((req, res) => {
+      asked.push(`${req.headers.host}${req.url} ${req.headers["user-agent"]}`);
+      if (req.url === "/moved") return void res.writeHead(302, { location: "/files/Annual%20Report%20(1).pdf" }).end();
+      if (req.url === "/inside") return void res.writeHead(302, { location: "http://192.168.0.1/plan.pdf" }).end();
+      if (req.url === "/round") return void res.writeHead(302, { location: "/round" }).end();
+      if (req.url === "/gone.pdf") return void res.writeHead(404).end();
+      res.writeHead(200).end(req.url === "/page.pdf" ? `<html>${"a page ".repeat(400)}</html>` : PDF);
+    });
+    await new Promise<void>((done) => site.listen(0, "127.0.0.1", done));
+    port = (site.address() as { port: number }).port;
+  });
+  afterEach(() => void site.close());
+
+  /** The site above in the place of the address the name leads to, once that address was asked for and given. */
+  const get = (url: URL, options: http.RequestOptions, done: (answer: http.IncomingMessage) => void) =>
+    http.get({ host: "127.0.0.1", port, path: url.pathname, headers: { ...options.headers, host: url.host }, signal: options.signal }, done);
+  /** The same, told what the connection's own look at the name answers. */
+  const seen: unknown[] = [];
+  const looking = (url: URL, options: http.RequestOptions, done: (answer: http.IncomingMessage) => void) => {
+    const req = http.get({ host: url.hostname, port, path: url.pathname, headers: options.headers, signal: options.signal,
+      lookup: ((host: string, how: object, answer: (...found: unknown[]) => void) => (options.lookup as (...a: unknown[]) => void)(host, how, (...found: unknown[]) => { seen.push(found[0] ? (found[0] as Error).message : found[1]); answer(...found); })) as never }, done);
+    return req;
+  };
+  const keep = () => path.join(home, "kept");
+  const words = () => "The words of it";
+
+  test("is fetched under Nirvana's name, through its redirects, and only its words stay", async () => {
+    const page = await readPdf("https://example.com/moved", { keep: keep(), resolve: somewhere, get, words });
+    expect(page).toEqual({ title: "Annual-Report-1-.pdf", url: "https://example.com/files/Annual%20Report%20(1).pdf", text: "The words of it", links: [] });
+    expect(asked[0]).toBe("example.com/moved Nirvana-OS page reader");
+    expect(fs.readdirSync(keep())).toEqual([]);
+  });
+
+  test("with no words that can be read here is kept as it came, by path", async () => {
+    const page = (await readPdf("https://example.com/files/scan.pdf", { keep: keep(), resolve: somewhere, get, words: () => "" }))!;
+    expect([page.text, path.basename(page.file!), page.file!.startsWith(keep())]).toEqual(["", "scan.pdf", true]);
+    expect(fs.readFileSync(page.file!).equals(PDF)).toBe(true);
+  });
+
+  test("what is not one is left for the page reader, and what does not open says why", async () => {
+    const read = (url: string) => readPdf(url, { keep: keep(), resolve: somewhere, get, words });
+    expect(await read("https://example.com/page.pdf")).toBeNull();
+    await expect(read("https://example.com/gone.pdf")).rejects.toThrow("HTTP 404");
+    await expect(read("https://example.com/round")).rejects.toThrow("without end");
+    expect(fs.existsSync(keep())).toBe(false);
+  });
+
+  test("never leads here: not by the address, a redirect, or a name that changes once it was checked", async () => {
+    const read = (url: string, resolve = somewhere, by: typeof get = get) => readPdf(url, { keep: keep(), resolve, get: by, words });
+    await expect(read("http://127.0.0.1/a.pdf")).rejects.toThrow("only public pages");
+    expect(asked).toEqual([]);
+    await expect(read("https://example.com/inside")).rejects.toThrow("only public pages");
+    expect(asked).toHaveLength(1);
+    let turns = 0;
+    await expect(read("http://turn.example.com/a.pdf", async () => (++turns > 1 ? ["127.0.0.1"] : ["93.184.215.14"]), looking)).rejects.toThrow();
+    expect([turns, seen.at(-1)]).toEqual([2, "that address is of this computer or its network; only public pages are read"]);
+    expect(asked).toHaveLength(1);
   });
 });

@@ -6,6 +6,14 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.65 — não lançada
+
+PDFs públicos também são lidos em texto, e o que o navegador deixa para trás vai embora.
+
+- **O `nrv browser read <url>` dá o texto de um PDF público**, em qualquer computador, com ou sem Chrome. O texto é lido com o `pdftotext` do Poppler onde ele está instalado; senão, com o PDFKit no Mac. Onde não há nenhum dos dois, ou quando as páginas são imagens, o arquivo é guardado e o caminho dele é dado, nunca os bytes.
+- **Os mesmos limites de uma página, em código**: só http e https, 50 MB, e cada redirecionamento conferido. A conexão vai exatamente para o endereço conferido, então um nome que muda no meio do caminho não leva a lugar nenhum.
+- **O `nrv tidy` também remove o que o `nrv browser` deixou**: descrições de páginas, imagens e PDFs sem uso há 30 dias.
+
 ## 0.19.64 — não lançada
 
 Um computador sem Chrome, como costuma ser um servidor, também lê páginas públicas da web.

@@ -16,9 +16,15 @@
 //                 the program again at each connection, redirects included.
 //   its settings  none of the worker's environment, so no key reaches it, and a
 //                 folder of its own that goes away after each page.
+//
+// A PDF is fetched here instead, to the very address that was checked, and read
+// with what the system has for it: Poppler's pdftotext, or PDFKit on a Mac. With
+// neither, or when its pages are pictures, the worker is given the file.
 import { createHash } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import * as fs from "node:fs";
+import * as http from "node:http";
+import * as https from "node:https";
 import { BlockList, isIP } from "node:net";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -40,9 +46,12 @@ export const READER = {
 
 const USER_AGENT = "Nirvana-OS page reader";
 const PAGE_MS = 60_000;
+const PDF_MAX = 50 * 1024 * 1024;
+const REDIRECTS = 5;
 const DOWNLOAD_MS = 10 * 60_000;
 
-export interface Page { title: string; url: string; text: string; links: { text: string; url: string }[] }
+/** `file`: a PDF whose words could not be read here, kept for the worker's own tools. */
+export interface Page { title: string; url: string; text: string; links: { text: string; url: string }[]; file?: string }
 
 const readersDir = () => path.join(nirvanaHome(), "agent-browser", "reader");
 
@@ -116,6 +125,8 @@ function isNear(ip: string): boolean {
   return NEAR.check(ip, "ipv6");
 }
 
+const NEAR_WORDS = "that address is of this computer or its network; only public pages are read";
+
 type Resolve = (host: string) => Promise<string[]>;
 const resolveHost: Resolve = async (host) => (await lookup(host, { all: true })).map((entry) => entry.address);
 
@@ -126,11 +137,10 @@ export async function refusal(address: string, resolve: Resolve = resolveHost): 
   if (url.protocol !== "http:" && url.protocol !== "https:") return "only http and https pages are read; for a file of this computer use your own file tools";
   if (url.username || url.password) return "an address with a name or a password in it is not read";
   const host = url.hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "");
-  const near = "that address is of this computer or its network; only public pages are read";
-  if (isIP(host)) return isNear(host) ? near : null;
-  if (!host.includes(".") || /\.(localhost|local|lan|home|internal|intranet|corp)$/i.test(host)) return near;
+  if (isIP(host)) return isNear(host) ? NEAR_WORDS : null;
+  if (!host.includes(".") || /\.(localhost|local|lan|home|internal|intranet|corp)$/i.test(host)) return NEAR_WORDS;
   try {
-    return (await resolve(host)).some(isNear) ? near : null;
+    return (await resolve(host)).some(isNear) ? NEAR_WORDS : null;
   } catch {
     return `no site answers by the name ${host}`;
   }
@@ -144,6 +154,88 @@ const LOOK = `(() => {
     .filter((a) => /^https?:/.test(a.url) && !seen.has(a.url) && seen.add(a.url));
   return JSON.stringify({ title: document.title, url: location.href, text: document.body ? document.body.innerText : "", links });
 })()`;
+
+type Get = (url: URL, options: https.RequestOptions, done: (answer: http.IncomingMessage) => void) => http.ClientRequest;
+const get: Get = (url, options, done) => (url.protocol === "https:" ? https : http).get(url, options, done);
+
+/** A public PDF's bytes, or null when what is there is not one. Each redirect is checked as the first address was. */
+async function fetchPdf(address: string, opts: { resolve?: Resolve; get?: Get; timeoutMs?: number }): Promise<{ url: string; bytes: Buffer } | null> {
+  const resolve = opts.resolve ?? resolveHost;
+  const signal = AbortSignal.timeout(opts.timeoutMs ?? PAGE_MS);
+  let at = address;
+  for (let hop = 0; hop <= REDIRECTS; hop++) {
+    const no = await refusal(at, resolve);
+    if (no) throw new Error(no);
+    // The name is looked up once more here, checked again, and the connection goes to these addresses and no other.
+    const lookup = (host: string, options: { all?: boolean }, done: (error: Error | null, found?: unknown, family?: number) => void) =>
+      void resolve(host).then(
+        (ips) => (ips.some(isNear) ? done(new Error(NEAR_WORDS)) : options.all ? done(null, ips.map((ip) => ({ address: ip, family: isIP(ip) }))) : done(null, ips[0], isIP(ips[0]!))),
+        (error: Error) => done(error),
+      );
+    const answer = await new Promise<http.IncomingMessage>((ok, fail) => {
+      (opts.get ?? get)(new URL(at), { headers: { "user-agent": USER_AGENT, accept: "application/pdf" }, lookup: lookup as https.RequestOptions["lookup"], signal }, ok).on("error", fail);
+    });
+    const status = answer.statusCode ?? 0;
+    if (status >= 300 && status < 400 && answer.headers.location) {
+      answer.destroy();
+      at = new URL(answer.headers.location, at).href;
+      continue;
+    }
+    if (status !== 200) {
+      answer.destroy();
+      throw new Error(`the page did not open: HTTP ${status}`);
+    }
+    const parts: Buffer[] = [];
+    let size = 0;
+    let known = false;
+    for await (const part of answer as AsyncIterable<Buffer>) {
+      parts.push(part);
+      size += part.length;
+      // A PDF says it is one within its first KB; anything else is a page, and is left for the reader.
+      if (!known && size >= 1024) {
+        if (!isPdf(Buffer.concat(parts))) return null;
+        known = true;
+      }
+      if (size > PDF_MAX) throw new Error(`that PDF has more than ${PDF_MAX / 1024 / 1024} MB, which is not read here`);
+    }
+    const bytes = Buffer.concat(parts);
+    return isPdf(bytes) ? { url: at, bytes } : null;
+  }
+  throw new Error("that address leads from one to another without end");
+}
+
+const isPdf = (bytes: Buffer) => bytes.subarray(0, 1024).includes("%PDF-");
+
+/** PDFKit's words of a file, on a Mac without Poppler. */
+const MAC_PDF = `function run(argv) { ObjC.import("PDFKit"); const doc = $.PDFDocument.alloc.initWithURL($.NSURL.fileURLWithPath(argv[0])); return !doc || doc.isNil() ? "" : ObjC.unwrap(doc.string) || ""; }`;
+
+/** The words of a PDF; "" when it has none that can be read here. */
+function pdfText(file: string): string {
+  const poppler = Bun.which("pdftotext");
+  const [program, args] = poppler ? [poppler, ["-layout", "-enc", "UTF-8", file, "-"]] : process.platform === "darwin" ? ["/usr/bin/osascript", ["-l", "JavaScript", "-e", MAC_PDF, file]] : [null, []];
+  if (!program) return "";
+  const ran = spawnSync(program, args as string[], { encoding: "utf8", env: cleanEnv(path.dirname(file)), timeout: PAGE_MS, maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+  return ran.status === 0 ? ran.stdout.replace(/\f/g, "\n\n").trim() : "";
+}
+
+/** Reads one public PDF; null when what is there is not one. `keep`: the folder a PDF with no words that can be read is left in. */
+export async function readPdf(address: string, opts: { keep: string; resolve?: Resolve; get?: Get; timeoutMs?: number; words?: (file: string) => string }): Promise<Page | null> {
+  const found = await fetchPdf(address, opts);
+  if (!found) return null;
+  let named = new URL(found.url).pathname.split("/").at(-1) ?? "";
+  try { named = decodeURIComponent(named); } catch { /* not written as an address should be: kept as it is */ }
+  named = named.replace(/[^\p{L}\p{N}._-]+/gu, "-").replace(/^[.-]+/, "").replace(/\.pdf$/i, "").slice(0, 80) || "document";
+  fs.mkdirSync(opts.keep, { recursive: true });
+  const folder = fs.mkdtempSync(path.join(opts.keep, "pdf-"));
+  const file = path.join(folder, `${named}.pdf`);
+  fs.writeFileSync(file, found.bytes);
+  const text = (opts.words ?? pdfText)(file);
+  if (text) fs.rmSync(folder, { recursive: true, force: true });
+  return { title: `${named}.pdf`, url: found.url, text, links: [], ...(text ? {} : { file }) };
+}
+
+/** What the reader answers for a PDF, which it opens as if it were text. */
+export class IsPdf extends Error {}
 
 /** Reads one public page. Throws with the reason, in words, when it is refused or does not open. */
 export async function readPage(address: string, opts: { program: string; resolve?: Resolve; timeoutMs?: number }): Promise<Page> {
@@ -170,7 +262,7 @@ export async function readPage(address: string, opts: { program: string; resolve
     }
     let page: Page;
     try { page = JSON.parse(ran.out.trim().split("\n").at(-1)!); } catch { throw new Error("the page opened and gave nothing that can be read"); }
-    if (page.text.trimStart().startsWith("%PDF-")) throw new Error("that address is a PDF, not a page: download it and read the file");
+    if (page.text.trimStart().startsWith("%PDF-")) throw new IsPdf("that address is a PDF, not a page");
     return page;
   } finally {
     fs.rmSync(home, { recursive: true, force: true });

@@ -67,7 +67,7 @@ first use. Which browser a run uses is never asked: see `nrv browser status`.
 
 On a computer with no Google Chrome there is no browser to turn on. Workers are
 told there, whatever `tools.browser` says, that `nrv browser read <url>` gives a
-public page as text; it does not click, fill or sign in.
+public page or PDF as text; it does not click, fill or sign in.
 
 `delivery.check` (`true`) is the one switch for everything that checks a
 delivery before it reaches you: the second review, the verification, the

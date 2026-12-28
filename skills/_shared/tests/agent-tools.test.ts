@@ -139,7 +139,8 @@ describe("what a worker is told", () => {
     const both = agentToolsDirective({ chrome: false, browser: true, computer: true, platform: "linux", store });
     expect(both).toContain("`nrv browser read <url>`");
     expect(both).toContain("nrv computer");
-    expect(agentToolsDirective({ chrome: true, browser: true, computer: false, store })).not.toContain("nrv browser read");
+    expect(agentToolsDirective({ chrome: true, browser: true, computer: false, store })).toContain("A PDF on the web: `nrv browser read <url>`");
+    expect(agentToolsDirective({ chrome: true, browser: false, computer: false, store })).toBe("");
   });
 
   test("nothing about a tool that is off; one not installed yet is told, since its first use installs it", () => {

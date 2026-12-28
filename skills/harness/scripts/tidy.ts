@@ -8,6 +8,7 @@
 //   trash           ~/.nirvana/trash: what `nrv clean` moved there
 //   skills-copies   ~/.nirvana/skills.bak-* and skills-backup-*: the engine's skills before an update
 //   search-cache    ~/.nirvana/cache/dense-*.json: search vectors, made again when a search needs them
+//   browser-files   ~/.nirvana/cache/agent-browser: page outlines, pictures and PDFs `nrv browser` left for a run
 //   run-budgets     ~/.nirvana/state/run-budget-*.json: what a finished run had spent of its limit
 // It also closes, in the run ledger, the open runs nothing has touched for a week and nobody works on
 // (run-ledger's closeForgotten): they stood in every list as if under way. Their files stay.
@@ -23,7 +24,7 @@ import { nirvanaHome } from "../../_shared/lib/deps-home.ts";
 import { resolveSetting } from "../../_shared/lib/settings.ts";
 import { closeForgotten, forgottenRuns, openLedger } from "../lib/run-ledger.ts";
 
-export type TidyKind = "backups" | "verify-backups" | "trash" | "skills-copies" | "search-cache" | "run-budgets";
+export type TidyKind = "backups" | "verify-backups" | "trash" | "skills-copies" | "search-cache" | "browser-files" | "run-budgets";
 export interface TidyItem { kind: TidyKind; path: string; bytes: number; modified: string }
 export interface TidyReport { days: number; dryRun: boolean; items: TidyItem[]; bytes: number; failed: string[] }
 
@@ -75,6 +76,7 @@ function groups(home: string): Group[] {
   found.push({ kind: "skills-copies", paths: entries(home, name => name.startsWith("skills.bak")), keepNewest: false });
   found.push({ kind: "skills-copies", paths: entries(home, name => name.startsWith("skills-backup-")), keepNewest: true });
   found.push({ kind: "search-cache", paths: entries(path.join(home, "cache"), name => /^dense-.*\.json$/.test(name)), keepNewest: true });
+  found.push({ kind: "browser-files", paths: entries(path.join(home, "cache", "agent-browser")), keepNewest: false });
   found.push({ kind: "run-budgets", paths: entries(path.join(home, "state"), name => /^run-budget-.*\.json$/.test(name)), keepNewest: false });
   return found;
 }
@@ -158,7 +160,7 @@ function human(bytes: number): string {
 if (import.meta.main) {
   const args = process.argv.slice(2);
   if (args.includes("--help") || args.includes("-h")) {
-    console.log("usage: nrv tidy [--dry-run] [--days <n>] [--format=json]\n\nRemoves the engine's own backups, trash, old copies of its skills and its search cache older than <n> days (30), keeping the newest copy of each, and closes the open runs nothing has touched for a week. Never the deliverables, the models, the logs or the library.");
+    console.log("usage: nrv tidy [--dry-run] [--days <n>] [--format=json]\n\nRemoves the engine's own backups, trash, old copies of its skills, its search cache and what its browser left older than <n> days (30), keeping the newest copy of each, and closes the open runs nothing has touched for a week. Never the deliverables, the models, the logs or the library.");
     process.exit(0);
   }
   if (args.includes("--after-update")) {

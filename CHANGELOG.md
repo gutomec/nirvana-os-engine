@@ -6,6 +6,14 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.65 — unreleased
+
+Public PDFs are read as text too, and what the browser leaves behind goes away.
+
+- **`nrv browser read <url>` gives the words of a public PDF**, on any computer, with Chrome or without. They are read with Poppler's `pdftotext` where it is installed, else with PDFKit on a Mac. Where neither is, or when the pages are pictures, the file is kept and its path is given, never its bytes.
+- **The same limits as for a page, in code**: http and https alone, 50 MB, and each redirect checked. The connection goes to the very address that was checked, so a name that changes in between leads nowhere.
+- **`nrv tidy` also removes what `nrv browser` left**: page outlines, pictures and PDFs untouched for 30 days.
+
 ## 0.19.64 — unreleased
 
 A computer with no Chrome, as a server usually is, reads public web pages too.

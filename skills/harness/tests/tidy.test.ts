@@ -42,6 +42,7 @@ function engineHome() {
     bak: put(path.join(home, "skills.bak-0.15.6-202611242118"), 40, true),
     backupOld: put(path.join(home, "skills-backup-2026-11-22T03-29-16"), 40, true),
     denseOld: put(path.join(home, "cache", "dense-aaaa.json"), 60),
+    pages: put(path.join(home, "cache", "agent-browser", "run-old"), 45, true),
   };
   const kept = {
     recent: put(path.join(home, "backups", "squads-tasks-pre-deprescribe.tgz"), 5),
@@ -49,6 +50,7 @@ function engineHome() {
     memoryOnly: put(path.join(home, "backups", "hermes", "auditor", "MEMORY.2026-11-28T20-37-00-440Z.md"), 60),
     verifyNewest: put(path.join(home, "verify-backups", "business", "acme.20260920-000000"), 95, true),
     backupNewest: put(path.join(home, "skills-backup-2026-12-22T03-29-16"), 34, true),
+    pagesNow: put(path.join(home, "cache", "agent-browser", "run-now"), 2, true),
     denseNewest: put(path.join(home, "cache", "dense-bbbb.json"), 45),
     outputs: put(path.join(home, "outputs", "20261014-polymath-press"), 300, true),
     whisper: put(path.join(home, "cache", "whisper", "ggml-large.bin"), 300),
@@ -73,7 +75,7 @@ describe("nrv tidy", () => {
     const taken = Object.entries(kept).filter(([, file]) => listed.includes(file)).map(([name]) => name);
     expect(taken).toEqual([]);
     const kinds = new Set(tidyPlan(home, 30).map(item => item.kind));
-    expect([...kinds].sort()).toEqual(["backups", "search-cache", "skills-copies", "trash", "verify-backups"]);
+    expect([...kinds].sort()).toEqual(["backups", "browser-files", "search-cache", "skills-copies", "trash", "verify-backups"]);
   });
 
   test("a dry run removes nothing; the real one removes what it listed and leaves the rest", () => {
