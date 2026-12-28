@@ -264,6 +264,17 @@ describe("nrv revise — the outcome goes through the delivery pipeline", () => 
     expect(JSON.parse(fs.readFileSync(path.join(c.oroot, "_STATUS.json"), "utf8")).state).toBe("delivered_with_reservations");
   }, 60_000);
 
+  test("what the check before the revision left open leaves _QA-RESERVATIONS.md once the gate judged the revision", () => {
+    const old = { "_QA-RESERVATIONS.md": "# QA reservations — the check before\n\n- `note.md`: An old point.\n" };
+    const passed = runRevise({ "note.md": PASSING_MD, ...old });
+    expect(events(passed)).toContain("gate_passed");
+    expect(fs.existsSync(path.join(passed.oroot, "_QA-RESERVATIONS.md"))).toBe(false);
+    const failed = runRevise({ "note.md": FAILING_MD, ...old });
+    const left = fs.readFileSync(path.join(failed.oroot, "_QA-RESERVATIONS.md"), "utf8");
+    expect(left).not.toContain("An old point.");
+    expect(left).toStartWith("# QA reservations — delivered after the gate retry ceiling");
+  }, 90_000);
+
   test("a SERIOUS failure no correction improves is WITHHELD after the normal rounds — it never emits delivered", () => {
     // The fake runtime changes nothing, so the extra rounds a serious finding
     // may get never start: they are granted for progress (delivery-pipeline.ts).

@@ -16,7 +16,9 @@
 //                 `agent_exec_failed` or `squad_run_failed` make it failed.
 //   gate          `gate_passed` / `gate_failed`; a correction round is a
 //                 `revision_auto` not marked `counted: false`.
-//   duration      from the dispatch event to the first outcome event.
+//   duration      from the dispatch event to the first outcome event; over the
+//                 delivered runs when there are any, since one that failed at its
+//                 start says nothing of how long the work takes.
 //   cost          `agent_executed.cost_usd`, when the runtime reported one.
 //   findings      `failed_rubrics` on `revision_auto` and `gate_failed`; for a
 //                 run from before that field, the run's section of
@@ -56,7 +58,7 @@ export interface EntityPerformance {
   first_pass_gate_rate: number | null;
   /** Mean correction rounds over the gated runs. Null with no gated run. */
   mean_correction_rounds: number | null;
-  /** Median time from dispatch to the first outcome. Null when no run has both. */
+  /** Median time from dispatch to the first outcome, over the delivered runs when there are any. Null when no run has both. */
   median_duration_ms: number | null;
   /** Sum of the worker costs the runtimes reported. Null when none reported one. */
   total_cost_usd: number | null;
@@ -86,6 +88,8 @@ export interface PerformanceOptions {
   root?: string;
   /** Where the project is, when `root` is not given. */
   cwd?: string;
+  /** The audit of every project this computer ran work in, and the one of no project, read together. */
+  everywhere?: boolean;
 }
 
 interface RunFacts {
@@ -228,6 +232,7 @@ function aggregate(kind: EntityKind, slug: string, runs: RunFacts[]): EntityPerf
   const ranked = <K extends string>(m: Map<string, number>, key: K) =>
     [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name, n]) => ({ [key]: name, runs: n })) as ({ [P in K]: string } & { runs: number })[];
   const lastStart = Math.max(0, ...runs.map(r => r.startedAt));
+  const went = runs.filter(r => r.outcome === "delivered" || r.outcome === "delivered_with_reservations");
   return {
     kind, slug,
     runs: runs.length,
@@ -239,7 +244,7 @@ function aggregate(kind: EntityKind, slug: string, runs: RunFacts[]): EntityPerf
     gated_runs: gated.length,
     first_pass_gate_rate: gated.length ? gated.filter(r => r.firstPass).length / gated.length : null,
     mean_correction_rounds: gated.length ? gated.reduce((s, r) => s + r.corrections, 0) / gated.length : null,
-    median_duration_ms: median(runs.map(r => r.durationMs).filter((v): v is number => v !== null)),
+    median_duration_ms: median((went.length ? went : runs).map(r => r.durationMs).filter((v): v is number => v !== null)),
     total_cost_usd: costs.length ? costs.reduce((a, b) => a + b, 0) : null,
     cost_known_runs: costs.length,
     findings_known_runs: gated.filter(r => r.findings !== null).length,
@@ -259,7 +264,9 @@ function scaffoldOnly(t: TraceTree): boolean {
 export async function entityPerformance(opts: PerformanceOptions = {}): Promise<PerformanceReport> {
   const days = Math.max(1, Math.min(365, Math.floor(opts.days ?? 30)));
   const root = opts.root ?? harnessLogsDir({ cwd: opts.cwd });
-  const { traces } = await build({ root, days, limit: Number.MAX_SAFE_INTEGER });
+  // Only this reading needs the list of projects: a dispatch, which reads its own, does not load it.
+  const roots = opts.everywhere ? (await import("./evidence.ts")).auditRoots({ cwd: opts.cwd }) : [root];
+  const traces = (await Promise.all(roots.map(one => build({ root: one, days, limit: Number.MAX_SAFE_INTEGER })))).flatMap(built => built.traces);
   const runsOf = new Map<string, RunFacts[]>();
   const add = (kind: EntityKind, slug: string, facts: RunFacts) => {
     const key = `${kind}:${slug}`;

@@ -6,6 +6,22 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.71 — não lançada
+
+Quanto tempo uma equipe leva é lido em todos os projetos do computador, e as ressalvas de uma conferência saem do arquivo quando uma correção responde a elas.
+
+### Adicionado
+
+- `nrv performance --everywhere` lê os trabalhos de todos os projetos em que este computador trabalhou, junto com os feitos fora de um projeto. O registro é guardado por projeto, então uma equipe que trabalhou cem vezes em um deles não tinha histórico no seguinte.
+
+### Mudado
+
+- O tempo de uma empresa ou de um squad é a mediana dos trabalhos que entregou, quando entregou algum. Um trabalho que quebrou logo no começo não encurta mais esse tempo.
+
+### Corrigido
+
+- Depois de uma correção que a conferência final julgou, `_QA-RESERVATIONS.md` tem só o que essa conferência deixou em aberto. As ressalvas da conferência anterior ficavam no arquivo, e quem o lia era avisado de problemas já corrigidos. Uma correção que não foi julgada as mantém.
+
 ## 0.19.70 — não lançada
 
 Um agente cria um `.env` sem ler nenhum, e não abre mais subagentes do que o computador aguenta.

@@ -73,7 +73,7 @@ import { findRunSessions, latestRunSession, runRoots as projectRunRoots, type Ru
 import { looksLikeMissingSession, looksLikeSaturatedSession } from "../../_shared/lib/session-capture.ts";
 import { detectExecutionRuntime } from "../lib/control-plane/execution-runner.ts";
 import { GATE_FINDINGS_FILE, NO_CHANGES_APPLIED, STATUS_FILE, writeDeliveryStatus } from "../lib/delivery-pipeline.ts";
-import { accountWithRevisionNote, changedFiles, clearRevisionNote, deliverablePaths, fileLines, snapshotFiles } from "../lib/revision-files.ts";
+import { accountWithRevisionNote, changedFiles, clearRevisionNote, deliverablePaths, dropAnsweredReservations, fileLines, reservationsNow, snapshotFiles } from "../lib/revision-files.ts";
 import { quotaStop } from "../lib/quota-detector.ts";
 import { sealChangeLines } from "../lib/delivery-seal.ts";
 import { keepVersion, listVersions } from "../lib/delivery-versions.ts";
@@ -920,6 +920,7 @@ function proposeSeatLessons(): void {
   }
 }
 
+const reservedBefore = reservationsNow(oroot);
 if (!res.ok) {
   const runtimeError = `revision run: ${res.error || res.stderr || `exit ${res.exitCode}`}`;
   console.error(c("red", `✗ revision failed (exit ${res.exitCode}): ${res.error || res.stderr || "unknown"}`));
@@ -933,11 +934,13 @@ if (!res.ok) {
   if (noChanges && !quotaStop(runtimeError, finalRuntime) && !runClosed()) finishNoChanges(runtimeError);
   const outcome = deliverAfterRuntimeError({ ...deliveryArgs, runtimeError, errorContext: { revision: true } });
   if (!outcome.result) { notifyFinish(projectId!, "failed", oroot); process.exit(1); }
+  dropAnsweredReservations(oroot, reservedBefore, outcome.result.gateOutcome);
   printOutcome(outcome.result!);
   process.exit(outcome.exitCode);
 }
 
 if (noChanges && !runClosed()) finishNoChanges(null);
 const result = runDelivery(deliveryArgs);
+dropAnsweredReservations(oroot, reservedBefore, result.gateOutcome);
 printOutcome(result);
 process.exit(result.exitCode);

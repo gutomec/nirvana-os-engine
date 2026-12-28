@@ -6,6 +6,22 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.71 — unreleased
+
+How long a team takes is read over every project of the computer, and what a check left open leaves the file once a correction answered it.
+
+### Added
+
+- `nrv performance --everywhere` reads the runs of every project this computer ran work in, together with those of no project. The audit is kept per project, so a team that worked a hundred times in one project had no record in the next.
+
+### Changed
+
+- The time of a business or squad is the median of the works it delivered, when it delivered any. A run that broke at its start no longer shortens it.
+
+### Fixed
+
+- After a correction the final check judged, `_QA-RESERVATIONS.md` holds only what that check left open. The points of the check before it stayed in the file, and whoever read it was told of problems already corrected. A correction that was not judged keeps them.
+
 ## 0.19.70 — unreleased
 
 An agent makes a `.env` without reading one, and no more subagents than the computer holds.

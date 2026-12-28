@@ -146,3 +146,26 @@ export function accountWithRevisionNote(outputsRoot: string, lines: readonly str
   const existing = (accountIn(outputsRoot) ?? "").replace(NOTE_RE, "");
   return [NOTE_OPEN, ...lines, NOTE_CLOSE, "", existing].join("\n").trimEnd();
 }
+
+const RESERVATIONS_FILE = "_QA-RESERVATIONS.md";
+
+/** What the checks before this revision left in `_QA-RESERVATIONS.md`; null when nothing. */
+export function reservationsNow(outputsRoot: string): string | null {
+  try { return fs.readFileSync(path.join(outputsRoot, RESERVATIONS_FILE), "utf8").trim() || null; } catch { return null; }
+}
+
+/**
+ * The gate looked at the revised delivery and said what it still finds: what it
+ * had said of the delivery as it was no longer holds, and leaves the file. A
+ * revision nobody judged (the check off, a judge with no verdict, a part that
+ * waits for the whole work) keeps it, for nothing says it was put right.
+ */
+export function dropAnsweredReservations(outputsRoot: string, before: string | null, gate: string): void {
+  if (!before || (gate !== "pass" && !gate.startsWith("fail"))) return;
+  const file = path.join(outputsRoot, RESERVATIONS_FILE);
+  const now = reservationsNow(outputsRoot);
+  if (!now?.startsWith(before)) return;
+  const left = now.slice(before.length).replace(/^\s*---\s*/, "").trim();
+  if (left) fs.writeFileSync(file, `${left}\n`, "utf8");
+  else fs.rmSync(file, { force: true });
+}
