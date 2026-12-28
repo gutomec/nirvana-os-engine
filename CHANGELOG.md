@@ -6,6 +6,14 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## Unreleased
+
+What changed upstream by 2026-12-28 in the runtimes and hosts the engine relies on.
+
+- **Prices of Claude Opus 5.6 and Sonnet 5.6.** Both are in the price table, and `opus` and `sonnet` are priced as them. A run on `claude-opus-5-6` or `claude-sonnet-5-6` whose runtime reports no dollar figure had no cost, so a `$` limit in `LLM_CASCADE` did not count it.
+- **The whole answer of an OpenBot agent.** OpenBot can now continue a task in more turns, and its last answer is then sometimes one line that confirms the result. `nrv bot ask` and `nrv bot status` print the earlier answers too, oldest first.
+- **A question that holds nothing does not stop the wait.** When an OpenBot agent went on without the answer to a question, `nrv bot ask` keeps waiting for the work instead of ending with exit 2.
+
 ## 0.19.52 — 2026-12-27
 
 A bot answers at the effort set for it, the measures of each version of a delivery are kept, each attempt at a brief can run on a model of its own, and the worker's final answer replaces the summary file.

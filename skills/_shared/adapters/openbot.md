@@ -152,6 +152,14 @@ seconds.
 | 2 | the agent waits for its person: the question is printed, the person answers in OpenBot, `nrv bot status <deliveryId>` finishes the call |
 | 4 | wrong arguments |
 
+Read again at commit `5762969` (2026-12-28), not run. A delivery stays
+`running` while OpenBot checks the answer or continues the task in more turns.
+Its `answer` is then the last turn's, sometimes one line that confirms the
+result, and `earlierAnswers` holds the ones before it (`b99aa50`, #42756):
+`nrv bot` prints them all, oldest first, as OpenBot's own CLI does. A pending
+question with `detached: true` (`1006a4e`, #36581) holds no turn, since the
+agent went on without the answer, so it no longer ends the wait with exit 2.
+
 What does not work:
 
 - **Relaying through another agent.** An orchestrator that forwards the task

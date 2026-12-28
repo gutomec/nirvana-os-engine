@@ -41,7 +41,8 @@ describe("estimateCostUsd", () => {
 
   test("an alias is priced as the model it points to", () => {
     const r = { ...base, usage: { inputTokens: 1_000_000, cachedInputTokens: 0, cacheWriteInputTokens: 0, outputTokens: 1_000_000, reasoningOutputTokens: 0 } };
-    for (const [alias, id] of [["fable", "claude-fable-5-2"], ["opus", "claude-opus-5-5"], ["sonnet", "claude-sonnet-5-5"], ["haiku", "claude-haiku-5-5"]]) {
+    for (const [alias, id] of [["fable", "claude-fable-5-2"], ["opus", "claude-opus-5-6"], ["sonnet", "claude-sonnet-5-6"], ["haiku", "claude-haiku-5-5"]]) {
+      expect(estimateCostUsd("claude-code", id, r)).not.toBeNull();
       expect(estimateCostUsd("claude-code", alias, r)).toBe(estimateCostUsd("claude-code", id, r));
     }
     expect(estimateCostUsd("claude-code", "opus", r)).toBeCloseTo(24, 6);

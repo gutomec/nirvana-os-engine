@@ -14,7 +14,7 @@
 | `vendor` | Anthropic |
 | `min_version` | Not enforced by the engine. The argv in §7 was audited on 2.1.284 and 2.1.296; the resume cost correction assumes 2.1.277 or later and keeps an older CLI's per-run figure as it is. The engine spawns the CLI and uses no Anthropic SDK. |
 | `default_model` | inherited from the runtime. The engine NEVER sets a model; the user's runtime config decides. Pass a model only when the user explicitly asks. |
-| `tested_against` | Claude Code 2.1.296 (CLI, native build), audited 2026-10-11. Opus 5.5 is the default Opus since 2.1.280 |
+| `tested_against` | Claude Code 2.1.296 (CLI, native build), audited 2026-10-11. Opus 5.6 and Sonnet 5.6 are the default Opus and Sonnet since 2.1.354 (2026-12-21) on most plans and providers, and start at medium effort: a level saved for the 5.5 models does not carry over, one the engine passes with `--effort` applies as before. Enterprise plans keep 5.5 until an admin allows 5.6 |
 | `config_paths` | `~/.claude/settings.json` (user), `<project>/.claude/settings.json`, `<project>/.claude/settings.local.json` |
 | `skills_root` | `~/.nirvana/skills/` (user), `<project>/.claude/skills/` (project), bundled |
 | `agents_root` | `~/.claude/agents/` (user), `<project>/.claude/agents/` (project) |
