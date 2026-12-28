@@ -31,6 +31,23 @@ export const ownTools = (runtime: string): readonly OwnTool[] => OWN_TOOLS[runti
 /** The tools in words: "image_gen (makes images), image_to_video (makes a video from an image)". */
 export const ownToolsInWords = (runtime: string): string => ownTools(runtime).map((t) => `${t.tool} (${t.does})`).join(", ");
 
+/** Whether a program takes in a sound given by its path: tried on 2026-12-28 with
+ *  words spoken in a file that said nothing else of them. Antigravity wrote them
+ *  all down (it miscounts beeps, so what it says of a tone is not proof); Claude
+ *  Code answered that it cannot hear. In Codex (0.180.0) the one model that
+ *  lists sound among its inputs wrote them all down, so its line is that model.
+ *  One with no line was not tried. */
+export const HEARS: Readonly<Record<string, boolean | string>> = { "antigravity-cli": true, "claude-code": false, codex: "gpt-6.3-astra" };
+
+/** The same in words, after what the program makes; empty when it was not tried. */
+export function playsInWords(runtime: string): string {
+  const hears = HEARS[runtime];
+  if (hears === undefined) return "";
+  if (hears === true) return " It hears the speech of a sound file given by its path.";
+  const look = "`nrv look <file>` measures one and writes down its words.";
+  return hears ? ` Only its model ${hears} hears the speech of a sound file given by its path; on any other, ${look}` : ` It does not hear a sound file: ${look}`;
+}
+
 /** Every program reaches the internet and runs commands with tools of its own. A page written with nothing
  *  about the product in it came from a worker that had its search open and was never told to use it. */
 export const OWN_WEB = "THE INTERNET AND THE SHELL ARE YOURS, ALWAYS: search the web, open pages and run commands with this program's own tools (your tool list names them; with no search tool, use `curl` in the shell), without waiting to be told. When the work is about a product, a company, a person, a place, a price or a date that the brief does not explain, search it and open the sources before you write; \"the brief did not say\" is never a reason to stay vague. Name in your account the pages you relied on, and never put a secret or the user's private data in a search. This is not the user's own browser or screen, which act on this computer as a person would and are yours only where BROWSER AND COMPUTER says so.";

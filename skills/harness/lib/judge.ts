@@ -159,7 +159,7 @@ export interface JudgeInput {
    *  judge is given its absolute path, type and size, and opens that one file
    *  itself. Its bytes never travel in the prompt. */
   media?: MediaRef;
-  /** What a program measured on an HTML page (page-shots.ts), a line each. */
+  /** What a program measured on an HTML page (page-shots.ts), a video or a sound (media-look.ts), a line each. */
   measured?: string[];
   /** Which piece of a deliverable larger than one session this call holds. */
   piece?: { n: number; of: number };
@@ -370,8 +370,16 @@ export function mediaRefLines(ref: MediaRef): string[] {
  *  as not assessed. */
 export const CANNOT_INSPECT = "cannot_inspect";
 
-/** The pictures of a page, as the judge is told to use them. */
-export function seenLines(seen: readonly MediaRef[]): string[] {
+const isVideo = (ref?: MediaRef | null): boolean => !!ref?.type.startsWith("video/");
+const isAudio = (ref?: MediaRef | null): boolean => !!ref?.type.startsWith("audio/");
+
+/** The pictures of a page, or of the scenes of a video (`of`), as the judge is told to use them. */
+export function seenLines(seen: readonly MediaRef[], of?: MediaRef | null): string[] {
+  if (isVideo(of)) return [
+    `Sheets of the scenes of this video, in order. Each holds several moments of it, left to right and top to bottom, and its name says from when to when. Open each one at its path and judge what a viewer sees:`,
+    ...seen.map((ref) => `- ${ref.path} (${ref.type}, ${ref.size_bytes} bytes)`),
+    `Raise what is broken to the eye (text cut, covered or unreadable, a scene that is empty, black, still or repeated where it should not be) and what the brief asked to see and is not there. How you would have directed it is not an item.`,
+  ];
   return [
     `Pictures of this page as a browser shows it, top to bottom, first on a computer and then on a phone. Open each one at its path and judge what a visitor sees:`,
     ...seen.map((ref) => `- ${ref.path} (${ref.type}, ${ref.size_bytes} bytes)`),
@@ -379,10 +387,21 @@ export function seenLines(seen: readonly MediaRef[]): string[] {
   ];
 }
 
-/** What a program measured on a page, as the judge is told to use it. */
-export function measuredLines(measured: readonly string[]): string[] {
+/** What a judge does with a video or a sound that came with what a program saw
+ *  and measured on it: few programs play one, and saying "I cannot open it"
+ *  left the whole file unjudged. */
+export function playLines(ref: MediaRef | null | undefined, looked: boolean): string[] {
+  if (!looked || !(isVideo(ref) || isAudio(ref))) return [];
+  return [isVideo(ref)
+    ? `Open the video itself only when your file-reading tool plays video. When it does not, judge it by its scenes and by what was measured, and never answer ${CANNOT_INSPECT} for it.`
+    : `When your file-reading tool plays sound, listen to it. When it does not, judge it by what was measured and by the words heard, never answer ${CANNOT_INSPECT} for it, and say nothing of what only an ear tells (a voice, a tone, a mix).`];
+}
+
+/** What a program measured on a page, a video or a sound, as the judge is told to use it. */
+export function measuredLines(measured: readonly string[], of?: MediaRef | null): string[] {
+  const it = isVideo(of) ? "video" : isAudio(of) ? "sound" : "page";
   return measured.length ? [
-    `Measured on this page by a program. Take it as it is: it needs no check of yours, and what it covers is no reason to leave the page without a verdict.`,
+    `Measured on this ${it} by a program. Take it as it is: it needs no check of yours, and what it covers is no reason to leave the ${it} without a verdict.`,
     ...measured.map((line) => `- ${line}`),
     `Raise one of these as a problem when it gets in the way of what the person asked for.`,
   ] : [];
@@ -448,12 +467,16 @@ function buildUserMessage(input: JudgeInput): string {
     // The rule for every media file handed to a model: its path, never its
     // bytes. Without the path the judge was handed an empty block, listed the
     // delivery folder and audited every image in it, once per image.
+    const looked = !!(input.seen?.length || input.measured?.length);
     return [
       `## Artifact to evaluate (a media file, given by its path)`,
       ...mediaRefLines(input.media),
       ``,
-      `Its content is not in this message. Open the file at that path with your file-reading tool and judge what you see.`,
-      `Inspect ONLY that file: do not list its folder, and do not open, audit or compare any other file. The files beside it are judged on their own.`,
+      ...(input.piece ? [`You were given part ${input.piece.n} of ${input.piece.of} of its pictures. ${PIECE_LINE}`, ``] : []),
+      ...(input.seen?.length ? [...seenLines(input.seen, input.media), ``] : []),
+      ...(input.measured?.length ? [...measuredLines(input.measured, input.media), ``] : []),
+      ...(playLines(input.media, looked).length ? playLines(input.media, looked) : [`Its content is not in this message. Open the file at that path with your file-reading tool and judge what you see.`]),
+      `Inspect ONLY ${looked ? "what is listed here" : "that file"}: do not list its folder, and do not open, audit or compare any other file. The files beside it are judged on their own.`,
       `If you cannot open a file of this type, do not guess from the brief: return {"${CANNOT_INSPECT}": "<why>"} instead of the verdict.`,
       briefBlock,
       kindBlock,
@@ -838,8 +861,9 @@ function buildBatchUserMessage(input: JudgeBatchInput): string {
       ``,
       `### File ${it.id}: ${it.label} (rubrics: ${it.rubrics.map((r) => r.name).join(", ")})`,
       ...(it.media ? [`Media file, given by its path:`, ...mediaRefLines(it.media)] : []),
-      ...(it.seen?.length ? seenLines(it.seen) : []),
-      ...(it.measured?.length ? measuredLines(it.measured) : []),
+      ...(it.seen?.length ? seenLines(it.seen, it.media) : []),
+      ...(it.measured?.length ? measuredLines(it.measured, it.media) : []),
+      ...playLines(it.media, !!(it.seen?.length || it.measured?.length)),
       ...(inline(it) ? [
         `<<<${it.id}`,
         it.artifact,

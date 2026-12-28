@@ -2062,6 +2062,15 @@ function envelopeErrorMessage(err: unknown): string | null {
   return String(err);
 }
 
+/** The whole answer of a Claude Code run. When something it left in the background
+ *  ends, the program takes another turn, and `result` is only what that last turn
+ *  said, often one line; the account of the work is in `earlier_results` (2.1.353:
+ *  the answers of the turns before, in order, only when there were any). */
+export function withEarlierAnswers(earlier: unknown, last: string): string {
+  const before = Array.isArray(earlier) ? earlier.filter((t): t is string => typeof t === "string" && !!t.trim()) : [];
+  return before.length ? [...before, last].map((t) => t.trim()).filter(Boolean).join("\n\n") : last;
+}
+
 function runClaudeCode(opts: RunHeadlessOpts): RunHeadlessResult {
   const started = Date.now();
   const args: string[] = ["-p", "--output-format", "json"];
@@ -2234,7 +2243,7 @@ function runClaudeCode(opts: RunHeadlessOpts): RunHeadlessResult {
   try {
     const parsed = JSON.parse(stdout.trim());
     sessionId = parsed.session_id ?? opts.sessionId ?? preassigned;
-    result = typeof parsed.result === "string" ? parsed.result : JSON.stringify(parsed.result ?? "");
+    result = withEarlierAnswers(parsed.earlier_results, typeof parsed.result === "string" ? parsed.result : JSON.stringify(parsed.result ?? ""));
     // A resumed session reports its cumulative total (claude 2.1.277+): the
     // run's own spend is the difference from the total last recorded for it.
     costUsd = claudeRunCost({ resumedFrom: opts.sessionId, sessionId, reportedUsd: typeof parsed.total_cost_usd === "number" ? parsed.total_cost_usd : null });

@@ -57,7 +57,7 @@ An image, a PDF, a video, an audio file or any other binary file reaches the jud
 
 The file's extension picks the rubric family first (code, image, text, or text and design for `.html`). With `delivery.produces_to_rubric` (on by default), the target's `produces[]` then picks the domain rubric within that family, such as `data_research` for a research piece; a produces with no rubric in the family falls back to the rubric the extension indicates.
 
-`secret-leak` and the extension's validity rubric (`json-valid`, `html-valid`, `yaml-valid`, `pdf-valid`, `brief-fidelity` for images) run on every file whichever mode judges it: a judge verdict never replaces them. The delivery pipeline counts a failure among them, or a `high` critique item from the judge, as serious: it gets up to three correction rounds beyond `quality_gate.max_revisions` and is withheld if it stays. Any other failure ships with `_QA-RESERVATIONS.md` once the corrections are spent.
+`secret-leak` and the extension's validity rubric (`json-valid`, `html-valid`, `yaml-valid`, `pdf-valid`, `media-valid` for videos and sounds, `brief-fidelity` for images) run on every file whichever mode judges it: a judge verdict never replaces them. The delivery pipeline counts a failure among them, or a `high` critique item from the judge, as serious: it gets up to three correction rounds beyond `quality_gate.max_revisions` and is withheld if it stays. Any other failure ships with `_QA-RESERVATIONS.md` once the corrections are spent.
 
 1. To change the mode: `nrv config set quality_gate.judge_enabled <reports|visual|true|false>`.
 2. The delivery pipeline (`lib/delivery-pipeline.ts`) calls the gate with the run's brief.

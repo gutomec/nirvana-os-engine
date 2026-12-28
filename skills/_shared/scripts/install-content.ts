@@ -35,21 +35,6 @@ function auditEmit(event: string, payload: Record<string, unknown>): void {
   } catch { /* audit unavailable (partial install) — installing still wins */ }
 }
 
-// Lazy, env-aware roots — the same resolution `installer.ts` and `paths.js` use.
-// These used to be `homedir()` joins fixed at module scope, so a machine with
-// NIRVANA_HOME or SQUADS_DIR set got the engine in one place and the paid
-// content in another. It also made the overlay untestable by environment:
-// `os.homedir()` follows `$HOME` on macOS and Linux but `%USERPROFILE%` on
-// Windows, which is why a test that redirected only `HOME` passed on two
-// platforms and wrote into the real profile on the third (PR #133).
-function nirvanaHome(): string { return process.env.NIRVANA_HOME ?? homedir(); }
-function squadsDir(): string { return process.env.SQUADS_DIR ?? join(nirvanaHome(), "squads"); }
-function businessesDir(): string { return process.env.BUSINESSES_DIR ?? join(nirvanaHome(), "businesses"); }
-function dnaDir(): string { return process.env.DNA_LIBRARY ?? join(businessesDir(), "_library", "dna"); }
-function packsDir(): string { return join(nirvanaHome(), ".nirvana", "packs"); }
-// The blueprint library, where _shared/lib/blueprint.ts keeps it.
-function blueprintsDir(): string { return join(nirvanaHome(), "blueprints"); }
-
 const argv = process.argv.slice(2);
 const DRY = argv.includes("--dry");
 const SKIP_VALIDATE = argv.includes("--skip-validate");
@@ -119,46 +104,16 @@ function engineVersion(): string | null {
   }
 }
 
-const RSYNC = spawnSync("rsync", ["--version"], { windowsHide: true, stdio: "ignore" }).status === 0;
-// A blueprint's projects.json is this computer's list of the projects born from
-// it: the pack never brings one and an update keeps it. It stays out of the
-// shared run-state list, whose bare names other consumers match at any depth.
-const RUNSTATE_EXCLUDES: Record<string, string[]> = { ...RUN_STATE_EXCLUDES, blueprints: ["projects.json"] };
-// Excludes that match only at the component's root (rsync's leading "/"): an
-// owned file named projects.json deeper in a blueprint is content.
-const ROOT_ONLY_EXCLUDES = new Set(["blueprints"]);
-
-// Content discovery lives in ../lib/walk-files.ts so the no-follow rule has a
-// test: a link is a pointer at the shared store, never content this pack owns.
-const isExcluded = (rel: string, ex: string[]): boolean => ex.some((e) => rel === e || rel.startsWith(e + "/"));
-function hashDir(dir: string, ex: string[]): string {
-  const h = createHash("sha256");
-  for (const rel of listFilesRel(dir).filter((r) => !isExcluded(r, ex)).sort()) {
-    h.update(rel); h.update("\0");
-    try { h.update(readFileSync(join(dir, rel))); } catch { /* ignore */ }
-  }
-  return h.digest("hex");
-}
-function mirror(src: string, dst: string, ex: string[], rootOnly = false): void {
-  mkdirSync(dst, { recursive: true });
-  if (RSYNC) {
-    const a = ["-a", "--checksum", "--delete"]; for (const e of ex) a.push(`--exclude=${rootOnly ? "/" : ""}${e}`); a.push(`${src}/`, `${dst}/`);
-    if (spawnSync("rsync", a, { windowsHide: true, stdio: ["ignore", "ignore", "inherit"] }).status === 0) return;
-  }
-  const srcFiles = new Set(listFilesRel(src));
-  for (const rel of listFilesRel(dst)) { if (srcFiles.has(rel) || isExcluded(rel, ex)) continue; try { rmSync(join(dst, rel), { force: true }); } catch { /* ignore */ } }
-  cpSync(src, dst, { recursive: true, force: true, filter: (s) => { const rel = relative(src, s).split(sep).join("/"); return rel === "" || !isExcluded(rel, ex); } });
-}
-
 import { chiefsDir, CHIEF_FILE, validateChief } from "../lib/chief.ts";
 import { contractBreaks, reportBreaks, type BreakingChange } from "../lib/contract-breaks.ts";
 import { InstallManifest } from "../lib/install-manifest.ts";
+import { changesOf, keptComponents, packNotes, type PackChanges } from "../lib/pack-changes.ts";
 import { claimKey, readPackClaims } from "../lib/pack-claims.ts";
-import { RUN_STATE_EXCLUDES } from "../lib/run-state.ts";
-import { isLinked, listFilesRel } from "../lib/walk-files.ts";
+import { blueprintsDir, businessesDir, dnaDir, hashDir, isExcluded, mirror, packBackups, packsDir, ROOT_ONLY_EXCLUDES, RUNSTATE_EXCLUDES, squadsDir } from "../lib/pack-overlay.ts";
+import { isLinked } from "../lib/walk-files.ts";
 import { randomUUID } from "node:crypto";
 
-interface Manifest { slug?: string; version?: string | null; updated_at?: string; squads?: Record<string, string>; businesses?: Record<string, string>; "mind-clones"?: Record<string, string>; blueprints?: Record<string, string>; "chiefs-of-staff"?: Record<string, string>; }
+interface Manifest { slug?: string; version?: string | null; updated_at?: string; squads?: Record<string, string>; businesses?: Record<string, string>; "mind-clones"?: Record<string, string>; blueprints?: Record<string, string>; "chiefs-of-staff"?: Record<string, string>; last_update?: PackChanges; }
 
 /**
  * Record the install in ~/.nirvana-installed.jsonl, which is what `nrv installed`
@@ -213,14 +168,15 @@ const availableIn = (dir: string, marker: string): string[] =>
 // is also in this pack is shared by design, never the buyer's creation, and
 // the copy another pack installed is never the buyer's edit.
 const otherClaims = readPackClaims(packsDir(), SLUG);
+const theirs = keptComponents();
 
-interface SyncRes { added: string[]; updated: string[]; unchanged: string[]; removed: string[]; overwritten: string[]; kept: string[]; backedUp: string[]; shared: string[]; hashes: Record<string, string>; breaking: BreakingChange[]; }
+interface SyncRes { added: string[]; updated: string[]; unchanged: string[]; removed: string[]; overwritten: string[]; kept: string[]; newerKept: string[]; backedUp: string[]; shared: string[]; hashes: Record<string, string>; breaking: BreakingChange[]; }
 
 // Where a component goes before the overlay writes over it. One directory per
 // overlay run, created on first use so a run that backs nothing up leaves
 // nothing behind. Restoring is a copy back.
 const BACKUP_STAMP = new Date().toISOString().replace(/[:.]/g, "-");
-function backupRoot(): string { return join(nirvanaHome(), ".nirvana", "backups", "packs", SLUG, BACKUP_STAMP); }
+function backupRoot(): string { return join(packBackups(SLUG), BACKUP_STAMP); }
 
 // Links are skipped in the backup, and named when they are. cpSync recreates a
 // link rather than following it, and on Windows creating one needs a privilege
@@ -251,21 +207,23 @@ function backupComponent(kind: string, slug: string, dst: string, ex: string[]):
 function syncKind(kind: string, srcRoot: string, dstRoot: string, available: string[], old: Record<string, string>, precomputed?: Record<string, string>): SyncRes {
   const ex = RUNSTATE_EXCLUDES[kind] ?? [];
   const rootOnly = ROOT_ONLY_EXCLUDES.has(kind);
-  const keep = KEEP.has(kind);
-  const res: SyncRes = { added: [], updated: [], unchanged: [], removed: [], overwritten: [], kept: [], backedUp: [], shared: [], hashes: {}, breaking: [] };
+  const keepAll = KEEP.has(kind);
+  const res: SyncRes = { added: [], updated: [], unchanged: [], removed: [], overwritten: [], kept: [], newerKept: [], backedUp: [], shared: [], hashes: {}, breaking: [] };
   if (available.length) mkdirSync(dstRoot, { recursive: true });
   for (const slug of available) {
     const src = join(srcRoot, slug), dst = join(dstRoot, slug);
     const h = precomputed?.[slug] ?? hashDir(src, ex); res.hashes[slug] = h;
     const claim = otherClaims.get(claimKey(kind, slug));
     if (claim) res.shared.push(slug);
+    // What the user took back from an earlier update stays theirs (pack-changes.ts).
+    const keep = keepAll || theirs.has(claimKey(kind, slug));
     if (!existsSync(dst)) { res.added.push(slug); if (!DRY) mirror(src, dst, ex, rootOnly); continue; }
     // --keep-<kind>: what is on disk stays, whatever the pack carries. The
     // manifest keeps saying what the pack last INSTALLED here (the previous
     // hash), so the next overlay without the flag treats it as an update again
     // rather than as already current. A component the pack never owned stays
     // outside the manifest.
-    if (keep) { res.kept.push(slug); if (slug in old) res.hashes[slug] = old[slug]; else delete res.hashes[slug]; continue; }
+    if (keep) { res.kept.push(slug); if (h !== old[slug]) res.newerKept.push(slug); if (slug in old) res.hashes[slug] = old[slug]; else delete res.hashes[slug]; continue; }
     // Collision: it exists on disk but the pack never owned it (outside the
     // manifest) — a user creation with the same slug. The pack wins (it is the
     // source of truth), and the user's version is backed up first. When another
@@ -292,7 +250,7 @@ function syncKind(kind: string, srcRoot: string, dstRoot: string, available: str
     if (available.includes(slug)) continue;
     const dst = join(dstRoot, slug);
     if (!existsSync(dst)) continue;
-    if (keep) { res.kept.push(slug); res.hashes[slug] = old[slug]; continue; }
+    if (keepAll || theirs.has(claimKey(kind, slug))) { res.kept.push(slug); res.hashes[slug] = old[slug]; continue; }
     // This pack dropped it, another installed pack still delivers it.
     if (otherClaims.has(claimKey(kind, slug))) continue;
     res.removed.push(slug); if (!DRY) rmSync(dst, { recursive: true, force: true });
@@ -494,7 +452,7 @@ if (backedUp.length > 0) {
   console.log();
   console.log(`  ${DRY ? "WOULD BACK UP" : "BACKED UP"}: ${backedUp.length} component(s) changed on this machine since the pack installed them${DRY ? "" : ` → ${backupRoot()}`}`);
   for (const c of backedUp) console.log(`    ~ ${c}`);
-  console.log(`    Restore one by copying it back over the installed directory; keep it out of future updates with --keep-<kind>.`);
+  console.log(`    Take one back, and keep it from the next updates: nrv update ${SLUG} --restore ${backedUp[0]}`);
 }
 
 // Named because the backup is not byte-complete for these paths. Nothing is
@@ -509,7 +467,17 @@ if (linksSkippedInBackup.length > 0) {
 
 if (!DRY) {
   mkdirSync(packsDir(), { recursive: true });
-  const out: Manifest = { slug: SLUG, version: VERSION, updated_at: new Date().toISOString(), squads: sq.hashes, businesses: bz.hashes, "mind-clones": cl.hashes, ...(hasBlueprints ? { blueprints: bp.hashes } : {}), ...(hasChiefs ? { "chiefs-of-staff": ch.hashes } : {}) };
+  // What this update changed, for `nrv update <pack> --changes` and the app. A first install has nothing to compare.
+  const all = (list: (r: SyncRes) => string[]) => Object.entries(runs).flatMap(([kind, r]) => list(r).map((s) => claimKey(kind, s))).sort();
+  const changed = man.updated_at
+    ? changesOf({
+        from: man.version ?? null, to: VERSION,
+        added: all((r) => r.added), updated: all((r) => r.updated), removed: all((r) => r.removed), kept: all((r) => r.newerKept),
+        replaced: all((r) => r.backedUp).map((component) => ({ component, copy: join(backupRoot(), ...component.split("/")) })),
+      }, packNotes(CONTENT, SLUG, man.updated_at))
+    : null;
+  const last = changed ?? man.last_update;
+  const out: Manifest = { slug: SLUG, version: VERSION, updated_at: new Date().toISOString(), squads: sq.hashes, businesses: bz.hashes, "mind-clones": cl.hashes, ...(hasBlueprints ? { blueprints: bp.hashes } : {}), ...(hasChiefs ? { "chiefs-of-staff": ch.hashes } : {}), ...(last ? { last_update: last } : {}) };
   writeFileSync(manifestPath, JSON.stringify(out, null, 2) + "\n");
   recordInstall(out);
   // Reindex: without this the content stays on disk and the orchestrator cannot

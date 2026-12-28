@@ -73,6 +73,8 @@ function gate(argv: string[], env: Record<string, string> = {}): { status: numbe
       ...process.env,
       PATH: `${BIN}${path.delimiter}${process.env.PATH}`,
       NIRVANA_HOST_RUNTIME: "claude-code",
+      // This tree's own checks, not those of the engine installed on the machine.
+      NIRVANA_SKILLS_DIR: path.resolve(import.meta.dir, "..", ".."),
       // An empty home: the runtime settings of the machine running the tests stay out.
       NIRVANA_HOME: R,
       NIRVANA_AGENT_RUNTIME: "", NIRVANA_RUNTIME: "", NIRVANA_DEFAULT_RUNTIME: "",
@@ -207,10 +209,12 @@ describe("the quality gate hands the judge a media file by path", () => {
     }
   }, spawnBudgetMs(4));
 
-  test("a video with no judge: no text rubric calls its bytes a stub", () => {
+  test("a video with no judge: no text rubric calls its bytes a stub, and one that does not open is said to be broken", () => {
     const r = gate([file("teaser.mp4"), "--auto", "--offline"]);
-    expect(r.status).toBe(2);
-    expect(r.stderr).toContain("No rubrics applicable");
+    expect(r.status).toBe(1);
+    const v = JSON.parse(r.stdout);
+    expect(v.rubrics_evaluated).toEqual(["media-valid"]);
+    expect(v.results[0].reasoning).toMatch(/does not open as a video|is not a video/);
   }, spawnBudgetMs(1));
 
   test("--batch: one session, every media file by reference", () => {

@@ -176,7 +176,7 @@ nrv multi-target status .nirvana/plans/<work>.json          # each part: waiting
 check the work, when they said so (`visual`: only look at it; `full`: read and
 look). `--review` or `--no-review`. `--html` or `--pdf`:
 only when the user asked for a report; none is built by default. Never ask a worker for screenshots as
-proof: whoever makes a page looks at it once on its own (`nrv look`), and the judge looks at the end.
+proof: whoever makes a page, a video or a sound looks at it once on its own (`nrv look`), and the judge looks at the end.
 
 **Then say it went out, and end the turn.** Tell the user who is working, the
 project id and the full path of the folder. What a background dispatch prints is

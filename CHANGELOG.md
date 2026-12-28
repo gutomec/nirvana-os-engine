@@ -6,6 +6,27 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.75 — 2026-12-28
+
+A video and a sound are watched and listened to before they are delivered, and an update gives back what it replaced of yours.
+
+### Added
+
+- `nrv look` takes a video or a sound: its scenes in order, on pictures that say from when to when, and what a program measures on it (loudness, peak, clipping, silences, black or still stretches, a sound that ends before the picture, the words said). It needs `ffmpeg`; the words need a transcriber already on the computer.
+- The final check watches the scenes of a video and reads the measures of a sound, and a film or a sound that does not open, is empty or is silent throughout is a serious finding.
+- `nrv update <pack> --changes` says what the last update of a pack changed here; `--restore <kind>/<component>` puts back what you had edited and keeps it from the next updates, and `--take <kind>/<component>` brings the pack's copy again.
+- `nrv models` shows the list price of each model, per million tokens read and written, when it is public, and says which runtimes hear audio.
+
+### Changed
+
+- AI that runs on this computer is the user's choice: no worker downloads an AI model or installs a program that runs one here unless the request asks for it. `nrv activate` asks before any model, whatever its size, and before a program of that kind. Every other install stays as it was.
+- A step a squad leaves out is said on the delivery with its reason; one left out in silence is named there by the engine.
+- The answer of a Claude Code worker that spoke in several turns is kept whole. Only the last turn used to arrive.
+
+### Fixed
+
+- `NIRVANA_NOTIFY_ON_FINISH=0` also holds for work started with `--detach`.
+
 ## 0.19.74 — 2026-12-28
 
 Every model of every runtime here in one instant answer, and a page is seen by whoever made it before it is delivered.

@@ -27,9 +27,9 @@ function directiveUnder(env: Record<string, string>): string {
 }
 
 describe("visual self-checks", () => {
-  test("off by default: one look at a page they made, and no other, a squad's verify step included", () => {
+  test("off by default: one look at a page, a video or a sound they made, and no other, a squad's verify step included", () => {
     const directive = directiveUnder({});
-    expect(directive).toContain("LOOK ONCE AT A PAGE YOU MADE: `nrv look <page.html>`");
+    expect(directive).toContain("LOOK ONCE AT A PAGE, A VIDEO OR A SOUND YOU MADE: `nrv look <file>`");
     expect(directive).toContain("NO OTHER VISUAL SELF-CHECKS");
     expect(directive).toContain("whatever a squad step or the brief says");
     expect(directive).toContain("clicking through a GUI app");
@@ -56,7 +56,7 @@ describe("nrv look", () => {
     for (const wrong of [text, path.join(EMPTY_HOME, "gone.html"), "https://example.com/", "http://localhost.example.com/"]) {
       const run = look([wrong]);
       expect(await run.exited).toBe(4);
-      expect(await new Response(run.stderr).text()).toContain("not an HTML file here nor a page of this computer");
+      expect(await new Response(run.stderr).text()).toContain("not an HTML file, a video or a sound here, nor a page of this computer");
     }
   });
 

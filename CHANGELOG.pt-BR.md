@@ -6,6 +6,27 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.75 — 2026-12-28
+
+Um vídeo e um som são vistos e ouvidos antes da entrega, e uma atualização devolve o que substituiu do que era seu.
+
+### Adicionado
+
+- O `nrv look` aceita um vídeo ou um som: as cenas em ordem, em imagens que dizem de quando a quando, e o que um programa mede (volume, pico, distorção, silêncios, trechos pretos ou parados, um som que acaba antes da imagem, as palavras ditas). Precisa do `ffmpeg`; as palavras precisam de um transcritor que já esteja no computador.
+- A verificação final vê as cenas de um vídeo e lê as medidas de um som. Um filme ou um som que não abre, está vazio ou fica em silêncio do começo ao fim é um achado grave.
+- `nrv update <pack> --changes` diz o que a última atualização de um pack mudou aqui; `--restore <tipo>/<componente>` traz de volta o que você tinha editado e o protege das próximas atualizações, e `--take <tipo>/<componente>` traz de novo a cópia do pack.
+- O `nrv models` mostra o preço de tabela de cada modelo, por milhão de tokens lidos e escritos, quando ele é público, e diz quais runtimes ouvem áudio.
+
+### Alterado
+
+- IA que roda neste computador é escolha do usuário: nenhum executor baixa um modelo de IA nem instala um programa que rode um aqui, a menos que o pedido peça. O `nrv activate` pergunta antes de qualquer modelo, seja qual for o tamanho, e antes de um programa desse tipo. Qualquer outra instalação continua como era.
+- Uma etapa que um squad deixa de fora aparece na entrega com o motivo; a que fica de fora em silêncio é nomeada ali pelo engine.
+- A resposta de um executor do Claude Code que falou em vários turnos é guardada inteira. Antes só o último turno chegava.
+
+### Corrigido
+
+- `NIRVANA_NOTIFY_ON_FINISH=0` também vale para o trabalho iniciado com `--detach`.
+
 ## 0.19.74 — 2026-12-28
 
 Todos os modelos de todos os runtimes daqui em uma resposta imediata, e uma página é vista por quem a fez antes de ser entregue.

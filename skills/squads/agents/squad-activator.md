@@ -119,7 +119,7 @@ Parse the JSON output. Translate it into a human-readable scope summary in the u
 
 Use **`AskUserQuestion`** for each high-stakes choice:
 
-1. If models > 1 GB exist: ask which to install (all / minimal / skip).
+1. If AI models are declared, whatever their size, or a program that runs them here (whisper.cpp, Ollama): ask which to install (all / minimal / skip). AI that runs on this computer is always the user's choice.
 2. If services aren't installed: confirm cloning to the default install_dir or ask for a custom path.
 3. If sudo is needed (Linux system installs): warn explicitly that `sudo` will be invoked.
 

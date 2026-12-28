@@ -8,12 +8,14 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { ownToolsInWords } from "./runtime-abilities.ts";
+import { ownToolsInWords, playsInWords } from "./runtime-abilities.ts";
 
 export interface CatalogBoard { id: string; name: string; published: string | null; total: number }
 export interface CatalogEntry {
   runtime: string; id: string; label: string; kind: "chat" | "image"; default?: boolean;
   reads?: string[]; writes?: string[]; context?: number | null;
+  /** What its maker charges for a million tokens, in dollars. A person on a subscription does not pay it. */
+  price?: { input: number; output: number } | null;
   /** Place on each board, by the board's id. */
   places: Record<string, number>;
 }
@@ -55,6 +57,7 @@ function abilitiesOf(m: CatalogEntry): string {
     m.reads?.length ? `reads ${m.reads.join(", ")}` : "",
     m.writes?.length ? `writes ${m.writes.join(", ")}` : "",
     m.context ? `holds ${m.context.toLocaleString("en-US")} tokens` : "",
+    m.price ? `list price $${m.price.input} in and $${m.price.output} out` : "",
   ].filter(Boolean).join(", ");
 }
 
@@ -81,8 +84,9 @@ export function renderRuntimeModels(c: ModelCatalogFile, runtime: string, all = 
   return [
     `Models of ${runtime}, the best placed for work first (${sourceOf(c)}):`,
     ...shown.map((m) => lineOf(m, c.boards)),
+    ...(shown.some((m) => m.price) ? ["List prices are the maker's, per million tokens: on a subscription they tell only how fast a model uses up its limit."] : []),
     ...(models.length > shown.length ? [`- and ${models.length - shown.length} more, placed below these or in no ranking: nrv models ${runtime} --all`] : []),
-    `It makes text and code${ownToolsInWords(runtime) ? `, and with tools of its own: ${ownToolsInWords(runtime)}` : "; it has no image, video or speech tool of its own"}.`,
+    `It makes text and code${ownToolsInWords(runtime) ? `, and with tools of its own: ${ownToolsInWords(runtime)}` : "; it has no image, video or speech tool of its own"}.${playsInWords(runtime)}`,
     ...drawn.map((m) => `Its image tool uses ${m.label}${placesOf(m, c.boards) ? ` (${placesOf(m, c.boards)})` : ""}.`),
   ].join("\n");
 }

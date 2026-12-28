@@ -126,6 +126,9 @@ describe("finishNoticeEnabled", () => {
   test("off under a test run, whose spawned dispatches may carry no NIRVANA_ variable", () => {
     expect(finishNoticeEnabled({ ...layers, NODE_ENV: "test" })).toBe(false);
   });
+  test("off with NIRVANA_NO_DESKTOP_NOTIFY, as every other notice", () => {
+    expect(finishNoticeEnabled({ ...layers, NIRVANA_NO_DESKTOP_NOTIFY: "1" })).toBe(false);
+  });
   test("the other notices stay off under a test run too, with no variable of their own", () => {
     expect(suppressed({ NODE_ENV: "test" })).toBe(true);
     expect(suppressed({ NIRVANA_NO_DESKTOP_NOTIFY: "1" })).toBe(true);

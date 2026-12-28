@@ -30,7 +30,7 @@ function emitSummary(rc: number) {
   switch (rc) {
     case 0: console.error("[activate-squad] ✓ ok — squad ready (or already active)."); break;
     case 1: console.error("[activate-squad] ✗ failures present — see 'failures' array in JSON above; re-run with --verbose for live install logs."); break;
-    case 2: console.error("[activate-squad] ⚠ confirmations required — heavy downloads or sudo flagged; re-run with --confirm-heavy to accept."); break;
+    case 2: console.error("[activate-squad] ⚠ confirmations required — an AI model or program, or sudo, flagged; re-run with --confirm-heavy to accept."); break;
     case 4: console.error("[activate-squad] ✗ invalid args or squad not found."); break;
     default: console.error(`[activate-squad] ? unexpected exit code: ${rc}`); break;
   }

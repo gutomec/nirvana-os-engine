@@ -31,6 +31,7 @@ import * as path from "node:path";
 import * as os from "node:os";
 import { quotaStop } from "../lib/quota-detector.ts";
 import { isMediaOrBinary, mediaRef, type MediaRef } from "../../_shared/lib/media-ref.ts";
+import { FILM_EXTS, isFilm, isSound, lookAtMedia, SOUND_EXTS } from "../lib/media-look.ts";
 import { shootPages } from "../lib/page-shots.ts";
 import { withoutEmbedded } from "../../_shared/lib/light-text.ts";
 
@@ -94,17 +95,18 @@ function verdictEvent(status: GateVerdict["status"]): string {
 
 /** The extensions the gate KNOWS how to judge — exactly the enumerated cases
  * of rubricsForExt below. The delivery pipeline uses this surface to decide
- * which produced files are gateable; anything else (e.g. .zip, .mp4) is
+ * which produced files are gateable; anything else (e.g. .zip) is
  * outside the gate and counts toward the INDETERMINATE outcome when it is
  * all a run produced. Exported for lib/delivery-pipeline.ts. */
 export const GATEABLE_EXTS: ReadonlySet<string> = new Set([
   ".md", ".txt", ".fountain", ".json", ".yaml", ".yml",
   ".png", ".jpg", ".jpeg", ".webp",
   ".html", ".css", ".ts", ".js", ".py",
-  ".pdf",
+  ".pdf", ...FILM_EXTS, ...SOUND_EXTS,
 ]);
 
 export function rubricsForExt(ext: string): string[] {
+  if (FILM_EXTS.has(ext.toLowerCase()) || SOUND_EXTS.has(ext.toLowerCase())) return ["media-valid"];
   switch (ext.toLowerCase()) {
     // secret-leak rides every text artifact: a deliverable never carries the
     // value of a credential this machine holds (withheld), and credential-shaped
@@ -148,7 +150,7 @@ export function rubricsForExt(ext: string): string[] {
  *  kinds as serious (delivery-pipeline.ts SERIOUS_RUBRICS); a layout finding
  *  goes back for correction and is not. */
 export const ALWAYS_RUBRICS: ReadonlySet<string> = new Set([
-  "secret-leak", "json-valid", "html-valid", "html-layout", "pdf-valid", "pdf-layout", "yaml-valid", "brief-fidelity",
+  "secret-leak", "json-valid", "html-valid", "html-layout", "pdf-valid", "pdf-layout", "media-valid", "yaml-valid", "brief-fidelity",
 ]);
 
 /** The heuristic rubrics of `ext` that run beside the judge. */
@@ -164,6 +166,8 @@ const TEXT_RUBRICS = ["prose_longform", "prose_shortform", "data_research", "jur
  *  have its .md report judged by the design rubric, because that was the first
  *  rubric its produces list matched. */
 export function judgeRubricFamily(ext: string): { allowed: ReadonlySet<string>; fallback: string } {
+  if (FILM_EXTS.has(ext.toLowerCase())) return { allowed: new Set(["video"]), fallback: "video" };
+  if (SOUND_EXTS.has(ext.toLowerCase())) return { allowed: new Set(["audio"]), fallback: "audio" };
   switch (ext.toLowerCase()) {
     case ".ts": case ".js": case ".py": case ".css":
       return { allowed: new Set(["code"]), fallback: "code" };
@@ -296,19 +300,25 @@ const onlyLooked = (ctx: JudgeContext, rubrics: Rubric[], seen?: MediaRef[]): Ru
 
 interface Visited { seen: Map<string, MediaRef[]>; measured: Map<string, string[]> }
 
-/** What a browser tells of the HTML pages among `files`: the measurements, and
- *  the pictures for a judgment that looks. A page with none (no browser here)
- *  is judged by its text, and said so. */
+/** What a program tells of the pages, videos and sounds among `files`: the
+ *  measurements, and the pictures: of a page, for a judgment that looks; of the
+ *  scenes of a video, always, since it has no text. A page with none (no browser
+ *  here) is judged by its text, and said so. */
 async function visitPages(ctx: JudgeContext, files: string[]): Promise<Visited> {
   const seen = new Map<string, MediaRef[]>();
   const pages = files.filter(f => path.extname(f).toLowerCase() === ".html");
-  if (!pages.length) return { seen, measured: new Map() };
+  const played = files.filter(f => isFilm(f) || isSound(f));
+  if (!pages.length && !played.length) return { seen, measured: new Map() };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-shots-"));
   process.on("exit", () => fs.rmSync(dir, { recursive: true, force: true }));
-  const { shots, measured, missing } = await shootPages(pages, dir, { pictures: !!ctx.look });
+  const [{ shots, measured, missing }, media] = await Promise.all([
+    pages.length ? shootPages(pages, dir, { pictures: !!ctx.look }) : { shots: new Map<string, string[]>(), measured: undefined, missing: undefined },
+    played.length ? lookAtMedia(played, dir) : { shots: new Map<string, string[]>(), measured: undefined, missing: undefined },
+  ]);
   if (missing && ctx.look) console.error(`[gate] pages judged without pictures: ${missing}.`);
-  for (const [file, taken] of shots) seen.set(file, taken.flatMap(t => mediaRef(t) ?? []));
-  return { seen, measured: measured ?? new Map() };
+  if (media.missing) console.error(`[gate] videos and sounds judged with nothing measured: ${media.missing}.`);
+  for (const [file, taken] of [...shots, ...media.shots]) seen.set(file, taken.flatMap(t => mediaRef(t) ?? []));
+  return { seen, measured: new Map([...(measured ?? []), ...(media.measured ?? [])]) };
 }
 
 /** The gate verdict of a judged file, from its judge verdicts (one per judge

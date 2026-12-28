@@ -19,7 +19,8 @@ import { embeddedPictures, withoutEmbedded } from "../../_shared/lib/light-text.
 import { isFont, isMediaOrBinary, mediaRef, type MediaRef } from "../../_shared/lib/media-ref.ts";
 import { briefNamedFiles, candidateArtifacts, fileHash, REPORT_EXTS, VISUAL_EXTS } from "./delivery-pipeline.ts";
 import type { JudgeScope } from "./harness-config.ts";
-import { callJudge, CANNOT_INSPECT, extractJsonFromText, groupsOf, hostDriver, judgeCallOpts, measuredLines, mediaRefLines, PIECE_LINE, resolveJudgePreferredRuntime, SCOPE_LINES, SESSION_PICTURES, sessionText, SEVERITY_LINES, seenLines, textPieces, TOO_MUCH, type JudgeOpts } from "./judge.ts";
+import { callJudge, CANNOT_INSPECT, extractJsonFromText, groupsOf, hostDriver, judgeCallOpts, measuredLines, mediaRefLines, PIECE_LINE, playLines, resolveJudgePreferredRuntime, SCOPE_LINES, SESSION_PICTURES, sessionText, SEVERITY_LINES, seenLines, textPieces, TOO_MUCH, type JudgeOpts } from "./judge.ts";
+import { isFilm, isSound, lookAtMedia } from "./media-look.ts";
 import { shootPages, type PageShots } from "./page-shots.ts";
 import { quotaStop } from "./quota-detector.ts";
 import type { WorkPart } from "./work-record.ts";
@@ -134,7 +135,7 @@ export type WorkVerdict =
 
 interface Opened {
   file: WorkFile; inline: string | null; media: MediaRef | null; seen: MediaRef[];
-  /** What a program measured on a page. */
+  /** What a program measured on a page, a video or a sound. */
   measured: readonly string[];
   /** The text is without the pictures and fonts embedded in it. */
   light: boolean;
@@ -170,8 +171,9 @@ function message(j: WorkJudgment, letters: ReadonlyMap<string, string>, mine: re
       `### ${o.file.id}: ${o.file.label} (part ${letters.get(o.file.part.id)})`,
       ...(o.piece ? [`This is piece ${o.piece.n} of ${o.piece.of} of its text. ${PIECE_LINE}`] : []),
       ...(o.about ? [o.about] : []),
-      ...(o.seen.length ? seenLines(o.seen) : []),
-      ...measuredLines(o.measured),
+      ...(o.seen.length ? seenLines(o.seen, o.media) : []),
+      ...measuredLines(o.measured, o.media),
+      ...playLines(o.media, !!(o.seen.length || o.measured.length)),
       ...(o.light ? [LIGHT_NOTE] : []),
       ...(o.media ? mediaRefLines(o.media) : []),
       ...(o.inline !== null ? [`<<<${o.file.id}`, o.inline, `${o.file.id}>>>`] : []),
@@ -242,16 +244,19 @@ function parse(text: string, j: WorkJudgment, letters: ReadonlyMap<string, strin
 }
 
 /** Judges the work once. `opts` are the judge's own test seams. */
-export async function judgeWork(j: WorkJudgment, opts: JudgeOpts & { __shoot?: typeof shootPages; nextId: () => string }): Promise<WorkVerdict> {
+export async function judgeWork(j: WorkJudgment, opts: JudgeOpts & { __shoot?: typeof shootPages; __play?: typeof lookAtMedia; nextId: () => string }): Promise<WorkVerdict> {
   const driver = (opts.__testDriver as typeof import("../../_shared/lib/host-agent-driver.ts") | undefined) ?? await hostDriver();
   if (!driver) return { ok: false, error: "no agent program is installed to judge with", quota: null };
   const letters = new Map(j.parts.map((p, i) => [p.id, i < 26 ? String.fromCharCode(65 + i) : `P${i + 1}`]));
   const looks = j.scope === "visual" || j.scope === "all";
   const pages = j.now.filter((f) => path.extname(f.file).toLowerCase() === ".html");
   const pictured: PageShots = pages.length ? await (opts.__shoot ?? shootPages)(pages.map((f) => f.file), j.shotsDir, { pictures: looks }) : { shots: new Map() };
+  const played = j.now.filter((f) => isFilm(f.file) || isSound(f.file));
+  const media: PageShots = played.length ? await (opts.__play ?? lookAtMedia)(played.map((f) => f.file), j.shotsDir) : { shots: new Map() };
   const looked = new Map<MediaRef, string>();
   const opened: Opened[] = j.now.map((file) => {
-    if (isMediaOrBinary(file.file)) return { file, seen: [], measured: [], light: false, inline: null, media: mediaRef(file.file) };
+    if (isMediaOrBinary(file.file)) return { file, light: false, inline: null, media: mediaRef(file.file),
+      seen: (media.shots.get(file.file) ?? []).flatMap((sheet) => mediaRef(sheet) ?? []), measured: media.measured?.get(file.file) ?? [] };
     const all = (pictured.shots.get(file.file) ?? []).flatMap((shot) => mediaRef(shot) ?? []);
     for (const shot of all) looked.set(shot, fileHash(shot.path));
     const seen = all.filter((shot) => !j.looked?.has(looked.get(shot)!));

@@ -9,6 +9,7 @@ import { spawn } from "node:child_process";
 import { DEPTH_ENV } from "../../_shared/lib/dispatch-depth.ts";
 import { resolveSetting } from "../../_shared/lib/settings.ts";
 import { macNoticeCommand } from "./mac-notice.ts";
+import { suppressed } from "./os-notify.ts";
 
 export interface NoticeCommand { cmd: string; args: string[]; env?: Record<string, string> }
 
@@ -50,7 +51,7 @@ export function finishNoticeCommand(platform: NodeJS.Platform, title: string, bo
  *  `notify.on_finish` is false. `bun test` sets NODE_ENV=test, and that reaches
  *  the dispatches a test spawns even when the test strips every NIRVANA_ variable. */
 export function finishNoticeEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  if ((env[DEPTH_ENV] ?? "").trim() || env.NODE_ENV === "test") return false;
+  if ((env[DEPTH_ENV] ?? "").trim() || suppressed(env)) return false;
   try { return resolveSetting("notify.on_finish", { env }).value; } catch { return false; }
 }
 
