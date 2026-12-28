@@ -56,15 +56,17 @@ import * as os from "node:os";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { randomUUID } from "node:crypto";
-import { EFFORT_LEVELS, hostModel, isEffortLevel, resolvePinnedEffort, resolveSystemModel, type EffortLevel } from "./system-model.ts";
+import { effortAbove, EFFORT_LEVELS, hostModel, isEffortLevel, resolvePinnedEffort, resolveSystemModel, runEffort, type EffortLevel } from "./system-model.ts";
 import { callerEffort } from "./caller-effort.ts";
 import { resolveSetting } from "./settings.ts";
 import { childEnv } from "./orca.ts";
 import { childEnvFor, doNotTrack, type ChildEnvMode } from "./child-env.ts";
 import { gatewayArgs, gatewayEnv, gatewayRoute } from "./gateway.ts";
 import { callsAreCounted, childDepth, currentDepth, currentRole, DEFAULT_MAX_DEPTH, DEPTH_ENV, mayDispatch, refusalMessage, underBusiness, UNDER_BUSINESS_ENV, roleMayDispatch, roleRefusalMessage, ROLE_ENV, type DispatchRole } from "./dispatch-depth.ts";
+import { ownToolsDirective } from "./runtime-abilities.ts";
 import { runOrcaWorker } from "./orca-worker.ts";
 import { confineToWorkspace, FENCE_FILE_PREFIX, RUN_WORKSPACE_ENV } from "./run-workspace.ts";
+import { autonomousAt, chromeGateHooks, claudeHasChrome, settingsWithHooks } from "./claude-chrome.ts";
 import { endSeat } from "./run-seat.ts";
 import { claudeRunCost } from "./claude-session-cost.ts";
 import { estimateCostUsd } from "../../harness/lib/cost-estimator.ts";
@@ -178,7 +180,18 @@ export function headlessClaudeEnv<T extends Record<string, string | undefined>>(
   // auto-compaction measures against.
   const window = contextWindowSetting();
   if (window > 0) (env as Record<string, string | undefined>).CLAUDE_CODE_AUTO_COMPACT_WINDOW = String(window);
+  // As many subagents at once as this computer's memory holds; the caller's own number (the desktop sets one) stays.
+  if (env.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS === undefined) (env as Record<string, string | undefined>).CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS = String(subagentsAtOnce());
   return env;
+}
+
+/** How many subagents one `claude` may have at work at once here: those that
+ *  fit in 60% of the memory at 0.8 GB each with what they run, 3 at least and
+ *  64 at most. Left to itself Claude Code opens up to 64 on any computer with
+ *  more than 4 GB (2.1.349 and later). Past the limit it tells the agent, which
+ *  opens the next as one ends, so nothing is left undone. */
+export function subagentsAtOnce(memory: number = os.totalmem()): number {
+  return Math.min(64, Math.max(3, Math.floor(((memory / 1024 ** 3) * 0.6) / 0.8 + 1e-6)));
 }
 
 /** `execution.context_window` in tokens; 0 when unset, invalid or unreadable. */
@@ -304,15 +317,6 @@ export function reapOrphanedPromptFiles(opts: { dir?: string; maxAgeMs?: number 
   return removed;
 }
 
-/** The "where does this CLI live" probe, per platform. Windows `where` takes its options with a
- * slash (`WHERE [/R dir] [/Q] ... pattern...`), so the `-v` this used to pass was read as a SECOND
- * PATTERN, not a flag: the probe asked for a file named `-v` as well and answered about both. On
- * POSIX the probe stays the `command -v` builtin, which is shell-only and therefore normally fails
- * here — the manual PATH scan below is its real path. */
-export function whichProbe(cli: string, platform: NodeJS.Platform = process.platform): { command: string; args: string[] } {
-  return platform === "win32" ? { command: "where", args: [cli] } : { command: "command", args: ["-v", cli] };
-}
-
 /** The first real path in a probe's stdout. `where` ends every line with CRLF and prints ONE LINE
  * PER MATCH, so splitting on "\n" alone left a trailing "\r" on the chosen line whenever there was
  * more than one match. `/\.(cmd|bat)$/i` then failed on a path that plainly ends in `.cmd`, and
@@ -338,19 +342,34 @@ export function firstExecutablePath(stdout: string, platform: NodeJS.Platform = 
 }
 
 export function whichSync(cli: string): string | null {
-  const probe = whichProbe(cli);
-  const r = spawnSync(probe.command, probe.args, { windowsHide: true, encoding: "utf8", env: process.env });
-  // bash builtin `command` is shell-only; fallback to PATH scan
+  // Outside Windows a program is a file of the PATH that can be run: looked for here, with no process started for
+  // it: a command asks about every runtime it knows, and each answer used to cost a process.
+  if (process.platform !== "win32") {
+    const places = cli.includes("/") ? [cli] : (process.env.PATH || "").split(path.delimiter).map((dir) => path.join(dir || ".", cli));
+    for (const full of places) {
+      try {
+        if (!fs.statSync(full).isFile()) continue;
+        fs.accessSync(full, fs.constants.X_OK);
+        return full;
+      } catch { /* the next one */ }
+    }
+    return null;
+  }
+  // `where` takes its options with a slash (`WHERE [/R dir] [/Q] ... pattern...`): the name goes alone, or a `-v`
+  // would be read as a second pattern to look for.
+  // `env` is passed EXPLICITLY: under Bun a spawn without it uses the environment captured at process start, not
+  // the current `process.env`, and the probe would answer about another PATH than the one the invocation runs with.
+  const r = spawnSync("where", [cli], { windowsHide: true, encoding: "utf8", env: process.env });
   if (r.status === 0) {
     const found = firstExecutablePath(r.stdout);
     if (found) return found;
   }
-  // Manual PATH scan. The Windows extension list is not decoration: an agent CLI
+  // Manual PATH scan. The extension list is not decoration: an agent CLI
   // installed by npm is `<name>.cmd`, never a bare file, so a scan that only
   // tried `.exe` reported "not installed" for a runtime sitting right there.
-  // The bare name comes LAST on Windows: next to `<name>.cmd` npm leaves a `<name>` shell script
+  // The bare name comes LAST: next to `<name>.cmd` npm leaves a `<name>` shell script
   // that the platform cannot start (see firstExecutablePath).
-  const exts = process.platform === "win32" ? [".cmd", ".bat", ".exe", ""] : ["", ".exe"];
+  const exts = [".cmd", ".bat", ".exe", ""];
   const PATH = (process.env.PATH || "").split(path.delimiter);
   for (const dir of PATH) {
     for (const ext of exts) {
@@ -1739,8 +1758,8 @@ export function settingsPassedTo(runtime: string): SettingsPassed {
 }
 
 /** The requested effort a runtime cannot take, announced once. */
-function warnEffortUnsupported(opts: { effort?: string }, runtime: string): void {
-  const raw = (opts.effort ?? "").trim().toLowerCase() || resolvePinnedEffort() || "";
+function warnEffortUnsupported(opts: { effort?: string; answerOnly?: boolean }, runtime: string): void {
+  const raw = (opts.effort ?? "").trim().toLowerCase() || (opts.answerOnly ? "" : runEffort()) || resolvePinnedEffort() || "";
   if (!raw || !isEffortLevel(raw) || takesEffort(runtime)) return;
   if (effortWarned.has(runtime)) return;
   effortWarned.add(runtime);
@@ -1768,8 +1787,24 @@ export function inheritedEffort(runtime: string): EffortLevel | null {
   try { return callerEffort(runtime, callerRuntime()); } catch { return null; }
 }
 
-function effortFor(opts: { effort?: string }, runtime: string): string | null {
-  const raw = (opts.effort ?? "").trim().toLowerCase() || resolvePinnedEffort() || "";
+/**
+ * The effort a correction runs at, or undefined to leave it as the run's. Work
+ * given a lowered effort that did not pass is corrected at the usual one, and
+ * what a correction already failed to fix goes one level up. Low pays where the
+ * result is checked, and only what failed is done again with more thought.
+ */
+export function correctionEffort(runtime: string, again: boolean): EffortLevel | undefined {
+  if (!takesEffort(runtime)) return undefined;
+  const given = runEffort();
+  const usual = resolvePinnedEffort() ?? inheritedEffort(runtime);
+  const lowered = given && (!usual || EFFORT_LEVELS.indexOf(given) < EFFORT_LEVELS.indexOf(usual));
+  const first = lowered ? usual ?? effortAbove(given) : given ?? usual;
+  if (!first) return undefined;
+  return again ? effortAbove(first) : lowered ? first : undefined;
+}
+
+function effortFor(opts: { effort?: string; answerOnly?: boolean }, runtime: string): string | null {
+  const raw = (opts.effort ?? "").trim().toLowerCase() || (opts.answerOnly ? "" : runEffort()) || resolvePinnedEffort() || "";
   if (!raw) return inheritedEffort(runtime);
   if (!isEffortLevel(raw)) {
     if (!effortWarned.has(`bad:${raw}`)) {
@@ -2037,6 +2072,7 @@ function runClaudeCode(opts: RunHeadlessOpts): RunHeadlessResult {
   // A run that is killed, times out or fails before printing its JSON still
   // left a session under that id, and `nrv revise` can continue it.
   const preassigned = opts.sessionId ? null : randomUUID();
+  if (preassigned) workerStarts(opts, preassigned);
   if (opts.sessionId) args.push("--resume", opts.sessionId);
   else args.push("--session-id", preassigned!);
   // Model and effort: the caller's explicit value, else the user's pin, else
@@ -2117,8 +2153,22 @@ function runClaudeCode(opts: RunHeadlessOpts): RunHeadlessResult {
   // child env also carries CLAUDE_CODE_DISABLE_WORKFLOWS=1 (headlessClaudeEnv).
   if (!opts.allowSubagents) args.push("--disallowedTools", "Task", "Agent", "Workflow");
 
+  // Claude in Chrome, Claude Code's own browser in the person's Chrome, for a
+  // worker with full access and the whole tool set, where Claude Code found the
+  // extension (claude-chrome.ts). In autonomous mode the person allowed it; out
+  // of it, the first use asks them, through a hook in the worker's settings.
+  const chrome = !safe && !explicitPerm && !explicitTools && !opts.noTools && claudeHasChrome({ ...process.env, ...(opts.env ?? {}) })
+    ? (autonomousAt(opts.hostCwd ?? opts.cwd) ? "allowed" : "asks")
+    : null;
+  if (chrome) args.push("--chrome");
+  let claudeSettings = opts.claudeSettings;
+  if (chrome === "asks") {
+    claudeSettings = settingsWithHooks(claudeSettings, chromeGateHooks());
+    settingsTmp.push(claudeSettings);
+  }
+
   if (typeof opts.maxBudgetUsd === "number") args.push("--max-budget-usd", String(opts.maxBudgetUsd));
-  if (opts.claudeSettings) args.push("--settings", opts.claudeSettings);
+  if (claudeSettings) args.push("--settings", claudeSettings);
   for (const d of opts.addDirs ?? []) args.push("--add-dir", d);
   // The run's own MCP servers, from a file: a JSON value in argv does not survive a Windows shell.
   // `claude --help` (2.1.335): `--mcp-config <configs...>` "Load MCP servers from JSON files or
@@ -2228,6 +2278,20 @@ function withPreamble(opts: RunHeadlessOpts): string {
   return opts.appendSystemPrompt ? `${opts.appendSystemPrompt}\n\n---\n\n${opts.prompt}` : opts.prompt;
 }
 
+/**
+ * What one tool call returns on Codex is cut at about 10,000 tokens and loses its middle, whatever
+ * `max_output_tokens` the command inside it asks for and whatever `tool_output_token_limit` says (0.177.3,
+ * 2026-12-28): a worker that opened its skills, its seats and a card in one `cat` was given the end of the
+ * last one and never saw the rest. The first line below is what raises that limit, per call. A run that has
+ * no tools is not told.
+ */
+export const CODEX_WHOLE_READS = [
+  "READING FILES WHOLE ON THIS PROGRAM: one tool call returns about 10,000 tokens and drops the middle of anything longer. To read a brief, a skill, a seat, a card, a persona or an input:",
+  '- make `// @exec: {"max_output_tokens": 60000}` the first line of the call, and pass `max_output_tokens: 60000` to `tools.exec_command` too;',
+  "- open at most about 150,000 characters in one call, and a longer file in parts.",
+  'When an output says "truncated", you have not read it: open what is missing before you go on. For searches and logs keep the usual short output.',
+].join("\n");
+
 // Codex CLI (codex exec). Flags audited against codex 0.153.4 (`codex exec
 // --help`, 2026-09-05). Resume is a subcommand (`codex exec resume <id>`). The
 // session id comes from `thread.started.thread_id` in the --json stream; if it
@@ -2303,7 +2367,7 @@ function runCodex(opts: RunHeadlessOpts): RunHeadlessResult {
 
   const spawnOpts = {
     cwd: opts.cwd,
-    input: withPreamble(opts),
+    input: opts.noTools ? withPreamble(opts) : `${CODEX_WHOLE_READS}\n\n---\n\n${withPreamble(opts)}`,
     encoding: "utf8" as const,
     ...(typeof opts.timeoutMs === "number" ? { timeout: opts.timeoutMs } : {}),
     maxBuffer: 64 * 1024 * 1024,
@@ -2501,6 +2565,7 @@ function runAntigravity(opts: RunHeadlessOpts): RunHeadlessResult {
   // `--continue` (the most recent conversation in this directory), which can
   // resume the wrong one when two runs share a directory.
   const sid = opts.sessionId || `${SYNTHETIC_AGY_SID}${randomUUID()}`;
+  workerStarts(opts, sid);
   // Output is stream-json too (stdin needs it): NDJSON events, the last one
   // `{"event":"result","result":{...}}` whose object is what
   // `--output-format json` printed whole, so the handling below is unchanged.
@@ -2697,6 +2762,7 @@ export function argvRejectedFlag(
 function runKimi(opts: RunHeadlessOpts): RunHeadlessResult {
   const started = Date.now();
   let sid: string | null = opts.sessionId || randomUUID();
+  workerStarts(opts, sid);
   const delivery = argvOrPromptFile(withPreamble(opts), (p) => ["-p", p]);
   // `--session <id>` resumes that session, and "if the specified session ID
   // does not exist, a new session is created automatically"
@@ -2861,6 +2927,7 @@ const GROK_USAGE_EXIT = 2;
 function runGrok(opts: RunHeadlessOpts): RunHeadlessResult {
   const started = Date.now();
   let sid: string | null = opts.sessionId || randomUUID();
+  workerStarts(opts, sid);
   const merged = withPreamble(opts);
   const promptFile = writePromptFile(merged);
   let withTrust = opts.yolo !== false;
@@ -2989,6 +3056,7 @@ function runGrok(opts: RunHeadlessOpts): RunHeadlessResult {
 function runPi(opts: RunHeadlessOpts): RunHeadlessResult {
   const started = Date.now();
   const sid = opts.sessionId || randomUUID();
+  workerStarts(opts, sid);
   const flags: string[] = ["--session-id", sid];
   if (opts.appendSystemPrompt) flags.push("--append-system-prompt", opts.appendSystemPrompt);
   const piModel = opts.model ?? resolveSystemModel("pi");
@@ -3275,6 +3343,7 @@ export function museStreamResult(stdout: string): {
 function runMuse(opts: RunHeadlessOpts): RunHeadlessResult {
   const started = Date.now();
   const sid = opts.sessionId || randomUUID();
+  workerStarts(opts, sid);
   const promptFile = writePromptFile(withPreamble(opts));
   const args = ["exec", "--json", "--prompt-file", promptFile, "--session-id", sid, ...MUSE_ALWAYS];
   if (opts.noTools) args.push("--disable-shell", "--disable-write", "--disable-web-tools");
@@ -3343,6 +3412,9 @@ const BUDGET_CAPABLE: ReadonlySet<Runtime> = new Set<Runtime>(["claude-code"]);
 /** One warning per (runtime, cap) per process — a team chain must not spam. */
 const _warnedUncappable = new Set<string>();
 
+/** The roles that make a deliverable; a runtime called for a piece ("exec") works as itself. */
+const WORK_ROLES: ReadonlySet<string> = new Set<DispatchRole | "">(["business", "employee", "squad", "agent-x", "solo"]);
+
 export function runHeadless(opts: RunHeadlessOpts): RunHeadlessResult {
   // WHO may dispatch WHAT. The owner's rule: a business employee may use a
   // squad to build its deliverable; a squad executes and never dispatches.
@@ -3387,6 +3459,11 @@ export function runHeadless(opts: RunHeadlessOpts): RunHeadlessResult {
   // either way, and its grant would also let it write there.
   const arrivals = process.env[ARRIVALS_DIR_ENV];
   if (arrivals && path.isAbsolute(arrivals) && opts.yolo === false && !opts.noTools && opts.runtime !== "codex") opts = { ...opts, addDirs: [...(opts.addDirs ?? []), arrivals] };
+  // A worker knows what the runtime it runs on makes: told here, where the
+  // runtime is settled, since a cascade may have moved the work to another one.
+  if (opts.appendSystemPrompt && !opts.noTools && WORK_ROLES.has(opts.dispatchRole ?? "")) {
+    opts = { ...opts, appendSystemPrompt: `${opts.appendSystemPrompt}\n${ownToolsDirective(opts.runtime)}` };
+  }
   // A budget cap the runtime cannot enforce is worse than no cap: the caller
   // believes the run is bounded. The contract calls the cap HARD, so say
   // plainly when it is not being applied. The caller-side accumulator
@@ -3407,6 +3484,9 @@ export function runHeadless(opts: RunHeadlessOpts): RunHeadlessResult {
   // leaves running when it ends are ended with it.
   const worker = opts.workspace && (opts.dispatchRole === "solo" || opts.dispatchRole === "squad") ? randomUUID() : null;
   if (worker) opts = { ...opts, env: { ...(opts.env ?? {}), NIRVANA_WORKER_ID: worker } };
+  // The pictures a worker takes of its own page (nrv look) go with its run.
+  const looks = WORK_ROLES.has(opts.dispatchRole ?? "") && !opts.noTools ? path.join(os.tmpdir(), `nrv-look-${randomUUID()}`) : null;
+  if (looks) opts = { ...opts, env: { ...(opts.env ?? {}), NIRVANA_LOOK_DIR: looks } };
   // Ledgered runs get the heartbeat sidecar + the 7-day wall-clock backstop;
   // unledgered calls are byte-for-byte the historical behavior.
   try {
@@ -3414,6 +3494,7 @@ export function runHeadless(opts: RunHeadlessOpts): RunHeadlessResult {
     return dispatchToRunner(opts);
   } finally {
     if (worker) endCallsOfWorker(worker);
+    if (looks) try { fs.rmSync(looks, { recursive: true, force: true }); } catch { /* the system empties its temporary folder */ }
   }
 }
 
@@ -3478,6 +3559,31 @@ export interface SessionContinuation {
   workspace: string | null;
   /** The project the session belongs to, for the audit. */
   fromProject: string;
+  /** What the worker is told in place of its prompt, when the session holds the brief already (work that was paused). */
+  prompt?: string;
+  /** What goes before the prompt when the session turns out to be gone and the worker starts fresh. */
+  freshNote?: string;
+}
+
+/** A worker as it starts: its AI program, its session (null while the program has not named it) and which one it is. */
+export interface WorkerSession { runtime: Runtime; sessionId: string | null; cwd: string; worker: number }
+let workerListener: ((s: WorkerSession) => void) | null = null;
+let workersStarted = 0;
+let noteForNextWorker: string | null = null;
+
+/** Told each worker's session as it starts, so a run stopped midway can be taken up in it (live-session.ts). */
+export function onWorkerSession(listener: ((s: WorkerSession) => void) | null): void {
+  workerListener = listener;
+  workersStarted = 0;
+}
+/** Goes before the prompt of the next worker of this process; consumed once. */
+export function tellNextWorker(note: string | null): void {
+  noteForNextWorker = note;
+}
+const isWorker = (opts: RunHeadlessOpts): boolean => !!opts.dispatchRole && WORKER_ROLES.has(opts.dispatchRole) && !opts.noTools;
+function workerStarts(opts: RunHeadlessOpts, sessionId: string | null): void {
+  if (!workerListener || !isWorker(opts)) return;
+  try { workerListener({ runtime: opts.runtime, sessionId, cwd: opts.cwd, worker: Math.max(1, workersStarted) }); } catch { /* never decides a run */ }
 }
 
 let pendingContinuation: SessionContinuation | null = null;
@@ -3493,12 +3599,18 @@ export function continueSessionOnNextWorker(c: SessionContinuation | null): void
 function dispatchToRunnerInner(requested: RunHeadlessOpts): RunHeadlessResult {
   let req = requested;
   let continuation: SessionContinuation | null = null;
+  // A correction resumes the session of the worker before it: only a new session is another worker.
+  if (isWorker(req) && !req.sessionId) workersStarted++;
+  if (noteForNextWorker && isWorker(req) && !req.sessionId) {
+    req = { ...req, prompt: `${noteForNextWorker}\n\n${req.prompt}` };
+    noteForNextWorker = null;
+  }
   if (pendingContinuation && !req.sessionId && !req.noTools && req.runtime === pendingContinuation.runtime
       && req.dispatchRole && WORKER_ROLES.has(req.dispatchRole)) {
     continuation = pendingContinuation;
     pendingContinuation = null;
     if (continuation.workspace) sessionHomes.set(continuation.sessionId, continuation.workspace);
-    req = { ...req, sessionId: continuation.sessionId };
+    req = { ...req, sessionId: continuation.sessionId, ...(continuation.prompt ? { prompt: continuation.prompt } : {}) };
   }
   const home = sessionHome(req.sessionId);
   if (home && req.workspace !== home) req = { ...req, workspace: home };
@@ -3514,7 +3626,7 @@ function dispatchToRunnerInner(requested: RunHeadlessOpts): RunHeadlessResult {
     // The session is gone (pruned, deleted): the worker runs fresh, in its own
     // run folder, with the brief it was given. Said in the warnings and the audit.
     if (missing) {
-      result = runInWorkspace(requested);
+      result = runInWorkspace(continuation.freshNote ? { ...requested, prompt: `${continuation.freshNote}\n\n${requested.prompt}` } : requested);
       result = { ...result, warnings: [...(result.warnings ?? []), `continue-from ${continuation.fromProject}: session ${continuation.sessionId} could not be resumed; this run started a fresh session`] };
     }
   }
@@ -3546,6 +3658,7 @@ function runConfined(opts: RunHeadlessOpts): RunHeadlessResult {
   // Inside Orca (host.orca, host.orca_workers) the dispatch runs as a visible
   // worker terminal; null means the transport does not apply or could not
   // start, and the headless child below runs exactly as everywhere else.
+  workerStarts(opts, opts.sessionId ?? null);
   const viaOrca = runOrcaWorker(opts);
   if (viaOrca) return viaOrca;
   switch (opts.runtime) {
@@ -3611,15 +3724,7 @@ export function runtimeAvailable(runtime: Runtime): boolean {
   // a typo or an old config must never pass an availability gate.
   const bin = Object.prototype.hasOwnProperty.call(RUNTIME_BINS, runtime) ? RUNTIME_BINS[runtime] : undefined;
   if (!bin) return false;
-  const probe = process.platform === "win32" ? "where" : "which";
-  // `env` is passed EXPLICITLY: under Bun a spawn without it uses the
-  // environment captured at process start, not the current `process.env`. The
-  // probe would then answer about a different PATH than the one the actual
-  // invocation runs with (callHostAgent spawns with `env: {...process.env}`),
-  // so a runtime added to PATH mid-process reads as unavailable while being
-  // perfectly invocable. Same reason in whichSync below.
-  const r = spawnSync(probe, [bin], { windowsHide: true, encoding: "utf8", env: process.env });
-  return r.status === 0;
+  return whichSync(bin) !== null;
 }
 
 /**

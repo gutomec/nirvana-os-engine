@@ -47,6 +47,22 @@ describe("returnHandoffLines", () => {
     expect(lines[lines.length - 1]).toBe("    5. what is still open");
   });
 
+  test("a person at a terminal gets the files from where they are and how to open one, with no orders for an agent", () => {
+    const root = outputsRoot();
+    write(root, "page.html");
+    write(root, "_STATUS.json", JSON.stringify({ state: "delivered", summary: "The page is ready." }));
+    const from = process.cwd();
+    process.chdir(root);
+    try {
+      const lines = returnHandoffLines(root, "delivered", "20261227-page", null, "person");
+      expect(lines[1]).toBe("    page.html");
+      expect(lines).toContain("  What was done:");
+      expect(lines).toContain("    The page is ready.");
+      expect(lines[lines.length - 1]).toMatch(/^  Open it: .+ "page\.html"$/);
+      expect(lines.join("\n")).not.toContain("Report to the user");
+    } finally { process.chdir(from); }
+  });
+
   test("a part of a larger work is not reported: its whole is judged first", () => {
     const root = outputsRoot();
     write(root, "page.html");

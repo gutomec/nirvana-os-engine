@@ -75,6 +75,21 @@ describe("judge sessions run side by side", () => {
   }, spawnBudgetMs(6));
 });
 
+describe("automatic checks run side by side", () => {
+  test("with no judge, never more than JUDGE_PARALLEL_SESSIONS at once, and every verdict reaches its own file", () => {
+    const files = write("unjudged", Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`page-${i}.html`, i === 6 ? "<p>wrong</p>" : `<p>Right ${i}</p>`])));
+    const run = runGateOnce(files, { gateScript: FAKE_GATE, offline: true });
+    const seen = calls();
+    expect(seen).toHaveLength(10);
+    expect(seen.every((c) => c.flags.includes("--offline"))).toBe(true);
+    const together = seen.map((c) => seen.filter((o) => o.start < c.end && o.end > c.start).length);
+    expect(Math.max(...together)).toBeGreaterThan(1);
+    expect(Math.max(...together)).toBeLessThanOrEqual(JUDGE_PARALLEL_SESSIONS);
+    expect(run.fails.map((f) => path.basename(f.file))).toEqual(["page-6.html"]);
+    expect(Object.keys(run.modes)).toEqual(files);
+  }, spawnBudgetMs(10));
+});
+
 describe("a file the judge passed and nobody changed is not judged again", () => {
   test("the second round judges only what changed, and an HTML page", () => {
     const files = write("again", { "a.md": "# A\n\nRight.", "b.md": "# B\n\nwrong", "page.html": "<p>Right</p>" });

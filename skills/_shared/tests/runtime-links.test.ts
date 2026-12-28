@@ -124,6 +124,14 @@ function freshHome(name: string, runtimes: string[] = RUNTIME_PARENTS): string {
   return home;
 }
 
+/** In how many of the folders Codex reads the door is: its own, where it is a COPY with the marker, and
+ *  ~/.agents/skills, wired when `openclaw` is on this machine's PATH. */
+function codexDoors(home: string, s = "nirvana"): number {
+  const own = path.join(home, ".codex", "skills", s);
+  if (exists(own)) expect([isLink(own), fs.existsSync(path.join(own, COPY_MARKER))]).toEqual([false, true]);
+  return Number(exists(own)) + Number(fs.existsSync(path.join(home, ".agents", "skills", s, "SKILL.md")));
+}
+
 beforeAll(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-runtime-links-"));
   fakeRepo = path.join(root, "engine");
@@ -160,10 +168,7 @@ test("install links every installed runtime and backs up a colliding third-party
   for (const s of RUNTIME_ENTRIES) {
     expect(isOurs(path.join(home, ".claude", "skills", s))).toBe(true);
     expect(isOurs(path.join(home, ".gemini", "config", "skills", s))).toBe(true);
-    // Codex always gets a COPY, marker included.
-    const codex = path.join(home, ".codex", "skills", s);
-    expect(isLink(codex)).toBe(false);
-    expect(fs.existsSync(path.join(codex, COPY_MARKER))).toBe(true);
+    expect(codexDoors(home, s)).toBe(1);
   }
   // The engine-internal trees are in the canonical tree and in NO runtime dir.
   for (const s of ENGINE_INTERNAL_SKILLS) {
@@ -202,7 +207,7 @@ test("re-install is idempotent: no second backup, nothing deleted", () => {
   expect(fs.readFileSync(path.join(parked, "THIRD-PARTY.txt"), "utf8")).toContain("not Nirvana's");
   expect(fs.readdirSync(path.dirname(parked))).toEqual(["nirvana"]);   // one backup, never a numbered chain
   expect(isOurs(thirdParty)).toBe(true);
-  expect(fs.existsSync(path.join(home, ".codex", "skills", "nirvana", COPY_MARKER))).toBe(true);
+  expect(codexDoors(home)).toBe(1);
 });
 
 test("a NEW third-party dir over an existing backup is skipped, never deleted", () => {
@@ -425,7 +430,7 @@ test("a retired name is removed from ~/.nirvana and from every runtime dir; a fo
   for (const rt of [".claude", path.join(".gemini", "config")]) expect(isOurs(path.join(home, rt, "skills", "nirvana"))).toBe(true);
   // ~/.antigravity/skills is legacy now: our old door there is swept, nothing new lands.
   expect(exists(path.join(home, ".antigravity", "skills", "nirvana"))).toBe(false);
-  expect(fs.existsSync(path.join(home, ".codex", "skills", "nirvana", COPY_MARKER))).toBe(true);
+  expect(codexDoors(home)).toBe(1);
 });
 
 test("retiring our entry restores the pre-Nirvana backup parked beside it, leaving no .bak", () => {
@@ -476,6 +481,25 @@ test("the same skill installed by skills.sh is kept, not parked as a backup", ()
   // A dir with no foreign entry gets our door; the internal trees are linked nowhere.
   expect(isOurs(path.join(home, ".gemini", "config", "skills", "nirvana"))).toBe(true);
   expect(exists(path.join(home, ".claude", "skills", "harness"))).toBe(false);
+});
+
+test("Codex gets the door once: with it in ~/.agents/skills, which Codex reads too, its own folder keeps none", () => {
+  const home = freshHome("home-codex-once", [".codex", ".agents"]);
+  const own = path.join(home, ".codex", "skills", "nirvana");
+  const shared = path.join(home, ".agents", "skills", "nirvana");
+  // What an engine up to 0.19.71 left: both.
+  expect(install(home).code).toBe(0);
+  fs.cpSync(shared, own, { recursive: true, dereference: true });
+  fs.writeFileSync(path.join(own, COPY_MARKER), "ours\n");
+  const { code, out } = install(home);
+  expect(code).toBe(0);
+  expect(exists(own)).toBe(false);
+  expect(fs.existsSync(path.join(shared, "SKILL.md"))).toBe(true);
+  expect(out).toContain("codex: 'nirvana' is read from");
+  // With no ~/.agents, Codex's own folder is the one that holds it.
+  const alone = freshHome("home-codex-alone", [".codex"]);
+  expect(install(alone, [], { PATH: BARE_PATH }).code).toBe(0);
+  expect(fs.existsSync(path.join(alone, ".codex", "skills", "nirvana", COPY_MARKER))).toBe(true);
 });
 
 test("a skills.sh copy of this engine's own skill is refreshed in place to the engine's version", () => {

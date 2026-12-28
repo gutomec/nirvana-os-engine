@@ -10,8 +10,11 @@ import * as path from "node:path";
 import * as fs from "node:fs";
 import { paths, EXIT, parseArgs } from "../../_shared/lib/bun-helpers.ts";
 import { resolveScope, enumerate, describeScope } from "../../_shared/lib/scope.ts";
+import { emptyLibraryHint, filterNote, filterWords, matchesWords } from "../../_shared/lib/list-filter.ts";
 
-const { flags } = parseArgs();
+const { flags, positional } = parseArgs();
+// `nrv list-squads video edit`: only the squads whose name or description has every word.
+const words = filterWords(positional);
 const fmt = (flags.format as string) || "compact";
 const showScope = !!flags["show-scope"];
 
@@ -69,7 +72,7 @@ const squads = entries.map(e => {
     produces: m.produces,
     path: e.dir,
   };
-});
+}).filter(s => matchesWords(words, s.name, s.description, s.domains.join(" "), s.produces.join(" ")));
 
 if (fmt === "json") {
   console.log(JSON.stringify(squads, null, 2));
@@ -88,5 +91,7 @@ if (fmt === "json") {
     console.log(`      ${s.description}`);
   });
   console.log(`\n  total: ${squads.length} squads (scope=${scope.mode})`);
+  if (words.length) console.log(filterNote(words, "squads", squads.length));
+  else if (!squads.length) console.error(emptyLibraryHint("squads"));
 }
 process.exit(EXIT.OK);

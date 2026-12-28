@@ -56,7 +56,8 @@ work, for what and how many calls, corrections included: `codex, images, up to 2
 - **Request (verbatim):** the user's own words, unedited; they win over any summary.
 - **Decisions:** `squad <slug>` for a squad whose card you read
   (`nrv cards squad <slug>`), `clone <slug>` for a voice the user asked for (the
-  slug `nrv find-clone` gives), `runtime <rt>` for a runtime they named.
+  slug `nrv find-clone` gives), `clone <seat>: <slug>` for the one they chose for
+  a seat of the business, `runtime <rt>` for a runtime they named.
 - **Suggested structure:** sections, order, outline. The worker may depart from
   it and says where and why.
 - **Method:** what the work must follow. Where it states none, the method is

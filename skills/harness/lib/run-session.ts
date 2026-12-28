@@ -14,7 +14,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { ensureDir } from "../../_shared/lib/ensure-dir.ts";
 import { sessionHome } from "../../_shared/lib/host-agent-driver.ts";
-import { runModelsRecord } from "../../_shared/lib/system-model.ts";
+import { runEffort, runModelsRecord } from "../../_shared/lib/system-model.ts";
 
 export type RunSessionKind = "business" | "squad" | "agent-x";
 
@@ -142,6 +142,9 @@ export interface WorkerSession {
 /** What a run started with `--safe` leaves in its session.json: its revisions are restricted too (revise.ts). */
 export const restrictedRecord = (argv: string[] = process.argv): { safe?: true } => (argv.includes("--safe") ? { safe: true } : {});
 
+/** The effort the run's workers were given, for its revisions; nothing when the run named none. */
+export const runEffortRecord = (): { run_effort?: string } => { const effort = runEffort(); return effort ? { run_effort: effort } : {}; };
+
 /** Writes `<projectDir>/session.json` for a squad or agent-x worker and returns
  *  its path and contents, so a caller can rewrite it when a correction round
  *  mints a new session id. */
@@ -155,6 +158,7 @@ export function writeWorkerSession(s: WorkerSession): { file: string; data: Reco
     created_at: new Date().toISOString(),
     // The model the run was started with, so a revision continues on it.
     run_models: runModelsRecord(),
+    ...runEffortRecord(),
     ...restrictedRecord(),
   };
   ensureDir(s.projectDir);

@@ -38,7 +38,7 @@ import { agyConversationFor, claudeTranscriptUsage, codexSessionFor, findClaudeT
 import { estimateCostUsd } from "../../harness/lib/cost-estimator.ts";
 import { childDepth, DEPTH_ENV, ROLE_ENV, underBusiness, UNDER_BUSINESS_ENV } from "./dispatch-depth.ts";
 import { orcaJson, orcaFire, orcaWorkersActive, orcaWorkspaceSelector } from "./orca.ts";
-import { isEffortLevel, resolvePinnedEffort, resolveSystemModel } from "./system-model.ts";
+import { isEffortLevel, resolvePinnedEffort, resolveSystemModel, runEffort } from "./system-model.ts";
 import { codexConfigPath } from "./codex-hooks.ts";
 import { RUN_WORKSPACE_ENV } from "./run-workspace.ts";
 import { doNotTrack } from "./child-env.ts";
@@ -260,7 +260,7 @@ export function interactiveArgv(opts: Pick<RunHeadlessOpts, "runtime" | "yolo" |
   if (model && opts.runtime === "codex" && !/^(gpt|o[0-9]|codex)/i.test(model)) model = null;
   let effort: string | null = null;
   try {
-    const wanted = (opts.effort ?? "").trim().toLowerCase() || resolvePinnedEffort() || inheritedEffort(opts.runtime) || "";
+    const wanted = (opts.effort ?? "").trim().toLowerCase() || runEffort() || resolvePinnedEffort() || inheritedEffort(opts.runtime) || "";
     // claude and codex have the concept, and an agy that lists `--effort` (1.6.4 takes none to max); the others run at their own default.
     const takes = opts.runtime === "claude-code" || opts.runtime === "codex" || (opts.runtime === "antigravity-cli" && takesEffort("antigravity-cli"));
     if (wanted && isEffortLevel(wanted) && takes) effort = wanted;

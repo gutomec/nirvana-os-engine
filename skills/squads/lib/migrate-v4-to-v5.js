@@ -3,7 +3,7 @@
  *
  * Reads a squad at <legacyDir>/<slug>, writes a v5-compliant copy to
  * <targetDir>/<slug>. Validates the result against the v5 SquadManifest
- * schema (Pydantic) and aborts the per-squad migration on failure.
+ * schema (Zod, validators.ts) and aborts the per-squad migration on failure.
  *
  * Steps per squad:
  *   1. cp -R legacy/<slug> target/<slug>
@@ -11,13 +11,13 @@
  *   3. Bump protocol → "5.0", version → 5.0.0
  *   4. Inject capabilities[] inferred from workflows (via v4-capability-inferrer)
  *   5. Add legacy.v4_path pointing back to legacy source
- *   6. Write squad.yaml; validate via Pydantic
+ *   6. Write squad.yaml; validate it
  *   7. On failure, remove the partial copy and report
  *
  * Usage (CLI):
- *   node migrate-v4-to-v5.js <slug>                  # migrate one squad
- *   node migrate-v4-to-v5.js --all                   # migrate every squad in legacy
- *   node migrate-v4-to-v5.js --all --dry-run         # report what would change
+ *   bun migrate-v4-to-v5.js <slug>                  # migrate one squad
+ *   bun migrate-v4-to-v5.js --all                   # migrate every squad in legacy
+ *   bun migrate-v4-to-v5.js --all --dry-run         # report what would change
  */
 
 'use strict';
@@ -25,7 +25,6 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync } = require('child_process');
 
 const PATHS = require(path.join(__dirname, '..', '..', '_shared', 'lib', 'paths.js'));
 const YAML = require('yaml');
@@ -44,22 +43,13 @@ const ALLOWED_TOP = new Set([
 // Fields v5 SquadComponents accepts (validators.py:180-183).
 const ALLOWED_COMPONENT_FIELDS = new Set(['agents', 'tasks', 'workflows']);
 
-const VALIDATOR_SCRIPT = `
-import sys, json, yaml
-sys.path.insert(0, '${path.join(PATHS.CLAUDE_SKILLS_DIR, '_shared', 'validators')}')
-from validators import SquadManifest
-from pydantic import ValidationError
-
-with open(sys.argv[1]) as f:
-    data = yaml.safe_load(f)
-
-try:
-    SquadManifest.model_validate(data)
-    print(json.dumps({"ok": True}))
-except ValidationError as e:
-    errs = [{"loc": list(err["loc"]), "msg": err["msg"]} for err in e.errors()]
-    print(json.dumps({"ok": False, "errors": errs}))
-`;
+/** What the v5 schema refuses in a manifest, as `field: why`; empty when it is valid. */
+async function schemaErrors(manifest) {
+  // import(), never require(): a .js that requires a .ts can crash on Windows.
+  const { SquadManifestSchema } = await import('../../_shared/validators/validators.ts');
+  const parsed = SquadManifestSchema.safeParse(manifest);
+  return parsed.success ? [] : parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`);
+}
 
 function copyDirSync(src, dst) {
   fs.mkdirSync(dst, { recursive: true });
@@ -157,9 +147,9 @@ function sanitizeManifest(manifest) {
 /**
  * Migrate one squad.
  *
- * @returns {{slug, ok, errors?, capabilitiesInjected?, targetPath?}}
+ * @returns {Promise<{slug, ok, errors?, capabilitiesInjected?, targetPath?}>}
  */
-function migrateSquad(slug, opts = {}) {
+async function migrateSquad(slug, opts = {}) {
   const dryRun = !!opts.dryRun;
   const overwrite = !!opts.overwrite;
 
@@ -246,15 +236,11 @@ function migrateSquad(slug, opts = {}) {
     const yamlOut = YAML.stringify(sanitized, { lineWidth: 0 });
     fs.writeFileSync(path.join(stagingDir, 'squad.yaml'), yamlOut, 'utf8');
 
-    // Validate via Pydantic
-    const result = execFileSync('python3', ['-c', VALIDATOR_SCRIPT, path.join(stagingDir, 'squad.yaml')], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    const parsed = JSON.parse(result);
-    if (!parsed.ok) {
+    // Validate what was written, with the validator the rest of the engine uses.
+    const errors = await schemaErrors(YAML.parse(yamlOut));
+    if (errors.length) {
       rmRfSync(stagingDir);
-      return { slug, ok: false, errors: parsed.errors.map(e => `${e.loc.join('.')}: ${e.msg}`) };
+      return { slug, ok: false, errors };
     }
 
     if (fs.existsSync(dstDir)) rmRfSync(dstDir);
@@ -282,6 +268,7 @@ function listLegacySquads() {
 
 module.exports = {
   migrateSquad,
+  schemaErrors,
   listLegacySquads,
   ALLOWED_TOP,
   ALLOWED_COMPONENT_FIELDS,
@@ -289,8 +276,7 @@ module.exports = {
   sanitizeManifest,
 };
 
-// CLI
-if (require.main === module) {
+async function main() {
   const args = process.argv.slice(2);
   const dryRun = args.includes('--dry-run');
   const overwrite = args.includes('--overwrite');
@@ -304,7 +290,7 @@ if (require.main === module) {
 
   const summary = { ok: [], failed: [] };
   for (const slug of slugs) {
-    const r = migrateSquad(slug, { dryRun, overwrite });
+    const r = await migrateSquad(slug, { dryRun, overwrite });
     if (r.ok) {
       summary.ok.push(r);
       console.log(`✓ ${slug}  caps=${r.capabilitiesInjected}  ${r.dryRun ? '[dry-run]' : '→ ' + r.targetPath}`);
@@ -317,4 +303,12 @@ if (require.main === module) {
   console.log('');
   console.log(`Result: ${summary.ok.length} ok / ${summary.failed.length} failed`);
   process.exit(summary.failed.length > 0 ? 1 : 0);
+}
+
+// CLI
+if (require.main === module) {
+  main().catch(error => {
+    console.error(error);
+    process.exit(1);
+  });
 }

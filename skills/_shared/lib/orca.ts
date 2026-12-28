@@ -12,7 +12,7 @@
 //     an exception that reaches a run. Status updates are fire-and-forget.
 //   - Orca is a projection and a transport, never a source of truth. The ledger,
 //     the audit and the outputs tree keep deciding what happened; Orca shows it.
-import { spawn, spawnSync } from "node:child_process";
+import { execFile, spawn, spawnSync } from "node:child_process";
 import * as os from "node:os";
 import { resolveSetting } from "./settings.ts";
 import * as core from "./orca.js";
@@ -101,17 +101,33 @@ export function orcaJson<T = any>(args: string[], opts: { timeoutMs?: number; en
   } catch (e) {
     return { ok: false, result: null, error: { code: "spawn_failed", message: (e as Error)?.message ?? String(e) }, raw: "", exitCode: null };
   }
-  const raw = String(r.stdout ?? "");
-  if (r.error) {
-    return { ok: false, result: null, error: { code: (r.error as NodeJS.ErrnoException).code ?? "spawn_failed", message: r.error.message }, raw, exitCode: r.status };
-  }
+  return readOrca<T>(exe, String(r.stdout ?? ""), String(r.stderr ?? ""), r.status, r.error);
+}
+
+/** The same call without holding the process, for a caller that asks Orca several things at once. */
+export function orcaJsonAsync<T = any>(args: string[], opts: { timeoutMs?: number; env?: NodeJS.ProcessEnv } = {}): Promise<OrcaCall<T>> {
+  const env = opts.env ?? process.env;
+  const exe = core.resolveOrcaExecutable(env);
+  const shape = spawnShape(exe, [...args, "--json"]);
+  return new Promise((resolve) => {
+    execFile(shape.command, shape.args, {
+      encoding: "utf8", env, timeout: opts.timeoutMs ?? 15_000, maxBuffer: 16 * 1024 * 1024,
+      ...(shape.shell ? { shell: true } : {}), windowsHide: true,
+    }, (error, stdout, stderr) => {
+      // A command that ended by itself with a code still answered: only one that did not start, or was stopped, is an error.
+      const code = error ? (typeof error.code === "number" ? error.code : null) : 0;
+      resolve(readOrca<T>(exe, stdout, stderr, code, error && code === null ? error : undefined));
+    });
+  });
+}
+
+/** What an `orca … --json` call answered. */
+function readOrca<T>(exe: string, raw: string, stderr: string, exitCode: number | null, error?: Error): OrcaCall<T> {
+  if (error) return { ok: false, result: null, error: { code: String((error as NodeJS.ErrnoException).code ?? "spawn_failed"), message: error.message }, raw, exitCode };
   const doc = lastJsonDocument(raw);
-  if (!doc) {
-    const stderr = String(r.stderr ?? "").trim();
-    return { ok: false, result: null, error: { code: "no_json", message: stderr || raw.trim() || `${exe} exited ${r.status}` }, raw, exitCode: r.status };
-  }
-  if (doc.ok === true) return { ok: true, result: (doc.result ?? null) as T, error: null, raw, exitCode: r.status };
-  return { ok: false, result: null, error: doc.error ?? { code: "orca_error", message: `${exe} answered ok:false` }, raw, exitCode: r.status };
+  if (!doc) return { ok: false, result: null, error: { code: "no_json", message: stderr.trim() || raw.trim() || `${exe} exited ${exitCode}` }, raw, exitCode };
+  if (doc.ok === true) return { ok: true, result: (doc.result ?? null) as T, error: null, raw, exitCode };
+  return { ok: false, result: null, error: doc.error ?? { code: "orca_error", message: `${exe} answered ok:false` }, raw, exitCode };
 }
 
 /** `--json` answers are one JSON document on stdout; `check --wait` keeps its
@@ -240,7 +256,10 @@ export interface OrcaStatus {
 }
 
 export function orcaStatus(timeoutMs = 5_000, env: NodeJS.ProcessEnv = process.env): OrcaStatus {
-  const r = orcaJson<any>(["status"], { timeoutMs, env });
+  return statusFrom(orcaJson<any>(["status"], { timeoutMs, env }));
+}
+
+function statusFrom(r: OrcaCall<any>): OrcaStatus {
   if (!r.ok) return { running: false, appVersion: null, orchestration: false, capabilities: [], error: r.error?.message ?? r.error?.code ?? "unreachable" };
   const runtime = r.result?.runtime ?? {};
   const caps: string[] = Array.isArray(runtime.capabilities) ? runtime.capabilities : [];
@@ -261,7 +280,10 @@ export interface OrcaHooksStatus {
 
 /** Which agents carry Orca's status hooks — the feed the sidebar reads. */
 export function orcaHooksStatus(timeoutMs = 5_000, env: NodeJS.ProcessEnv = process.env): OrcaHooksStatus | null {
-  const r = orcaJson<any>(["agent", "hooks", "status"], { timeoutMs, env });
+  return hooksFrom(orcaJson<any>(["agent", "hooks", "status"], { timeoutMs, env }));
+}
+
+function hooksFrom(r: OrcaCall<any>): OrcaHooksStatus | null {
   if (!r.ok) return null;
   const statuses: Array<{ agent: string; state: string }> = Array.isArray(r.result?.statuses) ? r.result.statuses : [];
   return {
@@ -269,6 +291,12 @@ export function orcaHooksStatus(timeoutMs = 5_000, env: NodeJS.ProcessEnv = proc
     installed: statuses.filter((s) => s.state === "installed").map((s) => s.agent),
     notInstalled: statuses.filter((s) => s.state !== "installed").map((s) => s.agent),
   };
+}
+
+/** All a diagnosis asks Orca, asked at once: each call alone takes the better part of half a second. */
+export async function orcaReport(timeoutMs = 5_000): Promise<{ status: OrcaStatus; hooks: OrcaHooksStatus | null; plugins: OrcaCall<{ plugins?: Array<{ pluginKey?: string; enabled?: boolean }> }> }> {
+  const [status, hooks, plugins] = await Promise.all([["status"], ["agent", "hooks", "status"], ["plugin", "list"]].map((args) => orcaJsonAsync<any>(args, { timeoutMs })));
+  return { status: statusFrom(status!), hooks: hooksFrom(hooks!), plugins: plugins! };
 }
 
 /** Open a URL in Orca's embedded browser, scoped to the enclosing workspace.

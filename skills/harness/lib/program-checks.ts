@@ -292,6 +292,23 @@ export function checkCommand(check: ProgramCheck, outputsRoot: string): string {
   return [how, q(check.run), ...check.args.map((a) => q(a.replaceAll("{outputs}", path.resolve(outputsRoot)).replaceAll("{project}", "<the run folder>")))].join(" ");
 }
 
+/** Where the checks of a carded squad's capabilities are written for the worker: run state, never a draft of the work. */
+export const squadChecksFile = (outputsRoot: string, squad: string) => path.join(outputsRoot, "_internal", "checks", `${squad}.md`);
+
+/** The checks of the carded squads, one file per squad, and the lines that point to them. A business holds the cards
+ *  of ten squads and works as one or none: written in the prompt, their checks were 123,000 of its 147,000 characters
+ *  (2026-12-28), about videos and maps in the work of a page. */
+function squadChecksByPath(carded: ProgramCheck[], outputsRoot: string, line: (c: ProgramCheck) => string): string[] {
+  const squadOf = (c: ProgramCheck) => c.whenUsed!.split(":")[0]!;
+  return [...new Set(carded.map(squadOf))].map((squad) => {
+    const own = carded.filter((c) => squadOf(c) === squad);
+    const file = squadChecksFile(outputsRoot, squad);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, [`# Program checks of the squad ${squad}, by capability`, ...[...new Set(own.map((c) => c.whenUsed!))].flatMap((cap) => ["", `## ${cap}`, "", ...own.filter((c) => c.whenUsed === cap).map(line)]), ""].join("\n"), "utf8");
+    return `- ${squad}: ${file}`;
+  });
+}
+
 /** What a worker is told about the programs that will check its work. "" when there are none. */
 export function programChecksDirective(checks: ProgramCheck[], outputsRoot: string): string {
   if (!checks.length) return "";
@@ -310,8 +327,8 @@ export function programChecksDirective(checks: ProgramCheck[], outputsRoot: stri
       ...[...new Set(seated.map((c) => c.seat!))].flatMap((seat) => [`${seat}`, ...seated.filter((c) => c.seat === seat).map(line)]),
     ] : []),
     ...(carded.length ? [
-      `The checks below belong to capabilities of the squads whose cards you hold. For each capability you actually worked as, write its \`<squad>:<capability id>\` on a line of ${CAPABILITIES_FILE} in the outputs folder; the engine then runs that capability's checks, and you run them first. A capability you did not use is not listed and is not checked.`,
-      ...[...new Set(carded.map((c) => c.whenUsed!))].flatMap((cap) => [`${cap}`, ...carded.filter((c) => c.whenUsed === cap).map(line)]),
+      `The squads whose cards you hold have checks of their own, one file per squad below. Before you work as a capability of one, open its file; a squad you do not use needs none. For each capability you actually worked as, write its \`<squad>:<capability id>\` on a line of ${CAPABILITIES_FILE} in the outputs folder; the engine then runs that capability's checks, and you run them first. A capability you did not use is not listed and is not checked.`,
+      ...squadChecksByPath(carded, outputsRoot, line),
     ] : []),
   ].join("\n");
 }

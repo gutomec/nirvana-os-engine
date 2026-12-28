@@ -76,6 +76,11 @@ export function isMediaOrBinary(file: string): boolean {
   catch { return true; }
 }
 
+/** True for a font: a file no model opens, seen only in what is written with it. */
+export function isFont(file: string): boolean {
+  return (MEDIA_TYPES[path.extname(file).toLowerCase()] ?? "").startsWith("font/");
+}
+
 /** The reference a media or binary file travels as, or null for a text file
  *  (and for a file that cannot be read). */
 export function mediaRef(file: string): MediaRef | null {

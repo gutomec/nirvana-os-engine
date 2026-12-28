@@ -38,7 +38,7 @@ import { readRecord as readJudgeRecord } from "../lib/judge-check.ts";
 import { runtimeReport, runtimeReportNote, type RuntimeReport } from "../lib/runtime-report.ts";
 import { AGENT_TOOLS, toolEntry, toolVersion } from "../../_shared/lib/agent-tools.ts";
 import { openclawAgentsOnProjects } from "../../_shared/lib/openclaw.ts";
-import { detectOrca, orcaHooksStatus, orcaHostActive, orcaJson, orcaStatus, resolveOrcaExecutable } from "../../_shared/lib/orca.ts";
+import { detectOrca, orcaHostActive, orcaReport, resolveOrcaExecutable } from "../../_shared/lib/orca.ts";
 import { botUsesNirvana, orcaAutoSetup } from "../../_shared/lib/orca-bots.ts";
 import { openMausBotAutoSetup, openMausBotUsesNirvana } from "../../_shared/lib/openmausbot.ts";
 import { openBotAgentLabels, openBotAutoSetup, openBotInstructionFile } from "../../_shared/lib/openbot.ts";
@@ -61,7 +61,10 @@ const ANSI = {
 };
 const noColor = process.argv.includes("--no-color") || !process.stdout.isTTY;
 const json = process.argv.includes("--json");
-const verbose = process.argv.includes("--verbose") || process.argv.includes("-v");
+/** `--all`: every line, the hundred that pass included. Without it they are one line, a count by section. */
+const all = process.argv.includes("--all") || process.argv.includes("--verbose") || process.argv.includes("-v");
+/** `--brief`: without that line too. */
+const brief = process.argv.includes("--brief") && !all;
 
 function c(color: keyof typeof ANSI, s: string): string {
   return noColor ? s : `${ANSI[color]}${s}${ANSI.reset}`;
@@ -96,7 +99,8 @@ const SKILLS = process.env.NIRVANA_SKILLS_DIR || (fs.existsSync(path.join(HOME, 
 // `where` on win32, `command -v` elsewhere, plus a manual PATH scan that knows
 // about `.cmd` shims. The doctor was the one place that had its own copy.
 function which(bin: string): string | null {
-  try { return whichSync(bin); } catch { return null; }
+  // Bun reads the PATH itself, shims included: the resolver, which starts a program, is asked only about what that did not find.
+  try { return Bun.which(bin) ?? whichSync(bin); } catch { return null; }
 }
 
 const bins = [
@@ -125,6 +129,16 @@ for (const b of bins) {
   }
 }
 
+// The disk the outputs are written on. Nearly full, a run ends midway with an error that says anything but that, and
+// macOS, short of memory, has nowhere to put it.
+try {
+  const disk = fs.statfsSync(HOME);
+  const free = Number(process.env.NRV_DOCTOR_FREE_BYTES) || disk.bavail * disk.bsize;
+  const gb = (free / 1e9).toFixed(1);
+  add("disk: free space", free < 1e9 ? "FAIL" : free < 5e9 ? "WARN" : "PASS",
+    free < 5e9 ? `${gb} GB left: work may stop midway. \`nrv tidy --dry-run\` shows what of Nirvana's can go; empty the trash and what you no longer use` : `${gb} GB left`);
+} catch { /* a disk that cannot be asked says nothing */ }
+
 // SECTION 1a: AGENT RUNTIMES — one line per adapter the dispatch engine
 // supports, from the driver's roster (never a local copy). Each is individually
 // optional, and one the person never installed is a choice, not a problem: the
@@ -146,7 +160,9 @@ for (const rt of listRuntimes()) {
     runtimesMissing.push(`${rt.name} ('${rt.cli}')`);
   }
 }
-const runtimeRows: RuntimeReport[] = await runtimeReport(runtimesInstalled);
+// Orca is asked at the same time (SECTION 1a-orca reads the answer).
+const [runtimeRows, orca]: [RuntimeReport[], Awaited<ReturnType<typeof orcaReport>> | null] =
+  await Promise.all([runtimeReport(runtimesInstalled), which(resolveOrcaExecutable()) ? orcaReport() : null]);
 for (const row of runtimeRows) add(`runtime: ${row.name}`, "PASS", runtimeReportNote(row));
 if (runtimesMissing.length) add("runtime: not installed", "PASS", `${runtimesMissing.join(", ")}; install one to dispatch to it`);
 // Zero runtimes on a USER machine is critical — nothing can dispatch. On a
@@ -275,14 +291,14 @@ if (which("openclaw")) {
 // Orca is not degraded, and one with Orca closed is told how to open it.
 {
   const exe = resolveOrcaExecutable();
-  if (which(exe)) {
-    const status = orcaStatus();
+  if (orca) {
+    const status = orca.status;
     const here = detectOrca();
     const session = here ? `; this terminal: ${here.worktreeId ? `worktree ${here.worktreeId.split("::").pop()}` : "an Orca pane"}` : "";
     if (!status.running) {
       add("orca: host", "PASS", `${exe} on PATH; app not running (start it with: ${exe} open)${session}`);
     } else {
-      const hooks = orcaHooksStatus();
+      const hooks = orca.hooks;
       const hookText = hooks ? (hooks.installed.length ? `hooks on ${hooks.installed.join(", ")}` : "no agent hooks installed") : "hooks: unknown";
       const orch = status.orchestration ? "orchestration available" : "orchestration not advertised (Settings → Experimental)";
       const mode = orcaHostActive() ? "host active" : "host inactive here (auto = inside an Orca terminal)";
@@ -306,9 +322,9 @@ if (which("openclaw")) {
   // The plugin. Orca asks its owner before a plugin that runs code is
   // installed, so the engine cannot add it alone: the line tells the agent
   // reading it what to offer and the one command that does it.
-  if (which(exe) && orcaStatus().running) {
+  if (orca?.status.running) {
     const dir = path.join(import.meta.dir, "..", "..", "_shared", "orca-plugin");
-    const listed = orcaJson<{ plugins?: Array<{ pluginKey?: string; enabled?: boolean }> }>(["plugin", "list"], { timeoutMs: 5_000 });
+    const listed = orca.plugins;
     const mine = listed.ok ? (listed.result?.plugins ?? []).find((p) => /(^|\.)nirvana-os$/.test(p.pluginKey ?? "")) : undefined;
     if (mine) add("orca: plugin", "PASS", `installed (${mine.pluginKey})${mine.enabled === false ? ", disabled in Orca" : ""}`);
     else if (listed.ok && fs.existsSync(path.join(dir, "orca-plugin.json"))) {
@@ -468,6 +484,12 @@ for (const t of RUNTIME_TARGETS) {
   for (const s of RUNTIME_ENTRIES) {
     const label = s === RUNTIME_ENTRIES[0] ? `skills link: ${t.name}` : `skills link: ${t.name} (${s})`;
     const link = path.join(t.skillsDir, s);
+    // Codex reads ~/.agents/skills too, and there the door is installed once (scripts/install.ts).
+    const shared = path.join(os.homedir(), ".agents", "skills");
+    if (t.name === "codex" && !fs.existsSync(link) && fs.existsSync(path.join(shared, s, "SKILL.md"))) {
+      add(label, "PASS", `${shared}, which Codex reads`);
+      continue;
+    }
     if (!fs.existsSync(link)) {
       add(label, "WARN", `'${t.bin}' on PATH but ${t.skillsDir} has no ${s} entry — re-run: bun scripts/install.ts`);
       continue;
@@ -1330,17 +1352,20 @@ try {
 // Protocol section above.
 if (fs.existsSync(homeSquads)) {
   try {
-    const { readSquadWorkflows } = await import("../../squads/lib/workflow-reader.ts");
+    const { listWorkflowFiles, normalizeWorkflow, readWorkflow } = await import("../../squads/lib/workflow-reader.ts");
     const VESTIGIAL = ["triggers", "trigger_threshold"] as const;
     const perKey = new Map<string, number>(VESTIGIAL.map((k) => [k, 0]));
     let files = 0, squads = 0, workflows = 0;
     for (const slug of fs.readdirSync(homeSquads)) {
       if (slug.startsWith(".")) continue;
       let hit = false;
-      for (const w of readSquadWorkflows(path.join(homeSquads, slug))) {
-        if (!w.normalized) continue;
+      for (const file of listWorkflowFiles(path.join(homeSquads, slug))) {
         workflows++;
-        const ext = w.normalized.canonical.extensions;
+        // The word is looked for before the file is parsed: most of a library of hundreds never says it.
+        if (!/\btrigger(s|_threshold)\b/.test(fs.readFileSync(file.path, "utf8"))) continue;
+        const { doc } = readWorkflow(file.path);
+        if (!doc) continue;
+        const ext = normalizeWorkflow(doc, { stem: file.stem }).canonical.extensions;
         const found = VESTIGIAL.filter((k) => ext[k] !== undefined);
         if (!found.length) continue;
         files++; hit = true;
@@ -1447,6 +1472,8 @@ try {
 }
 
 // OUTPUT
+/** How many of the lines to fix the closing block repeats. */
+const FIX_FIRST_SHOWN = 6;
 const passCount = checks.filter(c => c.status === "PASS").length;
 const warnCount = checks.filter(c => c.status === "WARN").length;
 const failCount = checks.filter(c => c.status === "FAIL").length;
@@ -1463,30 +1490,63 @@ if (json) {
 
 console.log("");
 console.log(c("bold", "  Nirvana-OS Doctor"));
+// Whether work can be done here, before anything else: it is what the person came to know.
+const programs = runtimeRows.map((row) => row.name);
+const programsNamed = programs.length > 4 ? `${programs.slice(0, 3).join(", ")} and ${programs.length - 3} more` : programs.join(", ").replace(/, ([^,]+)$/, " and $1");
+console.log(failCount > 0
+  ? c("red", `  ✗ Not ready to work: ${failCount} thing${failCount === 1 ? "" : "s"} to fix first`)
+  : programs.length ? c("green", `  ✓ Ready to work, on ${programsNamed}`) : c("yellow", "  ⚠ Installed, with no AI program here to do the work"));
 console.log(c("dim", `  ${total} checks · ${passCount} pass · ${warnCount} warn · ${failCount} fail`));
 console.log("");
 
 let lastCategory = "";
-for (const ck of checks) {
+for (const ck of all ? checks : []) {
   const category = ck.name.split(":")[0];
   if (category !== lastCategory) {
     if (lastCategory) console.log("");
     console.log(c("magenta", "  " + category.toUpperCase()));
     lastCategory = category;
   }
+  const note = ck.note.replaceAll(HOME, "~");
   const icon = ck.status === "PASS" ? c("green", "✓") : ck.status === "WARN" ? c("yellow", "⚠") : c("red", "✗");
   const detail = ck.name.split(":").slice(1).join(":").trim();
-  console.log(`    ${icon} ${c("bold", detail.padEnd(28))} ${c("dim", ck.note)}`);
+  console.log(`    ${icon} ${c("bold", detail.padEnd(28))} ${c("dim", note)}`);
 }
 
-console.log("");
+if (all) console.log("");
+// The few that need a hand, failures first, each with what to do. After the whole report (`--all`) they come
+// again, the first of them, right above the verdict.
+const toFix = [...checks.filter((ck) => ck.status === "FAIL"), ...checks.filter((ck) => ck.status === "WARN")];
+if (toFix.length) {
+  console.log(c("bold", failCount > 0 ? "  FIX FIRST" : "  TO LOOK AT"));
+  for (const ck of toFix.slice(0, all ? FIX_FIRST_SHOWN : toFix.length)) {
+    console.log(`    ${ck.status === "FAIL" ? c("red", "✗") : c("yellow", "⚠")} ${c("bold", ck.name)}  ${ck.note.replaceAll(HOME, "~")}`);
+  }
+  const shownToFix = all ? FIX_FIRST_SHOWN : toFix.length;
+  if (toFix.length > shownToFix) console.log(c("dim", `    and ${toFix.length - shownToFix} more above`));
+  console.log("");
+}
+if (!all && !brief) {
+  const fine = new Map<string, number>();
+  for (const ck of checks) if (ck.status === "PASS") fine.set(ck.name.split(":")[0]!, (fine.get(ck.name.split(":")[0]!) ?? 0) + 1);
+  console.log(c("bold", "  FINE"));
+  let line = "   ";
+  for (const [section, count] of fine) {
+    const piece = ` ${section} ${count} ·`;
+    if (line.length + piece.length > 98) { console.log(c("dim", line)); line = "   "; }
+    line += piece;
+  }
+  console.log(c("dim", line.replace(/ ·$/, "")));
+  console.log(c("dim", "    nrv doctor --all shows every line"));
+  console.log("");
+}
 if (failCount > 0) {
-  console.log(c("red", `  ✗ ${failCount} critical failure(s). Fix before dispatching anything.`));
+  console.log(c("red", `  ✗ ${failCount} critical failure${failCount === 1 ? "" : "s"}. Fix before dispatching anything.`));
   process.exit(2);
 } else if (warnCount > 0) {
-  console.log(c("yellow", `  ⚠ ${warnCount} warning(s). System usable but degraded.`));
+  console.log(c("yellow", `  ⚠ ${warnCount} thing${warnCount === 1 ? "" : "s"} to look at. None of them stops the work.`));
   process.exit(1);
 } else {
-  console.log(c("green", "  ✓ All systems nominal. Nirvana-OS is impeccable."));
+  console.log(c("green", "  ✓ Everything is in order."));
   process.exit(0);
 }

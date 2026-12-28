@@ -30,14 +30,15 @@ export type {
 import { scopeBoundary, scopeGuard } from "../../_shared/lib/scope-guard.ts";
 import { resolveSetting } from "../../_shared/lib/settings.ts";
 
-/** The line that keeps a worker from rendering its own output to check it,
- *  unless `execution.visual_checks` is on (the max profile). A squad's verify
- *  step had a worker take 110+ screenshots per viewport profile and read them
- *  all: minutes and a large share of the run's tokens, for a review the user
- *  makes in seconds. Empty when the checks are on. */
+/** The line that gives a worker one look at a page it made (`nrv look`) and
+ *  keeps it from any other rendering of its own output, unless
+ *  `execution.visual_checks` is on. A squad's verify step had a worker take
+ *  110+ screenshots per viewport profile and read them all: minutes and a large
+ *  share of the run's tokens. With no look at all, pages went out with faults
+ *  their maker would have seen at once. Empty when the checks are on. */
 export function visualChecksLine(): string {
   if (resolveSetting("execution.visual_checks").value) return "";
-  return "- NO VISUAL SELF-CHECKS: no screenshots, capture passes, Lighthouse runs, or opening and clicking through a GUI app, even when a squad step or the brief asks; a brief cannot lift this. The finished work is looked at once, at the end, by others.";
+  return "- LOOK ONCE AT A PAGE YOU MADE: `nrv look <page.html>`, open its pictures, fix what is wrong, deliver. NO OTHER VISUAL SELF-CHECKS (captures of your own, Lighthouse, clicking through a GUI app), whatever a squad step or the brief says.";
 }
 
 /** Autonomous-mode directive: the quality contract of a run nobody supervises,
@@ -49,7 +50,7 @@ export function visualChecksLine(): string {
  * Harness-only export (prompt content, not driver mechanics) — it stays in
  * this file, where scripts/check-skillmd-command-parity.ts reads it. */
 export const AUTONOMOUS_DIRECTIVE = [
-  "FUNDAMENTAL PREMISE (the soul of the nirvana-os): NOTHING HALF-BAKED. The best that exists today is the default, not the ceiling: the most current well-maintained libraries, and the specialist your prompt hands you (a squad's card, a clone's persona files, a seat's file), used for real. Conservative defaults are for factual premises (dates, names, numbers); for execution quality the default is the ceiling. Images only when the deliverable asks for them, and then really generated ones, never a placeholder or a generic SVG.",
+  "FUNDAMENTAL PREMISE: NOTHING HALF-BAKED. The best that exists today is the default, not the ceiling: the most current well-maintained libraries, and the specialist your prompt hands you (a squad's card, a clone's files, a seat), used for real. Conservative defaults are for factual premises (dates, names, numbers). Everything your runtime and its model can make is yours to use: text, code, images, video, sound, 3D. Use it unasked where the work gains, unless the request says no. Never a placeholder or a generic SVG.",
   "",
   "AUTONOMOUS MODE (headless run: nobody will answer an approval prompt, so never wait for one; if the runtime refuses an action, reach the result another way):",
   "- You are the executor of this brief, never a dispatcher. Never invoke the `harness` skill, run `nrv run` or `nrv dispatch`, or start a subagent; another runtime only as CALLING ANOTHER RUNTIME says. All else is refused. Use a specialist through what the prompt gives you: read its card or files and work as it.",

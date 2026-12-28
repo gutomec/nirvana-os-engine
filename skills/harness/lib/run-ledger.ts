@@ -46,6 +46,7 @@ import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { ensureDir } from "../../_shared/lib/ensure-dir.ts";
+import { shareDatabase } from "../../_shared/lib/sqlite-wal.ts";
 import { quotaStop } from "./quota-detector.ts";
 import { CPU_ACTIVITY_MIN_MS, descendants, processCommands, processTable, processTreeCpuMs, type ProcCommand } from "./process-cpu.ts";
 
@@ -312,8 +313,7 @@ export function openLedger(dbPath?: string): LedgerHandle {
   if (cached) return cached;
   ensureDir(path.dirname(p));
   const db = new Database(p);
-  db.exec("PRAGMA journal_mode = WAL");
-  db.exec("PRAGMA busy_timeout = 5000");
+  shareDatabase(db);
   db.exec("PRAGMA synchronous = NORMAL");
   db.exec(`CREATE TABLE IF NOT EXISTS runs (
     run_id TEXT PRIMARY KEY,
@@ -910,6 +910,10 @@ export function openAgenticRun(opts: AgenticRunOpts): { runId: string; handle: L
   }
 }
 
+const RENEWAL_SAID_EVERY_MS = 60_000;
+/** When this process last said in the audit that a run is alive, by run and by who said it. */
+const renewalSaid = new Map<string, number>();
+
 /** Extend the lease by `seconds` from now and advance heartbeat_at. Returns
  *  false (with a stderr warn) on terminal/missing runs — a heartbeat must
  *  never resurrect a finished run. `source` names who beat (a handoff script,
@@ -927,7 +931,13 @@ export function renewLease(handle: LedgerHandle, runId: string, seconds: number,
     "UPDATE runs SET lease_expires_at = ?, heartbeat_at = ?, updated_at = ? WHERE run_id = ?",
     [lease, now, now, runId],
   );
-  emitLedgerAudit("x_ledger_lease_renewed", { run_id: runId, lease_expires_at: lease, ...(source ? { source } : {}) }, row);
+  // The row holds every renewal; the audit says once a minute that the run is alive, and who says so. A delivery
+  // renews before each file it judges, and a run's story had more of these than of its work.
+  const beat = `${runId}\0${source ?? ""}`;
+  if (Date.now() - (renewalSaid.get(beat) ?? -Infinity) >= RENEWAL_SAID_EVERY_MS) {
+    renewalSaid.set(beat, Date.now());
+    emitLedgerAudit("x_ledger_lease_renewed", { run_id: runId, lease_expires_at: lease, ...(source ? { source } : {}) }, row);
+  }
   return true;
 }
 
@@ -1173,6 +1183,26 @@ export function stillWorking(row: RunRow, now: number = Date.now()): boolean {
   if (!WORKING_STATES.has(row.state)) return false;
   const lease = Date.parse(row.lease_expires_at ?? "");
   return Number.isFinite(lease) && lease > now;
+}
+
+/** The days with no change after which an open run nobody works on is over. */
+export const FORGOTTEN_AFTER_DAYS = 7;
+
+/** The open runs of the scope that nothing has touched for a week and nobody works on. One waiting on a spent
+ *  quota is not forgotten, nor is a part of a plan that waits on it: its plan goes on with it. */
+export function forgottenRuns(handle: LedgerHandle, opts: ScopeOpts & { now?: number } = {}): RunRow[] {
+  const now = opts.now ?? Date.now();
+  return findNonTerminal(handle, opts).filter((row) =>
+    now - Date.parse(row.updated_at) > FORGOTTEN_AFTER_DAYS * 86_400_000
+    && !(typeof row.meta?.plan_node === "string" && row.meta?.stop_reason === "quota")
+    && !quotaWaitOf(row, now) && !stillWorking(row, now));
+}
+
+/** Closes them, as `abandoned` with the reason: 65 stalled runs, the oldest four months old, stood open on one
+ *  computer, listed as under way and counted by every sweep. What they wrote stays where it is. */
+export function closeForgotten(handle: LedgerHandle, opts: ScopeOpts & { now?: number } = {}): RunRow[] {
+  return forgottenRuns(handle, opts).map((row) =>
+    abandon(handle, row.run_id, `forgotten: ${row.state}, with nothing new since ${row.updated_at.slice(0, 10)}${row.last_error ? ` (${row.last_error})` : ""}`));
 }
 
 /** Everything the supervisor needs to resume a run. */

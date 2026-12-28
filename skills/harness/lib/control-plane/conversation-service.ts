@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { shareDatabase } from "../../../_shared/lib/sqlite-wal.ts";
 
 export interface Conversation {
   conversation_id: string; project_id: string; title: string; state: "active" | "archived"; created_at: string; updated_at: string;
@@ -29,7 +30,8 @@ export class ConversationService {
   constructor(dbPath: string) {
     fs.mkdirSync(path.dirname(dbPath), { recursive: true });
     this.db = new Database(dbPath);
-    this.db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON");
+    shareDatabase(this.db);
+    this.db.exec("PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON");
     this.db.exec(`CREATE TABLE IF NOT EXISTS conversations (
       conversation_id TEXT PRIMARY KEY, project_id TEXT NOT NULL, title TEXT NOT NULL, state TEXT NOT NULL,
       created_at TEXT NOT NULL, updated_at TEXT NOT NULL

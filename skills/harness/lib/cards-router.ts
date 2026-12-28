@@ -41,6 +41,7 @@ import { harnessLogsDir } from "../../_shared/lib/log-paths.ts";
 import { stamp } from "../../_shared/lib/audit-provenance.ts";
 import { BUN_BIN } from "../../_shared/lib/bun-helpers.ts";
 import { resolveSetting } from "../../_shared/lib/settings.ts";
+import { routerEffort, runChoice } from "./agentic-router.ts";
 
 export const CLONE_CANDIDATES = 15;
 const MAX_VOICES = 2;
@@ -410,7 +411,7 @@ export async function cardsRoute(args: CardsRouteArgs): Promise<CardsRouteDecisi
   let correction: string | undefined;
   let lastError = "";
   for (let attempt = 1; attempt <= 2; attempt++) {
-    const res: RunHeadlessResult = runner({
+    const res: RunHeadlessResult = runChoice(runner, {
       runtime: args.runtime,
       prompt: buildCardsRequest(args.brief, clones, correction),
       appendSystemPrompt: buildCardsStatic(cards),
@@ -418,6 +419,7 @@ export async function cardsRoute(args: CardsRouteArgs): Promise<CardsRouteDecisi
       noTools: true,
       maxBudgetUsd: args.maxBudgetUsd,
       timeoutMs: args.timeoutMs ?? resolveSetting("routing.timeout_ms").value,
+      ...routerEffort(args.brief),
       // A decision step answers with a verdict and opens nothing.
       dispatchRole: "planner",
     });

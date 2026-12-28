@@ -6,16 +6,18 @@
 //   nrv performance                         every entity with a run in the window, most runs first
 //   nrv performance <business|squad> <slug> one entity in detail
 //   --days N   the window (default 30, at most 365)   --json   machine-readable
+//   --everywhere   the runs of every project of this computer, not only this one's
 //
 // Exit: 0 printed · 4 wrong arguments.
 import { EXIT, parseArgs } from "../../_shared/lib/bun-helpers.ts";
 import { entityPerformance, recurringFindings, RECURRING_MIN_GATED_RUNS, RECURRING_MIN_RUNS, type EntityPerformance } from "../lib/entity-performance.ts";
 
 const USAGE = [
-  "usage: nrv performance [<business|squad> <slug>] [--days N] [--json]",
+  "usage: nrv performance [<business|squad> <slug>] [--days N] [--everywhere] [--json]",
   "  (no target)               every business and squad with a run in the window, most runs first",
   "  <business|squad> <slug>   one entity in detail, with the findings that keep failing its gate",
   "  --days N                  the window in days (default 30, at most 365)",
+  "  --everywhere              the runs of every project of this computer, not only this one's",
   "  --json                    machine-readable; a value the audit does not hold is null",
 ].join("\n");
 
@@ -33,7 +35,7 @@ if (positional.length > 2 || (kind !== undefined && (!slug || (kind !== "busines
   fail("performance: name the entity as `business <slug>` or `squad <slug>`, or give none for all of them");
 }
 
-const report = await entityPerformance({ days });
+const report = await entityPerformance({ days, everywhere: flags.everywhere === true });
 const json = flags.json === true;
 
 const pct = (v: number | null): string => (v === null ? "unknown" : `${Math.round(v * 100)}%`);
@@ -47,10 +49,10 @@ function duration(ms: number | null): string {
 
 const LEGEND = [
   "How to read it: a run is one dispatch of the entity. ok = delivered clean, resv = delivered with reservations, held = withheld by the gate, fail = no verifiable deliverable, open = no recorded end.",
-  "1st pass = share of the runs that reached the gate and passed it with no correction. corr = mean correction rounds per gated run. time = median from dispatch to outcome. cost = what the runtimes reported for the workers; corrections and the judge are not in it.",
+  "1st pass = share of the runs that reached the gate and passed it with no correction. corr = mean correction rounds per gated run. time = median from dispatch to outcome, of the runs that delivered when any did. cost = what the runtimes reported for the workers; corrections and the judge are not in it.",
   "\"unknown\" means the audit holds no such value for these runs; it is not zero.",
 ];
-const PER_PROJECT = "The audit is per project: run this from the project whose runs you want, or widen the window with --days.";
+const PER_PROJECT = "The audit is per project: run this from the project whose runs you want, ask for all of them with --everywhere, or widen the window with --days.";
 
 if (kind === undefined) {
   if (json) { console.log(JSON.stringify({ ok: true, ...report })); process.exit(EXIT.OK); }

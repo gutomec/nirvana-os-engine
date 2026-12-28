@@ -32,6 +32,7 @@ import { adoptJob, startDetachedJob } from "../lib/job-launch.ts";
 import { HANDOFF_FILE_CAP } from "../lib/return-handoff.ts";
 import * as runLedger from "../lib/run-ledger.ts";
 import { SERIOUS_EXTRA_ROUNDS } from "../lib/solo-review.ts";
+import { factsFile, readFacts } from "../lib/work-facts.ts";
 import { judgeWork, workFiles, type Problem, type WorkFile } from "../lib/work-judge.ts";
 import { findWork, partReadiness, patchPart, readParts, WORK_NAME_RE, writeJson, type WorkPart } from "../lib/work-record.ts";
 
@@ -260,10 +261,11 @@ function correct(part: WorkPart, worker: number, problems: readonly Problem[], r
     "",
     "The suggestion is the judge's: fix the problem your own way when that serves the request better.",
     "When another file you delivered is made from one you fix (a PDF or a page of the same text), bring it up to date too.",
+    ...(readFacts(folder) ? [`The numbers and facts the parts share are in ${factsFile(folder)}. When you correct one of them, add the right value there too, as a line saying which one it replaces.`] : []),
     ...(others.length ? ["The other parts of this work belong to other workers. Read them when a point is about them, and never change them:", ...others.map((p) => `- ${p.label}: ${p.outputs_root}`)] : []),
   ].join("\n") + "\n", "utf8");
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [path.join(import.meta.dir, "revise.ts"), part.project, ...(who.session_file ? [`--session-file=${who.session_file}`] : []), `--change-file=${change}`],
+    const child = spawn(process.execPath, [path.join(import.meta.dir, "revise.ts"), part.project, ...(who.session_file ? [`--session-file=${who.session_file}`] : []), `--change-file=${change}`, `--corrects=${round > 1 && serious(problems).length ? "again" : "first"}`],
       { cwd: part.project_root, env: process.env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     for (const stream of [child.stdout, child.stderr]) {
       let rest = "";
@@ -293,6 +295,7 @@ state.open = state.open.filter((p) => !p.part || partOf.has(p.part));
 const unjudged = () => files.filter((f) => f.judged && judged[f.file] !== f.hash);
 const limit = config.quality_gate.max_revisions;
 const nextId = () => `P${++state.problems}`;
+const looked = new Set<string>();
 let now = unjudged();
 let notAssessed: Array<{ file: WorkFile; reason: string }> = [];
 let round = 0;
@@ -303,7 +306,7 @@ for (;;) {
   const before = serious(state.open).map((p) => p.id);
   if (now.length) {
     tell("phase.started", { phase: "gate", judge: true, files: now.length });
-    const verdict = await judgeWork({ request: state.request, parts, files, now, open: state.open, scope, shotsDir: path.join(folder, "pictures") }, { nextId });
+    const verdict = await judgeWork({ request: state.request, parts, files, now, open: state.open, scope, facts: readFacts(folder), shotsDir: path.join(folder, "pictures"), looked }, { nextId });
     if (!verdict.ok) {
       if (verdict.quota) stopForQuota(verdict.quota.resetAt, verdict.quota.hint);
       console.error(`⚠ The judge gave no verdict: ${verdict.error}`);

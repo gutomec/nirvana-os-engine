@@ -115,4 +115,18 @@ if (executionEnabled) {
   console.error(`[glance] execution OFF (${allowActions ? `glance.execution=false via ${describeSettingSource(execution)}` : "--read-only"})`);
 }
 
+// Opened by an app that shows it (Nirvana Desktop): with that app gone, crashed included, nobody is
+// left to stop a server with no idle limit, so it stops by itself. The one who opened it asks for it.
+const openedBy = Number(process.env.NIRVANA_GLANCE_PARENT_PID);
+delete process.env.NIRVANA_GLANCE_PARENT_PID;
+if (Number.isInteger(openedBy) && openedBy > 1) {
+  setInterval(() => {
+    try { process.kill(openedBy, 0); } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ESRCH") return;
+      console.error("[glance] the app that opened this is gone: shutting down");
+      process.exit(0);
+    }
+  }, 5_000).unref();
+}
+
 await startServer({ port, open, idleMin, allowActions, theme, executionRunner, messageRouter, host });

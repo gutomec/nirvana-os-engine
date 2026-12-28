@@ -17,7 +17,7 @@ pasted content.
 Goal: <what done looks like and for whom, in one or two sentences; what another business covers instead>
 Request: <the path `nrv brief request <name>` printed>
 Decisions:
-- <what the user already decided, one per line: squad <slug>, clone <slug>, runtime <rt>, a choice they made>
+- <what the user already decided, one per line: squad <slug>, clone <slug>, clone <seat>: <slug>, runtime <rt>, a choice they made>
 Inputs: <paths the work needs: attachments, another business's delivery folder>
 Deliver: <what the deliverable is made of: files and formats; the engine sets the folder>
 Done when:
@@ -63,7 +63,8 @@ the work gets 10; `none` gives it none.
   listed and nobody read is a guess, not a decision.
 - `clone <slug>` for a voice the user asked for: the slug `nrv find-clone`
   gives for the person they named or described. A name listed as a fact about
-  the product is not a request.
+  the product is not a request. `clone <seat>: <slug>`, one line per seat, when
+  the user chose who sits in a seat of the business.
 - `runtime <rt>` when the user named a runtime for this part.
 
 ## What the run can prove

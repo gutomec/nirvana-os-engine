@@ -23,6 +23,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
 import { paths, parseArgs, EXIT } from "../lib/bun-helpers.ts";
+import { recentWorks } from "../../harness/lib/recent-works.ts";
 
 const handoff = require(path.join(paths.CLAUDE_SKILLS_DIR, "_shared", "lib", "handoff.js"));
 
@@ -31,7 +32,8 @@ const projectIdArg = positional[0];
 const dispatch = !!flags.dispatch;
 
 if (!projectIdArg) {
-  console.error("usage: resume-project <project_id> [--print | --dispatch]");
+  console.error("usage: nrv resume <project_id> [--print | --dispatch]");
+  for (const line of recentWorks()) console.error(line);
   process.exit(EXIT.INVALID_ARGS);
 }
 

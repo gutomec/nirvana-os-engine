@@ -50,6 +50,7 @@
 // arguments, engine switched off, or a retry refused (plan or reservation
 // changed, Run not terminal, nothing to reopen).
 //
+import { EFFORT_LEVELS } from "../../_shared/lib/system-model.ts";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
@@ -79,7 +80,8 @@ import { harnessLogsDir } from "../../_shared/lib/log-paths.ts";
 import { MULTI_TARGET_ENGINE_ENV, MULTI_TARGET_KILL_SWITCH_ENV } from "../../_shared/lib/settings-schema.ts";
 import { resolveSetting } from "../../_shared/lib/settings.ts";
 import { QUOTA_WAIT_EXIT } from "../lib/delivery-pipeline.ts";
-import { findWork } from "../lib/work-record.ts";
+import { openFacts } from "../lib/work-facts.ts";
+import { findWork, workFolder } from "../lib/work-record.ts";
 import { attemptsAccount, isAttemptsPlan, writeAttemptsAccount } from "../lib/attempts.ts";
 import { accountIn } from "../lib/worker-account.ts";
 
@@ -114,6 +116,7 @@ const NodeOptionsSchema = z.object({
   slug: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*(:[A-Za-z0-9._-]+)?$/, "a business or squad slug (a squad may add :<capability>)").optional(),
   runtime: z.string().regex(/^[a-z0-9][a-z0-9-]*$/, "a runtime id, such as claude-code or codex").optional(),
   model: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:\/\[\]-]*$/, "a model id").optional(),
+  effort: z.enum(EFFORT_LEVELS).optional(),
   skills: z.array(z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:@\/-]*$/, "a skill name of the catalog")).optional(),
   skills_mode: z.enum(["auto", "fill", "declared", "off"]).optional(),
   intake: z.record(z.string().regex(/^[A-Za-z0-9_-]+$/), z.string()).optional(),
@@ -126,6 +129,8 @@ const PlanFileSchema = z.strictObject({
   schemaVersion: z.literal(PLAN_SCHEMA_VERSION),
   projectId: z.string().min(1).optional(),
   brief: z.string().min(1),
+  // Numbers, names, prices and dates more than one part gives, settled before any part starts (work-facts.ts).
+  facts: z.array(z.string().min(1)).optional(),
   briefs: z.record(z.string(), z.string().min(1)),
   graph: z.strictObject({ nodes: z.array(NodeSchema), edges: z.array(EdgeSchema) }),
   // Handed to the policy compiler untouched: it owns every semantic check.
@@ -173,9 +178,9 @@ export function nodeOptionsOf(plan: MultiTargetPlanFile): Record<string, MultiTa
   for (const node of plan.graph.nodes) {
     const parsed = NodeOptionsSchema.safeParse(node.payload ?? {});
     if (!parsed.success) continue;
-    const { slug, runtime, model, skills, skills_mode: skillsMode, intake, ask_person: askPerson, safe, attempt } = parsed.data;
+    const { slug, runtime, model, effort, skills, skills_mode: skillsMode, intake, ask_person: askPerson, safe, attempt } = parsed.data;
     const picked: MultiTargetNodeOptions = {
-      ...(slug ? { slug } : {}), ...(runtime ? { runtime } : {}), ...(model ? { model } : {}), ...(skills?.length ? { skills } : {}),
+      ...(slug ? { slug } : {}), ...(runtime ? { runtime } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(skills?.length ? { skills } : {}),
       ...(skillsMode ? { skillsMode } : {}), ...(intake && Object.keys(intake).length ? { intake } : {}), ...(askPerson ? { askPerson } : {}), ...(safe ? { safe } : {}),
       ...(attempt ? { attempt } : {}),
     };
@@ -310,6 +315,7 @@ function writeWorkspace(projectRoot: string, projectId: string, loaded: LoadedPl
   fs.writeFileSync(path.join(ws, "manifest.json"), JSON.stringify(loaded.compiled.manifest, null, 2) + "\n", "utf8");
   const brief = loaded.file.brief;
   fs.writeFileSync(path.join(ws, "brief-enriched.md"), brief.endsWith("\n") ? brief : `${brief}\n`, "utf8");
+  openFacts(workFolder(projectId, projectRoot), loaded.file.facts);
   return ws;
 }
 

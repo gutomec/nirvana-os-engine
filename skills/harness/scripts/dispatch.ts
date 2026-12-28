@@ -45,7 +45,7 @@ import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { runHeadless, runtimeAvailable, AUTONOMOUS_DIRECTIVE, LEDGER_DEFAULT_TIMEOUT_MS, type Runtime } from "../lib/host-agent-driver.ts";
-import { continueSessionOnNextWorker, inheritedEffort, listRuntimes, onLedgerStall, retiredRuntimeMessage } from "../../_shared/lib/host-agent-driver.ts";
+import { continueSessionOnNextWorker, inheritedEffort, listRuntimes, onLedgerStall, onWorkerSession, retiredRuntimeMessage, tellNextWorker } from "../../_shared/lib/host-agent-driver.ts";
 import { reportStall, STALLED_EXIT } from "../lib/stall-guard.ts";
 import { amplify } from "../lib/amplifier.ts";
 import { proxyEnrichBrief } from "../lib/brief-proxy.ts";
@@ -66,7 +66,10 @@ import { recurringFindingsDirective } from "../lib/entity-performance.ts";
 import { ProjectService } from "../lib/control-plane/project-service.ts";
 import { nestedOutputsBase, runFolderOf } from "../../_shared/lib/run-workspace.ts";
 import { briefExcerpt } from "../../_shared/lib/brief-excerpt.ts";
-import { agenticRoute, type AgenticRouteDecision } from "../lib/agentic-router.ts";
+import { agenticRoute, emptyLibraryDecision, routerEffort, type AgenticRouteDecision } from "../lib/agentic-router.ts";
+import { closestWords } from "../../_shared/lib/closest.ts";
+import { keepRoute, keptRoute, routeKey, routeReuseFile } from "../lib/route-reuse.ts";
+import { resolveRoutingArtifactPaths } from "./build-routing-digest.ts";
 import { cardsRoute, withDoneWhen } from "../lib/cards-router.ts";
 import { GATE as JEV_GATE, jevRoute, type JevRouteResult } from "../lib/jev-router.ts";
 import { jevEnabled } from "../../_shared/lib/typesafe-client.ts";
@@ -87,7 +90,7 @@ import * as runLedger from "../lib/run-ledger.ts";
 import { isLook, loadHarnessConfig, LOOKS, type Look } from "../lib/harness-config.ts";
 import { MULTI_TARGET_NODE_ID_ENV } from "../lib/gauntlet/multi-target-dispatch-adapters.ts";
 import { describeSettingSource, resolveSetting, settingsEnvForChild } from "../../_shared/lib/settings.ts";
-import { cleanModelId, RUN_MODELS_ENV, runModelsRecord } from "../../_shared/lib/system-model.ts";
+import { cleanModelId, EFFORT_LEVELS, isEffortLevel, RUN_EFFORT_ENV, RUN_MODELS_ENV, runEffort, runModelsRecord } from "../../_shared/lib/system-model.ts";
 import { planRouteWithFallback, resolveDispatchPlan, runAgentX, type DispatchPlan } from "../lib/dispatch-cascade.ts";
 import { skillWhat, type MaterializedSkill } from "../../_shared/lib/skill-catalog.ts";
 import { closeSkillsOnExit, manifestSkills, manifestWork, planRunSkills, seatSkills, skillsPolicy, toPin } from "../lib/run-skills.ts";
@@ -96,7 +99,8 @@ import { partsToPlan } from "../lib/auto-parts-plan.ts";
 import { ATTEMPTS_MAX, ATTEMPTS_MIN, attemptRuntimes, attemptsPlan } from "../lib/attempts.ts";
 import { engineGate } from "./multi-target.ts";
 import { prepareSquadEnvs, squadRunEnv } from "../../_shared/lib/squad-env.ts";
-import { readRunSession, sessionTarget, writeWorkerSession, restrictedRecord } from "../lib/run-session.ts";
+import { readRunSession, sessionTarget, writeWorkerSession, restrictedRecord, runEffortRecord } from "../lib/run-session.ts";
+import { openFacts, workFactsDirective } from "../lib/work-facts.ts";
 import { openPart, recordPartSession, saveSession, workFolder, WORK_NAME_RE, type PartWorker, type WorkPart } from "../lib/work-record.ts";
 import { sessionHome } from "../../_shared/lib/host-agent-driver.ts";
 import { parseSquadTarget, resolveSquadCapability } from "../lib/capability-resolver.ts";
@@ -124,17 +128,22 @@ import { inertStandardPublication, openStandardPublication } from "../lib/run-ke
 import { freezeExecutionSnapshot } from "../lib/runtime-snapshot.ts";
 import * as runBudget from "../lib/run-budget.ts";
 import { returnHandoffLines } from "../lib/return-handoff.ts";
+import { openingLines } from "../lib/opening-lines.ts";
 import { holdHostForRun } from "../lib/host-session.ts";
 import { keepScan, othersAtWork, recordRemoved, removedLine, removeNewDepFolders, scanDepFolders, takeScan } from "../lib/dep-leftovers.ts";
+import { slowCommandsDirective } from "../../_shared/lib/slow-commands.ts";
 import { measuresDirective } from "../lib/measures.ts";
 import { notifyFinish } from "../lib/finish-notice.ts";
-import { createJob, finishJob, getJob, JOB_ID_RE, JOB_WAIT_DEFAULT_S, jobStoreFile, noteJob, openJobStore, stateFromExit } from "../../_shared/lib/job-store.ts";
+import { createJob, finishJob, getJob, JOB_CANCELLED_EXIT, JOB_ID_RE, JOB_WAIT_DEFAULT_S, jobStoreFile, noteJob, openJobStore, stateFromExit } from "../../_shared/lib/job-store.ts";
 import { JOB_ID_ENV, startDetachedJob } from "../lib/job-launch.ts";
 import { engineCost } from "../../_shared/lib/team-cost.ts";
 import { appendRunEvent, runEventsFromAudit, type RunActor, type RunEventType } from "../../_shared/lib/run-events.ts";
-import { currentBrief } from "../../_shared/lib/run-messages.ts";
-import { ASK_PERSON_ENV } from "../../_shared/lib/run-questions.ts";
+import { currentBrief, noteResumed } from "../../_shared/lib/run-messages.ts";
+import { clearLiveSession, GO_ON_PROMPT, goOnFresh, keepLiveSession, stoppedSession, workKey } from "../../_shared/lib/live-session.ts";
+import { codexSessionFor } from "../../_shared/lib/session-capture.ts";
+import { ASK_PERSON_ENV, RUN_FOLLOWED_ENV } from "../../_shared/lib/run-questions.ts";
 import { applyIntake, businessIntake, intakeFlags, squadIntake } from "../lib/intake.ts";
+import { shellQuoted } from "../lib/shell-quoted.ts";
 import { declaresMediaNeeds, detectMediaCapabilities, mediaSection } from "../../_shared/lib/media-capabilities.ts";
 import { gatherAccounts } from "../lib/worker-account.ts";
 
@@ -179,7 +188,7 @@ export function argAll(name: string, argv: string[] = process.argv): string[] {
 // filter(!startsWith("--")) treats the "X" in "--project X" as a positional,
 // which made "--project caso-bruno" leak its value as the inline brief and
 // override --brief-file. Skip the token after each known value-flag.
-const VALUE_FLAGS = new Set(["--project", "--runtime", "--model", "--manifest", "--brief-file", "--outputs-root", "--max-budget", "--timeout", "--max-revisions", "--execution-mode", "--gauntlet-intensity", "--business", "--squad", "--run-id", "--mode", "--scope", "-s", "--continue-from", "--intake", "--skill", "--skills", "--part-of", "--look", "--attempts", "--attempt-runtimes", "--attempt-models"]);
+const VALUE_FLAGS = new Set(["--project", "--runtime", "--model", "--effort", "--manifest", "--brief-file", "--outputs-root", "--max-budget", "--timeout", "--max-revisions", "--execution-mode", "--gauntlet-intensity", "--business", "--squad", "--run-id", "--mode", "--scope", "-s", "--continue-from", "--intake", "--skill", "--skills", "--part-of", "--look", "--attempts", "--attempt-runtimes", "--attempt-models"]);
 /** Flags that take no value. With VALUE_FLAGS, everything this command reads
  *  (`--scope`/`-s` is read by the scope resolver). */
 const BOOLEAN_FLAGS = new Set(["--auto", "--agent-x", "--judge-x", "--exec", "--run", "--claude-code", "--scaffold-only", "--zip", "--pdf", "--html",
@@ -211,8 +220,15 @@ export function argvWarnings(argv: string[], positionalsUsed: number): string[] 
     return !(VALUE_FLAGS.has(name) || BOOLEAN_FLAGS.has(name));
   });
   const extra = extractPositional(argv).slice(positionalsUsed);
+  // A flag one letter off says which it meant: `--exce` used to pass with the work never run.
+  const known = [...VALUE_FLAGS, ...BOOLEAN_FLAGS, ...OPTIONAL_VALUE_FLAGS].map((f) => f.replace(/^-+/, ""));
+  const meant = (flag: string) => {
+    const name = (flag.includes("=") ? flag.slice(0, flag.indexOf("=")) : flag).replace(/^-+/, "");
+    const near = closestWords(name, known, 1)[0];
+    return near ? `${flag} (did you mean --${near}?)` : flag;
+  };
   return [
-    ...(unknown.length ? [`unknown flag(s) ignored: ${unknown.join(" ")}`] : []),
+    ...(unknown.length ? [`unknown flag(s) ignored: ${unknown.map(meant).join(" ")}`] : []),
     ...(extra.length ? [`extra argument(s) ignored: ${extra.map(quoteArg).join(" ")}`] : []),
   ];
 }
@@ -608,6 +624,7 @@ function printUsage(write: (line: string) => void): void {
     "    --scaffold-only         prepare the run folder and the prompt without running them (exit 3)",
     `    --runtime=<name>        ${runtimes}, or auto to let a decision model choose (default: ${sessionHost ? `${sessionHost}, ` : ""}the runtime of this session)`,
     "    --model=<id>            the model this run's runtime uses, for every call the run makes on it; needs --runtime=<name> (default: the runtime's own, see execution.model)",
+    "    --effort=<level>        the effort of this run's workers: low | medium | high | xhigh | max (default: the calling session's, or the setting); what fails its check is corrected at the usual effort, and one level up when it fails again",
     "    --claude-code           shortcut for --exec=claude-code",
     "    --brief-file=<path>     the brief in a file (alternative to an inline brief)",
     "    --manifest=<path>       deliverables.json, the expected paths (business only)",
@@ -755,7 +772,19 @@ if (briefFile) {
   if (brief) console.error(c("yellow", `⚠ both an inline brief and --brief-file were given: the inline brief is used, ${briefFile} is not`));
   else brief = read.text;
 }
-if (!brief) refuse("pass an inline brief or --brief-file");
+if (!brief) {
+  // One text and nobody named: the first positional is read as a business, and a sentence there is a request
+  // that said nobody to do it. The commands that have it done are what the person needs, not the flag it lacked.
+  const request = !autoMode && !explicitTarget && positional.length === 1 && /\s/.test(positional[0]!) ? positional[0]! : "";
+  if (!request) refuse("pass an inline brief or --brief-file");
+  const asked = shellQuoted(request);
+  refuse([
+    "this request says nobody to do it (pass an inline brief after a business, or let Nirvana choose). To have it done:",
+    `  nrv dispatch --auto ${asked} --exec      Nirvana chooses who in your library`,
+    `  nrv dispatch --agent-x ${asked} --exec   the generalist, with no library`,
+    `  nrv find ${asked}                        who in your library fits, without starting anything`,
+  ].join("\n"));
+}
 if (briefFileText !== null && brief === briefFileText && explicitTarget?.kind !== "judge-x") {
   const problems = briefProblems(parseWorkBrief(brief));
   if (problems.length) console.error(c("yellow", `⚠ ${briefFile}: ${problems.join("; ")} (\`nrv brief check ${briefFile}\` says what the template needs)`));
@@ -879,6 +908,14 @@ if (modelFlag !== undefined) {
   let inherited: Record<string, unknown> = {};
   try { inherited = JSON.parse(process.env[RUN_MODELS_ENV] || "{}"); } catch { inherited = {}; }
   process.env[RUN_MODELS_ENV] = JSON.stringify({ ...inherited, [explicitRuntime]: model });
+}
+// `--effort`: of this run's workers, over the person's setting. Whoever checks the
+// work keeps its own, and a dispatch the run starts takes it unless it names one.
+const effortFlag = arg("--effort");
+if (effortFlag !== undefined) {
+  const effort = effortFlag.trim().toLowerCase();
+  if (!isEffortLevel(effort)) refuse(`--effort must be one of ${EFFORT_LEVELS.join(" | ")}, not '${effortFlag}'`);
+  process.env[RUN_EFFORT_ENV] = effort;
 }
 // An unidentified host is a STATE THE SYSTEM DECLARES, never a silent
 // synonym for one vendor: env markers first, then the process tree, since a
@@ -1121,6 +1158,35 @@ function jobSaw(info: { project?: string; outputs_dir?: string }): void {
 // a bot or `nrv job events` to follow while it runs (run-events.ts). It starts
 // once the run folder exists; every write is best-effort.
 let runEventsFolder: string | null = null;
+// The brief as it was given: what follows may add to it, and the same work is known by these words.
+const briefGiven = brief ?? "";
+/**
+ * This same work was stopped midway in this folder: its worker goes on in the session it had, or, when that session
+ * cannot be continued here, starts from the files it left. From then on each worker's session is kept while it works.
+ */
+function takeUpStoppedWork(folder: string, target: Record<string, unknown>, runtime: string): void {
+  const work = workKey(JSON.stringify(target), briefGiven);
+  const stopped = stoppedSession(folder, work, (pid, startedAt) => runLedger.pidAlive(pid) && (!startedAt || runLedger.processStartedAt(pid) === startedAt));
+  if (stopped) {
+    const sessionId = stopped.session_id ?? (stopped.runtime === "codex" ? codexSessionFor(stopped.cwd, Date.parse(stopped.started_at)) : null);
+    const same = !!sessionId && stopped.worker === 1 && stopped.runtime === runtime && !continueFrom;
+    if (same) {
+      continueSessionOnNextWorker({ sessionId: sessionId!, runtime: stopped.runtime as Parameters<typeof runWithCascade>[0]["runtime"], workspace: stopped.cwd, fromProject: projectId ?? path.basename(folder), prompt: GO_ON_PROMPT, freshNote: goOnFresh(folder) });
+    } else tellNextWorker(goOnFresh(folder));
+    noteResumed(folder);
+    emit("x_stopped_work_taken_up", { project_id: projectId ?? path.basename(folder), runtime, stopped_runtime: stopped.runtime, session_id: sessionId, same_session: same, stopped_worker_started_at: stopped.started_at });
+    console.log(c("dim", same ? `  goes on from where it was stopped, in session ${sessionId} (${runtime})` : "  goes on from the files it had written when it was stopped, in a new session"));
+  }
+  const pidStartedAt = runLedger.processStartedAt(process.pid);
+  onWorkerSession((s) => keepLiveSession(folder, { pid: process.pid, pid_started_at: pidStartedAt, runtime: s.runtime, session_id: s.sessionId, cwd: s.cwd, worker: s.worker, started_at: new Date().toISOString(), work }));
+  // Ended by itself, there is nothing to take up; one that waits on a spent quota goes on when it resets. A stop
+  // ends this process with no exit handler, or with the job already marked as cancelled.
+  process.on("exit", (code) => {
+    if (code === JOB_CANCELLED_EXIT || code === QUOTA_WAIT_EXIT) return;
+    try { if (jobRecord && getJob(jobRecord.db, jobRecord.id)?.status === "cancelled") return; } catch { /* taken as ended by itself */ }
+    clearLiveSession(folder);
+  });
+}
 function runEvent(type: RunEventType, data?: Record<string, unknown>, actor?: RunActor): void {
   if (runEventsFolder) appendRunEvent(runEventsFolder, { type, data, actor, job: jobRecord?.id ?? null });
 }
@@ -1130,14 +1196,19 @@ function startRunEvents(folder: string, target: Record<string, unknown>, runtime
   if (jobRecord) { try { noteJob(jobRecord.db, jobRecord.id, { run_dir: folder }); } catch { /* the events still go to the folder */ } }
   runEvent("run.started", { target, runtime, ask_person: askPerson });
   runEvent("phase.finished", { phase: "brief" });
+  if (wantExec && !scaffoldOnly && runtime) takeUpStoppedWork(folder, target, runtime);
 }
 
 // Someone follows this run (the desktop app, the phone bot) and may answer a
 // question the worker hands them with `nrv ask-person`. Only with
 // orchestrator.decisions: ask; a worker in any other run keeps deciding alone.
-const askPerson = process.argv.includes("--ask-person") && String(resolveSetting("orchestrator.decisions").value) === "ask";
+const followedRun = process.argv.includes("--ask-person");
+const askPerson = followedRun && String(resolveSetting("orchestrator.decisions").value) === "ask";
 if (askPerson) process.env[ASK_PERSON_ENV] = "1";
 else delete process.env[ASK_PERSON_ENV];
+// Followed all the same: an approval only the person can give (their Chrome) is asked whatever the decisions.
+if (followedRun) process.env[RUN_FOLLOWED_ENV] = "1";
+else delete process.env[RUN_FOLLOWED_ENV];
 
 /** What a worker in a run someone follows is told about asking them. */
 function askPersonDirective(): string {
@@ -1194,26 +1265,26 @@ if (wantExec && !scaffoldOnly) {
   });
 }
 
-// Say where the work will land before any of it does. Outside a project that
-// is the engine's store, and the line names the command that makes one.
-console.log(c("dim", DECLARED_PROJECT_ROOT
-  ? `  project: ${DECLARED_PROJECT_ROOT} · outputs under ${OUTPUTS_BASE}`
-  : `  no Nirvana project here (no .nirvana/project.yaml; \`nrv init\` makes one) · outputs under ${OUTPUTS_BASE}`));
-// And what the run will cost before it spends: the profile, the effort, how
-// many correction rounds the gate may run, and whether workers take
-// screenshots. A tester who believed they were on economy found out after a
-// run on balanced had spent five correction rounds.
+// Say where the work will land and what the run will cost before it spends:
+// the profile, the effort, how many correction rounds the gate may run, and
+// whether workers take screenshots. A tester who believed they were on economy
+// found out after a run on balanced had spent five correction rounds.
 {
-  const profile = String(resolveSetting("execution.profile").value || "none");
   // Set (the run, execution.effort, the economy profile), else the calling
   // session's own on its runtime, else the CLI's own configuration.
   const caller = detectCurrentHost();
-  const inherited = caller ? inheritedEffort(caller) : null;
-  const effort = String(resolveSetting("execution.effort").value || "")
-    || (inherited ? `${inherited} on ${caller}, the calling session's; the runtime's own elsewhere` : "the runtime's own");
-  const rounds = Number(resolveSetting("quality_gate.max_revisions").value);
-  const visual = resolveSetting("execution.visual_checks").value ? "on" : "off";
-  console.log(c("dim", `  profile: ${profile} · effort: ${effort} · gate corrections: ${rounds}${rounds > 0 ? ` (+${SERIOUS_EXTRA_ROUNDS} for serious findings)` : ""} · visual checks: ${visual}`));
+  const set = runEffort() ?? (String(resolveSetting("execution.effort").value || "") || null);
+  const inherited = !set && caller ? inheritedEffort(caller) : null;
+  for (const line of openingLines({
+    project: DECLARED_PROJECT_ROOT,
+    outputs: OUTPUTS_BASE,
+    profile: String(resolveSetting("execution.profile").value || "none"),
+    effort: set ?? inherited,
+    inheritedFrom: inherited ? caller : null,
+    rounds: Number(resolveSetting("quality_gate.max_revisions").value),
+    extraRounds: SERIOUS_EXTRA_ROUNDS,
+    visualChecks: !!resolveSetting("execution.visual_checks").value,
+  }, process.stdout.isTTY ? "person" : "agent")) console.log(c("dim", line));
 }
 
 // Named `emit` so check-audit-parity's literal emit-call scan sees every
@@ -1397,7 +1468,8 @@ if (hostDefaultFrom === "app" && runtimeDecision.source === "default") {
   const why = appPolicy!.mode === "best" ? "the best model" : appPolicy!.mode === "cheapest" ? "the cheapest model" : "work that comes from no session";
   console.log(c("lime", "▶") + c("bold", ` Runtime from ${appPolicy!.app}'s settings`) + c("dim", ` → ${hostDefault} (${why})`));
   emit("x_runtime_app_policy", { project_id: projectId || null, app: appPolicy!.app, mode: appPolicy!.mode, runtime: hostDefault, session_host: detectedHost });
-} else if (!detectedHost) {
+} else if (!detectedHost && runtimeDecision.source === "default") {
+  // A runtime the person, the brief or a rule named needs no host to be known: nothing is being guessed.
   const how = envDefault && !appPolicy ? `execution.default_runtime=${hostDefault} (${describeSettingSource(defaultRuntimeSetting)})` : `first available on PATH: ${hostDefault}`;
   console.error(c("yellow", "⚠") + ` host runtime not identified — using ${how}.`
     + " Pin it with NIRVANA_DEFAULT_RUNTIME in .env, nrv config set execution.default_runtime <runtime>, --runtime, or by naming it in the brief.");
@@ -1453,7 +1525,13 @@ if (!process.env.PLAYWRIGHT_CLI_SESSION) process.env.PLAYWRIGHT_CLI_SESSION = `n
 const rulesDirective = formatRulesForDirective(runtimeRules) + openBotSpecialistsDirective() + await hostServicesDirective() + askPersonDirective()
   + agentToolsDirective({ browser: resolveSetting("tools.browser").value === true, computer: resolveSetting("tools.computer").value === true })
   // `_MEASURES.json` (measures.ts), told only when the brief asks for a measured result.
-  + measuresDirective(brief ?? "");
+  + measuresDirective(brief ?? "")
+  // Slow commands are split and never waited for by sleeping (slow-commands.ts).
+  + slowCommandsDirective()
+  // A `.env` is written and used, never read (`nrv env`).
+  + "\n\nENVIRONMENT FILES: never read the values in a `.env*`, and never print one. `nrv env set <file> NAME[=value]` creates the file or adds a name, `nrv env names <file>` lists the names and which are empty, and a command uses the values with `set -a; . ./<file>; set +a; <command>`. A key only the person has stays empty, and your account says where to fill it."
+  // The numbers and facts the parts of one work share (work-facts.ts).
+  + (partOfWork ? workFactsDirective(workFolder(partOfWork, DECLARED_PROJECT_ROOT)) : "");
 // The work's quota of calls to other runtimes, read from the brief as the person
 // declared it. It opens once the run has a folder, where its worker is told of
 // it; every correction of the delivery is told too.
@@ -1541,7 +1619,23 @@ if (briefTarget) {
   const routerRoot = resolveCascadeRoot(process.cwd());
   // The cards router's done states, from the call the plan was built on.
   let routedDone: string[] = [];
+  // The same request routed a moment ago (a scaffold, then the same dispatch with --exec) reuses that choice.
+  const reuseHours = Number(resolveSetting("routing.reuse_hours").value ?? 0);
+  const reuseFile = routeReuseFile(process.cwd());
+  const reuseKey = () => {
+    const p = resolveRoutingArtifactPaths();
+    return routeKey({ brief: brief ?? "", mode: routingMode, runtime: rt, rules: runtimeRules, registries: [p.businessesRegistry, p.squadsRegistry, p.mindClonesRegistry] });
+  };
   const routeOnce = async () => {
+    const key = reuseHours > 0 ? reuseKey() : "";
+    const kept = key ? keptRoute(reuseFile, key, reuseHours) : null;
+    if (kept) {
+      routedDone = kept.done;
+      const minutes = Math.max(1, Math.round((Date.now() - kept.at) / 60_000));
+      console.log(c("dim", `  the same request was routed ${minutes} min ago: that choice is reused, with no router call (routing.reuse_hours)`));
+      emit("x_route_reused", { project_id: projectId || null, age_min: minutes, kind: kept.decision.kind, business_slug: kept.decision.primary_business });
+      return { ...kept.decision, cost_usd: 0, duration_ms: 0 };
+    }
     let runtime = rt;
     // A runtime the user chose is pinned: the router waits for it rather than
     // spending another vendor's quota.
@@ -1565,6 +1659,7 @@ if (briefTarget) {
         runtimeRules,
       });
     routedDone = d.ok && "done" in d ? d.done : [];
+    if (key) keepRoute(reuseFile, key, d, routedDone, reuseHours);
     if (!d.ok) {
       // Transport failure. When the CAUSE is the runtime itself (retired tier,
       // spent quota) cool it down, so the retry above — and any agent-x dispatch
@@ -1617,7 +1712,18 @@ if (briefTarget) {
       }
     }
   }
-  const decision = jevDecision ?? await routeOnce();
+  // An empty library has nothing to route to: the generalist takes the request with no router call.
+  const emptyLibrary = jevDecision ? null : emptyLibraryDecision();
+  if (emptyLibrary) {
+    routeMethod = "empty-library";
+    console.log(c("dim", "  the library has no business and no squad yet: the generalist takes it, with no router call"));
+  }
+  // The router's call is the quiet part of --auto: say what is happening while it runs.
+  if (!jevDecision && !emptyLibrary && !(reuseHours > 0 && keptRoute(reuseFile, reuseKey(), reuseHours))) {
+    const effort = routerEffort(brief).effort;
+    console.log(c("dim", `  choosing who takes it: ${rt} reads the library${effort ? ` at ${effort} effort` : ""}, usually 20 to 40 s`));
+  }
+  const decision = jevDecision ?? emptyLibrary ?? await routeOnce();
   // The agentic router READ the user's USE_* rules; if it suggested a runtime
   // and there is no explicit flag NOR a direct mention in the brief (which is
   // stronger than the LLM's suggestion), the semantic suggestion overrides the
@@ -2105,6 +2211,7 @@ interface DeliverOpts {
 let workPart: WorkPart | null = null;
 function openWorkPart(p: { pid: string; oroot: string; projectRoot: string; workers: Array<Omit<PartWorker, "session_file">> }): void {
   if (!partOfWork) return;
+  openFacts(workFolder(partOfWork, DECLARED_PROJECT_ROOT));
   workPart = openPart(workFolder(partOfWork, DECLARED_PROJECT_ROOT), { project: p.pid, run_id: ledgerRunId, outputs_root: p.oroot, project_root: p.projectRoot,
     workers: p.workers.map(w => ({ ...w, session_file: null })), brief: briefWithRequest(brief!, { baseDirs: [p.projectRoot] }), node: process.env[MULTI_TARGET_NODE_ID_ENV] ?? null });
 }
@@ -2230,7 +2337,7 @@ function printDeliverySummary(res: DeliveryResult, pid: string, oroot: string, z
   console.log(c("dim", `  Status:       ${path.join(oroot, "_STATUS.json")}`));
   if (zipPath) console.log(c("dim", `  Zip:          ${zipPath}`));
   const finalState = res.stopped ? "stopped" : res.quotaWait ? "quota_wait" : status.state;
-  for (const line of returnHandoffLines(oroot, finalState, pid, partOfWork)) console.log(line);
+  for (const line of returnHandoffLines(oroot, finalState, pid, partOfWork, process.stdout.isTTY ? "person" : "agent")) console.log(line);
   notifyFinish(pid, finalState.replace(/_/g, " "), oroot, res.gateOutcome);
   console.log("");
   console.log(c("cyan", "  Ask for changes (keeps the session):"));
@@ -3014,7 +3121,7 @@ if (wantExec) {
             const sessionData: Record<string, any> = { project_id: pid, business_slug: slug, runtime: rt,
               session_id: sessionId, project_dir: projDir, project_root: projectRoot, outputs_root: oroot,
               workspace: sessionHome(sessionId) ?? runWorkspace ?? null,
-              zip_path: null, created_at: new Date().toISOString(), manifest: manifest ?? null, run_models: runModelsRecord(), ...restrictedRecord() };
+              zip_path: null, created_at: new Date().toISOString(), manifest: manifest ?? null, run_models: runModelsRecord(), ...runEffortRecord(), ...restrictedRecord() };
             keepSession({ file: sessionFile, data: sessionData });
             const afterGate = () => runBusinessPostGate({ projectId: pid, businessSlug: slug, runtime: rt,
               projectDir: projDir, projectRoot, outputsRoot: oroot, skillsRoot: SKILLS,
@@ -3151,6 +3258,7 @@ if (wantExec) {
     manifest: manifest ?? null,
     // The model the run was started with, so a revision continues on it.
     run_models: runModelsRecord(),
+    ...runEffortRecord(),
     ...restrictedRecord(),
   };
   keepSession({ file: sessionFile, data: sessionData });

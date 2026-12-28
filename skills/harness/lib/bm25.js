@@ -175,7 +175,22 @@ const STOPWORDS = new Set([
  * (`e-e-a-team` falls through to the compound rule as a whole).
  */
 function repairHyphens(s) {
-  if (!s.includes('-')) return s;
+  // Only the pieces with a hyphen are looked at: over whole descriptions these two expressions were most of the
+  // time an index took. A space ends a compound, so a piece alone reads as it does inside its text.
+  let out = '';
+  let from = 0;
+  for (let at = s.indexOf('-'); at >= 0; at = s.indexOf('-', from)) {
+    let start = at;
+    while (start > from && s.charCodeAt(start - 1) > 32) start--;
+    let end = at + 1;
+    while (end < s.length && s.charCodeAt(end) > 32) end++;
+    out += s.slice(from, start) + repairPiece(s.slice(start, end));
+    from = end;
+  }
+  return from ? out + s.slice(from) : s;
+}
+
+function repairPiece(s) {
   // 1. all-single-char chains → joined acronym
   s = s.replace(
     /(?<![\p{L}\p{N}-])[\p{L}\p{N}](?:-[\p{L}\p{N}])+(?![\p{L}\p{N}-])/gu,

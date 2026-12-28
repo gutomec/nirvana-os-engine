@@ -305,7 +305,7 @@ export const SETTINGS = {
   // profile, each an image the model reads. The user reviews the result and
   // asks for changes; only the max profile pays for it.
   "execution.visual_checks": booleanSetting("execution.visual_checks",
-    "Lets dispatched agents check their own visual work by rendering it: screenshots, capture passes across viewports, Lighthouse runs, reading images of their output. Off, they skip those steps even when a squad's workflow asks for them: looking at the work is the judge's, once, when everything is ready (quality_gate.judge_enabled visual or true). Off in every profile.",
+    "Lets dispatched agents check their own visual work by rendering it: screenshots, capture passes across viewports, Lighthouse runs, reading images of their output. Off, whoever makes a page looks at it once before delivering (nrv look: a computer and a phone) and skips every other such step, even when a squad's workflow asks for it; the judge looks at the whole when everything is ready (quality_gate.judge_enabled visual or true). Off in every profile.",
     { default: false, env: "NIRVANA_VISUAL_CHECKS", fromEnv: (raw) => parseBooleanWord(raw) ?? raw }),
   "execution.context_window": numberSetting("execution.context_window",
     "Context ceiling, in tokens, for the agents Nirvana dispatches: above it the runtime compacts the conversation. 0 = the runtime default. Applies to claude-code (CLAUDE_CODE_AUTO_COMPACT_WINDOW) and codex (model_auto_compact_token_limit).",
@@ -419,6 +419,15 @@ export const SETTINGS = {
   "routing.timeout_ms": numberSetting("routing.timeout_ms",
     "Ceiling for one agentic router call, in milliseconds. A timeout is not retried: the dispatch goes straight to routing.on_router_failure.",
     { default: 300_000, type: z.number().int().min(1), expects: "integer > 0 (ms)", env: "NIRVANA_ROUTING_TIMEOUT_MS" }),
+  "routing.effort": enumSetting("routing.effort",
+    "Effort of the engine's own choices before the work: the router's call under --auto (which business or squad takes the request) and the pick of the skills the work gets. A decision, not the work: measured on 2026-12-27, the same request was routed to the same business in 30 s at low, 41 s at medium and 60 to 90 s at the session's xhigh. auto (default) = low for a short request, medium for a long one or one in several parts (no runtime offers an automatic effort of its own: Claude Code ignores 'auto', Codex takes the levels its model lists); inherit = the calling session's effort, as the work takes it.",
+    ["auto", "low", "medium", "high", "xhigh", "max", "inherit"], { default: "auto", env: "NIRVANA_ROUTING_EFFORT" }),
+  "routing.runs_on": stringSetting("routing.runs_on",
+    "The AI program the engine's own choices before the work run on (which business or squad takes a request under --auto, which skills it gets), with its model after a colon when it is not the program's own: antigravity-cli, or antigravity-cli:<model>. For a fast, cheap model on steps that only choose; the work and its judge never run there. When it is not installed or gives no answer, the choice is made on the program of the work, as with the default: empty.",
+    { env: "NIRVANA_ROUTING_RUNS_ON", expects: "a runtime, or runtime:model, or empty" }),
+  "routing.reuse_hours": numberSetting("routing.reuse_hours",
+    "How long the router's choice for a request is reused: the same request routed again (a scaffold, then the same dispatch with --exec; a retry) skips the router call. A changed library, routing runtime or runtime rule routes afresh. 0 = always ask the router.",
+    { default: 24, type: nonNegativeInt, expects: "integer >= 0 (hours); 0 = off", env: "NIRVANA_ROUTING_REUSE_HOURS" }),
   "routing.digest_token_budget": numberSetting("routing.digest_token_budget",
     "Token budget for the routing digest (chars/4); above it the digest degrades in tiers. 0 = no ceiling (default).",
     { default: 0, type: nonNegativeInt, expects: "integer >= 0 (tokens); 0 = no ceiling" }),
@@ -438,7 +447,7 @@ export const SETTINGS = {
     ["ok", "review"], { default: "ok", env: "NIRVANA_SKILLS_TRUST" }),
 
   "tools.browser": booleanSetting("tools.browser",
-    "Nirvana's web browser for every worker: Playwright CLI through `nrv browser`, attached with no question to the Chrome the person has open when it lets programs in, else to a Chrome profile kept for Nirvana, and installed on its first use. false (the default) = workers use the browser of the runtime they run on, as the person set it up there.",
+    "Nirvana's web browser for every worker: Playwright CLI through `nrv browser`, attached with no question to the Chrome the person has open when it lets programs in, else to a Chrome profile kept for Nirvana, and installed on its first use. false (the default) = workers use the browser of the runtime they run on, as the person set it up there. On a computer with no Chrome, workers read public pages as text with `nrv browser read` either way.",
     { default: false, env: "NIRVANA_TOOLS_BROWSER" }),
   "tools.computer": booleanSetting("tools.computer",
     "Nirvana's computer use for every worker: the person's desktop apps through Open Computer Use and `nrv computer` (macOS 14+, Windows, Linux), with Accessibility and Screen Recording given once to its own app, and installed on its first use. false (the default) = workers use the computer use of the runtime they run on, if it has one.",
@@ -468,7 +477,7 @@ export const SETTINGS = {
     }),
 
   "updates.tidy": booleanSetting("updates.tidy",
-    "After an engine update, removes what the engine keeps for itself and no longer needs, as `nrv tidy` does: its backups, trash, old copies of its skills and search cache older than 30 days, the newest of each kept; false keeps them.",
+    "After an engine update, removes what the engine keeps for itself and no longer needs, as `nrv tidy` does: its backups, trash, old copies of its skills, search cache and browser files older than 30 days, the newest copy of each kept; false keeps them.",
     { default: true, scopes: ["global"], env: "NIRVANA_TIDY_AFTER_UPDATE" }),
 
   "notify.on_finish": booleanSetting("notify.on_finish",

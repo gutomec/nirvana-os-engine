@@ -15,7 +15,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import {
-  CLAUDE_LEAN_SETTINGS, HEADLESS_SKIP_PERMISSIONS_ENV, __testables, claudeDirectiveArgs, claudeLeanSettingsArg, headlessClaudeEnv, headlessSkipPermissions, resolveExecutable,
+  CLAUDE_LEAN_SETTINGS, HEADLESS_SKIP_PERMISSIONS_ENV, __testables, claudeDirectiveArgs, claudeLeanSettingsArg, headlessClaudeEnv, headlessSkipPermissions, resolveExecutable, subagentsAtOnce,
   runHeadless, type Runtime,
 } from "../../_shared/lib/host-agent-driver.ts";
 import { childDepth } from "../../_shared/lib/dispatch-depth.ts";
@@ -314,6 +314,13 @@ describe("a dispatched worker does not open its own agents", () => {
     expect(headlessClaudeEnv({} as Record<string, string | undefined>, { denySubagents: true }).CLAUDE_CODE_DISABLE_WORKFLOWS).toBe("1");
     expect(headlessClaudeEnv({ CLAUDE_CODE_DISABLE_WORKFLOWS: "0" } as Record<string, string | undefined>, { denySubagents: true }).CLAUDE_CODE_DISABLE_WORKFLOWS).toBe("1");
     expect(headlessClaudeEnv({} as Record<string, string | undefined>).CLAUDE_CODE_DISABLE_WORKFLOWS).toBeUndefined();
+  });
+
+  test("a claude child opens as many subagents at once as the memory holds, and a number already set stays", () => {
+    const GB = 1024 ** 3;
+    expect([2, 8, 16, 64, 256].map((memory) => subagentsAtOnce(memory * GB))).toEqual([3, 6, 12, 48, 64]);
+    expect(headlessClaudeEnv({} as Record<string, string | undefined>).CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS).toBe(String(subagentsAtOnce()));
+    expect(headlessClaudeEnv({ CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS: "5" } as Record<string, string | undefined>).CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS).toBe("5");
   });
 
   test("as root, a full-access claude child is told it runs in a sandbox, which is what lifts Claude Code's refusal of the bypass for root", () => {

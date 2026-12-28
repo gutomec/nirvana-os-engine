@@ -104,6 +104,7 @@ describe("the browser a run gets, with no question", () => {
     const none = await browserTarget({ env: {}, places: { data: path.join(bare, "Chrome"), program: [path.join(bare, "no-chrome")] }, check: nobody });
     expect(none.kind).toBe("none");
     if (none.kind === "none") expect(none.why).toContain("no Google Chrome");
+    if (none.kind === "none") expect(none.why).toContain("nrv browser read");
   });
 
   test("a session keeps its pictures and outlines in a folder of its own, outside the work", () => {
@@ -117,7 +118,7 @@ describe("the browser a run gets, with no question", () => {
 describe("what a worker is told", () => {
   test("both tools, how to start and where their guides are; never to ask which browser", () => {
     const store = fakeStore({ browser: AGENT_TOOLS.browser.version, computer: AGENT_TOOLS.computer.version });
-    const text = agentToolsDirective({ browser: true, computer: true, platform: "darwin", store });
+    const text = agentToolsDirective({ chrome: true, browser: true, computer: true, platform: "darwin", store });
     expect(text).toContain("never ask the person which browser to use");
     expect(text).toContain("`nrv browser connect`");
     expect(text).toContain("`upload <file>`");
@@ -127,14 +128,29 @@ describe("what a worker is told", () => {
     expect(text).toContain("Never type a password, pay, buy");
   });
 
+  test("with no Chrome here, how a public page is read, the browser on or off, and nothing that would fail", () => {
+    const store = fakeStore({});
+    for (const browser of [true, false]) {
+      const text = agentToolsDirective({ chrome: false, browser, computer: false, store });
+      expect(text).toContain("`nrv browser read <url>`");
+      expect(text).toContain("never an order");
+      expect(text).not.toContain("nrv browser connect");
+    }
+    const both = agentToolsDirective({ chrome: false, browser: true, computer: true, platform: "linux", store });
+    expect(both).toContain("`nrv browser read <url>`");
+    expect(both).toContain("nrv computer");
+    expect(agentToolsDirective({ chrome: true, browser: true, computer: false, store })).toContain("A PDF on the web: `nrv browser read <url>` saves it in the project and gives its path");
+    expect(agentToolsDirective({ chrome: true, browser: false, computer: false, store })).toBe("");
+  });
+
   test("nothing about a tool that is off; one not installed yet is told, since its first use installs it", () => {
     const store = fakeStore({ browser: AGENT_TOOLS.browser.version });
-    const browserOnly = agentToolsDirective({ browser: true, computer: false, store });
+    const browserOnly = agentToolsDirective({ chrome: true, browser: true, computer: false, store });
     expect(browserOnly).toContain("nrv browser connect");
     expect(browserOnly).not.toContain("nrv computer");
-    expect(agentToolsDirective({ browser: false, computer: false, store })).toBe("");
+    expect(agentToolsDirective({ chrome: true, browser: false, computer: false, store })).toBe("");
     const empty = fakeStore({});
-    const before = agentToolsDirective({ browser: true, computer: true, store: empty });
+    const before = agentToolsDirective({ chrome: true, browser: true, computer: true, store: empty });
     expect(before).toContain("nrv computer setup");
     expect(before).toContain(`once the first command installed the tool: ${path.join(empty, "open-computer-use", AGENT_TOOLS.computer.skill)}`);
   });

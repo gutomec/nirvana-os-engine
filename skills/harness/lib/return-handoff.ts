@@ -22,20 +22,27 @@ const HANDOFF_STATES: ReadonlySet<string> = new Set(["delivered", "delivered_wit
  *  user (`projectId` names the run in the revise command). Empty for a state
  *  that delivered nothing to report (stopped, waiting on quota, indeterminate,
  *  failed). With `partOf`, the run did one part of a larger work: the report
- *  waits for the judgment of the whole. */
-export function returnHandoffLines(outputsRoot: string, state: string, projectId = "<project>", partOf: string | null = null): string[] {
+ *  waits for the judgment of the whole. `reader` is who reads the end: an agent,
+ *  or a person at a terminal, who gets the files as seen from their folder and
+ *  how to open the first, and no instruction on what to report. */
+export function returnHandoffLines(outputsRoot: string, state: string, projectId = "<project>", partOf: string | null = null, reader: "agent" | "person" = "agent"): string[] {
   if (!HANDOFF_STATES.has(state)) return [];
   const root = path.resolve(outputsRoot);
   const files = deliverableFiles(root).sort().map((rel) => path.join(root, ...rel.split("/")));
   const withheld = state === "withheld";
   const lines: string[] = [];
   lines.push(withheld ? `  Files on disk, NOT delivered (${files.length}):` : `  Delivered files (${files.length}):`);
-  for (const file of files.slice(0, HANDOFF_FILE_CAP)) lines.push(`    ${file}`);
+  const shown = (file: string): string => {
+    if (reader === "agent") return file;
+    const near = path.relative(process.cwd(), file);
+    return near && !near.startsWith("..") && !path.isAbsolute(near) ? near : file;
+  };
+  for (const file of files.slice(0, HANDOFF_FILE_CAP)) lines.push(`    ${shown(file)}`);
   if (files.length > HANDOFF_FILE_CAP) lines.push(`    +${files.length - HANDOFF_FILE_CAP} more under ${root}`);
   // The worker's account goes here whole: whoever reports reads it from this output, with no file to open.
   const account = pendingAccount(root) ?? accountIn(root);
   if (account) {
-    lines.push("  Account of the work (the worker's final answer):");
+    lines.push(reader === "person" ? "  What was done:" : "  Account of the work (the worker's final answer):");
     for (const line of account.split("\n")) lines.push(line.trim() ? `    ${line}` : "");
   } else lines.push("  Account of the work: the worker gave none; read the files.");
   const measured = readMeasures(root);
@@ -48,6 +55,10 @@ export function returnHandoffLines(outputsRoot: string, state: string, projectId
     lines.push(`  This is one part of ${partOf}, and nobody has judged it yet. When every part has ended (nrv work status ${partOf}):`);
     lines.push(`    nrv work judge ${partOf}`);
     lines.push("  It judges all the parts together, once, and sends each problem to the session that made it. Report the whole work to the user after it, never a part as finished work.");
+    return lines;
+  }
+  if (reader === "person") {
+    if (files.length) lines.push(`  Open it: ${process.platform === "win32" ? 'start ""' : process.platform === "darwin" ? "open" : "xdg-open"} "${shown(files[0])}"`);
     return lines;
   }
   lines.push("  Report to the user now, in their language:");

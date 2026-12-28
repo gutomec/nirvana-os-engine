@@ -230,6 +230,19 @@ describe("nrv revise — the outcome goes through the delivery pipeline", () => 
     expect(c.prompt).toContain(SCOPE_GUARD_EN);
   }, 30_000);
 
+  test("a change asked on another model runs on it, and without one on the model the work was made with", () => {
+    const made = (pid: string, home: string) => {
+      const file = path.join(home, "outputs", pid, "businesses", "biz", "session.json");
+      fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, "utf8")), run_models: { "claude-code": "claude-haiku-5-5" } }));
+    };
+    const model = (c: ReviseCase) => /--model\n(\S+)/.exec(c.prompt)?.[1];
+    expect(model(runRevise({ "note.md": PASSING_MD }, { setup: made }))).toContain("haiku");
+    const c = runRevise({ "note.md": PASSING_MD }, { setup: made, args: ["{pid}", "shorten the text", "--model=claude-opus-5-6"] });
+    expect(model(c)).toContain("opus");
+    expect(c.prompt).toContain("sess-original");
+    expect(runRevise({ "note.md": PASSING_MD }, { args: ["{pid}", "shorten the text", "--model=not a model"] }).status).toBe(4);
+  }, 60_000);
+
   test("THE FAIL-OPEN, CLOSED: zero text files never claims a gate pass", () => {
     // Not one .md/.txt/.json. The old gate looped zero times, kept allPass=true
     // and emitted gate_passed + delivered (gate "pass") with exit 0.
@@ -263,6 +276,17 @@ describe("nrv revise — the outcome goes through the delivery pipeline", () => 
     expect(fs.existsSync(path.join(c.oroot, "_QA-RESERVATIONS.md"))).toBe(true);
     expect(JSON.parse(fs.readFileSync(path.join(c.oroot, "_STATUS.json"), "utf8")).state).toBe("delivered_with_reservations");
   }, 60_000);
+
+  test("what the check before the revision left open leaves _QA-RESERVATIONS.md once the gate judged the revision", () => {
+    const old = { "_QA-RESERVATIONS.md": "# QA reservations — the check before\n\n- `note.md`: An old point.\n" };
+    const passed = runRevise({ "note.md": PASSING_MD, ...old });
+    expect(events(passed)).toContain("gate_passed");
+    expect(fs.existsSync(path.join(passed.oroot, "_QA-RESERVATIONS.md"))).toBe(false);
+    const failed = runRevise({ "note.md": FAILING_MD, ...old });
+    const left = fs.readFileSync(path.join(failed.oroot, "_QA-RESERVATIONS.md"), "utf8");
+    expect(left).not.toContain("An old point.");
+    expect(left).toStartWith("# QA reservations — delivered after the gate retry ceiling");
+  }, 90_000);
 
   test("a SERIOUS failure no correction improves is WITHHELD after the normal rounds — it never emits delivered", () => {
     // The fake runtime changes nothing, so the extra rounds a serious finding

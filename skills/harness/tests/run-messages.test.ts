@@ -12,7 +12,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { appendRunEvent, readRunEvents } from "../../_shared/lib/run-events.ts";
 import {
-  allMessages, claimUndelivered, currentBrief, deliveryText, listRunMessages, MAX_MESSAGE_CHARS, MAX_MESSAGES_PER_RUN, messageFolders, RunMessageRefusal, sendRunMessage,
+  allMessages, claimUndelivered, currentBrief, deliveryText, listRunMessages, MAX_MESSAGE_CHARS, MAX_MESSAGES_PER_RUN, messageFolders, noteResumed, RunMessageRefusal, sendRunMessage,
 } from "../../_shared/lib/run-messages.ts";
 import { agyHookReady, codexHookReady, messageDelivery, runtimeOfCommand, runtimeOfJob } from "../../_shared/lib/run-message-delivery.ts";
 import { codexHookHash, codexHookStateKey } from "../../_shared/lib/codex-hooks.ts";
@@ -83,6 +83,22 @@ describe("run messages", () => {
     expect(now.startsWith(original.trimEnd())).toBe(true);
     expect(now).toContain("- [2026-12-16T10:00:00.000Z] From the next page on, the mountains, not the sea.");
     expect(doneWhenCriteria(now).map((c) => c.description)).toEqual(doneWhenCriteria(original).map((c) => c.description));
+  });
+
+  test("work taken up again after a stop reads what it was told before as before the stop, and what comes after as it is", () => {
+    const run = temp("nrv-msg-run-");
+    noteResumed(run, new Date("2026-12-16T09:00:00Z"));
+    expect(fs.existsSync(path.join(run, "_MESSAGES"))).toBe(false);
+    sendRunMessage(run, { text: "Use the blue palette." }, new Date("2026-12-16T10:00:00Z"));
+    sendRunMessage(run, { text: "Stop everything." }, new Date("2026-12-16T10:05:00Z"));
+    expect(deliveryText(allMessages([run]))).not.toContain("no longer");
+    noteResumed(run, new Date("2026-12-16T11:00:00Z"));
+    expect(deliveryText(allMessages([run]))).toContain("a request to stop, wait or pause no longer does");
+    sendRunMessage(run, { text: "Add a map." }, new Date("2026-12-16T11:30:00Z"));
+    const said = deliveryText(allMessages([run]));
+    expect(said).toContain("(before the stop) Stop everything.");
+    expect(said).toMatch(/\] Add a map\./);
+    expect(currentBrief(run, "the original")).toContain("one sent before that which only asks to stop, wait or pause no longer holds");
   });
 
   test("an empty, too long or one-too-many message is refused, and so is a run folder that is not there", () => {

@@ -84,7 +84,7 @@ Generated from the schema. `nrv config explain <key>` shows the description of e
 | `supervisor.stall_threshold_ms` | `NIRVANA_STALL_THRESHOLD_MS` | `300000` | global, project | integer > 0 (milliseconds) |
 | `supervisor.touch_events_max` | `NIRVANA_TOUCH_EVENTS_MAX` | `500` | global, project | integer >= 0 (events); 0 = do not report files |
 | `updates.check` | `NIRVANA_NO_UPDATE_CHECK` (opt-out: `1` = do not check) | `true` | global | true / false |
-| `updates.tidy` | `NIRVANA_TIDY_AFTER_UPDATE` | `true` | global | true / false. After an engine update, `nrv tidy` with 30 days: the engine's backups, trash, old skills copies and search cache, the newest of each kept |
+| `updates.tidy` | `NIRVANA_TIDY_AFTER_UPDATE` | `true` | global | true / false. After an engine update, `nrv tidy` with 30 days: the engine's backups, trash, old skills copies, search cache and browser files, the newest copy of each kept |
 | `budget.default_max_cost_usd` | none | `0` | global, project | number >= 0 (USD); 0 = unlimited |
 | `budget.default_max_tokens` | none | `0` | global, project | integer >= 0 |
 | `budget.default_max_handoffs` | none | `0` | global, project | integer >= 0 |

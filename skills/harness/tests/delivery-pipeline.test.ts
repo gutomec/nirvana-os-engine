@@ -965,6 +965,25 @@ describe("runDelivery — _STATUS.json and the state field", () => {
 const okRun = (opts: any) => ({ ok: true, runtime: opts.runtime, sessionId: null, result: "", costUsd: null, exitCode: 0, stderr: "", durationMs: 1 });
 
 describe("runDelivery — a serious finding (rule A)", () => {
+  test("a correction is made at the run's effort, and what it left serious goes one level up", () => {
+    const oroot = path.join(tmp, "se-effort");
+    fs.mkdirSync(oroot);
+    const [a, b] = ["a.json", "b.json"].map((name) => path.join(oroot, name));
+    fs.writeFileSync(a, INVALID_JSON);
+    const efforts: unknown[] = [];
+    const before = process.env.NIRVANA_EFFORT;
+    process.env.NIRVANA_EFFORT = "medium";
+    try {
+      runDelivery(baseArgs(oroot, { runtime: "claude-code", maxRevisions: 1, runHeadlessImpl: ((opts: any) => {
+        efforts.push(opts.effort);
+        fs.writeFileSync(a, VALID_JSON);
+        fs.writeFileSync(b, efforts.length === 1 ? INVALID_JSON : VALID_JSON);
+        return okRun(opts);
+      }) as any }).args);
+    } finally { if (before === undefined) delete process.env.NIRVANA_EFFORT; else process.env.NIRVANA_EFFORT = before; }
+    expect(efforts).toEqual([undefined, "high"]);
+  }, spawnBudgetMs(6));
+
   test("serious findings that change every round keep being corrected past max_revisions, 3 more rounds, then are WITHHELD", () => {
     const oroot = path.join(tmp, "se-json");
     fs.mkdirSync(oroot);

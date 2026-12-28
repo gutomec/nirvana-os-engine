@@ -25,6 +25,9 @@ import { preflightReindex } from "../lib/preflight-index.ts";
 import { rankShortlist, shortlist, SHORTLIST_SIZE, type Shortlist } from "../lib/shortlist.ts";
 import type { JevRouteResult } from "../lib/jev-router.ts";
 
+import { shellQuoted } from "../lib/shell-quoted.ts";
+import { emptyLibraryHint } from "../../_shared/lib/list-filter.ts";
+
 export { rankShortlist, shortlist, SHORTLIST_SIZE, type Shortlist };
 
 const require_ = createRequire(import.meta.url);
@@ -50,8 +53,13 @@ export function wordsBarelyMeet(s: Shortlist): boolean {
   return best.length > 0 && best.every((c) => bm25.coverageBelowGate(c));
 }
 
-export function renderShortlist(brief: string, s: Shortlist): string {
+export function renderShortlist(brief: string, s: Shortlist, empty = false): string {
   const out: string[] = [`request: ${brief}`, ""];
+  // Two empty lists and advice on how to read them say nothing to who has no library yet.
+  if (empty) {
+    return [...out, "Your library has no businesses or squads yet. The generalist does the work without one:", `  nrv dispatch --agent-x ${shellQuoted(brief)} --exec`,
+      "", "To fill it:", ...emptyLibraryHint("businesses").split("\n").filter((line) => /squads\.sh|ask your AI/.test(line)).map((line) => line.slice(2))].join("\n");
+  }
   if (s.named) out.push(`named in the request: ${s.named.kind} ${s.named.slug} — it is the target`, "");
   if (!s.named && wordsBarelyMeet(s)) {
     out.push("Few of this request's words are in the library's cards: the request and the cards are in different languages, or the library has nothing for it.",
@@ -72,7 +80,19 @@ export function renderShortlist(brief: string, s: Shortlist): string {
   }
   out.push("", "A ranking by words, not a decision: read the finalists (`nrv cards squad <slug>`, the business's business.yaml), then decide.",
     "Nothing fits? `nrv list-businesses` shows the whole library.");
+  out.push("", ...nextCommands(brief, s));
   return out.join("\n");
+}
+
+/** The commands that have the request done, ready to copy: who decides, and the one a reader may choose.
+ *  With nothing matched (an empty library above all), the generalist, which needs no library. */
+export function nextCommands(brief: string, s: Shortlist): string[] {
+  const request = shellQuoted(brief);
+  if (!s.named && !s.businesses.length && !s.squads.length) {
+    return ["Nothing in the library matched. The generalist does the work with no library:", `  nrv dispatch --agent-x ${request} --exec`];
+  }
+  const chosen = s.named ? `--${s.named.kind}=${s.named.slug}` : s.businesses[0] ? `--business=${s.businesses[0].slug}` : `--squad=${s.squads[0]!.slug}${s.squads[0]!.capability ? `:${s.squads[0]!.capability}` : ""}`;
+  return ["To have it done:", `  nrv dispatch --auto ${request} --exec      Nirvana chooses who`, `  nrv dispatch ${chosen} ${request} --exec      ${s.named ? "the one the request names" : "the best match by words, once you checked it fits"}`];
 }
 
 /** The Jev's suggestion, as the lines printed above the shortlist. */
@@ -91,6 +111,19 @@ export function renderJev(r: JevRouteResult): string {
     "",
   ].join("\n");
 }
+
+/** What `nrv find` with no request says: what it answers, and how to ask it. */
+export const FIND_USAGE = [
+  'Usage: nrv find "<what you need>" [--json] [--amplify]',
+  "",
+  "Who in the library could do it: the businesses and the squads that fit best, with what each one produces. It starts no work.",
+  "",
+  "Examples:",
+  '  nrv find "launch an online course with emails and ads"',
+  '  nrv find "a 30 second product video"',
+  "",
+  "To look for one word in names and descriptions, mind-clones included: nrv search \"<words>\"",
+].join("\n");
 
 export interface FindArgs {
   brief: string;
@@ -129,15 +162,11 @@ export function parseFindArgs(raw: string[]): FindArgs {
 
 if (import.meta.main) {
   const raw = process.argv.slice(2);
-  if (raw.length === 0) {
-    console.error("usage: find <brief> [--json] [--amplify]");
-    process.exit(EXIT.INVALID_ARGS);
-  }
   const args = parseFindArgs(raw);
   const wantJson = args.json;
   const brief = args.brief;
   if (!brief) {
-    console.error("find: brief is empty");
+    console.error(FIND_USAGE);
     process.exit(EXIT.INVALID_ARGS);
   }
   // Never rank against a stale corpus (routing-360 Phase 2.5); <50ms when fresh.
@@ -160,9 +189,9 @@ if (import.meta.main) {
     // No amplification unless asked: an orchestrator already understood the request.
     const decision = await router.route(brief, { registries, ...args.route });
     const jevJson = jev ? { jev: { decision: jev.decision, confidence: jev.confidence, gate: jev.gate, escalate: jev.escalate, latency_ms: jev.call.latency_ms } } : {};
-    process.stdout.write(JSON.stringify({ ...decision, shortlist: list, ...jevJson }, null, 2) + "\n");
+    process.stdout.write(JSON.stringify({ ...decision, shortlist: list, next_commands: nextCommands(brief, list).filter((line) => line.startsWith("  nrv ")).map((line) => line.trim().replace(/\s{2,}.*$/, "")), ...jevJson }, null, 2) + "\n");
   } else {
-    process.stdout.write((jev ? renderJev(jev) : jevNote) + renderShortlist(brief, list) + "\n");
+    process.stdout.write((jev ? renderJev(jev) : jevNote) + renderShortlist(brief, list, !Object.keys(registries.businesses?.businesses ?? {}).length && !Object.keys(registries.squads?.squads ?? {}).length) + "\n");
   }
   process.exit(EXIT.OK);
 }

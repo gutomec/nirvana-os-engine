@@ -25,7 +25,7 @@
 // Test seams: parseAndValidate() is exported and pure; agenticRoute() accepts
 // runHeadlessImpl + registry/digest path overrides so tests run zero-token.
 
-import { listRuntimes } from "../../_shared/lib/host-agent-driver.ts";
+import { listRuntimes, runtimeAvailable } from "../../_shared/lib/host-agent-driver.ts";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -34,7 +34,7 @@ import { runHeadless, type Runtime, type RunHeadlessResult, type RunHeadlessOpts
 import { harnessLogsDir } from "../../_shared/lib/log-paths.ts";
 import { BUN_BIN } from "../../_shared/lib/bun-helpers.ts";
 import { resolveRoutingArtifactPaths } from "../scripts/build-routing-digest.ts";
-import { formatRulesForRouterPrompt, type RuntimeRule } from "./runtime-rules.ts";
+import { canonicalRuntimeName, formatRulesForRouterPrompt, type RuntimeRule } from "./runtime-rules.ts";
 import { stamp } from "../../_shared/lib/audit-provenance.ts";
 import { resolveSetting } from "../../_shared/lib/settings.ts";
 
@@ -109,6 +109,30 @@ function defaultRouterPaths(): RouterPaths {
     squadsRegistry: p.squadsRegistry,
     mindClonesRegistry: p.mindClonesRegistry,
     digest: p.digest,
+  };
+}
+
+/**
+ * The decision with no call, when the library has nothing to route to: both registries read, and neither a
+ * business nor a squad in them. The router would spend its 20 to 30 seconds to answer no_match, and the
+ * generalist takes the work either way. A registry missing or unreadable is not "empty": the call is made.
+ */
+export function emptyLibraryDecision(p: Pick<RouterPaths, "businessesRegistry" | "squadsRegistry"> = defaultRouterPaths()): AgenticRouteDecision | null {
+  const count = (file: string, key: string): number | null => {
+    try {
+      const entries = JSON.parse(fs.readFileSync(file, "utf8"))?.[key];
+      return entries && typeof entries === "object" ? Object.keys(entries).length : 0;
+    } catch {
+      return null;
+    }
+  };
+  const businesses = count(p.businessesRegistry, "businesses");
+  const squads = count(p.squadsRegistry, "squads");
+  if (businesses !== 0 || squads !== 0) return null;
+  return {
+    ok: true, kind: "no_match", primary_business: null, mandatory_squads: [], optional_squads: [],
+    suggested_mind_clones: [], candidates: [], rationale: "the library has no business and no squad yet",
+    runtime: null, warnings: [], cost_usd: 0, duration_ms: 0,
   };
 }
 
@@ -421,6 +445,38 @@ export const addCost = (a: number | null, b: number | null | undefined): number 
   typeof b === "number" ? (a ?? 0) + b : a;
 
 /** Run the router. Writes one `agentic_route_decision` audit event. */
+/** A request long enough, or in enough parts, that the router's automatic effort goes up a level. */
+const LONG_REQUEST_CHARS = 1500;
+const MANY_PARTS = 4;
+
+/** The router call's effort (routing.effort). Choosing who takes a request is a decision, and the
+ *  session's effort made it two to three times slower for the same answer. `auto` (the default) is
+ *  low for a short request and medium for a long one or one in several parts, read from the text,
+ *  with no call; no runtime has an automatic effort of its own to hand this to. Claude models still
+ *  think adaptively under the level, which is a ceiling. `inherit` leaves the effort out, so the call
+ *  takes the session's effort as the work does. */
+export function routerEffort(brief = ""): { effort?: string } {
+  const value = String(resolveSetting("routing.effort").value ?? "auto");
+  if (value === "inherit") return {};
+  if (value !== "auto") return { effort: value };
+  const parts = brief.split("\n").filter((line) => /^\s*(?:[-*•]|\d+[.)])\s+\S/.test(line)).length;
+  return { effort: brief.length > LONG_REQUEST_CHARS || parts >= MANY_PARTS ? "medium" : "low" };
+}
+
+/** Runs one of the engine's own choices where the person put them (routing.runs_on), and on the
+ *  program of the work when they named none, it is not installed or it gave no answer. */
+export function runChoice(run: (opts: RunHeadlessOpts) => RunHeadlessResult, opts: RunHeadlessOpts, installed: (runtime: string) => boolean = (r) => runtimeAvailable(r as Runtime)): RunHeadlessResult {
+  const [name, ...model] = String(resolveSetting("routing.runs_on").value ?? "").trim().split(":");
+  if (!name) return run(opts);
+  const runtime = canonicalRuntimeName(name) as Runtime;
+  if (!installed(runtime)) return run(opts);
+  const chosen = run({ ...opts, runtime, ...(model.length ? { model: model.join(":") } : {}) });
+  if (chosen.ok) return chosen;
+  console.error(`  ${runtime} (routing.runs_on) did not answer: ${String(chosen.error || chosen.stderr || "no reason given").split("\n")[0].slice(0, 160)}; choosing on ${opts.runtime}`);
+  const again = run(opts);
+  return { ...again, costUsd: addCost(again.costUsd, chosen.costUsd) };
+}
+
 export async function agenticRoute(args: AgenticRouteArgs): Promise<AgenticRouteDecision> {
   const routerPaths: RouterPaths = { ...defaultRouterPaths(), ...(args.paths || {}) };
 
@@ -456,7 +512,7 @@ export async function agenticRoute(args: AgenticRouteArgs): Promise<AgenticRoute
   }, args.cwd);
 
   const runner = args.runHeadlessImpl ?? runHeadless;
-  const res = runner({
+  const res = runChoice(runner, {
     runtime: args.runtime,
     prompt,
     cwd: args.cwd,
@@ -464,6 +520,7 @@ export async function agenticRoute(args: AgenticRouteArgs): Promise<AgenticRoute
     permissionMode: "acceptEdits",
     maxBudgetUsd: args.maxBudgetUsd,
     timeoutMs: args.timeoutMs ?? resolveSetting("routing.timeout_ms").value,
+    ...routerEffort(args.brief),
     // A decision step answers with a verdict and opens nothing: the router has
     // Bash, so the stamp is what keeps it from dispatching, not its prompt.
     dispatchRole: "planner",
@@ -534,6 +591,7 @@ export async function agenticRoute(args: AgenticRouteArgs): Promise<AgenticRoute
       noTools: true,
       maxBudgetUsd: args.maxBudgetUsd,
       timeoutMs: 2 * 60 * 1000,
+      ...routerEffort(args.brief),
       dispatchRole: "planner",
     });
     costUsd = addCost(costUsd, retry.costUsd);

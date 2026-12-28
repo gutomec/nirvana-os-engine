@@ -141,9 +141,12 @@ organizes the work writes (`lib/work-plan.ts`): `work`, `request`, an optional
 `runtime`, and per part an `id` (3 to 40 lowercase letters, digits or hyphens),
 exactly one of `business`, `squad` or `agent`, its brief inline or in a file
 beside the plan, the ids it waits for under `after`, and optionally its own
-runtime, model, skills, intake, ask_person and safe. A plain brief becomes the
+runtime, model, effort, skills, intake, ask_person and safe. A plain brief becomes the
 part of a six-section brief carrying the whole request; a brief with sections
-of its own (`## ` sections, or the slim template's Goal and Done when) goes as written. Every problem (an unknown id, a part waiting for
+of its own (`## ` sections, or the slim template's Goal and Done when) goes as written.
+`facts` lists the numbers, names, prices and dates more than one part states
+(`lib/work-facts.ts`): they open the work's sheet, `judgment/FACTS.md`, which each
+part reads and adds to, and which the judge reads with the files. Every problem (an unknown id, a part waiting for
 itself, a circle of parts waiting for each other, two names for who does it)
 is reported at once, with the part it is in, before anything runs.
 
@@ -167,7 +170,9 @@ plan waits on that job instead of starting it again. `run --detach` runs the
 plan itself as a job and prints its id; a second start of the same plan is
 refused while it runs. `nrv job cancel` on the plan's job stops the plan and
 the parts at work, and its account says `cancelled`: which parts stopped and
-which never started.
+which never started. `nrv job resume` on that job goes on with it: what was
+delivered stays, a part that was at work continues in its worker's own session
+from where it stopped, and the others start in their turn.
 
 ```bash
 nrv multi-target plan .nirvana/plans/<trace_id>.json     # compile: waves, decisions, reservation, workspace

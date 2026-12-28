@@ -10,6 +10,7 @@ import {
   authorizedSquads, briefInputPaths, buildSoloPrompt, cardedSquads, businessMemory, creditSoloRun, namedSquadsIn, participationFile, prepareBusinessSolo,
   requestVoices, preferredSquads, readSeats, runBusinessSolo, SOLO_ROLE_LINE, soloDirective, soloSquads, uniquePaths, type BusinessSoloArgs,
 } from "../lib/business-solo.ts";
+import { seatClones } from "../lib/clone-voices.ts";
 import { AUTONOMOUS_DIRECTIVE } from "../lib/host-agent-driver.ts";
 import { roleMayDispatch } from "../../_shared/lib/dispatch-depth.ts";
 import { ACCOUNT_RULE } from "../lib/worker-account.ts";
@@ -109,6 +110,29 @@ describe("voices for the request", () => {
     expect(requestVoices(facts, [], library, names, () => [hit("drew-whitman", false)]).voices.map((x) => x.slug)).toEqual(["drew-whitman"]);
     const marked = facts + "- clone gary-halbert\n";
     expect(requestVoices(marked, [], library, names, () => []).voices.map((x) => x.slug)).toEqual(["gary-halbert"]);
+  });
+
+  test("a clone the brief gives to a seat reaches that seat, and the others still search", () => {
+    const names = [{ slug: "margaret-j", name: "Margaret J" }, { slug: "copy-legend", name: "Copy Legend" }, { slug: "found", name: "Found" }];
+    const brief = "Goal: a page\nDecisions:\n- clone al-ceo: margaret-j\n- clone al-copy: ghost-writer\nDeliver: one page\n";
+    const lib = (slug: string) => slug === "ghost-writer" ? null : library(slug);
+    const prep = prepareBusinessSolo(baseArgs({ brief, cloneLookup: lib, cloneNames: () => names }));
+    const ceo = prep.seats.find((s) => s.slug === "al-ceo")!;
+    expect(ceo.voices.map((v) => [v.slug, v.given])).toEqual([["margaret-j", true]]);
+    expect(prep.prompt).toContain("chosen in the brief for seat `al-ceo`");
+    expect(prep.prompt).not.toContain("## Seats with no clone");
+    // The one that is not installed is said, and the seat keeps its own.
+    expect(prep.seats.find((s) => s.slug === "al-copy")!.voices.map((v) => v.slug)).toEqual(["copy-legend"]);
+    expect(prep.prompt).toContain("ghost-writer");
+    // A word that is no seat of the business: the clone is asked for the whole run.
+    expect(requestVoices("Goal: x\nDecisions:\n- clone art director: margaret-j\n", [], library, names, () => [hit("found", false)]).voices.map((x) => x.slug)).toEqual(["margaret-j"]);
+  });
+
+  test("the seat of a clone line may be written as its name, with several clones", () => {
+    const { bySeat, rest } = seatClones("- clone Motion Lead: `a-one`, b-two\n- clone gary-halbert\nclone the repo: now please\n", ["motion-lead"]);
+    expect([...bySeat]).toEqual([["motion-lead", ["a-one", "b-two"]]]);
+    expect(rest).toContain("- clone gary-halbert");
+    expect(rest).toContain("clone the repo: now please");
   });
 
   test("an uninstalled clone from the search is skipped and at most three are offered", () => {
@@ -317,7 +341,16 @@ describe("the directive", () => {
     }
     expect(AUTONOMOUS_DIRECTIVE).toContain("never a dispatcher");
     expect(AUTONOMOUS_DIRECTIVE).toContain("marked 'to confirm'");
-    expect(AUTONOMOUS_DIRECTIVE).toContain("Images only when the deliverable asks for them");
+  });
+
+  test("a worker may use everything its model makes, and no text says otherwise", () => {
+    const open = "Everything your runtime and its model can make is yours to use: text, code, images, video, sound, 3D.";
+    expect(AUTONOMOUS_DIRECTIVE).toContain(open);
+    const agents = path.join(import.meta.dir, "../../_shared/agents");
+    const files = fs.readdirSync(agents).filter((f) => /^agent-x\..+\.md$/.test(f));
+    expect(files.length).toBeGreaterThan(5);
+    for (const f of files) expect([f, fs.readFileSync(path.join(agents, f), "utf8").includes(open)]).toEqual([f, true]);
+    for (const text of [AUTONOMOUS_DIRECTIVE, ...files.map((f) => fs.readFileSync(path.join(agents, f), "utf8"))]) expect(text).not.toMatch(/(images?|videos?|audio|sound) only (when|if)/i);
   });
 });
 

@@ -11,7 +11,7 @@ import {
   businessProgramChecks, cardedSquadProgramChecks, readRunChecks, runProgramChecks, squadProgramChecks, writeRunChecks, type ProgramCheck,
 } from "../lib/program-checks.ts";
 import { briefInputFiles, checkSeal, readSeal, sealChangeLines, SEAL_FILE } from "../lib/delivery-seal.ts";
-import { applicableChecks, checkCommand, programChecksDirective, settledCriteriaNote } from "../lib/program-checks.ts";
+import { applicableChecks, checkCommand, programChecksDirective, settledCriteriaNote, squadChecksFile } from "../lib/program-checks.ts";
 import { AUTONOMOUS_DIRECTIVE } from "../lib/host-agent-driver.ts";
 import { soloDirective } from "../lib/business-solo.ts";
 import { spawnSync } from "node:child_process";
@@ -460,12 +460,17 @@ describe("the checks of a squad a business may use", () => {
     expect(note).not.toContain("totals_match_again");
   });
 
-  test("the worker is told its own checks first, then each capability's with how to declare it", () => {
+  test("the worker is told its own checks first, then where each squad's are, with how to declare them", () => {
     const own: ProgramCheck = { id: "own", description: "d", blocking: true, run: path.join(tmp, "a.ts"), args: ["{outputs}"], timeoutSec: 5 };
     const text = programChecksDirective([own, ...cardedSquadProgramChecks(cardedSquad(), "ledger")], tmp);
     expect(text.indexOf("- own")).toBeLessThan(text.indexOf("_CAPABILITIES.md"));
-    expect(text.indexOf("ledger:finance.close.execute\n")).toBeLessThan(text.indexOf("- ledger:totals_match (blocking)"));
-    expect(text.indexOf("ledger:finance.close.review\n")).toBeGreaterThan(text.indexOf("- ledger:totals_match (blocking)"));
+    // A squad's checks stay out of the prompt: a business holds the cards of ten squads and works as one or none.
+    const file = squadChecksFile(tmp, "ledger");
+    expect(text).toContain(`- ledger: ${file}`);
+    expect(text).not.toContain("ledger:totals_match");
+    const written = fs.readFileSync(file, "utf8");
+    expect(written.indexOf("## ledger:finance.close.execute\n")).toBeLessThan(written.indexOf("- ledger:totals_match (blocking)"));
+    expect(written.indexOf("## ledger:finance.close.review\n")).toBeGreaterThan(written.indexOf("- ledger:totals_match (blocking)"));
   });
 });
 

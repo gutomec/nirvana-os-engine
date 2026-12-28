@@ -52,6 +52,16 @@ export interface RunMessage {
 
 export const messagesDir = (runFolder: string) => path.join(runFolder, MESSAGES_DIR);
 
+/** When the run was last taken up again after a stop: a message from before it may be the one that stopped it. */
+const RESUMED_FILE = "resumed_at";
+export function noteResumed(runFolder: string, now: Date = new Date()): void {
+  if (!listRunMessages(runFolder).length) return;
+  try { fs.writeFileSync(path.join(messagesDir(runFolder), RESUMED_FILE), now.toISOString(), "utf8"); } catch { /* the messages are then told as they were */ }
+}
+export function resumedAt(runFolder: string): string | null {
+  try { return fs.readFileSync(path.join(messagesDir(runFolder), RESUMED_FILE), "utf8").trim() || null; } catch { return null; }
+}
+
 /** Every message of the run, oldest first. A file that cannot be read is skipped. */
 export function listRunMessages(runFolder: string): RunMessage[] {
   let names: string[];
@@ -140,7 +150,9 @@ export function currentBrief(runFolder: string | null | undefined, original: str
     break;
   }
   const changes = messages.slice(from).map((m) => `- [${m.sent_at}] ${m.text.replace(/\s*\n\s*/g, " ")}`);
-  return `${base.trimEnd()}\n\n${CHANGES_HEADING}\n\nThey came after the brief above, while the work ran, and win over it where they differ.\n\n${changes.join("\n")}\n`;
+  const again = resumedAt(runFolder);
+  const stopped = again && messages.slice(from).some((m) => m.sent_at < again) ? ` The work was stopped and then taken up again (${again}): one sent before that which only asks to stop, wait or pause no longer holds.` : "";
+  return `${base.trimEnd()}\n\n${CHANGES_HEADING}\n\nThey came after the brief above, while the work ran, and win over it where they differ.${stopped}\n\n${changes.join("\n")}\n`;
 }
 
 /** The section of the brief that holds the messages: never a "Done when", so it adds no criterion. */
@@ -202,9 +214,17 @@ export function deliveryText(items: Array<{ folder: string; message: RunMessage 
       : `${items.length} MESSAGES FROM THE PERSON YOU WORK FOR arrived while you work, sent through whoever follows this run for them (oldest first).`,
     "They come after your brief and win over it where they differ. Take them into account from your next step: change course where they ask, keep what they do not touch, and do not start over unless they say so.",
   ];
+  // A session that starts after a stop is given the messages of before it too.
+  const old = items.filter(({ folder, message }) => message.sent_at < (resumedAt(folder) ?? ""));
+  if (old.length) {
+    lines.push(old.length === items.length
+      ? "They were sent before this work was stopped and taken up again. The person has since asked for it to go on: what they say about the work still holds, and a request to stop, wait or pause no longer does."
+      : "Those marked (before the stop) were sent before this work was stopped and taken up again. The person has since asked for it to go on: what they say about the work still holds, and a request to stop, wait or pause no longer does.");
+  }
   let brief: string | null = null;
-  for (const { folder, message } of items) {
-    lines.push("", `[${message.sent_at}] ${message.text}`);
+  for (const item of items) {
+    const { folder, message } = item;
+    lines.push("", `[${message.sent_at}]${old.includes(item) && old.length < items.length ? " (before the stop)" : ""} ${message.text}`);
     if (message.brief) brief = path.join(messagesDir(folder), message.brief);
   }
   if (brief) lines.push("", `The brief changed with this: read ${brief} now, whole. It replaces the brief you started from, and its "Done when" is what your delivery is judged by.`);

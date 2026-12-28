@@ -18,6 +18,7 @@ import * as path from "node:path";
 
 import {
   runHeadless,
+  CODEX_WHOLE_READS,
   callHostAgent,
   callHostAgentAsync,
   MAX_ARGV_PROMPT_BYTES,
@@ -26,6 +27,7 @@ import {
   type Runtime,
   RUNTIME_DIR_GRANT_FLAG, type RunHeadlessOpts,
 } from "../../_shared/lib/host-agent-driver.ts";
+import { ownToolsDirective } from "../../_shared/lib/runtime-abilities.ts";
 import { writeFakeCli, readCapturedArgs, CAPTURE_PRELUDE, AGY_FAKE_PRELUDE } from "./helpers/fake-cli.ts";
 import { spawnBudgetMs } from "./helpers/test-budgets.ts";
 import { makeTempRoot, removeDir } from "./helpers/temp-dirs.ts";
@@ -228,12 +230,23 @@ describe("driver adapters — 300KB prompt delivery + cost matrix", () => {
   test("codex: STDIN; costUnavailable (tokens only, no USD)", () => {
     const r = run("codex");
     expect(r.ok).toBe(true);
-    expect(r.result.startsWith("len:300000")).toBe(true);
+    // The prompt whole, after what Codex is told of reading files whole.
+    expect(r.result.startsWith(`len:${300_000 + `${CODEX_WHOLE_READS}\n\n---\n\n`.length}`)).toBe(true);
     expect(r.sessionId).toBe("t1");
     expect(r.costUsd).toBeNull();
     expect(r.costUnavailable).toBe(true);
     assertArgvSafe("codex");
   }, spawnBudgetMs(2));
+
+  test("a worker is told what its runtime makes; a router, a judge and a runtime called for a piece are not", () => {
+    const directive = { appendSystemPrompt: "RULES" };
+    const length = (extra: object) => Number(/^len:(\d+)/.exec(runWith("codex", extra).result)![1]);
+    const plain = length(directive);
+    expect(length({ ...directive, dispatchRole: "solo" }) - plain).toBe(ownToolsDirective("codex").length + 1);
+    expect(length({ ...directive, dispatchRole: "planner" })).toBe(plain);
+    expect(length({ ...directive, dispatchRole: "exec" })).toBe(plain);
+    expect(length({ dispatchRole: "solo" })).toBe(length({}));
+  }, spawnBudgetMs(6));
 
   test("gemini-cli, no longer a runtime: a clear refusal, nothing spawned", () => {
     const r = runWith("gemini-cli" as Runtime, {});

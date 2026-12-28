@@ -6,6 +6,243 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.74 — 2026-12-28
+
+Every model of every runtime here in one instant answer, and a page is seen by whoever made it before it is delivered.
+
+### Added
+
+- `nrv models [<runtime>]`: the models of each runtime on this computer, best placed first, with what each reads and writes, how much it holds, its place in LMArena's public rankings (agent work, text, web development, image understanding, image generation and editing) and what the runtime makes. It reads one file Nirvana Desktop keeps ready, so it answers at once; without the app it names each runtime's own list.
+- `nrv look <page>`: pictures of a page, whole, on a computer and a phone, and what a program measures on it (what passes the edge of a phone, pictures that did not load, links that lead nowhere, errors of its code). It also takes a page a server of this computer serves, for what a build makes.
+
+### Changed
+
+- Whoever makes a page looks at it once with `nrv look` before delivering and fixes what is wrong, with `execution.visual_checks` off too. Any other rendering of its own work stays off there. The pictures go away with the run.
+- The orchestrator and every worker are told of `nrv models`, so none looks for a model's abilities another way. The work still runs on the model in use; a better one is named to the user, who decides.
+
+### Since 0.19.52
+
+- **Work goes on from where it stopped.** Work paused or stopped is taken up in the worker's own session (`nrv job resume`), and `nrv status` says in one screen what runs, what stopped and the command that goes on with it.
+- **The final check sees everything.** Each page is seen to its end and each text in full, whatever the size; the check is about three times faster, and what it leaves open is listed with the delivery until a correction answers it.
+- **Better briefs, less reading.** What an agent reads before any work is a third of its size; a plan carries the numbers and names its parts share, and a part can think more or less than the rest.
+- **Everything a runtime can make.** A worker may use images, video, sound and its own web search without being asked, unless the request says no; on Codex it reads long files whole.
+- **The web and documents.** Claude Code uses the user's Chrome through Claude in Chrome; a computer with no Chrome reads public pages (`nrv browser read`); a PDF is read by the AI program itself, by its path.
+- **Environment files.** `nrv env` creates a project's `.env`, adds names and says which are empty, and never prints or reads a value.
+- **First steps.** `nrv` alone shows a short start, a mistyped command or setting names the closest one, an empty library skips the router, and `nrv ask` answers for a mind-clone in the terminal.
+- **Lighter on the computer.** An agent opens no more subagents than the memory holds, and what the browser and the tests leave behind is removed.
+- Each version from 0.19.53 to 0.19.73, below, ships with this one.
+
+## 0.19.73 — part of 0.19.74
+
+Every worker knows that the internet and the shell are its own, and looks up what the brief does not explain.
+
+### Changed
+
+- Every worker, whatever its runtime, is told that searching the web, opening pages and running commands with its runtime's own tools are always open to it, and to look up a product, a company, a person, a price or a date the brief does not explain before it writes about it. The search was there and nothing said to use it, so a page about a product came out with nothing about the product. The user's own browser and screen stay a separate thing.
+- The orchestrator looks up what it does not know before it writes a brief, and puts the facts and their sources in it.
+
+## 0.19.72 — part of 0.19.74
+
+A worker reads its files whole, hears the voices chosen for each seat, and uses all its runtime can make.
+
+### Added
+
+- Every worker is told what its runtime makes with tools of its own (Codex and Antigravity draw, Grok also animates, Muse Code makes images and, where the account has it, videos), and may use all of it unless the request says no. `nrv media` lists them by runtime.
+- `clone <seat>: <slug>` in a brief gives a seat of a business the mind-clone chosen for it.
+- `nrv revise --model=<id>`, and `model` and `effort` in the MCP `revise` tool: a correction can run on another model than the one that made the work.
+
+### Changed
+
+- A worker no longer waits for the brief to ask for images. What a brief or a request rules out stays out, and what is delivered is really made, never a placeholder.
+- The checks of a business's squads go to its worker as one file per squad, named in the brief. They went whole into the prompt, up to 120,000 characters of squads the work did not use.
+
+### Fixed
+
+- On Codex, a worker, a correction and the final check are told how to read a file whole. One tool call returned about 10,000 tokens and lost its middle, so skills, seats and cards opened together were never read in full.
+- The `nirvana` skill is linked once for Codex. With a copy in `~/.agents/skills` and another in `~/.codex/skills`, Codex found the name twice and ignored `$nirvana`.
+
+## 0.19.71 — part of 0.19.74
+
+How long a team takes is read over every project of the computer, and what a check left open leaves the file once a correction answered it.
+
+### Added
+
+- `nrv performance --everywhere` reads the runs of every project this computer ran work in, together with those of no project. The audit is kept per project, so a team that worked a hundred times in one project had no record in the next.
+
+### Changed
+
+- The time of a business or squad is the median of the works it delivered, when it delivered any. A run that broke at its start no longer shortens it.
+
+### Fixed
+
+- After a correction the final check judged, `_QA-RESERVATIONS.md` holds only what that check left open. The points of the check before it stayed in the file, and whoever read it was told of problems already corrected. A correction that was not judged keeps them.
+
+## 0.19.70 — part of 0.19.74
+
+An agent makes a `.env` without reading one, and no more subagents than the computer holds.
+
+- **`nrv env`: a project's environment files, written and used, never read.** `nrv env set .env.local NAME[=value]` creates the file, for its owner alone, or adds a name; `nrv env names` lists the names and which are empty. No value is ever printed, and one already there changes only with `--replace`. The rules `nrv init` writes keep Claude Code from reading `.env*`, and Claude Code applies them to creating and editing too, so an agent asked for a `.env.local` could not make one. Every worker is told of the command.
+- **Claude Code opens as many subagents at once as the memory holds.** Left to itself it opens up to 64 on any computer with more than 4 GB. A worker now has as many as fit in 60% of the memory, about 12 with 16 GB, and the next ones start as the first finish. A `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` of your own stays.
+
+## 0.19.69 — part of 0.19.74
+
+The agent reads a third of what it read, and chooses better.
+
+- **The two texts an agent reads before any work went from 9,100 to 3,400 words.** What serves one kind of request only (settings, teams, schedules, installing, every field of a result, a silent run) moved to files read when that request comes. The same choices, asked with a stand-in `nrv`, came out right at least as often as before, for about 40% less cost and 30% less time a request.
+- **A small change to a delivery always goes back to who made it.** The entry text says so where the request arrives; an agent used to edit the delivered file itself.
+- `bun scripts/entry-check.ts` measures those choices on a real AI program: it runs in a folder of its own, starts no work and cannot reach the settings of the person.
+
+## 0.19.68 — part of 0.19.74
+
+More thought where something failed, and less waiting.
+
+- **An effort per part of the work.** `nrv dispatch --effort <level>`, `effort` on a part of a plan and `nrv revise --effort`: of the workers only, the router and the judge keep their own. Work made at a lowered effort that fails its check is corrected at the usual one, and what a correction did not fix is tried again one level up, never to `max` on its own.
+- **Slow commands take less of the work's time.** Every worker is told to split them into parts that run side by side, as many as this computer has room for, and never to wait with `sleep`. On Claude Code it is reminded right after a command that took more than 20 seconds.
+- **`routing.runs_on`: a fast program for the engine's own choices.** Who takes a request and which skills it gets can be chosen on another program and model than the work's. Empty by default, and a program that gives no answer costs the work nothing.
+
+## 0.19.67 — part of 0.19.74
+
+The judge sees what it judges, and the parts of a work agree on their numbers.
+
+- **What is judged is seen whole, whatever its size.** Every page is pictured from its top to its end, on a computer and on a phone, with no limit of pictures or of pages (it was the top of each page, on the first 12). Text always travels in the message; what one session does not hold is shared among several at the same time, each with a whole piece. A piece that gets no verdict leaves the file without one. In a later round only the pictures that changed are looked at again.
+- **The pictures and fonts inside a page no longer drown its text.** Their bytes are taken out of what the judge reads, each replaced by its type and size, and it sees them in the pictures of the page (or as files, where no browser can show it), so a page of 18 MB is about 190,000 characters. Pages of 2 to 4 MB used to make the judge's call fail, and the delivery came with a reservation that said nothing about the work. A font is no longer put in front of the judge: it is seen in the pages written with it.
+- **A judge's call that failed is made once more.** A spent quota, a program nobody signed in to, a text too long and a program that went silent are not: they would fail again.
+- **Each page is measured by a program**, in the same browser visit that takes its pictures, with no model called: whether anything passes the edge of the screen at 320, 360 and 412 px and what does, which pictures did not load, which links and files are not there, and whether the page's own code stopped. The judge gets it as fact, also when it only reads the text.
+- **One sheet of numbers and facts for a work in parts** (`<outputs>/<work>/judgment/FACTS.md`). A plan opens it with `facts`, each part reads it, uses what is there and adds the numbers it settles, and the judge checks every file against it. Parts that ran at the same time used to work out the same number in two ways.
+
+## 0.19.66 — part of 0.19.74
+
+A PDF is read by the AI program, never turned into text on the way.
+
+- **`nrv browser read <url>` saves a public PDF in the project and gives its path**, on any computer. It goes to `.nirvana/attachments`, one copy of each and out of git; outside a project it stays with the run's own files. The AI program opens it and sees its tables, product grids and pictures as they are. 0.19.65 took the words out of it with `pdftotext` or PDFKit, which lost them.
+- **Workers are told so**: open the file by its path and read its pages, not text taken out of it.
+
+## 0.19.65 — part of 0.19.74
+
+Public PDFs are read as text too, and what the browser leaves behind goes away.
+
+- **`nrv browser read <url>` gives the words of a public PDF**, on any computer, with Chrome or without. They are read with Poppler's `pdftotext` where it is installed, else with PDFKit on a Mac. Where neither is, or when the pages are pictures, the file is kept and its path is given, never its bytes.
+- **The same limits as for a page, in code**: http and https alone, 50 MB, and each redirect checked. The connection goes to the very address that was checked, so a name that changes in between leads nowhere.
+- **`nrv tidy` also removes what `nrv browser` left**: page outlines, pictures and PDFs untouched for 30 days.
+
+## 0.19.64 — part of 0.19.74
+
+A computer with no Chrome, as a server usually is, reads public web pages too.
+
+- **`nrv browser read <url>` gives a public page as text where there is no Google Chrome**, pages built by their scripts included; `--links` adds the links and `--json` gives it all. Before, a worker there was told of a browser it could not open. It reads; to click, fill or sign in, Chrome is still needed, and the worker says so.
+- **The reader is obscura 0.3.0** (Apache-2.0, about 70 MB), brought on its first use for macOS, Linux and Windows and installed only when its sum is the one written in the engine. A computer with Chrome never gets it.
+- **What it refuses, in code**: anything but http and https, this computer and its network by name, by address or by what a name resolves to, and redirects that lead there. It gets none of the worker's keys, says it is Nirvana-OS, and keeps nothing between pages.
+- **Opening the engine's package on Linux is quiet**: it no longer warns once per file of a mark macOS leaves.
+
+## 0.19.63 — part of 0.19.74
+
+What was stopped is said where the person looks, with the command that goes on with it.
+
+- **`nrv status` has a line for work stopped midway**, with `nrv job resume <id>` beside it, until it is taken up again. It used to be listed as cancelled among what ended.
+- **`nrv job stop <id>`** is the command that stops a job; `cancel` still works. A job somebody stopped reads as stopped.
+- **`nrv doctor` says how much room the disk has**, and warns under 5 GB: on a full disk work stops midway with an error that names something else.
+- **Stopping a plan closes the runs of its parts together**, in one process in place of one for each.
+- **`nrv run-track stop` takes several runs.**
+
+## 0.19.62 — part of 0.19.74
+
+Work that was stopped goes on from exactly where it was, in the worker's own session.
+
+- **`nrv job resume <id>` goes on with work somebody stopped**, a run alone or a plan. The worker takes up its own session and reads only that it may go on, so nothing is done again. A worker whose session cannot be taken up starts in the same folder and is told to read what is there first. Dispatching the same work in the same folder does the same.
+- **A message sent before a stop does not hold after the work goes on.** "Stop everything", read again by a worker that went on, used to stop it once more.
+- **The parts of a stopped plan read as stopped at every moment.** Whoever listed the jobs while the processes ended could find a part marked as lost.
+- **Two dispatches that begin together no longer fail with "database is locked".** Every store that several processes share opens the same way.
+- **`nrv list-businesses`, `list-squads` and `list-clones` take `--short`**, only the names, which is what "which ones do I have" asks. An agent used to read the description of every entry to answer it.
+- **A dispatch that names its AI program no longer warns that the host was not identified**: there was nothing to guess.
+- **The audit says once a minute that a run is alive**, not once per file judged, and finding out which AI programs are installed starts no process.
+
+## 0.19.61 — part of 0.19.74
+
+What a person new to the terminal meets first: the doctor answers in one screen, and a command that lacks something shows the one that works.
+
+- **`nrv doctor` says in its first line whether work can be done here**, on which AI programs, and then only what needs a hand, with a count of what is fine. It used to print more than a hundred lines. `nrv doctor --all` prints them all; `--json` and the exit codes are as they were.
+- **`nrv dispatch "<request>"` with nobody named shows the commands that have it done**, with the request already in them. The exit code is still 4 and nothing starts.
+- **`nrv find` on an empty library says how to have the request done and how to fill the library**, in place of two empty lists. `nrv list-clones` says it too, and `nrv search` no longer prints warnings about indexes that do not exist yet.
+
+## 0.19.60 — part of 0.19.74
+
+One command says how everything stands, runs nobody closed are closed after a week, and a command that needs a project offers the newest ones.
+
+- **`nrv status` says how everything on the computer stands**: what waits for your answer and the command that gives it, what is at work, what ended in the last 7 days and where its files are, and what is scheduled. `--json` has the same for a program.
+- **`nrv job list` reads as a list**: how each one stands, who does it, the project's folder, when and the id. `--json` is as it was.
+- **A run left open with nothing new for a week is closed on its own**, with the reason in its record. The sweep does it in its project and `nrv tidy` on the whole computer; `nrv tidy --dry-run` says how many. One at work or waiting on a plan's quota stays open, and the files stay where they are.
+- **`nrv revise`, `nrv versions`, `nrv audit` and `nrv resume` with no project name the newest ones here**, or on the computer when this folder has none. The exit codes are the same.
+- **`nrv doctor` takes about 1.2 seconds, not 3.** What it asks other programs is asked at the same time.
+- **`nrv tidy` removes the spending records of runs that ended long ago**, small files that used to pile up in the engine's state folder.
+
+## 0.19.59 — part of 0.19.74
+
+The library says what each entry is for, and a page that lists hundreds of them opens none of their files.
+
+- **`nrv list-clones` says what each mind-clone is for**, one line each: the name, the slug to call it by and its purpose. The search by words looks in the purpose too. The numbers of its compilation are in `--format=table`, and `one_liner` is in `--format=json`.
+- **The lists of the page server carry the line of each entry**, read from the index: `description` for squads and businesses, and for mind-clones the name, the purpose, the area and the tags. An entry newer than the index is still listed.
+
+## 0.19.58 — part of 0.19.74
+
+A question to a mind-clone is answered in the terminal, and a search says what to try when it finds nothing.
+
+- **`nrv ask <clone> "<question>" --answer` answers right there**, on the AI program in use. Without `--answer` it still prepares the prompt to paste. A name with a letter wrong gets the ones that are near, and the clones come from the library the project sees.
+- **`nrv search` sees what was just installed.** It reads the library again when it changed, says how many results it shows of how many, and names what to try when there are none.
+- **`nrv find` says what it answers** when it is run with nothing.
+- **The page server opened by an app ends with that app.** One left behind by an app that closed badly used to stay until the computer restarted.
+
+## 0.19.57 — part of 0.19.74
+
+A delivery is checked in a third of the time, and a person at a terminal reads the start and the end of a run in plain sentences.
+
+- **A page is measured in about a second, not three.** The layout check waits for the page to be drawn instead of a fixed time, and looks a second time only at what seems wrong, so a page still settling is never failed for it.
+- **The automatic checks of several files run side by side.** A spent quota seen by one of them still stops the run, as before.
+- **At a terminal, the end of a run is written for a person**: what was delivered, with the files from the folder they are in and how to open the first. An agent reading the output gets the same lines as before.
+- **At a terminal, a run opens with two sentences**: where the files go and how hard it works, with how often the final check may send it back. An agent still reads each setting by its name.
+- **The converter of v4 squads to v5 loads the validator in a way that works on Windows.** Since 0.19.56 it could stop there before converting anything. The quick check of the source now refuses that kind of call.
+
+## 0.19.56 — part of 0.19.74
+
+The first project of a new computer is ready at once, a repeated request skips the router, and the setup stops calling missing what is in place.
+
+- **The router's choice is reused for the same request** within `routing.reuse_hours` (24 by default, 0 turns it off): a scaffold followed by the same dispatch with `--exec`, or a retry, starts in about a second instead of paying a second router call. A changed library, routing runtime or runtime rule routes afresh. Only a hash of the request is kept, in the project's `.nirvana/state`.
+- **The first `nrv init` of a new computer takes 0.2 seconds, not 4.5.** It runs `install.ts --check`, which called `pip install` in the person's own Python. A check installs nothing now.
+- **The installer leaves the computer's Python alone.** The last use of those packages, the converter of v4 squads to v5, checks its result with the engine's own validator. `requirements.txt` stays for running the Python mirror of the validators by hand.
+- **Hooks in place are recognized wherever they sit.** Another program's hook written after ours, or a label it dropped, made the setup report Claude Code as not installed and rewrite its settings at every update. What counts now is when each hook runs and what it runs.
+- **`nrv init` says that the project is ready and what comes next.** Each new file is listed with `--verbose`; a change to a file that was already there is always said.
+- **`nrv config list <words>`** shows the settings about something, with what each does, and `--changed` only those that differ from their default.
+
+## 0.19.55 — part of 0.19.74
+
+The engine answers a person who is starting out faster and says more of what it does: no router call on an empty library, a guess at a word one letter off, and the library's size at the start.
+
+- **An empty library skips the router.** With both registries read and no business or squad in them, `--auto` hands the request to the generalist with no router call, which took 20 to 30 seconds to say the same. A registry missing or unreadable still gets the call.
+- **The skill pick runs at the effort of the engine's choices** (`routing.effort`, `auto` by default), like the router's own call.
+- **`--auto` says what happens while the router chooses**: which runtime reads the library, at what effort, and that it usually takes 20 to 40 seconds.
+- **A word one letter off names the one it meant**: a dispatch flag (`--exce (did you mean --exec?)`) and a setting key (`routing.efort (did you mean routing.effort?)`), through one helper shared with the mistyped commands.
+- **A narrowed list with nothing in it points to `nrv find`**, which looks by what an entry does rather than by its words.
+- **`nrv` alone says what the library holds**: `Your library: 3 businesses · 12 squads · 40 mind-clones`, or that it is empty and the work still runs on the generalist. The Windows dispatcher prints the same start.
+- **`nrv doctor --brief`** prints only what needs a hand and the verdict.
+- **`nrv find --json` carries the ready commands** (`next_commands`), and the best match by words is labelled as such, to check before running.
+
+## 0.19.54 — part of 0.19.74
+
+A person new to `nrv` finds the way: a short start, a guess at a mistyped command, lists narrowed by words, next steps on an empty library, and the router's decision two to three times faster.
+
+- **`nrv` alone prints a short start.** The few commands to begin with (doctor, the lists, find, dispatch, glance, config); `nrv help` still lists every command.
+- **A mistyped command names the one it most likely meant.** `nrv lst-squads` answers `did you mean: nrv list-squads` and still exits 2; a word near nothing gets no guess.
+- **Lists narrowed by words.** `nrv list-squads video edit`, `nrv list-businesses course` and `nrv list-clones copywriting` keep the entries whose name or description has every word, in any case and with or without accents. Descriptions stay whole.
+- **An empty library says what to do next**, on stderr, so a script reading the list sees the same output: the generalist, packs from squads.sh, or a request to create one.
+- **`nrv find` ends with the commands that have the request done**: `--auto`, and the best match by name; with nothing matched, the generalist (`--agent-x`).
+- **The doctor repeats what needs a hand** in a closing FIX FIRST block, failures first, right above its verdict.
+- **The router's own call runs at `routing.effort`**, `auto` by default: low for a short request, medium for a long one or one in several parts. Measured on 2026-12-27, the same request went to the same business in 30 s at low and 60 to 90 s at the session's xhigh. No runtime offers an automatic effort of its own (Claude Code ignores `auto`; Codex takes the levels its model lists), so the choice is the engine's, read from the request with no call. `inherit` gives the call the session's effort, as before.
+
+## 0.19.53 — part of 0.19.74
+
+A worker on Claude Code uses the person's own Chrome through Claude in Chrome: at once in autonomous mode, and after the person's OK out of it.
+
+- **Claude in Chrome for workers.** A worker on Claude Code with full access and its whole tool set now gets `--chrome` wherever Claude Code found its Chrome extension (it records that in its own `.claude.json`), so it opens pages and acts in them in the person's own Chrome, signed in as them, with Claude Code's own browser tools. Where the person turned on autonomous mode (`approvals.mode: skip`, for the project or for everything) nothing stands in its way. Out of it, a hook in the worker's settings stands before each Chrome tool: the first use asks the person as an approval, as `nrv ask-person --kind approval` does, a yes lets every later use of the run through without asking again, and a no, no answer at the deadline, or a run nobody follows keeps Chrome out of it, with the worker told not to reach the browser another way. It is the person's own approval, so a run started with `--ask-person` asks it also when `orchestrator.decisions` is `auto`, which leaves only the open points of the work to the worker (the run carries `NIRVANA_RUN_FOLLOWED` for it). A call that only answers, a narrowed tool set, the restricted path and a computer with no extension get no Chrome.
+
 ## 0.19.52 — 2026-12-27
 
 A bot answers at the effort set for it, the measures of each version of a delivery are kept, each attempt at a brief can run on a model of its own, and the worker's final answer replaces the summary file.

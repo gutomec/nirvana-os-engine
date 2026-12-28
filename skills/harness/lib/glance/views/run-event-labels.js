@@ -161,7 +161,7 @@ function legacyRunEventView(ev) {
     agent_exec_failed:    { icon: 'alert-triangle', title: `${ev.employee || 'agent'} failed`, tone: 'fail' },
     tool_invoked:         { icon: 'wrench', title: ev.tool || 'tool', tone: '' },
     bash_completed:       { icon: 'terminal-square', title: 'command', tone: '' },
-    ask_invoked:          { icon: 'message-circle-question', title: `consulted ${ev.clone || 'mind-clone'}`, tone: '' },
+    ask_invoked:          { icon: 'message-circle-question', title: `consulted ${ev.clone_slug || ev.clone || 'mind-clone'}`, tone: '' },
     verify_passed:        { icon: 'check-circle-2', title: 'Verification passed', tone: 'ok' },
     verify_failed:        { icon: 'x-circle', title: 'Verification failed', tone: 'fail' },
     gate_passed:          { icon: 'shield-check', title: 'Gate passed', sub: (ev.rubrics || []).join(', '), tone: 'ok' },

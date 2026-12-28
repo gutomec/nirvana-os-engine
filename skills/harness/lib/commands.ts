@@ -10,6 +10,8 @@
 // here and that every non-custom target file exists. Adding/renaming a command
 // is a one-line edit here; the parity check forces the dispatchers to follow.
 
+import { closestWords } from "../../_shared/lib/closest.ts";
+
 export type Visibility = "user" | "dev";
 export interface Command {
   name: string;            // canonical subcommand
@@ -59,7 +61,8 @@ export const COMMANDS: Command[] = [
   // core
   { name: "glance", target: "harness/scripts/glance.ts", category: "core", args: "[--allow-actions]", summary: "Open the Glance web cockpit", visibility: "user" },
   { name: "tui", aliases: ["cockpit-tui"], target: "harness/scripts/tui.ts", category: "core", summary: "Terminal cockpit (live audit + projects + registries)", visibility: "user" },
-  { name: "doctor", aliases: ["capability-doctor"], custom: true, category: "core", args: "[--system|--capability]", summary: "Full system diagnostic", visibility: "user" },
+  { name: "doctor", aliases: ["capability-doctor"], custom: true, category: "core", args: "[--system|--capability] [--all|--brief]", summary: "Whether work can be done here, and what needs a hand (--all: every check)", visibility: "user" },
+  { name: "status", target: "harness/scripts/status.ts", category: "core", args: "[--json]", summary: "What waits for you, what is working, what ended lately and what is scheduled, each with the command that goes on with it", visibility: "user" },
   { name: "route", target: "harness/scripts/route.ts", category: "dev", args: '"<brief>"', summary: "Keyword-router diagnostic: what it would match, never what runs", visibility: "dev" },
   { name: "runtime-pick", target: "harness/scripts/runtime-pick.ts", category: "dispatch", args: '"<brief>" | --brief-file <path> [--host <runtime>] [--json]', summary: "The runtime a dispatch of this brief would run on, and why, without running it: a host app's settings, the brief, the rules and the session", visibility: "dev" },
   { name: "decide", target: "harness/scripts/decide.ts", category: "qol", args: 'status | --state "<text>" --questions \'<json>\' [--provider <p>]', summary: "Ask a decision model (Jev, Gemini Decision, OpenAI Decisions, local JEV-27B) closed questions; status shows what is configured", visibility: "user" },
@@ -69,8 +72,9 @@ export const COMMANDS: Command[] = [
   { name: "validate", aliases: ["verify"], target: "_shared/scripts/verify.ts", category: "core", args: "<squad|business|mind-clone> <slug|path> [--fix] [--strict] [--json] | <kind> --all [--record] | --pack <dir>", summary: "Admission gate: verify an entity, --fix it, record debt (exit 0/1/2/64; bare = deprecated doctor alias)", visibility: "user" },
   { name: "evidence", target: "harness/scripts/evidence.ts", category: "core", args: "<squad|business|clone> <slug> [--json] | --all [--kind <k>] [--json]", summary: "What is proven about an entity, each on its own: structure, delivered, changed since, dependencies, on a host. Not measured is never a pass", visibility: "user" },
   { name: "index", target: "harness/scripts/index.ts", category: "core", summary: "Re-index squads + businesses", visibility: "user" },
-  { name: "config", target: "harness/scripts/config.ts", category: "core", args: "list|get|set|unset|explain [<key> [<value>]] [--global|--project]", summary: "Operational settings: effective value + origin per key; set/unset write the project or the global config.yaml", visibility: "user" },
+  { name: "config", target: "harness/scripts/config.ts", category: "core", args: "list [<words>] [--changed]|get|set|unset|explain [<key> [<value>]] [--global|--project]", summary: "Operational settings: effective value + origin per key; set/unset write the project or the global config.yaml", visibility: "user" },
   { name: "deps", target: "_shared/scripts/deps.ts", category: "core", args: "[status|scan|adopt|link|install|env] [--apply] [--json]", summary: "Dependencies under ~/.nirvana: the per-squad environments, the shared store, the tool caches, and what escaped them", visibility: "user" },
+  { name: "env", target: "_shared/scripts/env.ts", category: "core", args: "names [<file>] | set <file> <NAME[=value]>... [--replace]", summary: "A project's environment files: create one, add names, see which are empty; a value is never printed", visibility: "user" },
 
   // dispatch & execute
   { name: "dispatch", target: "harness/scripts/dispatch.ts", category: "dispatch", args: '<business> | --squad <slug>[:<capability>] | --agent-x | --auto  "<brief>" --exec [--detach] [--part-of <work>] [--look text|visual|full] [--intake <name>=<value>] [--skill <spec>]... [--skills <mode>]', summary: "Run a business, a squad or the generalist: execute, verify, gate, deliver. Refuses without --exec; --scaffold-only only prepares; --mode <m> routes --auto; --detach runs it in the background as a job; --intake answers a declared question", visibility: "user" },
@@ -82,10 +86,12 @@ export const COMMANDS: Command[] = [
   { name: "cards", target: "harness/scripts/cards.ts", category: "dispatch", args: "squad <slug>", summary: "The work card of an installed squad: what a business reads to use it", visibility: "user" },
   { name: "intake", target: "harness/scripts/intake.ts", category: "dispatch", args: "<business|squad>[:<capability>] [--format=json]", summary: "The questions a squad or business declares for its user (ask, options, default): the orchestrator asks the ones the request does not answer", visibility: "user" },
   { name: "media", target: "harness/scripts/media.ts", category: "dispatch", args: "[--format=json]", summary: "Image, video and speech providers and media tools this machine has, detected offline (key names, MCP servers, programs on PATH)", visibility: "user" },
-  { name: "revise", target: "harness/scripts/revise.ts", category: "dispatch", args: '<project>|--last [<target>] "<change>" [--seat <member>] [--skill <spec>]', summary: "Apply a change keeping the same runtime session (a fresh seeded one when none can continue)", visibility: "user" },
+  { name: "models", target: "harness/scripts/models.ts", category: "dispatch", args: "[<runtime>] [--all] [--format=json]", summary: "The models of each runtime here, best placed first: what each reads and writes, its places in the public rankings, and what the runtime makes. Answers at once, from a file kept ready", visibility: "user" },
+  { name: "look", target: "harness/scripts/look.ts", category: "dispatch", args: "<page.html|http://localhost:...>...", summary: "Pictures of a page you made, whole, on a computer and a phone, and what a program measures on it. No model is called", visibility: "user" },
+  { name: "revise", target: "harness/scripts/revise.ts", category: "dispatch", args: '<project>|--last [<target>] "<change>" [--seat <member>] [--model <id>] [--skill <spec>]', summary: "Apply a change keeping the same runtime session (a fresh seeded one when none can continue)", visibility: "user" },
   { name: "versions", aliases: ["version-history"], target: "harness/scripts/versions.ts", category: "dispatch", args: "<project> [restore <n>] [--worker <slug>] [--json]", summary: "The delivery as it was before each correction: what each one changed, and going back to a version", visibility: "user" },
   { name: "work", target: "harness/scripts/work.ts", category: "dispatch", args: "judge <work> [--look text|visual|full] [--request-file <f>] [--drop <part>] [--detach] | status <work> [--json]", summary: "A work done in several dispatches (--part-of <work>): judged once, whole, when every part is ready; each problem goes back to the session that made it", visibility: "user" },
-  { name: "ask", target: "harness/scripts/ask.ts", category: "dispatch", args: "<clone> [question]", summary: "Talk to a single mind-clone (DNA injected)", visibility: "user" },
+  { name: "ask", target: "harness/scripts/ask.ts", category: "dispatch", args: '<clone> "<question>" [--answer]', summary: "Ask one mind-clone: --answer has it answer here, without it the prompt goes to a file", visibility: "user" },
   { name: "ask-person", target: "harness/scripts/ask-person.ts", category: "dispatch", args: '"<question>" --default "<answer>" [--option "<choice>"]... | --wait-for <id>', summary: "Inside a run someone follows: hand one decision to the person and wait for the answer (the default after orchestrator.question_timeout_min)", visibility: "dev" },
   { name: "seat", target: "harness/scripts/seat.ts", category: "dispatch", args: "plan <slug> [<slug>...] | <slug> | done", summary: "Inside a run: the worker says which seat of its business or agent of its squad it works as now, for whoever follows the run", visibility: "dev" },
   { name: "exec", target: "harness/scripts/exec.ts", category: "dispatch", args: '[--runtime=<rt>] [--work] [--session=<id>] [--piece=<name>] [--detach] "<prompt>" | --calls [<project>] [--json]', summary: "The runtime as itself: one prompt, its answer, no persona and no gate; --work lets it make files here. Inside a running business or squad, a piece of its work, within the work's quota; --calls lists them", visibility: "user" },
@@ -118,7 +124,7 @@ export const COMMANDS: Command[] = [
   { name: "export", target: "harness/scripts/export.ts", category: "qol", args: "<project>", summary: "Bundle a project's outputs (.zip/.tgz)", visibility: "user" },
 
   // project
-  { name: "init", aliases: ["init-project"], target: "_shared/scripts/init-project.ts", category: "project", args: "<dir> [--copy|--scope=project] [--blueprint <slug>[@<version>]]", summary: "Create a new Nirvana project; --blueprint makes it from a blueprint of the library", visibility: "user" },
+  { name: "init", aliases: ["init-project"], target: "_shared/scripts/init-project.ts", category: "project", args: "<dir> [--copy|--scope=project] [--blueprint <slug>[@<version>]] [--verbose]", summary: "Create a new Nirvana project; --blueprint makes it from a blueprint of the library", visibility: "user" },
   { name: "resume", aliases: ["resume-project"], target: "_shared/scripts/resume-project.ts", category: "project", args: "<project>", summary: "Resume an incomplete project", visibility: "user" },
 
   // libraries
@@ -163,6 +169,44 @@ export const COMMANDS: Command[] = [
   { name: "pack-manifest", aliases: ["gen-pack-manifest"], target: "_shared/scripts/gen-pack-manifest.ts", category: "dev", summary: "Generate a pack manifest", visibility: "dev" },
   { name: "validate-starter", aliases: ["starter-validate"], custom: true, category: "dev", summary: "Dev-only: validate a starter/content pack (needs the packs repo)", visibility: "dev" },
 ];
+
+/** What `nrv` alone prints: the few commands a person starts with, and where the rest are. */
+export interface LibraryCounts { businesses: number; squads: number; mindClones: number }
+
+/** The line under the title: what the library holds, or that it is empty and the work still runs. */
+export function libraryLine(counts: LibraryCounts): string {
+  if (!counts.businesses && !counts.squads && !counts.mindClones)
+    return "Your library is empty: work still runs, on the generalist (agent-x); packs from squads.sh fill it.";
+  const of = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  return `Your library: ${of(counts.businesses, "business", "businesses")} · ${of(counts.squads, "squad", "squads")} · ${of(counts.mindClones, "mind-clone", "mind-clones")}`;
+}
+
+export function renderStart(counts?: LibraryCounts | null): string {
+  return [
+    "nrv — Nirvana-OS",
+    ...(counts ? [libraryLine(counts)] : []),
+    "",
+    "START HERE",
+    "  nrv doctor                     Check that everything is set up",
+    "  nrv list-businesses            The companies you have (list-squads, list-clones for squads and mind-clones)",
+    "  nrv list-squads video          Only the ones whose name or description has the words (--short: only the names)",
+    '  nrv find "<what you need>"     Who in your library fits a request',
+    '  nrv dispatch --auto "<request>" --exec   Have the work done, start to finish',
+    "  nrv status                     What is running, what waits for you, what ended lately",
+    "  nrv glance                     The cockpit, in your browser",
+    "  nrv config list                How Nirvana is set up",
+    "",
+    "Every command: nrv help  ·  one command's options: nrv <command> --help",
+  ].join("\n");
+}
+
+/** The commands a mistyped name most likely meant: one or two letters off, or a name it starts. Best first. */
+export function suggestCommands(typed: string, limit = 4): string[] {
+  const word = typed.trim().toLowerCase();
+  if (!word || word.startsWith("-")) return [];
+  const names = COMMANDS.filter((c) => c.visibility === "user").flatMap((c) => [c.name, ...(c.aliases ?? []).filter((a) => !a.startsWith("-"))]);
+  return closestWords(word, names, limit);
+}
 
 /** Render the full `nrv` help text from the table. The one help source. */
 export function renderHelp(): string {

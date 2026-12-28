@@ -25,7 +25,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
-import { firstExecutablePath, parseCmdShim, resolveExecutable, resolveShimTarget, quoteForCmd, whichProbe } from "../../_shared/lib/host-agent-driver.ts";
+import { firstExecutablePath, parseCmdShim, resolveExecutable, resolveShimTarget, quoteForCmd, whichSync } from "../../_shared/lib/host-agent-driver.ts";
 import { makeTempRoot, removeDir } from "./helpers/temp-dirs.ts";
 import { spawnBudgetMs } from "./helpers/test-budgets.ts";
 
@@ -123,14 +123,18 @@ afterEach(() => {
   while (TEMP_DIRS.length) removeDir(TEMP_DIRS.pop()!);
 });
 
-describe("whichProbe", () => {
-  test("on Windows the probe is `where <cli>`: Windows options take a slash, so a `-v` is a SECOND pattern", () => {
-    expect(whichProbe("claude", "win32")).toEqual({ command: "where", args: ["claude"] });
-  });
-
-  test("on POSIX it stays the `command -v` builtin the PATH scan falls back from", () => {
-    expect(whichProbe("claude", "linux")).toEqual({ command: "command", args: ["-v", "claude"] });
-    expect(whichProbe("qwen", "darwin")).toEqual({ command: "command", args: ["-v", "qwen"] });
+describe.skipIf(REAL_PLATFORM === "win32")("whichSync outside Windows", () => {
+  test("the first file of the PATH that can be run, on the PATH of now, with no process started", () => {
+    const first = tempDir("nrv-which-a-"), second = tempDir("nrv-which-b-");
+    fs.writeFileSync(path.join(first, "some-cli"), "not a program", { mode: 0o644 });
+    fs.writeFileSync(path.join(second, "some-cli"), "#!/bin/sh\n", { mode: 0o755 });
+    fs.mkdirSync(path.join(first, "a-folder"));
+    process.env.PATH = first;
+    expect(whichSync("some-cli")).toBeNull();
+    expect(whichSync("a-folder")).toBeNull();
+    process.env.PATH = `${first}${path.delimiter}${second}`;
+    expect(whichSync("some-cli")).toBe(path.join(second, "some-cli"));
+    expect(whichSync(path.join(second, "some-cli"))).toBe(path.join(second, "some-cli"));
   });
 });
 

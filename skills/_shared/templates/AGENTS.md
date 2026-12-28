@@ -62,6 +62,8 @@ nrv activate <squad>               # prepare a squad's environment now (or --all
 nrv activate status <squad>        # the squad's activation state
 nrv deps                           # the squad environments, the caches, what escaped them
 nrv deps install <pkg>[@version]   # a package outside any squad: the shared store ~/.nirvana/node_modules
+nrv env set .env.local NAME       # create a .env file or add a name (NAME=value fills it)
+nrv env names .env.local          # its names and which are empty; never a value
 ```
 
 When `nrv activate` fails it prints a block between

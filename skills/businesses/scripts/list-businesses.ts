@@ -7,8 +7,11 @@ import * as path from "node:path";
 import * as fs from "node:fs";
 import { paths, parseArgs, EXIT } from "../../_shared/lib/bun-helpers.ts";
 import { resolveScope, enumerate, describeScope } from "../../_shared/lib/scope.ts";
+import { emptyLibraryHint, filterNote, filterWords, matchesWords } from "../../_shared/lib/list-filter.ts";
 
-const { flags } = parseArgs();
+const { flags, positional } = parseArgs();
+// `nrv list-businesses video`: only the businesses whose name or description has every word.
+const words = filterWords(positional);
 const fmt = (flags.format as string) || "compact";
 const showScope = !!flags["show-scope"];
 // Full descriptions by default; --short is for a human scrolling a terminal.
@@ -55,27 +58,33 @@ function blurbOf(dir: string | undefined): string {
 if (scope.mode === "global" && !scope.projectRoot) {
   const regPath = paths.BUSINESSES_REGISTRY_PATH;
   const reg = fs.existsSync(regPath) ? JSON.parse(fs.readFileSync(regPath, "utf8")) : { businesses: {} };
-  const slugs = Object.keys(reg.businesses ?? {}).sort();
+  const described = (s: string) => blurb(reg.businesses[s]?.description) || blurbOf(reg.businesses[s]?.manifest_path ? path.dirname(reg.businesses[s].manifest_path) : undefined);
+  const slugs = Object.keys(reg.businesses ?? {}).sort().filter(s => !words.length || matchesWords(words, s, described(s)));
   if (fmt === "json") {
     console.log(JSON.stringify(slugs.map(s => ({ slug: s, ...reg.businesses[s] })), null, 2));
   } else {
     for (const s of slugs) {
       const e = reg.businesses[s];
-      const what = short ? "" : (blurb(e.description) || blurbOf(e.manifest_path ? path.dirname(e.manifest_path) : undefined));
+      const what = short ? "" : described(s);
       console.log(`  [global] ${s}${what ? ` — ${what}` : ""} (v${e.version}, protocol ${e.protocol}, employees ${e.employee_count ?? "?"})`);
     }
     console.log(`\n  total: ${slugs.length} businesses (scope=global)`);
+    if (words.length) console.log(filterNote(words, "businesses", slugs.length));
+    else if (!slugs.length) console.error(emptyLibraryHint("businesses"));
   }
   process.exit(EXIT.OK);
 }
 
+const shown = entries.filter(e => !words.length || matchesWords(words, e.slug, blurbOf(e.dir)));
 if (fmt === "json") {
-  console.log(JSON.stringify(entries.map(e => ({ slug: e.slug, description: blurbOf(e.dir) || undefined, source: e.source, path: e.dir })), null, 2));
+  console.log(JSON.stringify(shown.map(e => ({ slug: e.slug, description: blurbOf(e.dir) || undefined, source: e.source, path: e.dir })), null, 2));
 } else {
-  for (const e of entries) {
+  for (const e of shown) {
     const what = short ? "" : blurbOf(e.dir);
     console.log(`  [${e.source}] ${e.slug}${what ? ` — ${what}` : ""}  (${e.dir})`);
   }
-  console.log(`\n  total: ${entries.length} businesses (scope=${scope.mode})`);
+  console.log(`\n  total: ${shown.length} businesses (scope=${scope.mode})`);
+  if (words.length) console.log(filterNote(words, "businesses", shown.length));
+  else if (!shown.length) console.error(emptyLibraryHint("businesses"));
 }
 process.exit(EXIT.OK);

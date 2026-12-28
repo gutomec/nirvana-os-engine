@@ -88,4 +88,15 @@ describe.skipIf(!canRender)("in a real browser", () => {
     const ok: any = await evaluate({ artifact: fluid, content: fs.readFileSync(fluid, "utf8") });
     expect(ok.passed).toBe(true);
   }, 90_000);
+
+  test("a menu that folds a moment after the resize is not taken for a page too wide", async () => {
+    process.env.NIRVANA_HTML_LAYOUT = "1"; _resetSettingsCache();
+    const late = page(`<div id="menu" style="width:700px">menu</div><script>
+      const fold = () => { document.getElementById("menu").style.width = innerWidth < 760 ? "100%" : "700px"; };
+      let timer; addEventListener("resize", () => { document.getElementById("menu").style.width = "900px"; clearTimeout(timer); timer = setTimeout(fold, 150); }); fold();
+    </script>`);
+    const r: any = await evaluate({ artifact: late, content: fs.readFileSync(late, "utf8") });
+    expect(r.skipped).toBeUndefined();
+    expect(r.passed).toBe(true);
+  }, 90_000);
 });

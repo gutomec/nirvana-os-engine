@@ -5,7 +5,7 @@
 // <project>/.nirvana/config.yaml > ~/.nirvana/config.yaml > the engine's
 // skills/harness/config.yaml > the schema default.
 //
-//   nrv config list [--json]                          every key: effective value, origin, default
+//   nrv config list [<words>] [--changed] [--json]     every key, or those with the words: effective value, origin, default
 //   nrv config get <key> [--json]                     the effective value (the whole resolution with --json)
 //   nrv config set <key> <value> [--global|--project]
 //   nrv config unset <key> [--global|--project]
@@ -27,6 +27,7 @@ import {
   type ResolvedSetting, type SettingScope, type SettingValue,
 } from "../../_shared/lib/settings.ts";
 import { followSettingChange } from "../../_shared/lib/project-contract.ts";
+import { filterWords, matchesWords } from "../../_shared/lib/list-filter.ts";
 
 const EXIT = { ok: 0, failure: 1, invalid: 4 } as const;
 
@@ -43,7 +44,9 @@ const json = flags.has("--json");
 function usage(code: number): never {
   console.error([
     "usage:",
-    "  nrv config list [--json]                          every key: effective value, source, default",
+    "  nrv config list [<words>] [--changed] [--json]   every key: effective value, source, default",
+    "                                                  words: only the ones about them, with what each does",
+    "                                                  --changed: only the ones that differ from the default",
     "  nrv config get <key> [--json]                   the effective value",
     "  nrv config set <key> <value> [--global|--project]",
     "  nrv config unset <key> [--global|--project]",
@@ -97,14 +100,28 @@ const audit = (event: string, payload: Record<string, unknown>): void => {
 };
 
 function list(): number {
-  const all = resolveAllSettings();
+  const every = resolveAllSettings();
+  const words = filterWords(positional.slice(1));
+  const all = every.filter((resolved) => {
+    const spec = requireSpec(resolved.key);
+    return matchesWords(words, resolved.key, settingInfo(spec).description) && (!flags.has("--changed") || resolved.value !== spec.default);
+  });
   if (json) { console.log(JSON.stringify(all.map(report), null, 2)); return EXIT.ok; }
+  if (!all.length) {
+    console.log(`no setting${words.length ? ` about: ${words.join(" ")}` : ""}${flags.has("--changed") ? " differs from its default" : ""} · nrv config list shows all ${every.length}`);
+    return EXIT.ok;
+  }
   const rows = all.map((resolved) => [resolved.key, show(resolved.value), sourceLabel(resolved), show(requireSpec(resolved.key).default)]);
   const header = ["key", "value", "source", "default"];
   const widths = header.slice(0, 3).map((title, index) => Math.max(title.length, ...rows.map((row) => row[index].length)));
   const line = (row: string[]) => `${row[0].padEnd(widths[0])}  ${row[1].padEnd(widths[1])}  ${row[2].padEnd(widths[2])}  ${row[3]}`;
   console.log(line(header));
-  for (const row of rows) console.log(line(row));
+  for (const row of rows) {
+    console.log(line(row));
+    if (words.length) console.log(`    ${settingInfo(requireSpec(row[0])).description}`);
+  }
+  // For the person, not for a script reading the table.
+  if (!words.length) console.error(`\n${all.length} of ${every.length} settings · nrv config list <words>: the ones about them · --changed: what differs from the default · nrv config explain <key>`);
   return EXIT.ok;
 }
 

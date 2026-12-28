@@ -134,6 +134,18 @@ describe("entityPerformance", () => {
     expect(acme.cost_known_runs).toBe(1);
   });
 
+  test("the time is that of the works that were delivered: one that broke at its start does not shorten it", async () => {
+    const root = path.join(path.dirname(logs), "times"), at = path.join(root, day);
+    const line = (trace: string, seconds: number, event: string, payload: Record<string, unknown> = {}) => JSON.stringify({ ts: new Date(Date.now() - 3_600_000 + seconds * 1000).toISOString(), trace_id: trace, event, business_slug: "slow", ...payload });
+    fs.mkdirSync(at, { recursive: true });
+    fs.writeFileSync(path.join(at, "audit.jsonl"), [
+      ...["b1", "b2", "b3"].flatMap(trace => [line(trace, 0, "dispatch_business"), line(trace, 5, "verify_failed")]),
+      line("g1", 0, "dispatch_business"), line("g1", 600, "delivered", { gate: "pass" }),
+    ].join("\n") + "\n");
+    const slow = find((await entityPerformance({ root })).entities, "business", "slow");
+    expect(slow).toMatchObject({ runs: 4, delivered: 1, failed: 3, median_duration_ms: 600_000 });
+  });
+
   test("what the audit does not hold is null, never zero", async () => {
     const { entities } = await entityPerformance({ root: logs });
     const writers = find(entities, "squad", "writers");

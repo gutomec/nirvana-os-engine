@@ -40,6 +40,7 @@ import * as path from "node:path";
 import YAML from "yaml";
 import { isProjectRoot, manifestChoice, pinnedProjectRoot, writeManifestChoice } from "./project-root.js";
 import { profileValue } from "./profiles.ts";
+import { closestWords } from "./closest.ts";
 import {
   coerceText, getSettingSpec, retiredValue, SETTINGS_SCHEMA, validateSettingValue,
   type SettingKey, type SettingScope, type SettingSpec, type SettingValue, type SettingValueOf, type SettingsEnv,
@@ -354,7 +355,10 @@ function resolveSpecLayers(spec: SettingSpec, layers: Layers, retired: RetiredHi
 
 export function requireSpec(key: string): SettingSpec {
   const spec = getSettingSpec(key);
-  if (!spec) throw new SettingsError("unknown_key", `unknown key: ${key} (see nrv config list)`, { key });
+  if (!spec) {
+    const near = closestWords(key, SETTINGS_SCHEMA.map((s) => s.key), 3);
+    throw new SettingsError("unknown_key", `unknown key: ${key}${near.length ? ` (did you mean ${near.join(", ")}?)` : ""} (see nrv config list)`, { key });
+  }
   return spec;
 }
 

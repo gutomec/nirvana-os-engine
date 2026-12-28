@@ -11,6 +11,8 @@
  * `additionalContext`, which the model reads before its next step, in the same
  * session (run-messages.ts has the whole design). Codex gets the same from the
  * engine's `post codex` audit hook, Antigravity from its PreInvocation hook.
+ * After a command that took long it also says how to run the next one
+ * (slow-commands.ts): of these programs only Claude Code tells its hook the time.
  *
  * Failure mode: never block the tool call. Anything wrong ends it with exit 0
  * and no output.
@@ -39,9 +41,11 @@ async function main(): Promise<void> {
   const { messageFolders, claimUndelivered, deliveryText, markRead } = await import("../lib/run-messages.ts");
   const session = typeof payload.session_id === "string" && payload.session_id ? payload.session_id : `pid-${process.ppid}`;
   const items = claimUndelivered(messageFolders(workspace), session);
-  if (!items.length) return;
-  process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: deliveryText(items) } }));
-  markRead(items, "claude-code", session);
+  const { slowCommandNote } = await import("../lib/slow-commands.ts");
+  const text = [deliveryText(items), slowCommandNote(payload)].filter(Boolean).join("\n\n");
+  if (!text) return;
+  process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: text } }));
+  if (items.length) markRead(items, "claude-code", session);
 }
 
 if (import.meta.main) {

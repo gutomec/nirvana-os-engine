@@ -21,6 +21,7 @@
 import type { RubricMeta } from "./rubric-selector.ts";
 import { resolveSetting } from "../../_shared/lib/settings.ts";
 import type { MediaRef } from "../../_shared/lib/media-ref.ts";
+import { quotaStop } from "./quota-detector.ts";
 
 /** The judge's call: answer-only, at the effort `quality_gate.judge_effort`
  *  names (`model` = the runtime's default, so no level is passed). A setting
@@ -158,6 +159,10 @@ export interface JudgeInput {
    *  judge is given its absolute path, type and size, and opens that one file
    *  itself. Its bytes never travel in the prompt. */
   media?: MediaRef;
+  /** What a program measured on an HTML page (page-shots.ts), a line each. */
+  measured?: string[];
+  /** Which piece of a deliverable larger than one session this call holds. */
+  piece?: { n: number; of: number };
   /** Pictures of an HTML page as a browser shows it (page-shots.ts), by path:
    *  given when the judgment includes looking. With an empty `artifact` the
    *  judge only looks; with the text it does both. */
@@ -374,6 +379,67 @@ export function seenLines(seen: readonly MediaRef[]): string[] {
   ];
 }
 
+/** What a program measured on a page, as the judge is told to use it. */
+export function measuredLines(measured: readonly string[]): string[] {
+  return measured.length ? [
+    `Measured on this page by a program. Take it as it is: it needs no check of yours, and what it covers is no reason to leave the page without a verdict.`,
+    ...measured.map((line) => `- ${line}`),
+    `Raise one of these as a problem when it gets in the way of what the person asked for.`,
+  ] : [];
+}
+
+/** A call that would fail the same way again: nobody signed in, no program, more text than it takes. */
+const FAILS_AGAIN = /not (?:signed|logged) in|log ?in|authenticat|unauthori[sz]ed|ENOENT|not installed|not found|too (?:long|large|many)|context (?:window|length)/i;
+/** How long a failed call waits before it is made once more. */
+const JUDGE_AGAIN_MS = 2_000;
+type HostDriver = typeof import("../../_shared/lib/host-agent-driver.ts");
+
+/** One call of the judge, made once more when it failed for a reason that may
+ *  have passed. A spent quota, a program that went silent (the wait was already
+ *  long) and an error that would repeat are answered as they came. */
+export async function callJudge(driver: Pick<HostDriver, "callHostAgentAsync">, persona: string, message: string, options: Parameters<HostDriver["callHostAgentAsync"]>[2], againMs = JUDGE_AGAIN_MS) {
+  const call = await driver.callHostAgentAsync(persona, message, options);
+  if (!("error" in call) || call.stalled_after_ms !== undefined || FAILS_AGAIN.test(call.error) || quotaStop(call.error)) return call;
+  audit().emit("x_judge_called_again", { error: call.error.slice(0, 200) }, {});
+  await new Promise((resolve) => setTimeout(resolve, againMs));
+  return driver.callHostAgentAsync(persona, message, options);
+}
+
+// ── nothing is judged by a piece of it ──────────────────────────────────────
+//
+// A judge that sees part of a deliverable and speaks of all of it is worse than
+// none. What one session cannot hold is shared among several, each with a whole
+// piece, and together they see everything.
+
+/** Pictures one session opens, at most: a program carries only so many. */
+export const SESSION_PICTURES = 15;
+/** Characters of deliverables in one session: about a third of a window of 200,000 tokens, the smallest in use. */
+const SESSION_TEXT = 300_000;
+/** The programs whose models take a million tokens. */
+const WIDE_SESSION_TEXT = 1_200_000;
+const WIDE_PROGRAMS: ReadonlySet<string> = new Set(["claude-code", "antigravity-cli"]);
+/** The text one session on this program holds. `narrow`: the wide one was refused (an account may have the smaller window). */
+export const sessionText = (runtime: string | null, narrow = false): number => (!narrow && runtime && WIDE_PROGRAMS.has(runtime) ? WIDE_SESSION_TEXT : SESSION_TEXT);
+/** A call refused for holding more than the model takes. */
+export const TOO_MUCH = /too (?:long|large)|context (?:window|length)|maximum context/i;
+
+/** The text in pieces of at most `room`, cut at the end of a line where there is one. Joined, they are the text. */
+export function textPieces(text: string, room: number): string[] {
+  const pieces: string[] = [];
+  let at = 0;
+  while (text.length - at > room) {
+    const line = text.lastIndexOf("\n", at + room - 1);
+    const end = line >= at + room / 2 ? line + 1 : at + room;
+    pieces.push(text.slice(at, end));
+    at = end;
+  }
+  return [...pieces, text.slice(at)];
+}
+export const groupsOf = <T>(list: readonly T[], size: number): T[][] => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
+
+/** What a session with a piece of a file is told. */
+export const PIECE_LINE = "The rest of it is with other sessions, which judge it now: raise only what is wrong in what you were given, never that something is missing, unfinished or cut where your piece begins or ends.";
+
 function buildUserMessage(input: JudgeInput): string {
   const briefBlock = input.brief ? `\n## Brief\n${input.brief}\n` : "";
   const kindBlock = input.artifact_kind ? `\n## Artifact kind\n${input.artifact_kind}\n` : "";
@@ -399,7 +465,9 @@ function buildUserMessage(input: JudgeInput): string {
   }
   return [
     `## Artifact to evaluate`,
+    ...(input.piece ? [`You were given piece ${input.piece.n} of ${input.piece.of} of this file. ${PIECE_LINE}`, ``] : []),
     ...(input.seen?.length ? [...seenLines(input.seen), ``] : []),
+    ...(input.measured?.length ? [...measuredLines(input.measured), ``] : []),
     // The whole artifact. This used to be `.slice(0, 30_000)` with a
     // `[…truncated…]` marker, which made the gate certify what it had not read:
     // `quality-gate.ts` hands over a file's full content, so a 300 KB report was
@@ -484,6 +552,8 @@ export interface JudgeOpts {
   mock?: boolean;
   mockOutput?: Partial<JudgeOutput>;
   timeoutMs?: number;
+  /** How long a failed call waits before it is made once more. */
+  againMs?: number;
   /** TEST-ONLY: replaces the lazily imported _shared host-agent-driver.
    * Must expose callHostAgentAsync (and optionally runtimeAvailable). */
   __testDriver?: unknown;
@@ -511,10 +581,41 @@ export function mockJudge(input: JudgeInput, override?: Partial<JudgeOutput>): J
   };
 }
 
-/**
- * Real judge — invokes host-agent-driver. Async.
- */
+/** Sessions of one judgment at the same time. */
+const PARALLEL_PIECES = 4;
+
+/** Judges one deliverable, whole: in one session, or in as many as it takes. */
 export async function judge(input: JudgeInput, opts: JudgeOpts = {}): Promise<JudgeOutput> {
+  if (opts.mock) return judgeSession(input, opts);
+  let runtime: string | null = null;
+  if (input.artifact.length > SESSION_TEXT) {
+    const driver = (opts.__testDriver as HostDriver | undefined) ?? await hostDriver();
+    if (driver) runtime = await resolveJudgePreferredRuntime(input, opts, (r) => { try { return typeof driver.runtimeAvailable === "function" ? driver.runtimeAvailable(r as never) : true; } catch { return true; } });
+  }
+  for (let narrow = false; ; narrow = true) {
+    const texts = input.artifact ? textPieces(input.artifact, sessionText(runtime, narrow)) : [];
+    const looks = groupsOf(input.seen ?? [], SESSION_PICTURES);
+    const of = Math.max(texts.length, looks.length, 1);
+    const { artifact: _all, seen: _seen, measured, ...rest } = input;
+    const sessions = Array.from({ length: of }, (_, i): JudgeInput => ({ ...rest, artifact: texts[i] ?? "",
+      ...(looks[i] ? { seen: looks[i] } : {}), ...(i === 0 && measured ? { measured } : {}), ...(of > 1 ? { piece: { n: i + 1, of } } : {}) }));
+    const answers: JudgeOutput[] = [];
+    for (const group of groupsOf(sessions, PARALLEL_PIECES)) answers.push(...await Promise.all(group.map((session) => judgeSession(session, opts))));
+    if (!narrow && texts.length && sessionText(runtime) > SESSION_TEXT && answers.some((a) => !a.schema_valid && TOO_MUCH.test((a.schema_errors ?? []).join(" ")))) continue;
+    return ofPieces(answers);
+  }
+}
+
+/** The verdict of a deliverable judged in pieces. One piece without a verdict leaves the whole without one: it was not seen whole. */
+function ofPieces(answers: JudgeOutput[]): JudgeOutput {
+  const failed = answers.findIndex((a) => !a.schema_valid);
+  if (failed >= 0) return answers.length === 1 ? answers[0] : { ...answers[failed], schema_errors: [`piece ${failed + 1} of ${answers.length}: ${(answers[failed].schema_errors ?? []).join(", ")}`] };
+  const worst = answers.reduce((a, b) => (b.total_score < a.total_score ? b : a));
+  return { ...worst, verdict: answers.some((a) => a.verdict === "fail") ? "fail" : "pass", critique: answers.flatMap((a, i) => a.critique.map((c) => (answers.length > 1 ? { ...c, id: `${i + 1}.${c.id}` } : c))) };
+}
+
+/** One session of the judge, through host-agent-driver. */
+async function judgeSession(input: JudgeInput, opts: JudgeOpts): Promise<JudgeOutput> {
   audit().emit("judge_invoked", {
     rubric_name: input.rubric.name,
     artifact_chars: input.artifact.length,
@@ -556,7 +657,7 @@ export async function judge(input: JudgeInput, opts: JudgeOpts = {}): Promise<Ju
   };
   const preferredHost = await resolveJudgePreferredRuntime(input, opts, available);
 
-  const call = await driver.callHostAgentAsync(persona, userMsg, {
+  const call = await callJudge(driver, persona, userMsg, {
     // No floor of our own: the driver's budget is a budget of SILENCE, and a
     // judge grading a long artifact against a seven-criterion rubric routinely
     // thinks for more than the 60s this used to allow. `claude -p
@@ -565,7 +666,7 @@ export async function judge(input: JudgeInput, opts: JudgeOpts = {}): Promise<Ju
     ...(typeof opts.timeoutMs === "number" ? { timeoutMs: opts.timeoutMs } : {}),
     ...(preferredHost ? { preferredHost } : {}),
     ...judgeCallOpts([...(input.media ? [input.media.path] : []), ...(input.seen ?? []).map((ref) => ref.path)]),
-  });
+  }, opts.againMs);
 
   if ("error" in call) {
     return {
@@ -664,6 +765,8 @@ export interface JudgeBatchItem {
   media?: MediaRef;
   /** Pictures of an HTML page (JudgeInput.seen). */
   seen?: MediaRef[];
+  /** What a program measured on an HTML page (JudgeInput.measured). */
+  measured?: string[];
   /** The rubrics this file is graded by (an HTML page: its content rubric and design). */
   rubrics: RubricMeta[];
 }
@@ -736,6 +839,7 @@ function buildBatchUserMessage(input: JudgeBatchInput): string {
       `### File ${it.id}: ${it.label} (rubrics: ${it.rubrics.map((r) => r.name).join(", ")})`,
       ...(it.media ? [`Media file, given by its path:`, ...mediaRefLines(it.media)] : []),
       ...(it.seen?.length ? seenLines(it.seen) : []),
+      ...(it.measured?.length ? measuredLines(it.measured) : []),
       ...(inline(it) ? [
         `<<<${it.id}`,
         it.artifact,
@@ -808,11 +912,11 @@ export async function judgeBatch(input: JudgeBatchInput, opts: JudgeOpts = {}): 
     catch { return true; }
   };
   const preferredHost = await resolveJudgePreferredRuntime({ rubric: rubrics[0], artifact: "", brief: input.brief }, opts, available);
-  const call = await driver.callHostAgentAsync(buildBatchPersona(rubrics), buildBatchUserMessage(input), {
+  const call = await callJudge(driver, buildBatchPersona(rubrics), buildBatchUserMessage(input), {
     ...(typeof opts.timeoutMs === "number" ? { timeoutMs: opts.timeoutMs } : {}),
     ...(preferredHost ? { preferredHost } : {}),
     ...judgeCallOpts(media),
-  });
+  }, opts.againMs);
   if ("error" in call) return { ok: false, reason: "call_failed", error: call.error };
 
   const cannotInspect = new Map<string, string>();

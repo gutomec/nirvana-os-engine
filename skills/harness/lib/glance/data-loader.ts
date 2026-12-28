@@ -21,6 +21,7 @@ import * as employeeFrontmatterEditor from "./employee-frontmatter-editor.ts";
 import { findRunSessions } from "../run-session.ts";
 import { parseAuditLine } from "../../../_shared/lib/cloudevents.js";
 import { provenanceOf } from "../../../_shared/lib/audit-provenance.js";
+import { cloneRegistryPath, loadCloneRegistry } from "../../../_shared/lib/clone-resolver.ts";
 
 // Neutral skills-tree root. Resolves to ~/.nirvana/skills when present so the
 // tree survives ~/.claude removal; falls back to the legacy ~/.claude/skills.
@@ -93,6 +94,13 @@ function readJson<T = any>(p: string, fallback: T): T {
   try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return fallback; }
 }
 
+/** The start of a description, for a listing: the whole one is the entry's own detail. */
+const LISTED_DESCRIPTION = 400;
+const listed = (text: unknown): { description?: string } => {
+  const said = typeof text === "string" ? text.replace(/\s+/g, " ").trim() : "";
+  return said ? { description: said.length > LISTED_DESCRIPTION ? `${said.slice(0, LISTED_DESCRIPTION)}…` : said } : {};
+};
+
 export function listSquads() {
   const scope = resolveScope();
   const entries = enumerate(scope, "squads").filter(e => !e.overridden);
@@ -110,6 +118,7 @@ export function listSquads() {
       domains: meta.domains ?? [],
       manifest_path: meta.manifest_path ?? path.join(e.dir, "squad.yaml"),
       manifest_hash: meta.manifest_hash ?? null,
+      ...listed(meta.description),
     };
   }).sort((a, b) => a.slug.localeCompare(b.slug));
 }
@@ -209,6 +218,7 @@ export function listBusinesses() {
       employee_count: meta.employee_count ?? 0,
       business_type: meta.business_type ?? "?",
       manifest_path: meta.manifest_path ?? path.join(e.dir, "business.yaml"),
+      ...listed(meta.description),
     };
   }).sort((a, b) => a.slug.localeCompare(b.slug));
 }
@@ -938,6 +948,36 @@ export function listMindClones() {
     }
   }
   return out;
+}
+
+/** The index of mind-clones, read again only when its file changes: a large library's is some megabytes. */
+let cloneIndex: { file: string; mtime: number; clones: Record<string, any> } | null = null;
+function indexedClones(): Record<string, any> {
+  try {
+    const file = cloneRegistryPath();
+    const mtime = fs.statSync(file).mtimeMs;
+    if (cloneIndex?.file !== file || cloneIndex.mtime !== mtime) cloneIndex = { file, mtime, clones: loadCloneRegistry() };
+    return cloneIndex.clones;
+  } catch { return {}; }
+}
+
+/**
+ * The mind-clones as a reader lists them: each with the name, the line about it, its area and its tags as the index
+ * keeps them, so listing a library opens none of its records. One the index does not have yet comes without them.
+ */
+export function listMindCloneCards() {
+  const indexed = indexedClones();
+  return listMindClones().map(clone => {
+    const known = indexed[clone.slug];
+    if (!known || known.dir !== clone.dir) return clone;
+    return {
+      ...clone,
+      display_name: String(known.display_name ?? clone.slug),
+      ...(known.match?.one_liner ? { one_liner: String(known.match.one_liner) } : {}),
+      ...(known.manifest_category ? { area: String(known.manifest_category) } : {}),
+      tags: (Array.isArray(known.tags) ? known.tags : []).slice(0, 12).map(String),
+    };
+  });
 }
 
 /**

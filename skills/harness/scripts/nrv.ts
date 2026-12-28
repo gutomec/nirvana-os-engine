@@ -11,7 +11,7 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { renderHelp } from "../lib/commands.ts";
+import { renderHelp, suggestCommands } from "../lib/commands.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { existsSync, readFileSync } from "node:fs";
@@ -29,7 +29,7 @@ function runScript(script: string, args: string[]): never {
 }
 
 const argv = process.argv.slice(2);
-const cmd = argv[0] ?? "help";
+const cmd = argv[0] ?? "";
 const rest = argv.slice(1);
 
 switch (cmd) {
@@ -47,6 +47,7 @@ switch (cmd) {
     process.exit(0);
   }
   case "glance": runScript(join(H, "glance.ts"), rest);
+  case "status": runScript(join(H, "status.ts"), rest);
   case "route": runScript(join(H, "route.ts"), rest);
   case "runtime-pick": runScript(join(H, "runtime-pick.ts"), rest);
   case "use-businesses": case "business": case "businesses":
@@ -59,6 +60,8 @@ switch (cmd) {
   case "evidence": runScript(join(H, "evidence.ts"), rest);
   case "intake": runScript(join(H, "intake.ts"), rest);
   case "media": runScript(join(H, "media.ts"), rest);
+  case "models": runScript(join(H, "models.ts"), rest);
+  case "look": runScript(join(H, "look.ts"), rest);
   // The browser and the computer every worker has (agent-tools.ts), as bin/nrv does.
   case "browser": case "computer": case "tools": runScript(join(H, "agent-tools.ts"), [cmd, ...rest]);
   case "watch": case "tail": runScript(join(H, "watch.ts"), rest);
@@ -66,6 +69,7 @@ switch (cmd) {
   case "index": runScript(join(H, "index.ts"), rest);
   case "config": runScript(join(H, "config.ts"), rest);
   case "deps": runScript(join(S, "deps.ts"), rest);
+  case "env": runScript(join(S, "env.ts"), rest);
   case "pack-manifest": case "gen-pack-manifest": runScript(join(S, "gen-pack-manifest.ts"), rest);
   case "init": case "init-project": runScript(join(S, "init-project.ts"), rest);
   case "install": {
@@ -180,18 +184,23 @@ switch (cmd) {
   case "validate-starter": case "starter-validate": runScript(join(process.env.NIRVANA_PACKS_DIR ?? join(HOME, "nirvana-packs"), "scripts", "validate-starter.ts"), rest);
   case "license": case "verify-license": case "whoami": runScript(join(S, "license.ts"), rest);
   case "help": case "-h": case "--help": case "":
-    printHelp();
+    printHelp(cmd === "");
     process.exit(0);
-  default:
-    console.error(`nrv: unknown subcommand '${cmd}'\n     run 'nrv help' to list available commands`);
+  default: {
+    const meant = suggestCommands(cmd);
+    console.error(`nrv: unknown subcommand '${cmd}'${meant.length ? `\n     did you mean: ${meant.map((name) => `nrv ${name}`).join(", ")}` : ""}\n     run 'nrv help' to list available commands`);
     process.exit(2);
+  }
 }
 
-function printHelp(): void {
+/** The help; `nrv` alone is a person starting out, who gets the few commands to begin with. */
+function printHelp(start = false): void {
   const octo = join(SKILLS, "harness", "assets", "octo.ansi");
   if (process.stdout.isTTY && !process.env.NO_COLOR && existsSync(octo)) {
     process.stdout.write("\n" + readFileSync(octo, "utf8"));
     process.stdout.write("  \x1b[1;38;2;230;57;53mNirvana-OS\x1b[0m  \x1b[2m·  command a universe of companies\x1b[0m\n\n");
   }
+  // The short start reads the library's size: help.ts prints it, as bin/nrv has it do.
+  if (start) runScript(join(H, "help.ts"), ["--start"]);
   console.log(renderHelp());
 }
