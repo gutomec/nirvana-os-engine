@@ -50,6 +50,7 @@
 // arguments, engine switched off, or a retry refused (plan or reservation
 // changed, Run not terminal, nothing to reopen).
 //
+import { EFFORT_LEVELS } from "../../_shared/lib/system-model.ts";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
@@ -115,6 +116,7 @@ const NodeOptionsSchema = z.object({
   slug: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*(:[A-Za-z0-9._-]+)?$/, "a business or squad slug (a squad may add :<capability>)").optional(),
   runtime: z.string().regex(/^[a-z0-9][a-z0-9-]*$/, "a runtime id, such as claude-code or codex").optional(),
   model: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:\/\[\]-]*$/, "a model id").optional(),
+  effort: z.enum(EFFORT_LEVELS).optional(),
   skills: z.array(z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:@\/-]*$/, "a skill name of the catalog")).optional(),
   skills_mode: z.enum(["auto", "fill", "declared", "off"]).optional(),
   intake: z.record(z.string().regex(/^[A-Za-z0-9_-]+$/), z.string()).optional(),
@@ -176,9 +178,9 @@ export function nodeOptionsOf(plan: MultiTargetPlanFile): Record<string, MultiTa
   for (const node of plan.graph.nodes) {
     const parsed = NodeOptionsSchema.safeParse(node.payload ?? {});
     if (!parsed.success) continue;
-    const { slug, runtime, model, skills, skills_mode: skillsMode, intake, ask_person: askPerson, safe, attempt } = parsed.data;
+    const { slug, runtime, model, effort, skills, skills_mode: skillsMode, intake, ask_person: askPerson, safe, attempt } = parsed.data;
     const picked: MultiTargetNodeOptions = {
-      ...(slug ? { slug } : {}), ...(runtime ? { runtime } : {}), ...(model ? { model } : {}), ...(skills?.length ? { skills } : {}),
+      ...(slug ? { slug } : {}), ...(runtime ? { runtime } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(skills?.length ? { skills } : {}),
       ...(skillsMode ? { skillsMode } : {}), ...(intake && Object.keys(intake).length ? { intake } : {}), ...(askPerson ? { askPerson } : {}), ...(safe ? { safe } : {}),
       ...(attempt ? { attempt } : {}),
     };

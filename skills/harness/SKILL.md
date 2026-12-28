@@ -252,7 +252,7 @@ Parts of a work dispatched one by one share the same sheet
 
 Who does a part is exactly one of `business`, `squad` (`<slug>:<capability>`)
 or `agent` (a role no business or squad covers, in a few words). A part may
-name its own runtime, model, skills, intake, ask_person and safe; a runtime at
+name its own runtime, model, effort, skills, intake, ask_person and safe; a runtime at
 the top is for every part. A brief file is read from beside the plan file. Brand and copy above start together; the page starts when both are
 delivered and its instruction lists every file they delivered. A few parts run
 at once (`multi_target.max_parallel`, 3) and one more only while the computer

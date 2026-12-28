@@ -141,7 +141,7 @@ organizes the work writes (`lib/work-plan.ts`): `work`, `request`, an optional
 `runtime`, and per part an `id` (3 to 40 lowercase letters, digits or hyphens),
 exactly one of `business`, `squad` or `agent`, its brief inline or in a file
 beside the plan, the ids it waits for under `after`, and optionally its own
-runtime, model, skills, intake, ask_person and safe. A plain brief becomes the
+runtime, model, effort, skills, intake, ask_person and safe. A plain brief becomes the
 part of a six-section brief carrying the whole request; a brief with sections
 of its own (`## ` sections, or the slim template's Goal and Done when) goes as written.
 `facts` lists the numbers, names, prices and dates more than one part states

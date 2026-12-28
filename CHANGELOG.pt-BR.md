@@ -6,6 +6,10 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+- **Um esforço para cada parte do trabalho.** `nrv dispatch --effort <nível>`, `effort` em uma parte de um plano e `nrv revise --effort`: só de quem produz, o roteador e o juiz mantêm o deles. O que foi feito com esforço reduzido e não passou na conferência é corrigido no esforço de sempre, e o que uma correção não resolveu é tentado de novo um nível acima, nunca em `max` por conta própria.
+- **Comandos lentos ocupam menos do tempo do trabalho.** Todo trabalhador é avisado para dividi-los em partes que rodam lado a lado, tantas quantas cabem neste computador, e para nunca esperar com `sleep`. No Claude Code ele é lembrado logo depois de um comando que passou de 20 segundos.
+- **`routing.runs_on`: um programa rápido para as escolhas do próprio motor.** Quem recebe um pedido e quais skills ele ganha podem ser escolhidos em outro programa e modelo que não os do trabalho. Vazio por padrão, e um programa que não responde não custa nada ao trabalho.
+
 ## 0.19.67 — não lançada
 
 O juiz vê o que julga, e as partes de uma obra concordam nos números.

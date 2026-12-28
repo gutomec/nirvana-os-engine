@@ -56,7 +56,7 @@ import * as os from "node:os";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { randomUUID } from "node:crypto";
-import { EFFORT_LEVELS, hostModel, isEffortLevel, resolvePinnedEffort, resolveSystemModel, type EffortLevel } from "./system-model.ts";
+import { effortAbove, EFFORT_LEVELS, hostModel, isEffortLevel, resolvePinnedEffort, resolveSystemModel, runEffort, type EffortLevel } from "./system-model.ts";
 import { callerEffort } from "./caller-effort.ts";
 import { resolveSetting } from "./settings.ts";
 import { childEnv } from "./orca.ts";
@@ -1746,8 +1746,8 @@ export function settingsPassedTo(runtime: string): SettingsPassed {
 }
 
 /** The requested effort a runtime cannot take, announced once. */
-function warnEffortUnsupported(opts: { effort?: string }, runtime: string): void {
-  const raw = (opts.effort ?? "").trim().toLowerCase() || resolvePinnedEffort() || "";
+function warnEffortUnsupported(opts: { effort?: string; answerOnly?: boolean }, runtime: string): void {
+  const raw = (opts.effort ?? "").trim().toLowerCase() || (opts.answerOnly ? "" : runEffort()) || resolvePinnedEffort() || "";
   if (!raw || !isEffortLevel(raw) || takesEffort(runtime)) return;
   if (effortWarned.has(runtime)) return;
   effortWarned.add(runtime);
@@ -1775,8 +1775,24 @@ export function inheritedEffort(runtime: string): EffortLevel | null {
   try { return callerEffort(runtime, callerRuntime()); } catch { return null; }
 }
 
-function effortFor(opts: { effort?: string }, runtime: string): string | null {
-  const raw = (opts.effort ?? "").trim().toLowerCase() || resolvePinnedEffort() || "";
+/**
+ * The effort a correction runs at, or undefined to leave it as the run's. Work
+ * given a lowered effort that did not pass is corrected at the usual one, and
+ * what a correction already failed to fix goes one level up. Low pays where the
+ * result is checked, and only what failed is done again with more thought.
+ */
+export function correctionEffort(runtime: string, again: boolean): EffortLevel | undefined {
+  if (!takesEffort(runtime)) return undefined;
+  const given = runEffort();
+  const usual = resolvePinnedEffort() ?? inheritedEffort(runtime);
+  const lowered = given && (!usual || EFFORT_LEVELS.indexOf(given) < EFFORT_LEVELS.indexOf(usual));
+  const first = lowered ? usual ?? effortAbove(given) : given ?? usual;
+  if (!first) return undefined;
+  return again ? effortAbove(first) : lowered ? first : undefined;
+}
+
+function effortFor(opts: { effort?: string; answerOnly?: boolean }, runtime: string): string | null {
+  const raw = (opts.effort ?? "").trim().toLowerCase() || (opts.answerOnly ? "" : runEffort()) || resolvePinnedEffort() || "";
   if (!raw) return inheritedEffort(runtime);
   if (!isEffortLevel(raw)) {
     if (!effortWarned.has(`bad:${raw}`)) {

@@ -25,7 +25,7 @@
 // Test seams: parseAndValidate() is exported and pure; agenticRoute() accepts
 // runHeadlessImpl + registry/digest path overrides so tests run zero-token.
 
-import { listRuntimes } from "../../_shared/lib/host-agent-driver.ts";
+import { listRuntimes, runtimeAvailable } from "../../_shared/lib/host-agent-driver.ts";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -34,7 +34,7 @@ import { runHeadless, type Runtime, type RunHeadlessResult, type RunHeadlessOpts
 import { harnessLogsDir } from "../../_shared/lib/log-paths.ts";
 import { BUN_BIN } from "../../_shared/lib/bun-helpers.ts";
 import { resolveRoutingArtifactPaths } from "../scripts/build-routing-digest.ts";
-import { formatRulesForRouterPrompt, type RuntimeRule } from "./runtime-rules.ts";
+import { canonicalRuntimeName, formatRulesForRouterPrompt, type RuntimeRule } from "./runtime-rules.ts";
 import { stamp } from "../../_shared/lib/audit-provenance.ts";
 import { resolveSetting } from "../../_shared/lib/settings.ts";
 
@@ -463,6 +463,20 @@ export function routerEffort(brief = ""): { effort?: string } {
   return { effort: brief.length > LONG_REQUEST_CHARS || parts >= MANY_PARTS ? "medium" : "low" };
 }
 
+/** Runs one of the engine's own choices where the person put them (routing.runs_on), and on the
+ *  program of the work when they named none, it is not installed or it gave no answer. */
+export function runChoice(run: (opts: RunHeadlessOpts) => RunHeadlessResult, opts: RunHeadlessOpts, installed: (runtime: string) => boolean = (r) => runtimeAvailable(r as Runtime)): RunHeadlessResult {
+  const [name, ...model] = String(resolveSetting("routing.runs_on").value ?? "").trim().split(":");
+  if (!name) return run(opts);
+  const runtime = canonicalRuntimeName(name) as Runtime;
+  if (!installed(runtime)) return run(opts);
+  const chosen = run({ ...opts, runtime, ...(model.length ? { model: model.join(":") } : {}) });
+  if (chosen.ok) return chosen;
+  console.error(`  ${runtime} (routing.runs_on) did not answer: ${String(chosen.error || chosen.stderr || "no reason given").split("\n")[0].slice(0, 160)}; choosing on ${opts.runtime}`);
+  const again = run(opts);
+  return { ...again, costUsd: addCost(again.costUsd, chosen.costUsd) };
+}
+
 export async function agenticRoute(args: AgenticRouteArgs): Promise<AgenticRouteDecision> {
   const routerPaths: RouterPaths = { ...defaultRouterPaths(), ...(args.paths || {}) };
 
@@ -498,7 +512,7 @@ export async function agenticRoute(args: AgenticRouteArgs): Promise<AgenticRoute
   }, args.cwd);
 
   const runner = args.runHeadlessImpl ?? runHeadless;
-  const res = runner({
+  const res = runChoice(runner, {
     runtime: args.runtime,
     prompt,
     cwd: args.cwd,

@@ -40,6 +40,8 @@ export interface WorkPlanPart {
   after?: string[];
   runtime?: string;
   model?: string;
+  /** low | medium | high | xhigh | max: of this part's worker, over the person's setting. */
+  effort?: string;
   skills?: string[];
   skills_mode?: "auto" | "fill" | "declared" | "off";
   intake?: Record<string, string>;
@@ -62,7 +64,7 @@ export interface WorkPlan {
 const PART_ID = /^[a-z0-9][a-z0-9-]{2,39}$/;
 const SLUG = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const SQUAD = /^[A-Za-z0-9][A-Za-z0-9._-]*(:[A-Za-z0-9._-]+)?$/;
-const OPTION_KEYS = ["runtime", "model", "skills", "skills_mode", "intake", "ask_person", "safe"] as const;
+const OPTION_KEYS = ["runtime", "model", "effort", "skills", "skills_mode", "intake", "ask_person", "safe"] as const;
 const KNOWN_KEYS = new Set(["id", "business", "squad", "agent", "brief", "brief_file", "after", ...OPTION_KEYS]);
 
 /** A file in the plain shape: parts, and no engine schema named. */

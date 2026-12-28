@@ -6,6 +6,10 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+- **An effort per part of the work.** `nrv dispatch --effort <level>`, `effort` on a part of a plan and `nrv revise --effort`: of the workers only, the router and the judge keep their own. Work made at a lowered effort that fails its check is corrected at the usual one, and what a correction did not fix is tried again one level up, never to `max` on its own.
+- **Slow commands take less of the work's time.** Every worker is told to split them into parts that run side by side, as many as this computer has room for, and never to wait with `sleep`. On Claude Code it is reminded right after a command that took more than 20 seconds.
+- **`routing.runs_on`: a fast program for the engine's own choices.** Who takes a request and which skills it gets can be chosen on another program and model than the work's. Empty by default, and a program that gives no answer costs the work nothing.
+
 ## 0.19.67 — unreleased
 
 The judge sees what it judges, and the parts of a work agree on their numbers.

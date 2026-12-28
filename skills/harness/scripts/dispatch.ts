@@ -90,7 +90,7 @@ import * as runLedger from "../lib/run-ledger.ts";
 import { isLook, loadHarnessConfig, LOOKS, type Look } from "../lib/harness-config.ts";
 import { MULTI_TARGET_NODE_ID_ENV } from "../lib/gauntlet/multi-target-dispatch-adapters.ts";
 import { describeSettingSource, resolveSetting, settingsEnvForChild } from "../../_shared/lib/settings.ts";
-import { cleanModelId, RUN_MODELS_ENV, runModelsRecord } from "../../_shared/lib/system-model.ts";
+import { cleanModelId, EFFORT_LEVELS, isEffortLevel, RUN_EFFORT_ENV, RUN_MODELS_ENV, runEffort, runModelsRecord } from "../../_shared/lib/system-model.ts";
 import { planRouteWithFallback, resolveDispatchPlan, runAgentX, type DispatchPlan } from "../lib/dispatch-cascade.ts";
 import { skillWhat, type MaterializedSkill } from "../../_shared/lib/skill-catalog.ts";
 import { closeSkillsOnExit, manifestSkills, manifestWork, planRunSkills, seatSkills, skillsPolicy, toPin } from "../lib/run-skills.ts";
@@ -99,7 +99,7 @@ import { partsToPlan } from "../lib/auto-parts-plan.ts";
 import { ATTEMPTS_MAX, ATTEMPTS_MIN, attemptRuntimes, attemptsPlan } from "../lib/attempts.ts";
 import { engineGate } from "./multi-target.ts";
 import { prepareSquadEnvs, squadRunEnv } from "../../_shared/lib/squad-env.ts";
-import { readRunSession, sessionTarget, writeWorkerSession, restrictedRecord } from "../lib/run-session.ts";
+import { readRunSession, sessionTarget, writeWorkerSession, restrictedRecord, runEffortRecord } from "../lib/run-session.ts";
 import { openFacts, workFactsDirective } from "../lib/work-facts.ts";
 import { openPart, recordPartSession, saveSession, workFolder, WORK_NAME_RE, type PartWorker, type WorkPart } from "../lib/work-record.ts";
 import { sessionHome } from "../../_shared/lib/host-agent-driver.ts";
@@ -131,6 +131,7 @@ import { returnHandoffLines } from "../lib/return-handoff.ts";
 import { openingLines } from "../lib/opening-lines.ts";
 import { holdHostForRun } from "../lib/host-session.ts";
 import { keepScan, othersAtWork, recordRemoved, removedLine, removeNewDepFolders, scanDepFolders, takeScan } from "../lib/dep-leftovers.ts";
+import { slowCommandsDirective } from "../../_shared/lib/slow-commands.ts";
 import { measuresDirective } from "../lib/measures.ts";
 import { notifyFinish } from "../lib/finish-notice.ts";
 import { createJob, finishJob, getJob, JOB_CANCELLED_EXIT, JOB_ID_RE, JOB_WAIT_DEFAULT_S, jobStoreFile, noteJob, openJobStore, stateFromExit } from "../../_shared/lib/job-store.ts";
@@ -187,7 +188,7 @@ export function argAll(name: string, argv: string[] = process.argv): string[] {
 // filter(!startsWith("--")) treats the "X" in "--project X" as a positional,
 // which made "--project caso-bruno" leak its value as the inline brief and
 // override --brief-file. Skip the token after each known value-flag.
-const VALUE_FLAGS = new Set(["--project", "--runtime", "--model", "--manifest", "--brief-file", "--outputs-root", "--max-budget", "--timeout", "--max-revisions", "--execution-mode", "--gauntlet-intensity", "--business", "--squad", "--run-id", "--mode", "--scope", "-s", "--continue-from", "--intake", "--skill", "--skills", "--part-of", "--look", "--attempts", "--attempt-runtimes", "--attempt-models"]);
+const VALUE_FLAGS = new Set(["--project", "--runtime", "--model", "--effort", "--manifest", "--brief-file", "--outputs-root", "--max-budget", "--timeout", "--max-revisions", "--execution-mode", "--gauntlet-intensity", "--business", "--squad", "--run-id", "--mode", "--scope", "-s", "--continue-from", "--intake", "--skill", "--skills", "--part-of", "--look", "--attempts", "--attempt-runtimes", "--attempt-models"]);
 /** Flags that take no value. With VALUE_FLAGS, everything this command reads
  *  (`--scope`/`-s` is read by the scope resolver). */
 const BOOLEAN_FLAGS = new Set(["--auto", "--agent-x", "--judge-x", "--exec", "--run", "--claude-code", "--scaffold-only", "--zip", "--pdf", "--html",
@@ -623,6 +624,7 @@ function printUsage(write: (line: string) => void): void {
     "    --scaffold-only         prepare the run folder and the prompt without running them (exit 3)",
     `    --runtime=<name>        ${runtimes}, or auto to let a decision model choose (default: ${sessionHost ? `${sessionHost}, ` : ""}the runtime of this session)`,
     "    --model=<id>            the model this run's runtime uses, for every call the run makes on it; needs --runtime=<name> (default: the runtime's own, see execution.model)",
+    "    --effort=<level>        the effort of this run's workers: low | medium | high | xhigh | max (default: the calling session's, or the setting); what fails its check is corrected at the usual effort, and one level up when it fails again",
     "    --claude-code           shortcut for --exec=claude-code",
     "    --brief-file=<path>     the brief in a file (alternative to an inline brief)",
     "    --manifest=<path>       deliverables.json, the expected paths (business only)",
@@ -906,6 +908,14 @@ if (modelFlag !== undefined) {
   let inherited: Record<string, unknown> = {};
   try { inherited = JSON.parse(process.env[RUN_MODELS_ENV] || "{}"); } catch { inherited = {}; }
   process.env[RUN_MODELS_ENV] = JSON.stringify({ ...inherited, [explicitRuntime]: model });
+}
+// `--effort`: of this run's workers, over the person's setting. Whoever checks the
+// work keeps its own, and a dispatch the run starts takes it unless it names one.
+const effortFlag = arg("--effort");
+if (effortFlag !== undefined) {
+  const effort = effortFlag.trim().toLowerCase();
+  if (!isEffortLevel(effort)) refuse(`--effort must be one of ${EFFORT_LEVELS.join(" | ")}, not '${effortFlag}'`);
+  process.env[RUN_EFFORT_ENV] = effort;
 }
 // An unidentified host is a STATE THE SYSTEM DECLARES, never a silent
 // synonym for one vendor: env markers first, then the process tree, since a
@@ -1263,7 +1273,7 @@ if (wantExec && !scaffoldOnly) {
   // Set (the run, execution.effort, the economy profile), else the calling
   // session's own on its runtime, else the CLI's own configuration.
   const caller = detectCurrentHost();
-  const set = String(resolveSetting("execution.effort").value || "") || null;
+  const set = runEffort() ?? (String(resolveSetting("execution.effort").value || "") || null);
   const inherited = !set && caller ? inheritedEffort(caller) : null;
   for (const line of openingLines({
     project: DECLARED_PROJECT_ROOT,
@@ -1516,6 +1526,8 @@ const rulesDirective = formatRulesForDirective(runtimeRules) + openBotSpecialist
   + agentToolsDirective({ browser: resolveSetting("tools.browser").value === true, computer: resolveSetting("tools.computer").value === true })
   // `_MEASURES.json` (measures.ts), told only when the brief asks for a measured result.
   + measuresDirective(brief ?? "")
+  // Slow commands are split and never waited for by sleeping (slow-commands.ts).
+  + slowCommandsDirective()
   // The numbers and facts the parts of one work share (work-facts.ts).
   + (partOfWork ? workFactsDirective(workFolder(partOfWork, DECLARED_PROJECT_ROOT)) : "");
 // The work's quota of calls to other runtimes, read from the brief as the person
@@ -3107,7 +3119,7 @@ if (wantExec) {
             const sessionData: Record<string, any> = { project_id: pid, business_slug: slug, runtime: rt,
               session_id: sessionId, project_dir: projDir, project_root: projectRoot, outputs_root: oroot,
               workspace: sessionHome(sessionId) ?? runWorkspace ?? null,
-              zip_path: null, created_at: new Date().toISOString(), manifest: manifest ?? null, run_models: runModelsRecord(), ...restrictedRecord() };
+              zip_path: null, created_at: new Date().toISOString(), manifest: manifest ?? null, run_models: runModelsRecord(), ...runEffortRecord(), ...restrictedRecord() };
             keepSession({ file: sessionFile, data: sessionData });
             const afterGate = () => runBusinessPostGate({ projectId: pid, businessSlug: slug, runtime: rt,
               projectDir: projDir, projectRoot, outputsRoot: oroot, skillsRoot: SKILLS,
@@ -3244,6 +3256,7 @@ if (wantExec) {
     manifest: manifest ?? null,
     // The model the run was started with, so a revision continues on it.
     run_models: runModelsRecord(),
+    ...runEffortRecord(),
     ...restrictedRecord(),
   };
   keepSession({ file: sessionFile, data: sessionData });

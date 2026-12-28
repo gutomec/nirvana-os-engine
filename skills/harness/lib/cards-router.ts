@@ -41,7 +41,7 @@ import { harnessLogsDir } from "../../_shared/lib/log-paths.ts";
 import { stamp } from "../../_shared/lib/audit-provenance.ts";
 import { BUN_BIN } from "../../_shared/lib/bun-helpers.ts";
 import { resolveSetting } from "../../_shared/lib/settings.ts";
-import { routerEffort } from "./agentic-router.ts";
+import { routerEffort, runChoice } from "./agentic-router.ts";
 
 export const CLONE_CANDIDATES = 15;
 const MAX_VOICES = 2;
@@ -411,7 +411,7 @@ export async function cardsRoute(args: CardsRouteArgs): Promise<CardsRouteDecisi
   let correction: string | undefined;
   let lastError = "";
   for (let attempt = 1; attempt <= 2; attempt++) {
-    const res: RunHeadlessResult = runner({
+    const res: RunHeadlessResult = runChoice(runner, {
       runtime: args.runtime,
       prompt: buildCardsRequest(args.brief, clones, correction),
       appendSystemPrompt: buildCardsStatic(cards),

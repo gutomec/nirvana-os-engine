@@ -66,7 +66,7 @@ import * as path from "node:path";
 import * as os from "node:os";
 import { spawnSync } from "node:child_process";
 import { runtimeAvailable, AUTONOMOUS_DIRECTIVE, type Runtime } from "../lib/host-agent-driver.ts";
-import { onLedgerStall } from "../../_shared/lib/host-agent-driver.ts";
+import { correctionEffort, onLedgerStall } from "../../_shared/lib/host-agent-driver.ts";
 import { reportStall, STALLED_EXIT } from "../lib/stall-guard.ts";
 import { patchPart, saveSession, type SessionPart } from "../lib/work-record.ts";
 import { findRunSessions, latestRunSession, runRoots as projectRunRoots, type RunSessionFile } from "../lib/run-session.ts";
@@ -105,7 +105,7 @@ import { measuresDirective } from "../lib/measures.ts";
 import { notifyFinish } from "../lib/finish-notice.ts";
 import { createJob, finishJob, JOB_ID_RE, noteJob, openJobStore, stateFromExit } from "../../_shared/lib/job-store.ts";
 import { JOB_ID_ENV } from "../lib/job-launch.ts";
-import { RUN_MODELS_ENV } from "../../_shared/lib/system-model.ts";
+import { EFFORT_LEVELS, isEffortLevel, RUN_EFFORT_ENV, RUN_MODELS_ENV } from "../../_shared/lib/system-model.ts";
 import { closeSkillsOnExit, planRunSkills, restoreRunSkills, skillsPolicy, toPin } from "../lib/run-skills.ts";
 import { proposeLessons } from "../lib/seat-lessons.ts";
 import { callTerms, declaredCalls, runtimeCallsDirective } from "../lib/runtime-calls.ts";
@@ -150,7 +150,7 @@ function arg(name: string): string | undefined {
 
 const SKILLS = process.env.NIRVANA_SKILLS_DIR || (fs.existsSync(path.join(os.homedir(), ".nirvana", "skills")) ? path.join(os.homedir(), ".nirvana", "skills") : path.join(os.homedir(), ".claude", "skills"));
 // Skip space-form value-flag values so they aren't mistaken for positionals.
-const VALUE_FLAGS = new Set(["--max-budget", "--timeout", "--runtime", "--skill", "--skills", "--seat"]);
+const VALUE_FLAGS = new Set(["--max-budget", "--timeout", "--runtime", "--effort", "--skill", "--skills", "--seat"]);
 const positional: string[] = [];
 {
   const argv = process.argv.slice(2);
@@ -187,7 +187,7 @@ if (wantLast && !lastPick && change) {
   process.exit(4);
 }
 if (!projectId || !change) {
-  console.error('Usage: nrv revise <project_id> "<change>" [--zip] [--max-budget=<usd>] [--timeout=<min>] [--runtime=<rt>] [--seat=<member>] [--skill <spec>] [--no-auto-skills] [--safe]');
+  console.error('Usage: nrv revise <project_id> "<change>" [--zip] [--max-budget=<usd>] [--timeout=<min>] [--runtime=<rt>] [--effort=<level>] [--seat=<member>] [--skill <spec>] [--no-auto-skills] [--safe]');
   console.error('       nrv revise --last [<business|squad|agent-x>] "<change>"');
   if (!projectId) for (const line of recentWorks()) console.error(line);
   process.exit(4);   // EXIT.INVALID_ARGS — 2 now means WITHHELD (see the table above)
@@ -322,6 +322,18 @@ if (session.safe === true) yolo = false;
 // The model the run was started with goes on with its revisions, on its runtime only.
 if (session.run_models && typeof session.run_models === "object" && !process.env[RUN_MODELS_ENV]) {
   process.env[RUN_MODELS_ENV] = JSON.stringify(session.run_models);
+}
+// The effort: the one asked for this change, else the one the run was given. A
+// correction of a judged work (`--corrects=first|again`, work.ts) takes more
+// when what it corrects was made with less, or was not fixed by the last one.
+{
+  const asked = arg("--effort")?.trim().toLowerCase();
+  if (asked !== undefined && !isEffortLevel(asked)) { console.error(c("red", `✗ --effort must be one of ${EFFORT_LEVELS.join(" | ")}, not '${asked}'`)); process.exit(4); }
+  if (asked) process.env[RUN_EFFORT_ENV] = asked;
+  else if (typeof session.run_effort === "string" && !process.env[RUN_EFFORT_ENV]) process.env[RUN_EFFORT_ENV] = session.run_effort;
+  const corrects = arg("--corrects");
+  const more = corrects && !asked && sessionRuntime ? correctionEffort(sessionRuntime, corrects === "again") : undefined;
+  if (more) process.env[RUN_EFFORT_ENV] = more;
 }
 // The worker's slug: the business's, the squad's, or "agent-x".
 const slug = ((kind === "business" ? session.business_slug : session.target_slug) as string) || sessions[0].slug;

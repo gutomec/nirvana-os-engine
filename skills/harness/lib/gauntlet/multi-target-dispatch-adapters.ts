@@ -95,6 +95,7 @@ export interface MultiTargetNodeOptions {
   slug?: string;
   runtime?: string;
   model?: string;
+  effort?: string;
   skills?: string[];
   skillsMode?: "auto" | "fill" | "declared" | "off";
   intake?: Record<string, string>;
@@ -494,6 +495,7 @@ Read ${instructionFile} before producing anything: it gives the account of each 
     const runtime = options.runtime ?? input.runtime;
     if (runtime) command.push("--runtime", runtime);
     if (options.model) command.push("--model", options.model);
+    if (options.effort) command.push("--effort", options.effort);
     for (const skill of options.skills ?? []) command.push("--skill", skill);
     if (options.skillsMode) command.push(`--skills=${options.skillsMode}`);
     for (const [name, value] of Object.entries(options.intake ?? {})) if (value.trim()) command.push("--intake", `${name}=${value.trim()}`);

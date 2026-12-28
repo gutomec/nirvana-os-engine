@@ -162,6 +162,22 @@ export function isEffortLevel(value: string): value is EffortLevel {
   return (EFFORT_LEVELS as ReadonlyArray<string>).includes(value);
 }
 
+/**
+ * The effort this run's workers were given (`nrv dispatch --effort`, a part's
+ * `effort` in a plan), over the person's setting. Of the producing work only: a
+ * run asked at `low` still gets its judge and its routing at their own.
+ */
+export const RUN_EFFORT_ENV = "NIRVANA_RUN_EFFORT";
+export function runEffort(env: NodeJS.ProcessEnv = process.env): EffortLevel | null {
+  const raw = (env[RUN_EFFORT_ENV] ?? "").trim().toLowerCase();
+  return isEffortLevel(raw) ? raw : null;
+}
+
+/** One level up, to `xhigh` at most: `max` is only ever the person's choice. */
+export function effortAbove(level: EffortLevel): EffortLevel {
+  return EFFORT_LEVELS[Math.max(EFFORT_LEVELS.indexOf(level), Math.min(EFFORT_LEVELS.indexOf(level) + 1, EFFORT_LEVELS.indexOf("xhigh")))];
+}
+
 export function resolvePinnedEffort(): EffortLevel | null {
   const raw = String(resolveSetting("execution.effort").value ?? "").trim().toLowerCase();
   if (!raw) return null;

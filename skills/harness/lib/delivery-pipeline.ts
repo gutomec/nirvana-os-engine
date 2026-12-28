@@ -73,6 +73,7 @@ import * as path from "node:path";
 import { measureStatusFields, type CheckedMeasure, type InvalidMeasure } from "./measures.ts";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
+import { correctionEffort } from "../../_shared/lib/host-agent-driver.ts";
 import { runHeadless, runtimeAvailable, AUTONOMOUS_DIRECTIVE, type Runtime } from "./host-agent-driver.ts";
 import type { DispatchRole } from "../../_shared/lib/dispatch-depth.ts";
 import { scopeGuard } from "../../_shared/lib/scope-guard.ts";
@@ -1394,14 +1395,14 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
   // the directive that keeps it from dispatching, never the generic one.
   const directive = solo ? soloDirective(args.rulesDirective ?? "") : AUTONOMOUS_DIRECTIVE + (args.rulesDirective ?? "");
   /** One correction turn of the producer: a verify shortfall or a gate finding. */
-  const correct = (resume: string | undefined, prompt: string, label: string, runtime: Runtime = args.runtime) => runHeadlessImpl({
+  const correct = (resume: string | undefined, prompt: string, label: string, runtime: Runtime = args.runtime, effort?: string) => runHeadlessImpl({
     runtime, prompt, cwd: args.projectRoot, addDirs: [args.projectDir, args.outputsRoot, ...workDirs],
     sessionId: resume,
     appendSystemPrompt: directive,
     maxBudgetUsd: args.maxBudgetUsd, timeoutMs: args.timeoutMs, yolo: args.yolo,
     ...(args.producerRole ? { dispatchRole: args.producerRole } : {}),
     ...(args.env && Object.keys(args.env).length ? { env: args.env } : {}),
-    label,
+    label, ...(effort ? { effort } : {}),
     // The producer's run folder, which is also where its session lives: a
     // runtime that keys sessions by directory resumes only from there.
     workspace: runFolderOf(args.projectDir, args.projectRoot) ?? undefined,
@@ -1705,7 +1706,7 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
       ].join("\n");
       const turnRuntime = turn.worker?.runtime ?? args.runtime;
       const turnSession = turn.worker ? turn.worker.sessionId : sessionId;
-      const revise = (resume: string | undefined, prompt: string) => correct(resume, prompt, `revision ${revUsed}${turn.worker ? ` · ${turn.worker.label}` : ""}`, turnRuntime);
+      const revise = (resume: string | undefined, prompt: string) => correct(resume, prompt, `revision ${revUsed}${turn.worker ? ` · ${turn.worker.label}` : ""}`, turnRuntime, correctionEffort(turnRuntime, revUsed > 1 && ev.serious.length > 0));
       let rr = revise(turnSession || undefined, fixPrompt);
       let coldRetry = false;
       // A stop kills the correction's worker, which reads like a session that
