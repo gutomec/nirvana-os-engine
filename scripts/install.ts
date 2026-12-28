@@ -459,6 +459,16 @@ function linkRuntimes(): void {
     console.log(`  ✓ ${t.name}: ${rtDir} (${mode})`);
     if (t.note) console.log(`     note: ${t.note}`);
   }
+  // Codex reads ~/.agents/skills too, and passes over a skill it finds twice when the person names it (`$nirvana`):
+  // with the door there, for OpenClaw or from skills.sh, the copy in Codex's own folder comes out.
+  const shared = RUNTIME_TARGETS.find(t => t.name === "openclaw")!.skillsDir;
+  const codex = RUNTIME_TARGETS.find(t => t.name === "codex")!.skillsDir;
+  for (const s of RUNTIME_ENTRIES) {
+    const p = join(codex, s);
+    if (!existsSync(join(shared, s, "SKILL.md")) || classifyRuntimeEntry(p, [NIRVANA_SKILLS]) !== "ours") continue;
+    rmSync(p, { recursive: true, force: true });
+    console.log(`  ✓ codex: '${s}' is read from ${shared}; the second copy in ${codex} came out`);
+  }
   if (linked === 0) {
     console.log("  ◌ no skill-aware runtime installed yet — nothing linked.");
     console.log(`     The engine is complete at ${NIRVANA_SKILLS}; install a runtime and re-run this installer.`);

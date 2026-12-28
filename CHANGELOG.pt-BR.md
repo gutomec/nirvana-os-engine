@@ -6,6 +6,26 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.72 — não lançada
+
+Quem faz o trabalho lê os arquivos inteiros, ouve as vozes escolhidas para cada cargo e usa tudo o que o runtime dele faz.
+
+### Adicionado
+
+- Quem faz o trabalho é informado do que o runtime dele gera com ferramentas próprias (o Codex e o Antigravity desenham, o Grok também anima, o Muse Code faz imagens e, onde a conta tem, vídeos) e pode usar tudo, salvo se o pedido disser não. `nrv media` lista por runtime.
+- `clone <cargo>: <slug>` em um brief dá a um cargo da empresa o mind-clone escolhido para ele.
+- `nrv revise --model=<id>`, e `model` e `effort` na ferramenta MCP `revise`: uma correção pode rodar em outro modelo que não o que fez o trabalho.
+
+### Alterado
+
+- Quem faz o trabalho não espera mais o brief pedir imagens. O que um brief ou um pedido proíbe continua fora, e o que é entregue é feito de verdade, nunca um espaço reservado.
+- As verificações dos squads de uma empresa chegam a quem trabalha em um arquivo por squad, citado no brief. Elas iam inteiras no prompt, até 120.000 caracteres de squads que o trabalho não usava.
+
+### Corrigido
+
+- No Codex, quem trabalha, quem corrige e a conferência final sabem como ler um arquivo inteiro. Uma chamada de ferramenta devolvia cerca de 10.000 tokens e perdia o meio, então skills, cargos e cartões abertos juntos nunca eram lidos por completo.
+- A skill `nirvana` é ligada uma só vez para o Codex. Com uma cópia em `~/.agents/skills` e outra em `~/.codex/skills`, o Codex achava o nome duas vezes e ignorava `$nirvana`.
+
 ## 0.19.71 — não lançada
 
 Quanto tempo uma equipe leva é lido em todos os projetos do computador, e as ressalvas de uma conferência saem do arquivo quando uma correção responde a elas.

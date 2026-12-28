@@ -36,7 +36,7 @@ import { squadRunEnv } from "../../_shared/lib/squad-env.ts";
 import { findCloneForTask, type CloneHit } from "../../_shared/lib/clone-search.ts";
 import { doneWhenCriteria, parseWorkBrief, requestFile, type Criterion } from "./work-brief.ts";
 import { altitudeWorkerLine, briefAltitude, type BriefAltitude } from "./brief-altitude.ts";
-import { missingVoiceNotice, selectVoices, unsettledVoiceNotice, voiceGate, voiceQuery, type VoiceRerank, type VoiceSelection } from "./clone-voices.ts";
+import { missingVoiceNotice, seatClones, selectVoices, unsettledVoiceNotice, voiceGate, voiceQuery, type VoiceRerank, type VoiceSelection } from "./clone-voices.ts";
 import { jevVoiceRerank } from "./jev-voice.ts";
 import { jevEnabled } from "../../_shared/lib/typesafe-client.ts";
 import { cloneNamesOf } from "./clone-names.ts";
@@ -45,7 +45,8 @@ import { readAcceptance } from "../../businesses/lib/acceptance.ts";
 import { seatLessonsSection } from "./seat-lessons.ts";
 import { ACCOUNT_RULE, rememberAccount } from "./worker-account.ts";
 
-export interface SeatVoice { slug: string; name?: string; dir: string | null; files: string[]; pinned?: boolean }
+/** `given`: the brief gives this clone to the seat for this request (`clone <seat>: <slug>`). */
+export interface SeatVoice { slug: string; name?: string; dir: string | null; files: string[]; pinned?: boolean; given?: boolean }
 
 export interface Seat {
   slug: string;
@@ -509,7 +510,7 @@ export function buildSoloPrompt(
   for (const s of seats) for (const v of s.voices) {
     if (clones.has(v.slug)) continue;
     if (extras.seatVoicesListed && !extras.seatVoicesListed.has(v.slug)) continue;
-    clones.set(v.slug, { name: v.name, dir: v.dir, note: v.pinned ? "seat voice, pinned" : "seat voice" });
+    clones.set(v.slug, { name: v.name, dir: v.dir, note: v.given ? `chosen in the brief for seat \`${s.slug}\`` : v.pinned ? "seat voice, pinned" : "seat voice" });
   }
   for (const s of seats) {
     if (s.fit?.kind !== "library") continue;
@@ -722,6 +723,17 @@ export function prepareBusinessSolo(args: BusinessSoloArgs): PreparedSolo {
   let voices: RequestVoice[] = [];
   let missingVoices: string[] = [];
   let unsettledVoices: Pick<VoiceSelection, "ambiguous" | "overflow"> = { ambiguous: [], overflow: [] };
+  // A clone the brief gives to a seat is that seat's voice for this request, ahead of the ones it carries.
+  const given = seatClones(briefText, seats.map((s) => s.slug));
+  const notInstalled: string[] = [];
+  seats = seats.map((s) => {
+    const chosen = (given.bySeat.get(s.slug) ?? []).flatMap((slug): SeatVoice[] => {
+      const hit = cloneLookup(slug);
+      if (!hit) { notInstalled.push(slug); return []; }
+      return [{ slug, name: displayNames.get(slug), dir: hit.dir, files: hit.files, pinned: true, given: true }];
+    });
+    return chosen.length ? { ...s, voices: [...chosen, ...s.voices.filter((v) => !chosen.some((c) => c.slug === v.slug))] } : s;
+  });
   const context = businessContext(args.bizDir);
   const search = args.voiceSearch ?? ((q: string, gateQuery?: string) => findCloneForTask(q, { limit: 6, cwd: args.projectDir, gateQuery }));
   let asked = false;
@@ -730,11 +742,12 @@ export function prepareBusinessSolo(args: BusinessSoloArgs): PreparedSolo {
     const rerank = args.voiceRerank === undefined
       ? (jevEnabled({ cwd: args.projectDir }) ? jevVoiceRerank(loadCloneRegistry({ cwd: args.projectDir }) as Record<string, any>, { cwd: args.projectDir }) : undefined)
       : (args.voiceRerank ?? undefined);
-    const sel = requestVoices(briefText, seats, cloneLookup, names(), search, 3, { suggested: args.suggestedClones, extraQuery: context, ...(rerank ? { rerank } : {}) });
+    const sel = requestVoices(given.rest, seats, cloneLookup, names(), search, 3, { suggested: args.suggestedClones, extraQuery: context, ...(rerank ? { rerank } : {}) });
     ({ voices, missing: missingVoices } = sel);
     unsettledVoices = { ambiguous: sel.ambiguous, overflow: sel.overflow };
     asked = sel.how === "asked";
   } catch { voices = []; } // a library that cannot be read leaves the seats' own voices
+  missingVoices = [...new Set([...notInstalled, ...missingVoices])];
   // The voices the request names lead: a seat with no clone searches only when the request names none.
   if (!asked) seats = seatFits(seats, briefText, context, search, cloneLookup, args.outputsRoot);
   const seatVoicesListed = listedSeatVoices(seats, voiceQuery(briefText, context), args.seatVoiceRank ?? ((q, slugs) => rankAmong(q, slugs, args.projectDir)));

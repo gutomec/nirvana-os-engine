@@ -24,14 +24,14 @@ asked for it.
 Goal: <what done looks like and for whom, in one or two sentences>
 Request: <the path `nrv brief request <name>` printed>
 Decisions:
-- <what the user already decided, one per line: squad <slug>, clone <slug>, runtime <rt>, a choice they made>
+- <what the user already decided, one per line: squad <slug>, clone <slug>, clone <seat>: <slug>, runtime <rt>, a choice they made>
 Inputs: <paths the work needs>
 Deliver: <the files and formats of the work>; _explain/ for the HTML explainer; a summary with one diagram as your final answer
 Explain back:
 - Your summary (your final answer) about 80% of the way to ASD-STE100, in the user's language: short sentences, active voice, no jargon; every number, name and path exact
 - One diagram of how the result works or where things are: Mermaid in your summary, or an SVG in _explain/
 - An interactive HTML explainer (one self-contained file in _explain/) only when the work has data or structure worth exploring; if you skip it, say why in your summary
-- An explainer video only when the request asks for one
+- An explainer video when it explains better than the page would and the program that does the work makes video, or when the request asks for one
 Done when:
 - <a check that decides, by reference where one exists; end it with (blocking) when the delivery fails without it>
 - The summary explains the result in plain language and holds a diagram, or names the SVG (non-blocking)
@@ -65,7 +65,8 @@ names, paths, quotes and the user's own words are never simplified.
 - **What decides, by reference:** the test, the schema, the rubric.
 - **The user's words travel by path** (`nrv brief request <name>`), never retold.
 - `squad <slug>` only for a squad whose card you read (`nrv cards squad <slug>`);
-  `clone <slug>` for a voice the user asked for (`nrv find-clone`).
+  `clone <slug>` for a voice the user asked for (`nrv find-clone`), `clone
+  <seat>: <slug>` for the one they chose for a seat of the business.
 
 ## What the run can prove
 

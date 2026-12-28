@@ -9,6 +9,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { createRequire } from "node:module";
 import { classifyMcp, declaresMediaNeeds, detectMediaCapabilities, mediaSection, playwrightDirs, renderMediaCapabilities } from "../lib/media-capabilities.ts";
+import { ownToolsDirective } from "../lib/runtime-abilities.ts";
 
 const require = createRequire(import.meta.url);
 const { listMcpServers } = require("../lib/host-mcp.js");
@@ -117,6 +118,28 @@ describe("the worker's section", () => {
   });
 });
 
+describe("what each runtime makes with tools of its own", () => {
+  const nothing = { image: [], video: [], tts: [], tools: {} };
+
+  test("the worker's own come first, then those of the runtimes it may call", () => {
+    const onCodex = mediaSection(nothing, { runtime: "codex", callable: ["codex", "grok-cli"] }).split("\n");
+    expect(onCodex[1]).toBe('image: image_gen (runtime: this program\'s own tool, makes and edits images); grok-cli (ask it: nrv exec --runtime=grok-cli --work --piece "<name>" --detach "<request>")');
+    expect(onCodex[2]).toBe('video: grok-cli (ask it: nrv exec --runtime=grok-cli --work --piece "<name>" --detach "<request>")');
+    expect(mediaSection(nothing, { runtime: "claude-code", callable: [] }).split("\n").slice(1, 4)).toEqual(["image: none", "video: none", "tts: none"]);
+  });
+
+  test("a worker is told them, and one whose runtime has none is told how to draw all the same", () => {
+    expect(ownToolsDirective("codex")).toContain("image_gen (makes and edits images)");
+    expect(ownToolsDirective("grok-cli")).toContain("image_to_video (makes a video from an image)");
+    expect(ownToolsDirective("claude-code")).toContain("no image, video or speech tool of its own");
+    for (const runtime of ["codex", "claude-code", "pi"]) expect(ownToolsDirective(runtime)).toContain("Your tool list has the last word");
+  });
+
+  test("nrv media lists them", () => {
+    expect(renderMediaCapabilities(nothing)).toContain("antigravity-cli  generate_image (makes and edits images)");
+  });
+});
+
 describe("declaresMediaNeeds", () => {
   const squad = (dir: string, lines: string[]) => fs.writeFileSync(path.join(dir, "squad.yaml"), ["name: s", "version: 1.0.0", ...lines, ""].join("\n"));
 
@@ -147,7 +170,8 @@ describe("nrv media", () => {
     const json = Bun.spawnSync([process.execPath, script, "--format=json"], { cwd: home, env });
     expect(json.exitCode).toBe(0);
     const caps = JSON.parse(json.stdout.toString());
-    expect(Object.keys(caps)).toEqual(["image", "video", "tts", "tools"]);
+    expect(Object.keys(caps)).toEqual(["image", "video", "tts", "tools", "runtimes"]);
+    expect(caps.runtimes.codex[0].tool).toBe("image_gen");
     expect(caps.image).toContainEqual({ id: "fal", via: "env", detail: "FAL_KEY" });
     const text = Bun.spawnSync([process.execPath, script], { cwd: home, env }).stdout.toString();
     expect(text).toContain("image  ");

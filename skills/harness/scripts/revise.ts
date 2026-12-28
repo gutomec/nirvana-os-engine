@@ -105,7 +105,7 @@ import { measuresDirective } from "../lib/measures.ts";
 import { notifyFinish } from "../lib/finish-notice.ts";
 import { createJob, finishJob, JOB_ID_RE, noteJob, openJobStore, stateFromExit } from "../../_shared/lib/job-store.ts";
 import { JOB_ID_ENV } from "../lib/job-launch.ts";
-import { EFFORT_LEVELS, isEffortLevel, RUN_EFFORT_ENV, RUN_MODELS_ENV } from "../../_shared/lib/system-model.ts";
+import { cleanModelId, EFFORT_LEVELS, isEffortLevel, RUN_EFFORT_ENV, RUN_MODELS_ENV } from "../../_shared/lib/system-model.ts";
 import { closeSkillsOnExit, planRunSkills, restoreRunSkills, skillsPolicy, toPin } from "../lib/run-skills.ts";
 import { proposeLessons } from "../lib/seat-lessons.ts";
 import { callTerms, declaredCalls, runtimeCallsDirective } from "../lib/runtime-calls.ts";
@@ -150,7 +150,7 @@ function arg(name: string): string | undefined {
 
 const SKILLS = process.env.NIRVANA_SKILLS_DIR || (fs.existsSync(path.join(os.homedir(), ".nirvana", "skills")) ? path.join(os.homedir(), ".nirvana", "skills") : path.join(os.homedir(), ".claude", "skills"));
 // Skip space-form value-flag values so they aren't mistaken for positionals.
-const VALUE_FLAGS = new Set(["--max-budget", "--timeout", "--runtime", "--effort", "--skill", "--skills", "--seat"]);
+const VALUE_FLAGS = new Set(["--max-budget", "--timeout", "--runtime", "--model", "--effort", "--skill", "--skills", "--seat"]);
 const positional: string[] = [];
 {
   const argv = process.argv.slice(2);
@@ -187,7 +187,7 @@ if (wantLast && !lastPick && change) {
   process.exit(4);
 }
 if (!projectId || !change) {
-  console.error('Usage: nrv revise <project_id> "<change>" [--zip] [--max-budget=<usd>] [--timeout=<min>] [--runtime=<rt>] [--effort=<level>] [--seat=<member>] [--skill <spec>] [--no-auto-skills] [--safe]');
+  console.error('Usage: nrv revise <project_id> "<change>" [--zip] [--max-budget=<usd>] [--timeout=<min>] [--runtime=<rt>] [--model=<id>] [--effort=<level>] [--seat=<member>] [--skill <spec>] [--no-auto-skills] [--safe]');
   console.error('       nrv revise --last [<business|squad|agent-x>] "<change>"');
   if (!projectId) for (const line of recentWorks()) console.error(line);
   process.exit(4);   // EXIT.INVALID_ARGS — 2 now means WITHHELD (see the table above)
@@ -322,6 +322,19 @@ if (session.safe === true) yolo = false;
 // The model the run was started with goes on with its revisions, on its runtime only.
 if (session.run_models && typeof session.run_models === "object" && !process.env[RUN_MODELS_ENV]) {
   process.env[RUN_MODELS_ENV] = JSON.stringify(session.run_models);
+}
+// `--model`: the model asked for this change, on the runtime that makes it. The one the work was made with is a
+// choice of that day: a person who moved to a better one and asked for a correction got the first one again.
+{
+  const asked = arg("--model");
+  const on = runtimeFlag || sessionRuntime;
+  if (asked !== undefined) {
+    const model = cleanModelId(asked);
+    if (!model || !on) { console.error(c("red", model ? "✗ --model names a model of one runtime, and this run records none: add --runtime=<name>." : `✗ --model '${asked}' is not a model id.`)); process.exit(4); }
+    let named: Record<string, unknown> = {};
+    try { named = JSON.parse(process.env[RUN_MODELS_ENV] || "{}"); } catch { /* unreadable: only the one asked for */ }
+    process.env[RUN_MODELS_ENV] = JSON.stringify({ ...named, [on]: model });
+  }
 }
 // The effort: the one asked for this change, else the one the run was given. A
 // correction of a judged work (`--corrects=first|again`, work.ts) takes more

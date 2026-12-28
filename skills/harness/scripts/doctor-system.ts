@@ -484,6 +484,12 @@ for (const t of RUNTIME_TARGETS) {
   for (const s of RUNTIME_ENTRIES) {
     const label = s === RUNTIME_ENTRIES[0] ? `skills link: ${t.name}` : `skills link: ${t.name} (${s})`;
     const link = path.join(t.skillsDir, s);
+    // Codex reads ~/.agents/skills too, and there the door is installed once (scripts/install.ts).
+    const shared = path.join(os.homedir(), ".agents", "skills");
+    if (t.name === "codex" && !fs.existsSync(link) && fs.existsSync(path.join(shared, s, "SKILL.md"))) {
+      add(label, "PASS", `${shared}, which Codex reads`);
+      continue;
+    }
     if (!fs.existsSync(link)) {
       add(label, "WARN", `'${t.bin}' on PATH but ${t.skillsDir} has no ${s} entry — re-run: bun scripts/install.ts`);
       continue;

@@ -85,6 +85,27 @@ export function voiceQuery(brief: string, extra = ""): string {
   return [own, extra].filter(Boolean).join("\n") || brief;
 }
 
+/**
+ * Lines that give a clone to one seat, `clone <seat>: <slug>`, and the brief without them. The orchestrator writes
+ * them when the user chose who sits where (Decisions); read as a mark with no seat they matched nothing, and the
+ * four people chosen for a studio never reached its work (2026-12-28). A line whose word is no seat of `seats` stays
+ * in the brief, where the clone counts as asked for the whole run.
+ */
+export function seatClones(brief: string, seats: Iterable<string>): { bySeat: Map<string, string[]>; rest: string } {
+  const known = new Map([...seats].map((s) => [s.toLowerCase(), s]));
+  const bySeat = new Map<string, string[]>();
+  const rest = brief.replace(SEAT_CLONE_LINE, (line: string, seat: string, slugs: string) => {
+    const own = known.get(seat.trim().toLowerCase().replace(/\s+/g, "-"));
+    if (!own) return line;
+    bySeat.set(own, [...new Set([...(bySeat.get(own) ?? []), ...slugs.toLowerCase().replace(/`/g, "").split(/\s*,\s*/)])]);
+    return "";
+  });
+  return { bySeat, rest };
+}
+
+/** `clone <seat>: <slug>[, <slug>]`, alone on its line: the seat's slug or its name in words. */
+const SEAT_CLONE_LINE = /^[ \t]*(?:[-*][ \t]+)?clones?[ \t]+(?:for[ \t]+)?`?([a-z0-9][a-z0-9 _-]*?)`?[ \t]*[:=][ \t]*(`?[a-z0-9]+(?:-[a-z0-9]+)*`?(?:[ \t]*,[ \t]*`?[a-z0-9]+(?:-[a-z0-9]+)*`?)*)[ \t]*$/gim;
+
 /** Slugs a line marks as `clone <slug>` that the library does not know: a
  *  whole line (`- clone some-expert`), or a slug in backticks. A bare word after
  *  "clone" in prose ("clone the repo") is not a mark. */
@@ -141,7 +162,7 @@ export function selectVoices(input: VoiceSelectionInput): VoiceSelection {
   const scan = scanNames(request, people);
   // `clone <slug>` lines count wherever the orchestrator wrote them (Decisions).
   const marked = input.names.filter((c) =>
-    new RegExp(`(^|[^a-z0-9_-])clones?[\\s:=]+\`?${escapeRe(c.slug)}\`?($|[^a-z0-9_-])`, "i").test(input.brief));
+    new RegExp(`(^|[^a-z0-9_-])clones?(?:[ \\t]+[a-z0-9][a-z0-9 _-]*:)?[\\s:=]+\`?${escapeRe(c.slug)}\`?($|[^a-z0-9_-])`, "i").test(input.brief));
   // A slug written as such is that clone; a person named is any of their slugs
   // that is installed, the canonical one first.
   const asked: string[][] = [

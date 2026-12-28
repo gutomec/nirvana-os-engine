@@ -12,6 +12,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { createRequire } from "node:module";
 import { depsCache } from "./deps-home.ts";
+import { OWN_TOOLS, ownTools, ownToolsInWords } from "./runtime-abilities.ts";
 
 const require = createRequire(import.meta.url);
 const hostMcp = require("./host-mcp.js") as {
@@ -20,7 +21,7 @@ const hostMcp = require("./host-mcp.js") as {
 
 export type MediaKind = "image" | "video" | "tts";
 export const MEDIA_KINDS: MediaKind[] = ["image", "video", "tts"];
-export type Provider = { id: string; via: "mcp" | "env" | "cli" | "browser"; detail: string };
+export type Provider = { id: string; via: "mcp" | "env" | "cli" | "browser" | "runtime"; detail: string };
 export type MediaCapabilities = { image: Provider[]; video: Provider[]; tts: Provider[]; tools: Record<string, boolean> };
 
 /** API keys, first name set wins per provider; the detail names the variable, never its value. */
@@ -167,9 +168,13 @@ export function mediaWithinReach(caps: MediaCapabilities, reach: MediaReach): { 
       for (const rt of hosts) if (reach.callable.includes(rt) && !through[kind]?.includes(rt)) (through[kind] ??= []).push(rt);
     }
   }
-  // Codex makes images with a tool of its own, with no server configured
-  // (`codex features list`: image_generation, stable, on).
-  if (reach.callable.includes("codex") && reach.runtime !== "codex" && !through.image?.includes("codex")) (through.image ??= []).push("codex");
+  // What a runtime makes with tools of its own, with no server configured: this
+  // worker's first, then those of the runtimes it may call.
+  for (const t of [...ownTools(reach.runtime)].reverse()) own[t.kind].unshift({ id: t.tool, via: "runtime", detail: `this program's own tool, ${t.does}` });
+  for (const rt of reach.callable) {
+    if (rt === reach.runtime) continue;
+    for (const t of ownTools(rt)) if (!through[t.kind]?.includes(rt)) (through[t.kind] ??= []).push(rt);
+  }
   return { own, through };
 }
 
@@ -195,6 +200,10 @@ export function renderMediaCapabilities(caps: MediaCapabilities): string {
     "",
     ...MEDIA_KINDS.map((k) => `  ${k.padEnd(6)} ${providerLine(caps[k])}`),
     `  ${"tools".padEnd(6)} ${toolsLine(caps.tools)}`,
+    "",
+    "What each runtime makes with tools of its own (one not listed makes text and code):",
+    "",
+    ...Object.keys(OWN_TOOLS).map((rt) => `  ${rt.padEnd(16)} ${ownToolsInWords(rt)}`),
     "",
     "A key or server being present does not prove it works or has credit; nothing was called.",
   ].join("\n");

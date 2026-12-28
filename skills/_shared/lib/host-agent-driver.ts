@@ -63,6 +63,7 @@ import { childEnv } from "./orca.ts";
 import { childEnvFor, doNotTrack, type ChildEnvMode } from "./child-env.ts";
 import { gatewayArgs, gatewayEnv, gatewayRoute } from "./gateway.ts";
 import { callsAreCounted, childDepth, currentDepth, currentRole, DEFAULT_MAX_DEPTH, DEPTH_ENV, mayDispatch, refusalMessage, underBusiness, UNDER_BUSINESS_ENV, roleMayDispatch, roleRefusalMessage, ROLE_ENV, type DispatchRole } from "./dispatch-depth.ts";
+import { ownToolsDirective } from "./runtime-abilities.ts";
 import { runOrcaWorker } from "./orca-worker.ts";
 import { confineToWorkspace, FENCE_FILE_PREFIX, RUN_WORKSPACE_ENV } from "./run-workspace.ts";
 import { autonomousAt, chromeGateHooks, claudeHasChrome, settingsWithHooks } from "./claude-chrome.ts";
@@ -2277,6 +2278,20 @@ function withPreamble(opts: RunHeadlessOpts): string {
   return opts.appendSystemPrompt ? `${opts.appendSystemPrompt}\n\n---\n\n${opts.prompt}` : opts.prompt;
 }
 
+/**
+ * What one tool call returns on Codex is cut at about 10,000 tokens and loses its middle, whatever
+ * `max_output_tokens` the command inside it asks for and whatever `tool_output_token_limit` says (0.177.3,
+ * 2026-12-28): a worker that opened its skills, its seats and a card in one `cat` was given the end of the
+ * last one and never saw the rest. The first line below is what raises that limit, per call. A run that has
+ * no tools is not told.
+ */
+export const CODEX_WHOLE_READS = [
+  "READING FILES WHOLE ON THIS PROGRAM: one tool call returns about 10,000 tokens and drops the middle of anything longer. To read a brief, a skill, a seat, a card, a persona or an input:",
+  '- make `// @exec: {"max_output_tokens": 60000}` the first line of the call, and pass `max_output_tokens: 60000` to `tools.exec_command` too;',
+  "- open at most about 150,000 characters in one call, and a longer file in parts.",
+  'When an output says "truncated", you have not read it: open what is missing before you go on. For searches and logs keep the usual short output.',
+].join("\n");
+
 // Codex CLI (codex exec). Flags audited against codex 0.153.4 (`codex exec
 // --help`, 2026-09-05). Resume is a subcommand (`codex exec resume <id>`). The
 // session id comes from `thread.started.thread_id` in the --json stream; if it
@@ -2352,7 +2367,7 @@ function runCodex(opts: RunHeadlessOpts): RunHeadlessResult {
 
   const spawnOpts = {
     cwd: opts.cwd,
-    input: withPreamble(opts),
+    input: opts.noTools ? withPreamble(opts) : `${CODEX_WHOLE_READS}\n\n---\n\n${withPreamble(opts)}`,
     encoding: "utf8" as const,
     ...(typeof opts.timeoutMs === "number" ? { timeout: opts.timeoutMs } : {}),
     maxBuffer: 64 * 1024 * 1024,
@@ -3397,6 +3412,9 @@ const BUDGET_CAPABLE: ReadonlySet<Runtime> = new Set<Runtime>(["claude-code"]);
 /** One warning per (runtime, cap) per process — a team chain must not spam. */
 const _warnedUncappable = new Set<string>();
 
+/** The roles that make a deliverable; a runtime called for a piece ("exec") works as itself. */
+const WORK_ROLES: ReadonlySet<string> = new Set<DispatchRole | "">(["business", "employee", "squad", "agent-x", "solo"]);
+
 export function runHeadless(opts: RunHeadlessOpts): RunHeadlessResult {
   // WHO may dispatch WHAT. The owner's rule: a business employee may use a
   // squad to build its deliverable; a squad executes and never dispatches.
@@ -3441,6 +3459,11 @@ export function runHeadless(opts: RunHeadlessOpts): RunHeadlessResult {
   // either way, and its grant would also let it write there.
   const arrivals = process.env[ARRIVALS_DIR_ENV];
   if (arrivals && path.isAbsolute(arrivals) && opts.yolo === false && !opts.noTools && opts.runtime !== "codex") opts = { ...opts, addDirs: [...(opts.addDirs ?? []), arrivals] };
+  // A worker knows what the runtime it runs on makes: told here, where the
+  // runtime is settled, since a cascade may have moved the work to another one.
+  if (opts.appendSystemPrompt && !opts.noTools && WORK_ROLES.has(opts.dispatchRole ?? "")) {
+    opts = { ...opts, appendSystemPrompt: `${opts.appendSystemPrompt}\n${ownToolsDirective(opts.runtime)}` };
+  }
   // A budget cap the runtime cannot enforce is worse than no cap: the caller
   // believes the run is bounded. The contract calls the cap HARD, so say
   // plainly when it is not being applied. The caller-side accumulator

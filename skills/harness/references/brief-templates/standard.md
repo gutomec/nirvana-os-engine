@@ -51,7 +51,8 @@ and how many calls, corrections included: `codex, images, up to 25`.
 - **Decisions:** what the user already settled. `squad <slug>` for a squad whose
   card you read (`nrv cards squad <slug>`) and that delivers a part no seat
   covers; `clone <slug>` for a voice the user asked for, the slug
-  `nrv find-clone` gives; `runtime <rt>` for a runtime they named for this part.
+  `nrv find-clone` gives; `clone <seat>: <slug>` for the one they chose for a
+  seat of the business; `runtime <rt>` for a runtime they named for this part.
   A squad nobody read is a guess, and a name listed as a fact about the product
   is not a request for a voice.
 - **Your part:** what this business delivers, and what another one covers.

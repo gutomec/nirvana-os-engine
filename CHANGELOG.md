@@ -6,6 +6,26 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.72 — unreleased
+
+A worker reads its files whole, hears the voices chosen for each seat, and uses all its runtime can make.
+
+### Added
+
+- Every worker is told what its runtime makes with tools of its own (Codex and Antigravity draw, Grok also animates, Muse Code makes images and, where the account has it, videos), and may use all of it unless the request says no. `nrv media` lists them by runtime.
+- `clone <seat>: <slug>` in a brief gives a seat of a business the mind-clone chosen for it.
+- `nrv revise --model=<id>`, and `model` and `effort` in the MCP `revise` tool: a correction can run on another model than the one that made the work.
+
+### Changed
+
+- A worker no longer waits for the brief to ask for images. What a brief or a request rules out stays out, and what is delivered is really made, never a placeholder.
+- The checks of a business's squads go to its worker as one file per squad, named in the brief. They went whole into the prompt, up to 120,000 characters of squads the work did not use.
+
+### Fixed
+
+- On Codex, a worker, a correction and the final check are told how to read a file whole. One tool call returned about 10,000 tokens and lost its middle, so skills, seats and cards opened together were never read in full.
+- The `nirvana` skill is linked once for Codex. With a copy in `~/.agents/skills` and another in `~/.codex/skills`, Codex found the name twice and ignored `$nirvana`.
+
 ## 0.19.71 — unreleased
 
 How long a team takes is read over every project of the computer, and what a check left open leaves the file once a correction answered it.
