@@ -139,7 +139,7 @@ describe("what a worker is told", () => {
     const both = agentToolsDirective({ chrome: false, browser: true, computer: true, platform: "linux", store });
     expect(both).toContain("`nrv browser read <url>`");
     expect(both).toContain("nrv computer");
-    expect(agentToolsDirective({ chrome: true, browser: true, computer: false, store })).toContain("A PDF on the web: `nrv browser read <url>`");
+    expect(agentToolsDirective({ chrome: true, browser: true, computer: false, store })).toContain("A PDF on the web: `nrv browser read <url>` saves it in the project and gives its path");
     expect(agentToolsDirective({ chrome: true, browser: false, computer: false, store })).toBe("");
   });
 

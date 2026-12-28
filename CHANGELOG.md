@@ -6,6 +6,13 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.66 — unreleased
+
+A PDF is read by the AI program, never turned into text on the way.
+
+- **`nrv browser read <url>` saves a public PDF in the project and gives its path**, on any computer. It goes to `.nirvana/attachments`, one copy of each and out of git; outside a project it stays with the run's own files. The AI program opens it and sees its tables, product grids and pictures as they are. 0.19.65 took the words out of it with `pdftotext` or PDFKit, which lost them.
+- **Workers are told so**: open the file by its path and read its pages, not text taken out of it.
+
 ## 0.19.65 — unreleased
 
 Public PDFs are read as text too, and what the browser leaves behind goes away.

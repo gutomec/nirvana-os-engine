@@ -17,9 +17,9 @@
 //   its settings  none of the worker's environment, so no key reaches it, and a
 //                 folder of its own that goes away after each page.
 //
-// A PDF is fetched here instead, to the very address that was checked, and read
-// with what the system has for it: Poppler's pdftotext, or PDFKit on a Mac. With
-// neither, or when its pages are pictures, the worker is given the file.
+// A PDF is fetched here instead, from the very address that was checked, saved in
+// the project and given by its path. The AI program reads it: text taken out of a
+// PDF loses its tables and its layout, so none is taken out here.
 import { createHash } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import * as fs from "node:fs";
@@ -30,6 +30,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { nirvanaHome } from "./deps-home.ts";
+import { resolveProjectRoot } from "./project-root.js";
 
 export const READER = {
   version: "0.3.0",
@@ -50,8 +51,8 @@ const PDF_MAX = 50 * 1024 * 1024;
 const REDIRECTS = 5;
 const DOWNLOAD_MS = 10 * 60_000;
 
-/** `file`: a PDF whose words could not be read here, kept for the worker's own tools. */
-export interface Page { title: string; url: string; text: string; links: { text: string; url: string }[]; file?: string }
+/** `file`: where a PDF was saved, for the AI program to open; it comes with no text. */
+export interface Page { title: string; url: string; text: string; links: { text: string; url: string }[]; file?: string; bytes?: number }
 
 const readersDir = () => path.join(nirvanaHome(), "agent-browser", "reader");
 
@@ -206,32 +207,29 @@ async function fetchPdf(address: string, opts: { resolve?: Resolve; get?: Get; t
 
 const isPdf = (bytes: Buffer) => bytes.subarray(0, 1024).includes("%PDF-");
 
-/** PDFKit's words of a file, on a Mac without Poppler. */
-const MAC_PDF = `function run(argv) { ObjC.import("PDFKit"); const doc = $.PDFDocument.alloc.initWithURL($.NSURL.fileURLWithPath(argv[0])); return !doc || doc.isNil() ? "" : ObjC.unwrap(doc.string) || ""; }`;
-
-/** The words of a PDF; "" when it has none that can be read here. */
-function pdfText(file: string): string {
-  const poppler = Bun.which("pdftotext");
-  const [program, args] = poppler ? [poppler, ["-layout", "-enc", "UTF-8", file, "-"]] : process.platform === "darwin" ? ["/usr/bin/osascript", ["-l", "JavaScript", "-e", MAC_PDF, file]] : [null, []];
-  if (!program) return "";
-  const ran = spawnSync(program, args as string[], { encoding: "utf8", env: cleanEnv(path.dirname(file)), timeout: PAGE_MS, maxBuffer: 64 * 1024 * 1024, windowsHide: true });
-  return ran.status === 0 ? ran.stdout.replace(/\f/g, "\n\n").trim() : "";
+/** Where a PDF of the web is saved: with the project's attachments, which every AI program there may open, else in `otherwise`. */
+export function pdfFolder(otherwise: string, projectRoot: string | null = resolveProjectRoot()): string {
+  return projectRoot ? path.join(projectRoot, ".nirvana", "attachments") : otherwise;
 }
 
-/** Reads one public PDF; null when what is there is not one. `keep`: the folder a PDF with no words that can be read is left in. */
-export async function readPdf(address: string, opts: { keep: string; resolve?: Resolve; get?: Get; timeoutMs?: number; words?: (file: string) => string }): Promise<Page | null> {
+/**
+ * Saves one public PDF in `keep` and says where; null when what is there is not one. Its words are never taken
+ * out here: the AI program opens the file and sees its tables and pages as they are.
+ */
+export async function savePdf(address: string, opts: { keep: string; resolve?: Resolve; get?: Get; timeoutMs?: number }): Promise<Page | null> {
   const found = await fetchPdf(address, opts);
   if (!found) return null;
   let named = new URL(found.url).pathname.split("/").at(-1) ?? "";
   try { named = decodeURIComponent(named); } catch { /* not written as an address should be: kept as it is */ }
-  named = named.replace(/[^\p{L}\p{N}._-]+/gu, "-").replace(/^[.-]+/, "").replace(/\.pdf$/i, "").slice(0, 80) || "document";
+  // Plain on every system, and ending in what the file holds, so the same one is kept once.
+  const stem = named.replace(/\.pdf$/i, "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40).replace(/^-+|-+$/g, "") || "document";
+  const file = path.join(opts.keep, `${stem}-${createHash("sha256").update(found.bytes).digest("hex").slice(0, 8)}.pdf`);
   fs.mkdirSync(opts.keep, { recursive: true });
-  const folder = fs.mkdtempSync(path.join(opts.keep, "pdf-"));
-  const file = path.join(folder, `${named}.pdf`);
-  fs.writeFileSync(file, found.bytes);
-  const text = (opts.words ?? pdfText)(file);
-  if (text) fs.rmSync(folder, { recursive: true, force: true });
-  return { title: `${named}.pdf`, url: found.url, text, links: [], ...(text ? {} : { file }) };
+  if (!fs.existsSync(file)) fs.writeFileSync(file, found.bytes);
+  // What was brought is for the work, not for the project's own git.
+  const ignored = path.join(opts.keep, ".gitignore");
+  if (!fs.existsSync(ignored)) fs.writeFileSync(ignored, "*\n", "utf8");
+  return { title: named || path.basename(file), url: found.url, text: "", links: [], file, bytes: found.bytes.length };
 }
 
 /** What the reader answers for a PDF, which it opens as if it were text. */

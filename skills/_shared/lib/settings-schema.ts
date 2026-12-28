@@ -444,7 +444,7 @@ export const SETTINGS = {
     ["ok", "review"], { default: "ok", env: "NIRVANA_SKILLS_TRUST" }),
 
   "tools.browser": booleanSetting("tools.browser",
-    "Nirvana's web browser for every worker: Playwright CLI through `nrv browser`, attached with no question to the Chrome the person has open when it lets programs in, else to a Chrome profile kept for Nirvana, and installed on its first use. false (the default) = workers use the browser of the runtime they run on, as the person set it up there. On a computer with no Chrome, workers read public pages and PDFs as text with `nrv browser read` either way.",
+    "Nirvana's web browser for every worker: Playwright CLI through `nrv browser`, attached with no question to the Chrome the person has open when it lets programs in, else to a Chrome profile kept for Nirvana, and installed on its first use. false (the default) = workers use the browser of the runtime they run on, as the person set it up there. On a computer with no Chrome, workers read public pages as text with `nrv browser read` either way.",
     { default: false, env: "NIRVANA_TOOLS_BROWSER" }),
   "tools.computer": booleanSetting("tools.computer",
     "Nirvana's computer use for every worker: the person's desktop apps through Open Computer Use and `nrv computer` (macOS 14+, Windows, Linux), with Accessibility and Screen Recording given once to its own app, and installed on its first use. false (the default) = workers use the computer use of the runtime they run on, if it has one.",

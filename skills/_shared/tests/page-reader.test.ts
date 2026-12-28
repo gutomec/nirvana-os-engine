@@ -7,7 +7,7 @@ import * as http from "node:http";
 import * as os from "node:os";
 import * as path from "node:path";
 import { spawnSync } from "node:child_process";
-import { IsPdf, READER, installReader, readPage, readPdf, readerProgram, refusal } from "../lib/page-reader.ts";
+import { IsPdf, READER, installReader, pdfFolder, readPage, readerProgram, refusal, savePdf } from "../lib/page-reader.ts";
 
 const somewhere = async () => ["93.184.215.14"];
 let home = "", before: string | undefined;
@@ -152,23 +152,25 @@ describe("a PDF", () => {
     return req;
   };
   const keep = () => path.join(home, "kept");
-  const words = () => "The words of it";
-
-  test("is fetched under Nirvana's name, through its redirects, and only its words stay", async () => {
-    const page = await readPdf("https://example.com/moved", { keep: keep(), resolve: somewhere, get, words });
-    expect(page).toEqual({ title: "Annual-Report-1-.pdf", url: "https://example.com/files/Annual%20Report%20(1).pdf", text: "The words of it", links: [] });
+  test("is fetched under Nirvana's name, through its redirects, and saved whole: its path is given, never its words", async () => {
+    const page = (await savePdf("https://example.com/moved", { keep: keep(), resolve: somewhere, get }))!;
+    expect(page).toEqual({ title: "Annual Report (1).pdf", url: "https://example.com/files/Annual%20Report%20(1).pdf", text: "", links: [], file: page.file, bytes: PDF.length });
+    expect(path.basename(page.file!)).toMatch(/^annual-report-1-[0-9a-f]{8}\.pdf$/);
+    expect(fs.readFileSync(page.file!).equals(PDF)).toBe(true);
     expect(asked[0]).toBe("example.com/moved Nirvana-OS page reader");
-    expect(fs.readdirSync(keep())).toEqual([]);
+    // The same one again is the same file, and none of it goes to the project's git.
+    await savePdf("https://example.com/moved", { keep: keep(), resolve: somewhere, get });
+    expect(fs.readdirSync(keep()).sort()).toEqual([".gitignore", path.basename(page.file!)]);
+    expect(fs.readFileSync(path.join(keep(), ".gitignore"), "utf8")).toBe("*\n");
   });
 
-  test("with no words that can be read here is kept as it came, by path", async () => {
-    const page = (await readPdf("https://example.com/files/scan.pdf", { keep: keep(), resolve: somewhere, get, words: () => "" }))!;
-    expect([page.text, path.basename(page.file!), page.file!.startsWith(keep())]).toEqual(["", "scan.pdf", true]);
-    expect(fs.readFileSync(page.file!).equals(PDF)).toBe(true);
+  test("goes with the project's attachments, and to the run's own folder outside a project", () => {
+    expect(pdfFolder("/run/files", "/work/site")).toBe(path.join("/work/site", ".nirvana", "attachments"));
+    expect(pdfFolder("/run/files", null)).toBe("/run/files");
   });
 
   test("what is not one is left for the page reader, and what does not open says why", async () => {
-    const read = (url: string) => readPdf(url, { keep: keep(), resolve: somewhere, get, words });
+    const read = (url: string) => savePdf(url, { keep: keep(), resolve: somewhere, get });
     expect(await read("https://example.com/page.pdf")).toBeNull();
     await expect(read("https://example.com/gone.pdf")).rejects.toThrow("HTTP 404");
     await expect(read("https://example.com/round")).rejects.toThrow("without end");
@@ -176,7 +178,7 @@ describe("a PDF", () => {
   });
 
   test("never leads here: not by the address, a redirect, or a name that changes once it was checked", async () => {
-    const read = (url: string, resolve = somewhere, by: typeof get = get) => readPdf(url, { keep: keep(), resolve, get: by, words });
+    const read = (url: string, resolve = somewhere, by: typeof get = get) => savePdf(url, { keep: keep(), resolve, get: by });
     await expect(read("http://127.0.0.1/a.pdf")).rejects.toThrow("only public pages");
     expect(asked).toEqual([]);
     await expect(read("https://example.com/inside")).rejects.toThrow("only public pages");
