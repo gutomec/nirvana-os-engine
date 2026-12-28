@@ -6,6 +6,18 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.69 — unreleased
+
+The agent reads a third of what it read, and chooses better.
+
+- **The two texts an agent reads before any work went from 9,100 to 3,400 words.** What serves one kind of request only (settings, teams, schedules, installing, every field of a result, a silent run) moved to files read when that request comes. The same choices, asked with a stand-in `nrv`, came out right at least as often as before, for about 40% less cost and 30% less time a request.
+- **A small change to a delivery always goes back to who made it.** The entry text says so where the request arrives; an agent used to edit the delivered file itself.
+- `bun scripts/entry-check.ts` measures those choices on a real AI program: it runs in a folder of its own, starts no work and cannot reach the settings of the person.
+
+## 0.19.68 — unreleased
+
+More thought where something failed, and less waiting.
+
 - **An effort per part of the work.** `nrv dispatch --effort <level>`, `effort` on a part of a plan and `nrv revise --effort`: of the workers only, the router and the judge keep their own. Work made at a lowered effort that fails its check is corrected at the usual one, and what a correction did not fix is tried again one level up, never to `max` on its own.
 - **Slow commands take less of the work's time.** Every worker is told to split them into parts that run side by side, as many as this computer has room for, and never to wait with `sleep`. On Claude Code it is reminded right after a command that took more than 20 seconds.
 - **`routing.runs_on`: a fast program for the engine's own choices.** Who takes a request and which skills it gets can be chosen on another program and model than the work's. Empty by default, and a program that gives no answer costs the work nothing.

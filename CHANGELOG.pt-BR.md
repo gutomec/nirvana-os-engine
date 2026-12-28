@@ -6,6 +6,18 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.69 — não lançada
+
+O agente lê um terço do que lia, e escolhe melhor.
+
+- **Os dois textos que um agente lê antes de qualquer trabalho caíram de 9.100 para 3.400 palavras.** O que serve a um tipo só de pedido (configurações, equipes, agenda, instalação, cada campo de um resultado, uma execução silenciosa) foi para arquivos lidos quando esse pedido chega. As mesmas escolhas, feitas com um `nrv` de mentira, saíram certas pelo menos tantas vezes quanto antes, com cerca de 40% menos custo e 30% menos tempo por pedido.
+- **Uma mudança pequena em uma entrega volta sempre para quem a fez.** O texto de entrada diz isso onde o pedido chega; antes, um agente alterava o arquivo entregue por conta própria.
+- `bun scripts/entry-check.ts` mede essas escolhas em um programa de IA de verdade: roda em uma pasta só dele, não começa trabalho nenhum e não alcança as configurações da pessoa.
+
+## 0.19.68 — não lançada
+
+Mais raciocínio onde algo falhou, e menos espera.
+
 - **Um esforço para cada parte do trabalho.** `nrv dispatch --effort <nível>`, `effort` em uma parte de um plano e `nrv revise --effort`: só de quem produz, o roteador e o juiz mantêm o deles. O que foi feito com esforço reduzido e não passou na conferência é corrigido no esforço de sempre, e o que uma correção não resolveu é tentado de novo um nível acima, nunca em `max` por conta própria.
 - **Comandos lentos ocupam menos do tempo do trabalho.** Todo trabalhador é avisado para dividi-los em partes que rodam lado a lado, tantas quantas cabem neste computador, e para nunca esperar com `sleep`. No Claude Code ele é lembrado logo depois de um comando que passou de 20 segundos.
 - **`routing.runs_on`: um programa rápido para as escolhas do próprio motor.** Quem recebe um pedido e quais skills ele ganha podem ser escolhidos em outro programa e modelo que não os do trabalho. Vazio por padrão, e um programa que não responde não custa nada ao trabalho.
