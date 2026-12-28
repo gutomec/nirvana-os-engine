@@ -179,7 +179,18 @@ export function headlessClaudeEnv<T extends Record<string, string | undefined>>(
   // auto-compaction measures against.
   const window = contextWindowSetting();
   if (window > 0) (env as Record<string, string | undefined>).CLAUDE_CODE_AUTO_COMPACT_WINDOW = String(window);
+  // As many subagents at once as this computer's memory holds; the caller's own number (the desktop sets one) stays.
+  if (env.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS === undefined) (env as Record<string, string | undefined>).CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS = String(subagentsAtOnce());
   return env;
+}
+
+/** How many subagents one `claude` may have at work at once here: those that
+ *  fit in 60% of the memory at 0.8 GB each with what they run, 3 at least and
+ *  64 at most. Left to itself Claude Code opens up to 64 on any computer with
+ *  more than 4 GB (2.1.349 and later). Past the limit it tells the agent, which
+ *  opens the next as one ends, so nothing is left undone. */
+export function subagentsAtOnce(memory: number = os.totalmem()): number {
+  return Math.min(64, Math.max(3, Math.floor(((memory / 1024 ** 3) * 0.6) / 0.8 + 1e-6)));
 }
 
 /** `execution.context_window` in tokens; 0 when unset, invalid or unreadable. */

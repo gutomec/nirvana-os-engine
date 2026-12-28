@@ -1528,6 +1528,8 @@ const rulesDirective = formatRulesForDirective(runtimeRules) + openBotSpecialist
   + measuresDirective(brief ?? "")
   // Slow commands are split and never waited for by sleeping (slow-commands.ts).
   + slowCommandsDirective()
+  // A `.env` is written and used, never read (`nrv env`).
+  + "\n\nENVIRONMENT FILES: never read the values in a `.env*`, and never print one. `nrv env set <file> NAME[=value]` creates the file or adds a name, `nrv env names <file>` lists the names and which are empty, and a command uses the values with `set -a; . ./<file>; set +a; <command>`. A key only the person has stays empty, and your account says where to fill it."
   // The numbers and facts the parts of one work share (work-facts.ts).
   + (partOfWork ? workFactsDirective(workFolder(partOfWork, DECLARED_PROJECT_ROOT)) : "");
 // The work's quota of calls to other runtimes, read from the brief as the person

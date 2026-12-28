@@ -6,6 +6,13 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.70 — não lançada
+
+Um agente cria um `.env` sem ler nenhum, e não abre mais subagentes do que o computador aguenta.
+
+- **`nrv env`: os arquivos de ambiente de um projeto, escritos e usados, nunca lidos.** `nrv env set .env.local NOME[=valor]` cria o arquivo, só para o dono dele, ou acrescenta um nome; `nrv env names` lista os nomes e quais estão vazios. Nenhum valor é mostrado, e um que já está lá só muda com `--replace`. As regras que o `nrv init` escreve impedem o Claude Code de ler `.env*`, e o Claude Code as aplica também a criar e editar, então um agente que recebia o pedido de um `.env.local` não conseguia criá-lo. Todo trabalhador é avisado do comando.
+- **O Claude Code abre ao mesmo tempo só os subagentes que cabem na memória.** Sozinho, ele abre até 64 em qualquer computador com mais de 4 GB. Um trabalhador agora tem os que cabem em 60% da memória, cerca de 12 com 16 GB, e os próximos começam conforme os primeiros terminam. Um `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` seu continua valendo.
+
 ## 0.19.69 — não lançada
 
 O agente lê um terço do que lia, e escolhe melhor.

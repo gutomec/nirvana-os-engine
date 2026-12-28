@@ -3,7 +3,8 @@
 //
 // Claude Code applies `permissions.deny` before the folder is trusted, to Read
 // and to the shell alike. A layer, not the guarantee: file ownership and the
-// child-env allowlist are. It lives here, not in init-project.ts, because a
+// child-env allowlist are. A Read refusal covers its Write and Edit too, so an
+// agent creates and fills these files with `nrv env` (env.ts). It lives here, not in init-project.ts, because a
 // blueprint that brings its own `.claude/settings.json` must get the rules back
 // after its copy lands, at `nrv init --blueprint` and at `nrv blueprint update`.
 import * as fs from "node:fs";
