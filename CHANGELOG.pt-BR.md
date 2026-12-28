@@ -6,7 +6,7 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
-## 0.19.74 — não lançada
+## 0.19.74 — 2026-12-28
 
 Todos os modelos de todos os runtimes daqui em uma resposta imediata, e uma página é vista por quem a fez antes de ser entregue.
 
@@ -20,7 +20,19 @@ Todos os modelos de todos os runtimes daqui em uma resposta imediata, e uma pág
 - Quem faz uma página olha o resultado uma vez com `nrv look` antes de entregar e corrige o que estiver errado, também com `execution.visual_checks` desligado. Qualquer outra captura do próprio trabalho continua desligada nesse caso. As fotos somem junto com a execução.
 - O orquestrador e todos os executores conhecem o `nrv models`, então nenhum procura de outro jeito o que um modelo sabe fazer. O trabalho continua no modelo em uso; um melhor é dito ao usuário, que decide.
 
-## 0.19.73 — não lançada
+### Desde a 0.19.52
+
+- **O trabalho continua de onde parou.** Um trabalho pausado ou parado é retomado na própria sessão de quem o fazia (`nrv job resume`), e o `nrv status` diz em uma tela o que roda, o que parou e o comando que o continua.
+- **A conferência final vê tudo.** Cada página é vista até o fim e cada texto por inteiro, seja qual for o tamanho; a conferência é cerca de três vezes mais rápida, e o que ela deixa em aberto fica listado na entrega até uma correção responder.
+- **Briefs melhores, menos leitura.** O que um agente lê antes de qualquer trabalho tem um terço do tamanho; um plano leva os números e nomes que as partes dividem, e uma parte pode pensar mais ou menos que o resto.
+- **Tudo o que um runtime sabe fazer.** Um executor pode usar imagens, vídeo, som e a própria busca na internet sem ninguém pedir, a não ser que o pedido diga que não; no Codex ele lê arquivos longos por inteiro.
+- **A internet e os documentos.** O Claude Code usa o Chrome do usuário pelo Claude in Chrome; um computador sem Chrome lê páginas públicas (`nrv browser read`); um PDF é lido pelo próprio programa de IA, pelo caminho.
+- **Arquivos de ambiente.** O `nrv env` cria o `.env` de um projeto, acrescenta nomes e diz quais estão vazios, e nunca mostra nem lê um valor.
+- **Primeiros passos.** O `nrv` sozinho mostra um começo curto, um comando ou configuração com erro de digitação indica o mais próximo, uma biblioteca vazia pula o roteador, e o `nrv ask` responde por um mind-clone no terminal.
+- **Mais leve para o computador.** Um agente não abre mais subagentes do que a memória comporta, e o que o navegador e os testes deixam para trás é removido.
+- Cada versão de 0.19.53 a 0.19.73, abaixo, sai junto com esta.
+
+## 0.19.73 — parte da 0.19.74
 
 Quem trabalha sabe que a internet e o terminal são seus, e pesquisa o que o briefing não explica.
 
@@ -29,7 +41,7 @@ Quem trabalha sabe que a internet e o terminal são seus, e pesquisa o que o bri
 - Quem trabalha, em qualquer programa, é avisado de que pesquisar na internet, abrir páginas e rodar comandos com as ferramentas do próprio programa está sempre liberado, e de que deve pesquisar um produto, uma empresa, uma pessoa, um preço ou uma data que o briefing não explica antes de escrever sobre isso. A busca estava lá e nada dizia para usá-la, e uma página sobre um produto saiu sem nada do produto. O navegador e a tela do usuário continuam sendo outra coisa.
 - O orquestrador pesquisa o que não conhece antes de escrever um briefing, e põe nele os fatos e as fontes.
 
-## 0.19.72 — não lançada
+## 0.19.72 — parte da 0.19.74
 
 Quem faz o trabalho lê os arquivos inteiros, ouve as vozes escolhidas para cada cargo e usa tudo o que o runtime dele faz.
 
@@ -49,7 +61,7 @@ Quem faz o trabalho lê os arquivos inteiros, ouve as vozes escolhidas para cada
 - No Codex, quem trabalha, quem corrige e a conferência final sabem como ler um arquivo inteiro. Uma chamada de ferramenta devolvia cerca de 10.000 tokens e perdia o meio, então skills, cargos e cartões abertos juntos nunca eram lidos por completo.
 - A skill `nirvana` é ligada uma só vez para o Codex. Com uma cópia em `~/.agents/skills` e outra em `~/.codex/skills`, o Codex achava o nome duas vezes e ignorava `$nirvana`.
 
-## 0.19.71 — não lançada
+## 0.19.71 — parte da 0.19.74
 
 Quanto tempo uma equipe leva é lido em todos os projetos do computador, e as ressalvas de uma conferência saem do arquivo quando uma correção responde a elas.
 
@@ -65,14 +77,14 @@ Quanto tempo uma equipe leva é lido em todos os projetos do computador, e as re
 
 - Depois de uma correção que a conferência final julgou, `_QA-RESERVATIONS.md` tem só o que essa conferência deixou em aberto. As ressalvas da conferência anterior ficavam no arquivo, e quem o lia era avisado de problemas já corrigidos. Uma correção que não foi julgada as mantém.
 
-## 0.19.70 — não lançada
+## 0.19.70 — parte da 0.19.74
 
 Um agente cria um `.env` sem ler nenhum, e não abre mais subagentes do que o computador aguenta.
 
 - **`nrv env`: os arquivos de ambiente de um projeto, escritos e usados, nunca lidos.** `nrv env set .env.local NOME[=valor]` cria o arquivo, só para o dono dele, ou acrescenta um nome; `nrv env names` lista os nomes e quais estão vazios. Nenhum valor é mostrado, e um que já está lá só muda com `--replace`. As regras que o `nrv init` escreve impedem o Claude Code de ler `.env*`, e o Claude Code as aplica também a criar e editar, então um agente que recebia o pedido de um `.env.local` não conseguia criá-lo. Todo trabalhador é avisado do comando.
 - **O Claude Code abre ao mesmo tempo só os subagentes que cabem na memória.** Sozinho, ele abre até 64 em qualquer computador com mais de 4 GB. Um trabalhador agora tem os que cabem em 60% da memória, cerca de 12 com 16 GB, e os próximos começam conforme os primeiros terminam. Um `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` seu continua valendo.
 
-## 0.19.69 — não lançada
+## 0.19.69 — parte da 0.19.74
 
 O agente lê um terço do que lia, e escolhe melhor.
 
@@ -80,7 +92,7 @@ O agente lê um terço do que lia, e escolhe melhor.
 - **Uma mudança pequena em uma entrega volta sempre para quem a fez.** O texto de entrada diz isso onde o pedido chega; antes, um agente alterava o arquivo entregue por conta própria.
 - `bun scripts/entry-check.ts` mede essas escolhas em um programa de IA de verdade: roda em uma pasta só dele, não começa trabalho nenhum e não alcança as configurações da pessoa.
 
-## 0.19.68 — não lançada
+## 0.19.68 — parte da 0.19.74
 
 Mais raciocínio onde algo falhou, e menos espera.
 
@@ -88,7 +100,7 @@ Mais raciocínio onde algo falhou, e menos espera.
 - **Comandos lentos ocupam menos do tempo do trabalho.** Todo trabalhador é avisado para dividi-los em partes que rodam lado a lado, tantas quantas cabem neste computador, e para nunca esperar com `sleep`. No Claude Code ele é lembrado logo depois de um comando que passou de 20 segundos.
 - **`routing.runs_on`: um programa rápido para as escolhas do próprio motor.** Quem recebe um pedido e quais skills ele ganha podem ser escolhidos em outro programa e modelo que não os do trabalho. Vazio por padrão, e um programa que não responde não custa nada ao trabalho.
 
-## 0.19.67 — não lançada
+## 0.19.67 — parte da 0.19.74
 
 O juiz vê o que julga, e as partes de uma obra concordam nos números.
 
@@ -98,14 +110,14 @@ O juiz vê o que julga, e as partes de uma obra concordam nos números.
 - **Cada página é medida por um programa**, na mesma visita do navegador que tira as imagens dela, sem chamar nenhum modelo: se algo passa da borda da tela em 320, 360 e 412 px e o quê, quais imagens não carregaram, quais links e arquivos não existem e se o código da página parou. O juiz recebe isso como fato, também quando só lê o texto.
 - **Uma folha única de números e fatos para uma obra em partes** (`<outputs>/<obra>/judgment/FACTS.md`). O plano a abre com `facts`, cada parte lê, usa o que está lá e acrescenta os números que fecha, e o juiz confere cada arquivo com ela. Partes que rodavam ao mesmo tempo calculavam o mesmo número de duas maneiras.
 
-## 0.19.66 — não lançada
+## 0.19.66 — parte da 0.19.74
 
 Um PDF é lido pelo programa de IA, nunca transformado em texto no caminho.
 
 - **O `nrv browser read <url>` salva um PDF público no projeto e dá o caminho dele**, em qualquer computador. Ele vai para `.nirvana/attachments`, uma cópia de cada um e fora do git; fora de um projeto, fica com os arquivos do próprio trabalho. O programa de IA abre o arquivo e vê as tabelas, as grades de produtos e as imagens como são. A 0.19.65 tirava o texto dele com o `pdftotext` ou o PDFKit, e isso se perdia.
 - **Quem trabalha é avisado disso**: abrir o arquivo pelo caminho e ler as páginas, não um texto tirado delas.
 
-## 0.19.65 — não lançada
+## 0.19.65 — parte da 0.19.74
 
 PDFs públicos também são lidos em texto, e o que o navegador deixa para trás vai embora.
 
@@ -113,7 +125,7 @@ PDFs públicos também são lidos em texto, e o que o navegador deixa para trás
 - **Os mesmos limites de uma página, em código**: só http e https, 50 MB, e cada redirecionamento conferido. A conexão vai exatamente para o endereço conferido, então um nome que muda no meio do caminho não leva a lugar nenhum.
 - **O `nrv tidy` também remove o que o `nrv browser` deixou**: descrições de páginas, imagens e PDFs sem uso há 30 dias.
 
-## 0.19.64 — não lançada
+## 0.19.64 — parte da 0.19.74
 
 Um computador sem Chrome, como costuma ser um servidor, também lê páginas públicas da web.
 
@@ -122,7 +134,7 @@ Um computador sem Chrome, como costuma ser um servidor, também lê páginas pú
 - **O que ele recusa, no código**: tudo que não for http ou https, este computador e a rede dele pelo nome, pelo endereço ou pelo que um nome resolve, e os redirecionamentos que levam para lá. Ele não recebe nenhuma chave do trabalho, diz que é o Nirvana-OS e não guarda nada entre as páginas.
 - **Abrir o pacote do engine no Linux ficou silencioso**: ele não avisa mais, uma vez por arquivo, de uma marca que o macOS deixa.
 
-## 0.19.63 — não lançada
+## 0.19.63 — parte da 0.19.74
 
 O que foi parado aparece onde a pessoa olha, com o comando que continua.
 
@@ -132,7 +144,7 @@ O que foi parado aparece onde a pessoa olha, com o comando que continua.
 - **Parar um plano fecha as execuções das partes juntas**, em um processo no lugar de um para cada.
 - **O `nrv run-track stop` aceita várias execuções.**
 
-## 0.19.62 — não lançada
+## 0.19.62 — parte da 0.19.74
 
 Trabalho que foi parado continua exatamente de onde estava, na sessão de quem o fazia.
 
@@ -144,7 +156,7 @@ Trabalho que foi parado continua exatamente de onde estava, na sessão de quem o
 - **Um despacho que diz qual programa de IA usar não avisa mais que o host não foi identificado**: não havia nada a adivinhar.
 - **O registro diz uma vez por minuto que um trabalho está vivo**, e não uma vez por arquivo avaliado, e descobrir quais programas de IA estão instalados não abre nenhum processo.
 
-## 0.19.61 — não lançada
+## 0.19.61 — parte da 0.19.74
 
 O que alguém novo no terminal encontra primeiro: o doctor responde em uma tela, e um comando a que falta algo mostra o que funciona.
 
@@ -152,7 +164,7 @@ O que alguém novo no terminal encontra primeiro: o doctor responde em uma tela,
 - **`nrv dispatch "<pedido>"` sem dizer quem faz mostra os comandos que resolvem**, já com o pedido dentro. O código de saída continua 4 e nada começa.
 - **`nrv find` com a biblioteca vazia diz como fazer o pedido e como preencher a biblioteca**, no lugar de duas listas vazias. `nrv list-clones` também diz, e `nrv search` não imprime mais avisos sobre índices que ainda não existem.
 
-## 0.19.60 — não lançada
+## 0.19.60 — parte da 0.19.74
 
 Um comando diz como está tudo, trabalhos que ninguém fechou são fechados depois de uma semana, e um comando que precisa de um projeto oferece os mais recentes.
 
@@ -163,14 +175,14 @@ Um comando diz como está tudo, trabalhos que ninguém fechou são fechados depo
 - **`nrv doctor` leva cerca de 1,2 segundo, não 3.** O que ele pergunta a outros programas é perguntado ao mesmo tempo.
 - **`nrv tidy` remove os registros de gasto de trabalhos que terminaram há muito tempo**, arquivos pequenos que se acumulavam na pasta de estado do engine.
 
-## 0.19.59 — não lançada
+## 0.19.59 — parte da 0.19.74
 
 A biblioteca diz para que serve cada item, e uma página que lista centenas deles não abre nenhum dos arquivos.
 
 - **`nrv list-clones` diz para que serve cada mind-clone**, uma linha para cada: o nome, o slug para chamá-lo e a finalidade. A busca por palavras olha também a finalidade. Os números da compilação ficam em `--format=table`, e `one_liner` vem em `--format=json`.
 - **As listas do servidor de páginas trazem a linha de cada item**, lida do índice: `description` para squads e empresas e, para mind-clones, o nome, a finalidade, a área e as etiquetas. Um item mais novo que o índice continua listado.
 
-## 0.19.58 — não lançada
+## 0.19.58 — parte da 0.19.74
 
 Uma pergunta a um mind-clone é respondida no terminal, e uma busca diz o que tentar quando não acha nada.
 
@@ -179,7 +191,7 @@ Uma pergunta a um mind-clone é respondida no terminal, e uma busca diz o que te
 - **`nrv find` diz o que ele responde** quando é chamado sem nada.
 - **O servidor de páginas aberto por um app termina com esse app.** Um que ficava para trás, de um app que fechou mal, continuava até o computador reiniciar.
 
-## 0.19.57 — não lançada
+## 0.19.57 — parte da 0.19.74
 
 Uma entrega é conferida em um terço do tempo, e quem está num terminal lê o começo e o fim de um trabalho em frases simples.
 
@@ -189,7 +201,7 @@ Uma entrega é conferida em um terço do tempo, e quem está num terminal lê o 
 - **Num terminal, um trabalho começa com duas frases**: para onde vão os arquivos e com que esforço ele trabalha, com quantas vezes a conferência final pode devolvê-lo. Um agente continua lendo cada configuração pelo nome.
 - **O conversor de squads v4 para v5 carrega o validador de um jeito que funciona no Windows.** Desde a 0.19.56, ele podia parar ali antes de converter qualquer coisa. A verificação rápida do código agora recusa esse tipo de chamada.
 
-## 0.19.56 — não lançada
+## 0.19.56 — parte da 0.19.74
 
 O primeiro projeto de um computador novo fica pronto na hora, um pedido repetido pula o roteador e a instalação para de chamar de ausente o que está no lugar.
 
@@ -200,7 +212,7 @@ O primeiro projeto de um computador novo fica pronto na hora, um pedido repetido
 - **O `nrv init` diz que o projeto está pronto e o que vem depois.** Cada arquivo novo é listado com `--verbose`; uma mudança num arquivo que já existia é sempre dita.
 - **`nrv config list <palavras>`** mostra as configurações sobre um assunto, com o que cada uma faz, e `--changed`, só as que diferem do padrão.
 
-## 0.19.55 — não lançada
+## 0.19.55 — parte da 0.19.74
 
 O motor responde mais rápido a quem está começando e diz mais do que faz: nenhuma chamada ao roteador com a biblioteca vazia, um palpite para a palavra com uma letra trocada e o tamanho da biblioteca logo no início.
 
@@ -213,7 +225,7 @@ O motor responde mais rápido a quem está começando e diz mais do que faz: nen
 - **`nrv doctor --brief`** mostra só o que pede ação e o veredito.
 - **`nrv find --json` traz os comandos prontos** (`next_commands`), e a melhor correspondência por palavras vem marcada assim, para conferir antes de rodar.
 
-## 0.19.54 — não lançada
+## 0.19.54 — parte da 0.19.74
 
 Quem chega ao `nrv` encontra o caminho: um começo curto, um palpite para o comando digitado errado, listas filtradas por palavras, próximos passos com a biblioteca vazia e a decisão do roteador duas a três vezes mais rápida.
 
@@ -225,7 +237,7 @@ Quem chega ao `nrv` encontra o caminho: um começo curto, um palpite para o coma
 - **O doctor repete o que pede ação** num bloco final FIX FIRST, falhas primeiro, logo acima do veredito.
 - **A chamada do roteador roda em `routing.effort`**, `auto` por padrão: low para um pedido curto, medium para um longo ou em várias partes. Medido em 27/12/2026, o mesmo pedido foi para a mesma empresa em 30 s no low e em 60 a 90 s no xhigh da sessão. Nenhum programa de IA oferece um esforço automático próprio (o Claude Code ignora `auto`; o Codex aceita os níveis que o modelo lista), então a escolha é do engine, lida do pedido sem nenhuma chamada. `inherit` dá à chamada o esforço da sessão, como antes.
 
-## 0.19.53 — não lançada
+## 0.19.53 — parte da 0.19.74
 
 Um trabalhador no Claude Code usa o Chrome da própria pessoa pelo Claude in Chrome: na hora no modo autônomo, e depois do OK da pessoa fora dele.
 
