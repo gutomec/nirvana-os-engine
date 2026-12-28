@@ -6,6 +6,16 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.63 — unreleased
+
+What was stopped is said where the person looks, with the command that goes on with it.
+
+- **`nrv status` has a line for work stopped midway**, with `nrv job resume <id>` beside it, until it is taken up again. It used to be listed as cancelled among what ended.
+- **`nrv job stop <id>`** is the command that stops a job; `cancel` still works. A job somebody stopped reads as stopped.
+- **`nrv doctor` says how much room the disk has**, and warns under 5 GB: on a full disk work stops midway with an error that names something else.
+- **Stopping a plan closes the runs of its parts together**, in one process in place of one for each.
+- **`nrv run-track stop` takes several runs.**
+
 ## 0.19.62 — unreleased
 
 Work that was stopped goes on from exactly where it was, in the worker's own session.

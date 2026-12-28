@@ -6,6 +6,16 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.63 — não lançada
+
+O que foi parado aparece onde a pessoa olha, com o comando que continua.
+
+- **O `nrv status` tem uma linha para o trabalho parado no meio**, com `nrv job resume <id>` ao lado, até ele ser retomado. Antes ele aparecia como cancelado entre o que terminou.
+- **`nrv job stop <id>`** é o comando que para um trabalho; `cancel` continua funcionando. Um trabalho que alguém parou aparece como parado.
+- **O `nrv doctor` diz quanto espaço há no disco** e avisa abaixo de 5 GB: com o disco cheio, o trabalho para no meio com um erro que fala de outra coisa.
+- **Parar um plano fecha as execuções das partes juntas**, em um processo no lugar de um para cada.
+- **O `nrv run-track stop` aceita várias execuções.**
+
 ## 0.19.62 — não lançada
 
 Trabalho que foi parado continua exatamente de onde estava, na sessão de quem o fazia.

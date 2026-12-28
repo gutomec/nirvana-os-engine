@@ -323,10 +323,15 @@ try {
     // a Grok run its owner had stopped would have come back by itself. This
     // ends the dispatcher first (so it does not take a killed worker for a
     // failure and go on to the gate), then the worker, and closes the run.
-    const target = argv[1];
-    if (!target) usage(4);
-    const one = getRun(handle, target);
-    const rows = one ? [one] : findNonTerminal(handle).filter(r => r.project_id === target || r.trace_id === target);
+    // Several at once, as a plan's parts are, take one process of this command.
+    const targets = argv.slice(1).filter((a) => !a.startsWith("-"));
+    if (!targets.length) usage(4);
+    const target = targets.join(", ");
+    const found = targets.flatMap((name) => {
+      const one = getRun(handle, name);
+      return one ? [one] : findNonTerminal(handle).filter(r => r.project_id === name || r.trace_id === name);
+    });
+    const rows = [...new Map(found.map((row) => [row.run_id, row])).values()];
     const open = rows.filter(r => !isTerminal(r.state));
     if (!open.length) { process.stdout.write(`no open run for '${target}'; nothing to stop\n`); process.exit(0); }
     for (const row of open) refuseForeignRun(row, "stopped");

@@ -143,10 +143,16 @@ export function endJob(db: Database, job: Job): { job: Job | null; cancelled: bo
       if (line) console.error(line);
     } catch { /* kept: the next run sees it */ }
   }
+  // A plan's parts share its folder: their runs close together, in one process, not one after the other.
+  const runsIn = new Map<string, Set<string>>();
   for (const stopped of r.cancelled ? [job, ...inside] : []) {
     if (!stopped.project) continue;
-    spawnSync(process.execPath, [path.join(import.meta.dir, "..", "scripts", "run-track.ts"), "stop", stopped.project], {
-      cwd: fs.existsSync(stopped.cwd) ? stopped.cwd : process.cwd(), stdio: "ignore", windowsHide: true, timeout: 30_000,
+    const cwd = fs.existsSync(stopped.cwd) ? stopped.cwd : process.cwd();
+    runsIn.set(cwd, (runsIn.get(cwd) ?? new Set()).add(stopped.project));
+  }
+  for (const [cwd, projects] of runsIn) {
+    spawnSync(process.execPath, [path.join(import.meta.dir, "..", "scripts", "run-track.ts"), "stop", ...projects], {
+      cwd, stdio: "ignore", windowsHide: true, timeout: 30_000 + 10_000 * (projects.size - 1),
     });
   }
   return { ...r, inside };
@@ -171,6 +177,15 @@ export function resumeArgs(job: Job): { ok: true; script: string; args: string[]
   if (!named && !job.project) return { ok: false, reason: "it was stopped before it had a folder: start it again" };
   const args = [...rest.filter((a) => a !== "--detach"), ...(named ? [] : ["--project", job.project!])];
   return { ok: true, script: script("dispatch.ts"), args, command: ["dispatch", ...args] };
+}
+
+/** The stopped jobs that can go on and were not taken up since, the newest first: the same run, or the same plan, started later is it going on. */
+export function stoppedToGoOn(jobs: readonly Job[]): Job[] {
+  const same = (a: Job, b: Job) => (a.project && a.project === b.project) || (a.command[0] === "multi-target" && b.command[0] === "multi-target" && a.command[2] === b.command[2] && a.cwd === b.cwd);
+  return jobs
+    .filter((job) => (job.status === "cancelled" || job.status === "lost") && resumeArgs(job).ok)
+    .filter((job) => !jobs.some((later) => later.id !== job.id && later.started_at > job.started_at && same(job, later)))
+    .sort((a, b) => (a.started_at < b.started_at ? 1 : -1));
 }
 
 /** The last lines of a job's output, for a caller that needs to see why it stopped. */

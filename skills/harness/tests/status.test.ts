@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { createJob, finishJob, noteJob, openJobStore } from "../../_shared/lib/job-store.ts";
+import { cancelJob, createJob, finishJob, noteJob, openJobStore } from "../../_shared/lib/job-store.ts";
 import { askQuestion } from "../../_shared/lib/run-questions.ts";
 import { ago, columns, onlyPrepared, standing, whereOf, whoOf } from "../lib/job-words.ts";
 import { closeForgotten, forgottenRuns, getRun, openLedger, openRun, patchMeta, type LedgerHandle } from "../lib/run-ledger.ts";
@@ -124,6 +124,45 @@ describe("nrv status", () => {
     expect(json.waiting.map((item: { job: { id: string } }) => item.job.id)).toEqual([asking.id]);
     expect(json.working.map((job: { id: string }) => job.id)).toEqual([working.id]);
     expect(json.lately.map((job: { id: string }) => job.id)).toEqual([done.id]);
+  });
+
+  test("what was stopped midway is said apart, with the command that goes on with it, until it is taken up", () => {
+    const { db, project, run } = computer();
+    const started = (command: string[], name: string | null, minutes: number) => createJob(db, { command, cwd: project, project: name, now: new Date(Date.now() - minutes * 60_000) });
+    const stop = (job: { id: string }) => cancelJob(db, job.id, () => {});
+    const close = started(["dispatch", "--squad=ledger", "--exec"], "month-close", 30);
+    stop(close);
+    // A part of a plan goes on with the plan, and what has no folder has nothing to go on from.
+    const part = started(["dispatch", "--squad=ledger", "--exec", "--run-id=r1"], "plan-a", 20);
+    stop(part);
+    stop(started(["dispatch", "--auto", "x", "--exec"], null, 10));
+
+    const { out, code, err } = run("harness/scripts/status.ts");
+    expect(code, err).toBe(0);
+    expect(out).toContain("STOPPED, CAN GO ON (1)");
+    expect(out).toMatch(new RegExp(`squad ledger +studio +\\S.* +nrv job resume ${close.id}`));
+    expect(out).toContain(`nrv job status ${part.id}`);
+    expect(out).not.toContain(`nrv job status ${close.id}`);
+    expect(JSON.parse(run("harness/scripts/status.ts", ["--json"]).out).stopped.map((job: { id: string }) => job.id)).toEqual([close.id]);
+
+    // Taken up again, the same run is not offered a second time.
+    const again = started(["dispatch", "--squad=ledger", "--exec", "--project", "month-close"], "month-close", 1);
+    finishJob(db, again.id, { exit_code: 0, state: "delivered" });
+    const after = run("harness/scripts/status.ts").out;
+    expect(after).not.toContain("STOPPED, CAN GO ON");
+    expect(after).toContain(`nrv job status ${close.id}`);
+  });
+
+  test("several runs are stopped in one call, and one that is not open is no error", () => {
+    const { runs, project, run } = computer();
+    const ids = ["alpha", "beta"].map((name) => openRun(runs, { traceId: `t-${name}`, projectId: name, projectRoot: project, targetKind: "squad", targetSlug: "ledger" }).run_id);
+    const r = run("harness/scripts/run-track.ts", ["stop", "alpha", "beta", "gone"]);
+    expect(r.code, r.err).toBe(0);
+    for (const runId of ids) {
+      expect(r.out).toContain(`${runId} stopped`);
+      expect(getRun(runs, runId)!.state).toBe("abandoned");
+    }
+    expect(run("harness/scripts/run-track.ts", ["stop", "alpha", "beta"]).out).toContain("no open run for 'alpha, beta'");
   });
 
   test("the list of jobs is in words, with the id last; --json keeps the store's own", () => {

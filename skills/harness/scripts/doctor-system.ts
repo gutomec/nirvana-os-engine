@@ -129,6 +129,16 @@ for (const b of bins) {
   }
 }
 
+// The disk the outputs are written on. Nearly full, a run ends midway with an error that says anything but that, and
+// macOS, short of memory, has nowhere to put it.
+try {
+  const disk = fs.statfsSync(HOME);
+  const free = Number(process.env.NRV_DOCTOR_FREE_BYTES) || disk.bavail * disk.bsize;
+  const gb = (free / 1e9).toFixed(1);
+  add("disk: free space", free < 1e9 ? "FAIL" : free < 5e9 ? "WARN" : "PASS",
+    free < 5e9 ? `${gb} GB left: work may stop midway. \`nrv tidy --dry-run\` shows what of Nirvana's can go; empty the trash and what you no longer use` : `${gb} GB left`);
+} catch { /* a disk that cannot be asked says nothing */ }
+
 // SECTION 1a: AGENT RUNTIMES — one line per adapter the dispatch engine
 // supports, from the driver's roster (never a local copy). Each is individually
 // optional, and one the person never installed is a choice, not a problem: the

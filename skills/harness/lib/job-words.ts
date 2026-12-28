@@ -42,7 +42,7 @@ export const onlyPrepared = (job: Pick<Job, "command" | "state">): boolean =>
 /** How it stands, in words. */
 export function standing(job: Pick<Job, "command" | "status" | "state">): string {
   if (job.status === "running") return job.state === "waiting_on_person" ? "waiting for you" : "working";
-  if (job.status === "cancelled") return "cancelled";
+  if (job.status === "cancelled") return "stopped";
   if (job.status === "lost") return "stopped, no word why";
   if (onlyPrepared(job)) return "prepared, not run";
   switch (job.state) {

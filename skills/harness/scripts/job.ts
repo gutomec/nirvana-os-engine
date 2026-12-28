@@ -40,7 +40,7 @@ const USAGE = [
   "usage: nrv job <command>",
   "  status <id> [--json]                         where the job is: state, project id, outputs folder, cost",
   `  wait <id> [--timeout <s>] [--json]           block until it ends, at most --timeout seconds (default ${JOB_WAIT_DEFAULT_S}, max ${JOB_WAIT_MAX_S})`,
-  "  cancel <id>                                  stop the job and the processes it started; what it wrote stays",
+  "  stop <id>                                    stop the job and the processes it started; what it wrote stays (cancel is the same)",
   "  resume <id> [--json]                         go on with a stopped job from where it was, in its worker's own session",
   "  list [--limit <n>] [--status <s>] [--project <dir>] [--json]   the newest jobs first; --project: only jobs started in that folder",
   "  events <id> [--follow] [--timeout <s>] [--json]   what the run did, in order; --follow waits for more until it ends",
@@ -158,18 +158,18 @@ if (cmd === "wait") {
   process.exit(code);
 }
 
-if (cmd === "cancel") {
+if (cmd === "stop" || cmd === "cancel") {
   const db = store();
   const job = needJob(db);
   if (job.status !== "running") {
-    if (json) emit(job); else say(`Job ${job.id} is not running (${jobOutcome(job).line}). Nothing to cancel.`);
+    if (json) emit(job); else say(`Job ${job.id} is not running (${jobOutcome(job).line}). Nothing to stop.`);
     process.exit(EXIT.OK);
   }
   // Its processes, then its run in the ledger, closed the way `nrv run-track stop` closes one.
   const r = endJob(db, job);
   const inside = r.inside.map((part) => part.project ?? part.id);
   if (json) emit(r.job ?? job, { inside: r.inside.map((part) => part.id) });
-  else say(`Job ${job.id} cancelled: its processes were ended${job.project ? ` and its run ${job.project} closed` : ""}${inside.length ? `; stopped with it: ${inside.join(", ")}` : ""}. Files it already wrote stay where they are.${resumeArgs(r.job ?? job).ok ? ` To go on from where it was: nrv job resume ${job.id}` : ""}`);
+  else say(`Job ${job.id} stopped: its processes were ended${job.project ? ` and its run ${job.project} closed` : ""}${inside.length ? `; stopped with it: ${inside.join(", ")}` : ""}. Files it already wrote stay where they are.${resumeArgs(r.job ?? job).ok ? ` To go on from where it was: nrv job resume ${job.id}` : ""}`);
   process.exit(EXIT.OK);
 }
 
