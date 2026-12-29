@@ -12,6 +12,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { __internal__ } from "../lib/judge.ts";
+import { canMeasure } from "../lib/media-look.ts";
 import { isMediaOrBinary, mediaRef } from "../../_shared/lib/media-ref.ts";
 import type { RubricMeta } from "../lib/rubric-selector.ts";
 import { writeFakeCli } from "./helpers/fake-cli.ts";
@@ -211,11 +212,25 @@ describe("the quality gate hands the judge a media file by path", () => {
 
   test("a video with no judge: no text rubric calls its bytes a stub, and one that does not open is said to be broken", () => {
     const r = gate([file("teaser.mp4"), "--auto", "--offline"]);
-    expect(r.status).toBe(1);
     const v = JSON.parse(r.stdout);
     expect(v.rubrics_evaluated).toEqual(["media-valid"]);
-    expect(v.results[0].reasoning).toMatch(/does not open as a video|is not a video/);
+    // It starts as a video and is none: ffmpeg tells, and a computer without it says that it did not look.
+    expect(v.results[0].reasoning).toMatch(canMeasure() ? /does not open as a video|is not a video/ : /no ffmpeg on this computer/);
+    expect(r.status).toBe(canMeasure() ? 1 : 0);
   }, spawnBudgetMs(1));
+
+  test("with no ffmpeg on the computer, a file whose first bytes are no video's is still said to be broken, and one never looked at says so", () => {
+    const text = file("words.mp4");
+    fs.writeFileSync(text, "these are only words saved under a video's name");
+    try {
+      const words = gate([text, "--auto", "--offline"], { PATH: BIN, Path: BIN });
+      expect(JSON.parse(words.stdout).results[0].reasoning).toContain("it is not a video or a sound");
+      expect(words.status).toBe(1);
+      const film = gate([file("teaser.mp4"), "--auto", "--offline"], { PATH: BIN, Path: BIN });
+      expect(JSON.parse(film.stdout).results[0].reasoning).toContain("no ffmpeg on this computer");
+      expect(film.status).toBe(0);
+    } finally { fs.rmSync(text, { force: true }); }
+  }, spawnBudgetMs(2));
 
   test("--batch: one session, every media file by reference", () => {
     const files = [file("cover.png"), file("page.pdf"), file("theme.mp3")];
