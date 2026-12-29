@@ -17,6 +17,14 @@ Uma imagem é feita com o gerador do programa em que o trabalho roda, encontrado
 - Quando o gerador do próprio programa falha, quem trabalha tenta mais uma vez, entrega o resto e diz o que falhou.
 - `nrv models <runtime>` diz qual é o melhor modelo de imagem do fabricante do programa nos rankings, e que é o programa que escolhe o que usa.
 
+### Desde a 0.19.74
+
+- **Vídeos e sons são conferidos antes da entrega.** O `nrv look` aceita os dois, com as cenas do filme em ordem e o que um programa mede nele. A verificação final assiste e lê ambos, e um arquivo que não abre, está vazio ou fica mudo do começo ao fim é um problema grave.
+- **A atualização de um pack diz o que mudou.** `nrv update <pack> --changes` lista, e `--restore` devolve o que você tinha editado.
+- **IA que roda neste computador espera o seu sim.** Nenhum modelo é baixado e nenhum programa que roda um é instalado sem você pedir. As outras instalações continuam como eram.
+- **Preços de tabela em `nrv models`**, e quais runtimes ouvem áudio.
+- A versão 0.19.75, abaixo, sai junto com esta.
+
 ## 0.19.75 — 2026-12-28
 
 Um vídeo e um som são vistos e ouvidos antes da entrega, e uma atualização devolve o que substituiu do que era seu.

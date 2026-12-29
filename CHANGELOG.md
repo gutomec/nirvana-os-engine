@@ -17,6 +17,14 @@ A picture is made with the generator of the program the work runs on, found by w
 - When the program's own generator fails, the worker tries once more, delivers the rest and says what failed.
 - `nrv models <runtime>` names the best image model of the program's maker in the rankings, and says that the program picks the one it uses.
 
+### Since 0.19.74
+
+- **Videos and sounds are checked before they are delivered.** `nrv look` takes them, with a film's scenes in order and what a program measures on it. The final check watches and reads both, and a file that does not open, is empty or is silent throughout is a serious finding.
+- **A pack's update says what it changed.** `nrv update <pack> --changes` lists it, and `--restore` puts back what you had edited.
+- **AI that runs on this computer waits for your yes.** No model is downloaded and no program that runs one is installed unless you ask. Every other install stays as it was.
+- **List prices in `nrv models`**, and which runtimes hear audio.
+- Version 0.19.75, below, ships with this one.
+
 ## 0.19.75 — 2026-12-28
 
 A video and a sound are watched and listened to before they are delivered, and an update gives back what it replaced of yours.
