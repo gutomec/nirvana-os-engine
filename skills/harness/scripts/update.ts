@@ -49,7 +49,8 @@ const args = process.argv.slice(2);
 const USAGE = [
   "nrv update [<pack-slug>] [--check [--json]] [--force] [--branch=<name>] [--skip-pull]",
   "  (no flag)        pull the engine repo and re-apply skills, with a backup of ~/.nirvana/skills",
-  "  <pack-slug>      update an installed pack instead (nrv update genesis-circle)",
+  "  <pack-slug>      update an installed pack instead (nrv update genesis-circle); --changes says what its",
+  "                   last update changed, --restore <kind>/<component> takes back one you had edited",
   "  --check          show local vs remote without changing anything",
   "  --json           with --check: one line of JSON for a host app (engine release, what is new, packs)",
   "  --force          discard local changes in the engine repo before pulling",

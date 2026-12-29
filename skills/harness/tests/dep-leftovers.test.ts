@@ -39,13 +39,15 @@ function keepsBirth(root: string): boolean {
 }
 
 describe("the dependency folders a run made", () => {
-  test("a node_modules the run made in its own folder goes, and its account says how to get it back", () => {
+  test("a node_modules the run made in its own folder goes, and its account says how to get it back", async () => {
     const root = project();
     const own = path.join(root, "outputs", "run-1");
     fs.mkdirSync(own, { recursive: true });
     make(path.join(own, "_STATUS.json"), JSON.stringify({ state: "delivered" }));
     make(path.join(own, "_SUMMARY.md"), "# Summary\n");
     const before = scanDepFolders(root);
+    // With no slack, the clock of the files (coarser than this one on Windows) must have moved on.
+    await Bun.sleep(20);
     make(path.join(own, "site", "package.json"), "{}");
     make(path.join(own, "site", "package-lock.json"), "{}");
     make(path.join(own, "site", "node_modules", "left-pad", "index.js"), "module.exports = 1;");

@@ -40,7 +40,8 @@ import { briefWithRequest } from "./work-brief.ts";
 import { preflightWarnings, squadPreflight } from "../../_shared/lib/squad-preflight.ts";
 import { squadEnvLines, squadRunEnv } from "../../_shared/lib/squad-env.ts";
 import { seatLessonsSection } from "./seat-lessons.ts";
-import { ACCOUNT_RULE, rememberAccount } from "./worker-account.ts";
+import { STEPS_RULE, withStepsLeftOut } from "./steps-left-out.ts";
+import { ACCOUNT_RULE, accountOf, rememberAccount } from "./worker-account.ts";
 
 export interface SquadExecArgs {
   /** False runs it restricted (`nrv dispatch --safe`); full trust otherwise. */
@@ -431,6 +432,7 @@ function renderCapabilityBlock(ctx: SquadCapabilityPromptContext): string {
     ...ctx.workflow.steps.map((s, i) => `| ${i + 1} | \`${s.id}\` | \`${s.agent}\` | ${s.task ? `\`${s.task}\`` : EM_DASH_CELL} | ${s.requires.length ? s.requires.map(r => `\`${r}\``).join(", ") : EM_DASH_CELL} | ${s.creates.length ? s.creates.join(", ") : EM_DASH_CELL} |`),
     "",
     "This is the squad author's reference method. The dependencies in the `requires` column hold; depth, format and what to do between one step and the next are yours, as long as the criteria above come true.",
+    STEPS_RULE,
   ];
   if (ctx.workflow.body) table.push("", ctx.workflow.body);
   return `${lines.join("\n")}\n\n${table.join("\n")}`;
@@ -713,7 +715,13 @@ export function runSquadHeadless(args: SquadExecArgs): SquadExecResult {
   putSession(args.projectDir, key, res.finalRuntime ?? args.runtime, res.sessionId);
   // The last agent it worked as is done: it does not look busy while the engine verifies and delivers.
   endSeat(workspace);
-  rememberAccount(outDir, res);
+  const steps = args.capabilityId ? capabilityContext(squadDir, args.capabilityId)?.workflow?.steps ?? [] : [];
+  const told = accountOf(res);
+  const left = told && steps.length ? withStepsLeftOut(told, steps, [outDir, args.projectDir]) : null;
+  rememberAccount(outDir, left ? { ok: true, result: left.account } : res);
+  if (left?.silent.length) {
+    appendAudit({ event: "x_steps_left_out_unsaid", trace_id: args.projectId, project_id: args.projectId, squad_slug: args.squadSlug, capability_id: args.capabilityId, steps: left.silent }, args.projectRoot);
+  }
 
   appendAudit({
     event: "agent_executed",

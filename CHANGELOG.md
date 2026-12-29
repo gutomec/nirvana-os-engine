@@ -6,6 +6,50 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.76 — 2026-12-28
+
+A picture is made with the generator of the program the work runs on, found by what that program offers today.
+
+### Changed
+
+- A worker on a program that makes pictures or videos uses that program's own generator first, always, and another only when the request asks for it. No tool and no model is named to it any more: it finds the generator among its own tools and agents, so a new version of the program needs no change here.
+- A tool of an MCP server the user added is not taken for the program's own when both have the same name. On Antigravity that sent pictures to a server with a key and credits of its own.
+- When the program's own generator fails, the worker tries once more, delivers the rest and says what failed.
+- `nrv models <runtime>` names the best image model of the program's maker in the rankings, and says that the program picks the one it uses.
+
+### Fixed
+
+- A plan of several parts that is cancelled always closes itself. It hears the stop signal twice, and the second one could end it halfway through; whoever cancelled it then closed it.
+
+### Since 0.19.74
+
+- **Videos and sounds are checked before they are delivered.** `nrv look` takes them, with a film's scenes in order and what a program measures on it. The final check watches and reads both, and a file that does not open, is empty or is silent throughout is a serious finding.
+- **A pack's update says what it changed.** `nrv update <pack> --changes` lists it, and `--restore` puts back what you had edited.
+- **AI that runs on this computer waits for your yes.** No model is downloaded and no program that runs one is installed unless you ask. Every other install stays as it was.
+- **List prices in `nrv models`**, and which runtimes hear audio.
+- Version 0.19.75, below, ships with this one.
+
+## 0.19.75 — 2026-12-28
+
+A video and a sound are watched and listened to before they are delivered, and an update gives back what it replaced of yours.
+
+### Added
+
+- `nrv look` takes a video or a sound: its scenes in order, on pictures that say from when to when, and what a program measures on it (loudness, peak, clipping, silences, black or still stretches, a sound that ends before the picture, the words said). It needs `ffmpeg`; the words need a transcriber already on the computer.
+- The final check watches the scenes of a video and reads the measures of a sound, and a film or a sound that does not open, is empty or is silent throughout is a serious finding.
+- `nrv update <pack> --changes` says what the last update of a pack changed here; `--restore <kind>/<component>` puts back what you had edited and keeps it from the next updates, and `--take <kind>/<component>` brings the pack's copy again.
+- `nrv models` shows the list price of each model, per million tokens read and written, when it is public, and says which runtimes hear audio.
+
+### Changed
+
+- AI that runs on this computer is the user's choice: no worker downloads an AI model or installs a program that runs one here unless the request asks for it. `nrv activate` asks before any model, whatever its size, and before a program of that kind. Every other install stays as it was.
+- A step a squad leaves out is said on the delivery with its reason; one left out in silence is named there by the engine.
+- The answer of a Claude Code worker that spoke in several turns is kept whole. Only the last turn used to arrive.
+
+### Fixed
+
+- `NIRVANA_NOTIFY_ON_FINISH=0` also holds for work started with `--detach`.
+
 ## 0.19.74 — 2026-12-28
 
 Every model of every runtime here in one instant answer, and a page is seen by whoever made it before it is delivered.

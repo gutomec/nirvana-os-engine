@@ -6,7 +6,7 @@
 //   nrv media [--format=json]
 import { EXIT, parseArgs } from "../../_shared/lib/bun-helpers.ts";
 import { detectMediaCapabilities, renderMediaCapabilities } from "../../_shared/lib/media-capabilities.ts";
-import { OWN_TOOLS } from "../../_shared/lib/runtime-abilities.ts";
+import { OWN_MEDIA } from "../../_shared/lib/runtime-abilities.ts";
 
 const USAGE = [
   "usage: nrv media [--format=json]",
@@ -21,5 +21,5 @@ const USAGE = [
 const { flags } = parseArgs();
 if (flags.help || flags.h) { console.log(USAGE); process.exit(EXIT.OK); }
 const caps = detectMediaCapabilities({ cwd: process.cwd() });
-console.log(flags.format === "json" || flags.json ? JSON.stringify({ ...caps, runtimes: OWN_TOOLS }, null, 2) : renderMediaCapabilities(caps));
+console.log(flags.format === "json" || flags.json ? JSON.stringify({ ...caps, runtimes: OWN_MEDIA }, null, 2) : renderMediaCapabilities(caps));
 process.exit(EXIT.OK);

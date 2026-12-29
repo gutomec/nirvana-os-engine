@@ -373,6 +373,11 @@ const CMD_POSITION = String.raw`(?:^|[;&|(\n])\s*(?:(?:sudo|env|command|exec)(?:
 const URL_IN_COMMAND = /https?:\/\/[^\s'"|)>]+/i;
 const FETCHER_PRESENT = new RegExp(String.raw`\b(?:${FETCHERS})\b`, 'i');
 
+// A program that runs AI models here is the user's choice, whatever its size
+// (2026-12-28), as every model is (installModels). A client of a service, an
+// npm or a Python package are not this.
+const LOCAL_AI = /\b(?:whisper(?:-cpp|-cli|\.cpp)?|ollama|llama(?:\.cpp|-cpp|-server)?|lm-?studio|comfyui|localai|gpt4all|koboldcpp|vllm|mlx-(?:lm|whisper)|parakeet-mlx|piper(?:-tts)?|kokoro|stable-diffusion)\b/i;
+
 const DIRECT_FORMS = [
   // curl … | bash · wget -qO- … | sh · irm … | iex · … | sudo -E bash -
   // The prefix group matters: `| sudo -E bash -` is the nodesource shape, and a
@@ -556,6 +561,7 @@ function installSystem(dep, dryRun, confirmHeavy) {
       ? `downloads ${fetchExec.url || 'a remote address'} and executes it with ${fetchExec.shell}`
       : `downloads ${fetchExec.url} and then runs ${fetchExec.shell} in the same command — two steps rather than a pipe, so read it before accepting`);
   }
+  if (LOCAL_AI.test(`${dep.name} ${installCmd}`)) reasons.push('installs a program that runs AI models on this computer');
   if (reasons.length > 0 && !confirmHeavy) {
     return {
       name: dep.name,
@@ -984,8 +990,14 @@ function installModels(models, dryRun, opts = {}) {
       results.push({ name: m.name, status: 'already_present', kind: 'model' });
       continue;
     }
+    // An optional one is named, never fetched: the squad runs without it.
     const sizeGb = m.size_gb || 0;
-    if (sizeGb > 1 && !opts.confirmHeavyDownloads) {
+    if (m.optional === true && !opts.confirmHeavyDownloads) {
+      results.push({ name: m.name, status: 'optional_missing', kind: 'model', size_gb: sizeGb || undefined, install_to: dst,
+        hint: `an AI model that runs on this computer${sizeGb ? ` (${sizeGb} GB)` : ''}: ask the user, then --confirm-heavy downloads it` });
+      continue;
+    }
+    if (!opts.confirmHeavyDownloads) {
       results.push({
         name: m.name,
         status: 'confirmation_required',
@@ -994,7 +1006,7 @@ function installModels(models, dryRun, opts = {}) {
         source: m.source,
         repo: m.repo,
         install_to: dst,
-        reason: `Large download (${sizeGb} GB). User must confirm.`,
+        reason: `An AI model that runs on this computer${sizeGb ? ` (${sizeGb} GB)` : ''}: the user decides. Re-run with --confirm-heavy once they say yes.`,
       });
       continue;
     }

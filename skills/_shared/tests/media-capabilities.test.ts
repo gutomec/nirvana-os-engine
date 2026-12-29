@@ -123,16 +123,27 @@ describe("what each runtime makes with tools of its own", () => {
 
   test("the worker's own come first, then those of the runtimes it may call", () => {
     const onCodex = mediaSection(nothing, { runtime: "codex", callable: ["codex", "grok-cli"] }).split("\n");
-    expect(onCodex[1]).toBe('image: image_gen (runtime: this program\'s own tool, makes and edits images); grok-cli (ask it: nrv exec --runtime=grok-cli --work --piece "<name>" --detach "<request>")');
+    expect(onCodex[1]).toBe('image: this program\'s own generator (runtime: makes and edits images; always this one, unless the brief asks for another); grok-cli (ask it: nrv exec --runtime=grok-cli --work --piece "<name>" --detach "<request>")');
     expect(onCodex[2]).toBe('video: grok-cli (ask it: nrv exec --runtime=grok-cli --work --piece "<name>" --detach "<request>")');
     expect(mediaSection(nothing, { runtime: "claude-code", callable: [] }).split("\n").slice(1, 4)).toEqual(["image: none", "video: none", "tts: none"]);
   });
 
   test("a worker is told them, and one whose runtime has none is told how to draw all the same", () => {
-    expect(ownToolsDirective("codex")).toContain("image_gen (makes and edits images)");
-    expect(ownToolsDirective("grok-cli")).toContain("image_to_video (makes a video from an image)");
+    expect(ownToolsDirective("codex")).toContain("with a generator of its own it makes and edits images");
+    expect(ownToolsDirective("grok-cli")).toContain("makes and edits images and makes videos from one or more images");
     expect(ownToolsDirective("claude-code")).toContain("no image, video or speech tool of its own");
     for (const runtime of ["codex", "claude-code", "pi"]) expect(ownToolsDirective(runtime)).toContain("Your tool list has the last word");
+  });
+
+  test("its own generator first, found in its own lists: no tool or model is named, and a server's tool of the same name is not it", () => {
+    for (const runtime of ["codex", "antigravity-cli", "grok-cli", "muse-code"]) {
+      const told = ownToolsDirective(runtime);
+      expect(told).toContain("Always this program's own generator");
+      expect(told).toContain("A tool of an MCP server is not it, even under a name that fits");
+      expect(told).toContain("Use any other only when the brief asks for it");
+      expect(told).not.toMatch(/generate_image|image_gen|gpt-image|gemini-|nano/i);
+    }
+    expect(ownToolsDirective("claude-code")).not.toContain("own generator");
   });
 
   test("every worker is told that the internet and the shell are its own, whatever its runtime", () => {
@@ -145,7 +156,7 @@ describe("what each runtime makes with tools of its own", () => {
   });
 
   test("nrv media lists them", () => {
-    expect(renderMediaCapabilities(nothing)).toContain("antigravity-cli  generate_image (makes and edits images)");
+    expect(renderMediaCapabilities(nothing)).toContain("antigravity-cli  makes and edits images");
   });
 });
 
@@ -180,7 +191,7 @@ describe("nrv media", () => {
     expect(json.exitCode).toBe(0);
     const caps = JSON.parse(json.stdout.toString());
     expect(Object.keys(caps)).toEqual(["image", "video", "tts", "tools", "runtimes"]);
-    expect(caps.runtimes.codex[0].tool).toBe("image_gen");
+    expect(caps.runtimes.codex[0]).toEqual({ kind: "image", does: "makes and edits images" });
     expect(caps.image).toContainEqual({ id: "fal", via: "env", detail: "FAL_KEY" });
     const text = Bun.spawnSync([process.execPath, script], { cwd: home, env }).stdout.toString();
     expect(text).toContain("image  ");

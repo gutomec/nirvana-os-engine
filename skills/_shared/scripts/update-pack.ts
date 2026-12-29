@@ -6,13 +6,20 @@
  *   nrv update <slug>                 downloads the current version and re-applies (overlay)
  *   nrv update <slug> --keep-clones   …but leaves every mind-clone already on disk as it is
  *                                     (--keep-squads / --keep-businesses / --keep-blueprints / --keep-chiefs likewise)
+ *   nrv update <slug> --changes       what the last update changed here (--json: one line of JSON)
+ *   nrv update <slug> --restore <kind>/<component>
+ *                                     puts back what you had edited and the update replaced; the
+ *                                     next updates leave it alone
+ *   nrv update <slug> --take <kind>/<component>
+ *                                     updates, and writes the pack's copy of that component again
  *   nrv update <slug> --check         only compares the installed version with the server's
  *   nrv update <slug> --check --json  …and prints it as one line of JSON, for a host app:
  *                                     {slug, installed, latest, newer, license, error}
  *
  * Components the buyer changed since the pack installed them are backed up
  * under ~/.nirvana/backups/packs/<slug>/<stamp>/ before the overlay writes
- * over them (install-content.ts); --keep-<kind> leaves them in place instead.
+ * over them (install-content.ts); --keep-<kind> leaves them in place instead,
+ * and --restore takes one back afterwards (pack-changes.ts).
  *
  * Flow: PROVENANCE (license_key + version) → POST /pack-update (signed URL) →
  * download the stamped .zip → unzip → find the content folder → install-content.
@@ -24,6 +31,7 @@ import { homedir, hostname, platform, arch, tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { createHash } from "node:crypto";
 import { decideLicenseRefresh } from "../lib/license-refresh.ts";
+import { lastUpdate, restoreComponent, stillReplaced, takeFromPack } from "../lib/pack-changes.ts";
 import { findProvenance, legacyProvenancePath, packLicenseDir, provenanceCandidates } from "../lib/license-store.ts";
 
 const HOME = homedir();
@@ -38,7 +46,10 @@ const RED = "\x1b[1;38;2;230;57;53m", DIM = "\x1b[2m", GRN = "\x1b[32m", YEL = "
 const args = process.argv.slice(2);
 const checkOnly = args.includes("--check");
 const asJson = checkOnly && args.includes("--json");
-const slugArg = args.find((a) => !a.startsWith("-")) || null;
+/** The component after a flag that takes one. */
+const valueOf = (flag: string): string | null => { const i = args.indexOf(flag); return i < 0 ? null : args[i + 1] ?? ""; };
+const restoring = valueOf("--restore"), taking = valueOf("--take");
+const slugArg = args.find((a, i) => !a.startsWith("-") && !["--restore", "--take"].includes(args[i - 1])) || null;
 // The pack's own license first (~/.nirvana-license/packs/<slug>/), then the
 // single legacy file, then the current folder (license-store.ts).
 const PROV = process.env.NIRVANA_PROVENANCE || findProvenance(slugArg, { home: HOME, env: {} });
@@ -108,7 +119,31 @@ function printCheck(slug: string | null, installed: string | null, latest: strin
   console.log(JSON.stringify({ slug, installed, latest, newer: !!(latest && installed && latest !== installed), license, error }));
 }
 
+/** `--changes` and `--restore`: about what is already on this computer, so no license and no network. */
+function lookBack(slug: string): number {
+  if (restoring !== null) {
+    const done = restoreComponent(slug, restoring);
+    if (!done.ok) { console.error(`  ${YEL}Nothing restored: ${done.error}.${RST}`); return 1; }
+    console.log(`  ${GRN}✓ '${done.component}' is as you had it, and the next updates leave it alone.${RST}`);
+    console.log(`  ${DIM}To have the pack's copy again: nrv update ${slug} --take ${done.component}${RST}`);
+    const indexed = spawnSync(process.execPath, [join(SKILLS, "harness", "scripts", "index.ts")], { windowsHide: true, stdio: "ignore" });
+    if (indexed.status !== 0) console.log(`  ${YEL}The library was not read again: run 'nrv index'.${RST}`);
+    return 0;
+  }
+  const last = lastUpdate(slug);
+  if (args.includes("--json")) { console.log(JSON.stringify({ slug, last })); return 0; }
+  if (!last) { console.log(`  ${DIM}No update of '${slug}' is on record here.${RST}`); return 0; }
+  console.log(`\n${RED}Nirvana-OS — last update of '${slug}'${RST}  ${last.at.slice(0, 10)}  ${last.from ?? "?"} → ${last.to ?? "?"}`);
+  for (const [title, list] of [["New", last.added], ["Updated", last.updated], ["Left the pack", last.removed], ["Yours, left alone", last.kept]] as const) {
+    if (list.length) console.log(`  ${title} (${list.length}): ${list.join(", ")}`);
+  }
+  for (const r of last.replaced.filter(stillReplaced)) console.log(`  ${YEL}You had edited ${r.component}.${RST} To take yours back: nrv update ${slug} --restore ${r.component}`);
+  for (const [lang, text] of Object.entries(last.notes ?? {})) console.log(`\n${DIM}[${lang}]${RST}\n${text}`);
+  return 0;
+}
+
 async function main(): Promise<number> {
+  if (slugArg && (restoring !== null || args.includes("--changes"))) return lookBack(slugArg);
   const prov = readProvenance();
   if (!prov?.license_key && asJson) {
     printCheck(slugArg, slugArg ? installedVersion(slugArg) : null, null, null, "no license for this pack on this computer");
@@ -166,6 +201,11 @@ async function main(): Promise<number> {
       console.log(`\n${YEL}No connection to check (${(e as Error).message}). Offline use stays available.${RST}\n`);
     }
     return 0;
+  }
+
+  if (taking !== null) {
+    const taken = takeFromPack(slug, taking);
+    if (!taken.ok) { console.error(`  ${YEL}Nothing taken: ${taken.error}.${RST}`); return 1; }
   }
 
   // update: requests the signed URL, downloads, extracts, overlays.

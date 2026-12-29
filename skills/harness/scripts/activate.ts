@@ -72,8 +72,8 @@ if (flags.includes("--help") || flags.includes("-h") || (!all && positional.leng
 
 Installs what a squad's dependencies.yaml declares: system tools, Python and
 Node packages (into the squad's own environment, ~/.nirvana/envs/<slug>,
-which a dispatch also prepares on demand), sub-app node_modules, model downloads (heavy ones need
---confirm-heavy) — then verifies each check. Idempotent: an already-active
+which a dispatch also prepares on demand), sub-app node_modules, AI models and
+the programs that run them here (only with --confirm-heavy, once the user said yes) — then verifies each check. Idempotent: an already-active
 squad is re-verified, not reinstalled.
 
 --all walks the library ONE SQUAD AT A TIME and never stops on a failure;

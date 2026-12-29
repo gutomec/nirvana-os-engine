@@ -230,7 +230,8 @@ describe("the plan says which fields are argv and which are a shell line", () =>
 describe("a model url cannot become a second command either", () => {
   // The third field with the same shape: `repo`, `url`, `filename` and
   // `install_to` are data out of dependencies.yaml, and the download line used
-  // to interpolate them into a shell string.
+  // to interpolate them into a shell string. The user said yes to the model.
+  const YES = ["--confirm-heavy"];
   test.skipIf(!POSIX)("`;` in a model url stays inside the argument curl receives", () => {
     const f = fixture("");
     const sentinel = join(f.root, "pwned-model");
@@ -248,7 +249,7 @@ describe("a model url cannot become a second command either", () => {
     ].join("\n"));
     fakeManager(f, "curl", log);
     try {
-      const r = activate(f);
+      const r = activate(f, YES);
       expect(r.status).toBe(0);
       expect(existsSync(sentinel)).toBe(false);
       expect(calls(log)).toEqual([["-fL", "--retry", "2", "-o", join(installTo, "m.bin"), url]]);
@@ -274,7 +275,7 @@ describe("a model url cannot become a second command either", () => {
     // A curl that writes the error page to -o and then fails, as `curl -f` does after a partial write.
     writeFileSync(join(f.binDir, "curl"), '#!/bin/sh\nwhile [ "$1" != "-o" ]; do shift; done\necho "404 Not Found" > "$2"\nexit 22\n', { mode: 0o755 });
     try {
-      const r = activate(f);
+      const r = activate(f, YES);
       const j = JSON.parse(r.stdout);
       expect(j.steps.models.items[0].status).toBe("download_failed");
       expect(existsSync(join(installTo, "gone.bin"))).toBe(false);
@@ -299,11 +300,11 @@ describe("a model url cannot become a second command either", () => {
     // The fixture's dead shims would count as installed: this machine has neither CLI.
     for (const name of ["hf", "huggingface-cli"]) rmSync(join(f.binDir, name), { force: true });
     try {
-      const none = JSON.parse(activate(f).stdout).steps.models.items[0];
+      const none = JSON.parse(activate(f, YES).stdout).steps.models.items[0];
       expect(none.status).toBe("download_failed");
       expect(none.hint).toContain("huggingface_hub");
       fakeManager(f, "hf", log);
-      activate(f);
+      activate(f, YES);
       expect(calls(log)).toEqual([["download", "org/model", "m.safetensors", "--local-dir", installTo]]);
     } finally {
       rmSync(f.root, { recursive: true, force: true });

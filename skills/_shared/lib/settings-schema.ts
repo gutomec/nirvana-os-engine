@@ -305,7 +305,7 @@ export const SETTINGS = {
   // profile, each an image the model reads. The user reviews the result and
   // asks for changes; only the max profile pays for it.
   "execution.visual_checks": booleanSetting("execution.visual_checks",
-    "Lets dispatched agents check their own visual work by rendering it: screenshots, capture passes across viewports, Lighthouse runs, reading images of their output. Off, whoever makes a page looks at it once before delivering (nrv look: a computer and a phone) and skips every other such step, even when a squad's workflow asks for it; the judge looks at the whole when everything is ready (quality_gate.judge_enabled visual or true). Off in every profile.",
+    "Lets dispatched agents check their own visual work by rendering it: screenshots, capture passes across viewports, Lighthouse runs, reading images of their output. Off, whoever makes a page, a video or a sound looks at it once before delivering (nrv look: a computer and a phone, the scenes, the volume) and skips every other such step, even when a squad's workflow asks for it; the judge looks at the whole when everything is ready (quality_gate.judge_enabled visual or true). Off in every profile.",
     { default: false, env: "NIRVANA_VISUAL_CHECKS", fromEnv: (raw) => parseBooleanWord(raw) ?? raw }),
   "execution.context_window": numberSetting("execution.context_window",
     "Context ceiling, in tokens, for the agents Nirvana dispatches: above it the runtime compacts the conversation. 0 = the runtime default. Applies to claude-code (CLAUDE_CODE_AUTO_COMPACT_WINDOW) and codex (model_auto_compact_token_limit).",
@@ -535,7 +535,7 @@ export const SETTINGS = {
     type: z.union([z.boolean(), z.enum(["reports", "visual", "true", "false", "off"])])
       .transform((v) => (v === true ? "true" : v === false || v === "off" ? "false" : v)) as unknown as z.ZodType<"reports" | "visual" | "true" | "false">,
     default: "reports", options: ["reports", "visual", "true", "false"], scopes: ["global", "project"],
-    description: "The LLM judge of the finished work, on the session's runtime (execution.default_runtime when there is no session; the run's with review.runtime same). It judges once, when every part is ready, against what was asked. reports (default) = reads the text deliverables (.md, .txt, .html); visual = looks at images, PDFs and pictures of each HTML page; true = reads and looks, on everything the gate covers; false = offline heuristics only. Secret-leak and file-validity checks run either way.",
+    description: "The LLM judge of the finished work, on the session's runtime (execution.default_runtime when there is no session; the run's with review.runtime same). It judges once, when every part is ready, against what was asked. reports (default) = reads the text deliverables (.md, .txt, .html); visual = looks at images, PDFs, the scenes of each video and pictures of each HTML page, and reads what was measured on each sound; true = reads and looks, on everything the gate covers; false = offline heuristics only. Secret-leak and file-validity checks run either way.",
     expects: "reports | visual | true | false", env: "NIRVANA_JUDGE_ENABLED", secret: false,
     fromEnv: (raw) => {
       const named = raw.trim().toLowerCase();

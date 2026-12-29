@@ -727,11 +727,13 @@ describe("nrv revise — a conversation that cannot go on, and a revision that c
     extra?.(pid, home);
   };
   const statusOf = (c: ReviseCase) => JSON.parse(fs.readFileSync(path.join(c.oroot, "_STATUS.json"), "utf8"));
+  const ONE_RED_FRAME = "AAAAHGZ0eXBpc29tAAACAGlzb21pc28ybXA0MQAAAAhmcmVlAAAAHG1kYXQAAAGzABAHAAABthYFGFBtgsgeDwAAA0Btb292AAAAbG12aGQAAAAAAAAAAAAAAAAAAAPoAAAD6AABAAABAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAACa3RyYWsAAABcdGtoZAAAAAMAAAAAAAAAAAAAAAEAAAAAAAAD6AAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAEAAAABAAAAAAACRlZHRzAAAAHGVsc3QAAAAAAAAAAQAAA+gAAAAAAAEAAAAAAeNtZGlhAAAAIG1kaGQAAAAAAAAAAAAAAAAAAEAAAABAAFXEAAAAAAAtaGRscgAAAAAAAAAAdmlkZQAAAAAAAAAAAAAAAFZpZGVvSGFuZGxlcgAAAAGObWluZgAAABR2bWhkAAAAAQAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAABTnN0YmwAAADqc3RzZAAAAAAAAAABAAAA2m1wNHYAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAEAAQAEgAAABIAAAAAAAAAAETTGF2YzYyLjExLjEwMCBtcGVnNAAAAAAAAAAAAAAAAAAY//8AAABgZXNkcwAAAAADgICATwABAASAgIBBIBEAAAAAAw1AAAAAoAWAgIAvAAABsAEAAAG1iRMAAAEAAAABIADEjYgADQCEAhRjAAABskxhdmM2Mi4xMS4xMDAGgICAAQIAAAAQcGFzcAAAAAEAAAABAAAAFGJ0cnQAAAAAAAMNQAAAAKAAAAAYc3R0cwAAAAAAAAABAAAAAQAAQAAAAAAcc3RzYwAAAAAAAAABAAAAAQAAAAEAAAABAAAAFHN0c3oAAAAAAAAAFAAAAAEAAAAUc3RjbwAAAAAAAAABAAAALAAAAGF1ZHRhAAAAWW1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAALGlsc3QAAAAkqXRvbwAAABxkYXRhAAAAAQAAAABMYXZmNjIuMy4xMDA=";
   /** A file the fresh session must know by path only: the marker is in its bytes, never in a prompt. */
   const binary = (head: number[], marker: string) => Buffer.concat([Buffer.from(head), Buffer.from(`${marker} `.repeat(60))]);
 
   test("a resume that fails on agy's inline media budget runs once more in a FRESH session, told the files by path and never their content", () => {
-    const clip = binary([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70], "FRAME-BYTES-7f3a");
+    // A clip that plays, the marker in a box players skip: one that does not open is a serious finding of the gate.
+    const clip = Buffer.concat([Buffer.from(ONE_RED_FRAME, "base64"), Buffer.from([0, 0, 0x20, 0]), Buffer.from("free"), Buffer.alloc(0x2000 - 8, "FRAME-BYTES-7f3a ")]);
     const plate = binary([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], "PIXEL-BYTES-9c1e");
     const c = runRevise({ "note.md": PASSING_MD, "clip.mp4": clip, "_work/plate-01.png": plate }, { setup: onAgy(`
       if (resumed) {

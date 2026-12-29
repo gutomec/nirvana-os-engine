@@ -88,6 +88,7 @@ import { claimProblems, criteriaFromBrief, SERIOUS_EXTRA_ROUNDS, type ClaimProbl
 import { runFolderOf } from "../../_shared/lib/run-workspace.ts";
 import { detectKind } from "../../_shared/lib/surface.ts";
 import { GATEABLE_EXTS, rubricsForExt } from "../scripts/quality-gate.ts";
+import { FILM_EXTS, SOUND_EXTS } from "./media-look.ts";
 import { spawnAllSync } from "./spawn-parallel.ts";
 import { harnessLogsDir } from "../../_shared/lib/log-paths.ts";
 import { defaultDotenvFiles, knownSecrets, scanText } from "../../_shared/lib/secret-scan.ts";
@@ -343,15 +344,16 @@ export function producesForRubric(produces: readonly string[] | null | undefined
  *  them by path (media-ref.ts) and opens them itself. */
 export const REPORT_EXTS: ReadonlySet<string> = new Set([".md", ".txt", ".html", ".fountain"]);
 
-/** The deliverables a person sees: what `judge_enabled: "visual"` sends to the
- *  judge, an HTML page as pictures of it (page-shots.ts). */
-export const VISUAL_EXTS: ReadonlySet<string> = new Set([".html", ".png", ".jpg", ".jpeg", ".webp", ".pdf"]);
+/** The deliverables a person sees or hears: what `judge_enabled: "visual"` sends
+ *  to the judge, an HTML page as pictures of it (page-shots.ts), a video as
+ *  sheets of its scenes and a sound as what was measured on it (media-look.ts). */
+export const VISUAL_EXTS: ReadonlySet<string> = new Set([".html", ".png", ".jpg", ".jpeg", ".webp", ".pdf", ...FILM_EXTS, ...SOUND_EXTS]);
 
 /** Rubrics whose failure is SERIOUS (owner rule A): a leaked secret, or a file
  *  that is not what its extension promises. Style, wiki-lint and structure
  *  findings are not here, and a failure among them stops at the normal limit. */
 export const SERIOUS_RUBRICS: ReadonlySet<string> = new Set([
-  "secret-leak", "json-valid", "html-valid", "pdf-valid", "yaml-valid", "brief-fidelity",
+  "secret-leak", "json-valid", "html-valid", "pdf-valid", "media-valid", "yaml-valid", "brief-fidelity",
 ]);
 
 /** What a file that only supports the delivery is checked for: a leaked secret,
@@ -1544,7 +1546,7 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
   else if (part) log(`  part of ${part}: automatic checks only (a leaked secret, a broken file, a promised file missing); the judge sees the whole work at the end`);
   else if (!judgeMode) log(`  gate mode: offline heuristics${scope === "off" ? " (quality_gate.judge_enabled=false)" : ` (no ${args.runtime} runtime for the judge)`}`);
   else if (scope === "reports") log(`  gate mode: LLM judge on text deliverables (${[...REPORT_EXTS].join(", ")}); heuristics for the rest`);
-  else if (scope === "visual") log("  gate mode: LLM judge on what a person sees (images, PDFs and pictures of each page); heuristics for the rest");
+  else if (scope === "visual") log("  gate mode: LLM judge on what a person sees or hears (images, PDFs, videos, sounds and pictures of each page); heuristics for the rest");
   else log("  gate mode: LLM judge on every gateable file, and on pictures of each page");
 
   gatedFiles = gateableFiles(args.outputsRoot, namedInBrief);

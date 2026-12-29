@@ -52,7 +52,7 @@ Nirvana-OS 是一个 Bun 原生、与运行时无关的多 agent 系统。它运
 
 ## 安装
 
-本 README 描述的是 0.19.74，即当前的**稳定版**，本页顶部的一行命令安装的就是它。不需要 Node。如果缺少 [Bun](https://bun.sh)，两个安装器都会在不使用 sudo、也不需要管理员权限的情况下把它装进你的用户目录（`~/.bun`），然后继续。
+本 README 描述的是 0.19.76，即当前的**稳定版**，本页顶部的一行命令安装的就是它。不需要 Node。如果缺少 [Bun](https://bun.sh)，两个安装器都会在不使用 sudo、也不需要管理员权限的情况下把它装进你的用户目录（`~/.bun`），然后继续。
 
 运行之前：
 
@@ -69,7 +69,7 @@ Nirvana-OS 是一个 Bun 原生、与运行时无关的多 agent 系统。它运
 - Claude Code、Antigravity 和 Codex 中的审计 hook；
 - 空的内容文件夹 `~/squads`、`~/businesses` 和 `~/businesses/_library/dna`。
 
-再次运行是安全的。**关闭终端并打开一个新终端**，让 `nrv` 出现在你的 PATH 上，然后用 `nrv --version` 检查；它会显示 `0.19.74`。接着对你的 agent 说：*“检查 Nirvana-OS 是否安装正确。”* 它会运行 `nrv doctor`。退出码 1 表示只有警告；退出码 2 会列出失败的项目。
+再次运行是安全的。**关闭终端并打开一个新终端**，让 `nrv` 出现在你的 PATH 上，然后用 `nrv --version` 检查；它会显示 `0.19.76`。接着对你的 agent 说：*“检查 Nirvana-OS 是否安装正确。”* 它会运行 `nrv doctor`。退出码 1 表示只有警告；退出码 2 会列出失败的项目。
 
 通过 `curl | bash` 运行时，安装器不会提问。要在安装时选择性能档位，把它传进去：把末尾的 `bash` 换成 `bash -s -- --profile=balanced`。你也可以之后让你的 agent 来设置（见[设置](#设置)）。
 
@@ -171,13 +171,13 @@ Pack 是在 [squads.sh](https://squads.sh/en/packs) 上出售的精选公司、s
 
 **激活 squad。** squad 的依赖会在它第一次运行时按需安装，装在它自己的环境 `~/.nirvana/envs/<squad>` 中。要一次性提前准备好所有依赖，就对你的 agent 说：*“激活我所有的 Nirvana squad。”* 它会运行 `nrv activate --all`，涵盖 Node 和 Python 包、系统程序、API 密钥和环境变量、MCP 服务器以及模型。agent 会拿到失败清单，每一项都附有修复它的确切命令；在执行任何用到 `brew`、`sudo` 或 `winget` 的操作之前，以及需要任何 API 密钥时，它都会先征得你的许可。在大型 pack 上第一次运行需要几分钟。
 
-**更新 pack。** 让你的 agent 更新它，或者运行 `nrv update <pack-slug>`，例如 `nrv update genesis-circle`。在更新替换它们之前，你编辑过的组件会备份到 `~/.nirvana/backups/packs/<pack>/`。如果更新因许可错误而失败，就从 squads.sh 重新下载这个 pack，再运行一次它的 setup；这也会刷新许可。
+**更新 pack。** 让你的 agent 更新它，或者运行 `nrv update <pack-slug>`，例如 `nrv update genesis-circle`。在更新替换它们之前，你编辑过的组件会备份到 `~/.nirvana/backups/packs/<pack>/`。`nrv update <pack> --changes` 会说明上次更新改了什么，`--restore <kind>/<component>` 会恢复你的版本，并让之后的更新不再替换它。如果更新因许可错误而失败，就从 squads.sh 重新下载这个 pack，再运行一次它的 setup；这也会刷新许可。
 
 ## 更新引擎
 
 让你的 agent 更新 Nirvana-OS，或者运行 `nrv update`。它会先备份 `~/.nirvana/skills`，并保留你的设置和内容。`nrv update --check` 会说出它将安装哪个版本，但不做任何改动。
 
-更新永远不会把引擎降到更旧的版本。稳定版引擎只会升到更新的稳定版，所以 0.14 的引擎会升到 0.19.74。beta 版会升到最新的更高版本，无论是 beta 还是稳定版，所以 beta 会变成它之后发布的稳定版。引擎更新后，`nrv update` 还会检查每一个带许可的已安装 pack，并在有新版本时告诉你。
+更新永远不会把引擎降到更旧的版本。稳定版引擎只会升到更新的稳定版，所以 0.14 的引擎会升到 0.19.76。beta 版会升到最新的更高版本，无论是 beta 还是稳定版，所以 beta 会变成它之后发布的稳定版。引擎更新后，`nrv update` 还会检查每一个带许可的已安装 pack，并在有新版本时告诉你。
 
 ## Beta 版
 
@@ -278,4 +278,4 @@ $env:NIRVANA_ENGINE_URL='https://github.com/gutomec/nirvana-os-engine/releases/d
 
 许可：MIT。引擎是开源的：你可以使用、修改、分发和销售它，只需保留版权声明。0.19.18 及之前的版本以 Nirvana-OS Sustainable Use License (SUL) v1.0 发布。squads.sh 上出售的 pack 有各自的许可，Nirvana-OS 名称受 [TRADEMARK.md](./TRADEMARK.md) 保护。完整条款见 [LICENSE](./LICENSE)。
 
-状态：beta（0.x，当前为 0.19.74）。引擎今天就能用，几分钟内即可安装。在 1.0 之前，预计接口表面会持续变动。
+状态：beta（0.x，当前为 0.19.76）。引擎今天就能用，几分钟内即可安装。在 1.0 之前，预计接口表面会持续变动。

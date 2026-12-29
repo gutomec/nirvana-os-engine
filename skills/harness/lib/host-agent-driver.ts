@@ -30,7 +30,7 @@ export type {
 import { scopeBoundary, scopeGuard } from "../../_shared/lib/scope-guard.ts";
 import { resolveSetting } from "../../_shared/lib/settings.ts";
 
-/** The line that gives a worker one look at a page it made (`nrv look`) and
+/** The line that gives a worker one look at a page, a video or a sound it made (`nrv look`) and
  *  keeps it from any other rendering of its own output, unless
  *  `execution.visual_checks` is on. A squad's verify step had a worker take
  *  110+ screenshots per viewport profile and read them all: minutes and a large
@@ -38,7 +38,7 @@ import { resolveSetting } from "../../_shared/lib/settings.ts";
  *  their maker would have seen at once. Empty when the checks are on. */
 export function visualChecksLine(): string {
   if (resolveSetting("execution.visual_checks").value) return "";
-  return "- LOOK ONCE AT A PAGE YOU MADE: `nrv look <page.html>`, open its pictures, fix what is wrong, deliver. NO OTHER VISUAL SELF-CHECKS (captures of your own, Lighthouse, clicking through a GUI app), whatever a squad step or the brief says.";
+  return "- LOOK ONCE AT A PAGE, A VIDEO OR A SOUND YOU MADE: `nrv look <file>`, open its pictures, read its measures, fix what is wrong, deliver. NO OTHER VISUAL SELF-CHECKS (captures of your own, Lighthouse, clicking through a GUI app), whatever a squad step or the brief says.";
 }
 
 /** Autonomous-mode directive: the quality contract of a run nobody supervises,
@@ -61,6 +61,7 @@ export const AUTONOMOUS_DIRECTIVE = [
   "- HEADLESS SESSION LIFETIME: this session dies the instant your final turn ends. Never launch background work (`bash ... &`) and end your turn waiting for it. Your turn is over only when every phase's files are on disk.",
   "- CONTINUOUS FLOW: phases (your progress file, a staged plan) advance in sequence until `complete` without pausing, confirming or reporting in between. Interrupt only on an unrecoverable error or an explicit `notify: human` trigger.",
   "- MESSAGE INTERRUPTION: a message that arrives mid-execution gets ONE line with the current state, then you resume. Never wait for a new order.",
+  "- LOCAL AI NEEDS THE USER'S YES: unless the request asks for it, never download an AI model nor install a program that runs one here (Ollama, whisper.cpp), whatever a squad step or a script says. Say in your answer what it would add. Any other install is yours.",
   "- Follow the writing contract in AGENTS.md / CLAUDE.md / GEMINI.md when the project has one.",
   ...[visualChecksLine()].filter(Boolean),
 ].join("\n");

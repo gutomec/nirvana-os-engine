@@ -20,6 +20,20 @@ function models(...args: string[]) {
 const model = (runtime: string, id: string, places: Record<string, number>, more: object = {}) => ({ runtime, id, label: id.toUpperCase(), kind: "chat", reads: ["text", "image"], writes: ["text"], context: 1_050_000, places, ...more });
 
 describe("nrv models", () => {
+  test("a model's list price, and what the program hears, only where they are known", () => {
+    fs.writeFileSync(FILE, JSON.stringify({ readAt: "", boards: [], models: [model("claude-code", "opus", {}, { price: { input: 4, output: 20 } }), model("claude-code", "own", {}), model("antigravity-cli", "gemini", {}), model("codex", "gpt", {})] }));
+    const claude = models("claude").out;
+    expect(claude).toContain("holds 1,050,000 tokens, list price $4 in and $20 out");
+    expect(claude).toContain("on a subscription they tell only how fast a model uses up its limit");
+    expect(claude).toContain("It does not hear a sound file");
+    expect(claude.split("\n").find((l) => l.startsWith("- own"))).not.toContain("price");
+    expect(models("antigravity-cli").out).toContain("It hears the speech of a sound file");
+    expect(models("antigravity-cli").out).not.toContain("List prices");
+    expect(models("codex").out).toContain("Only its model gpt-6.3-astra hears the speech of a sound file");
+    expect(models("opencode").out).not.toMatch(/hear/);
+    fs.rmSync(FILE);
+  });
+
   test("with no catalog it says so at once, and how each runtime lists its own", () => {
     const { code, out } = models("codex");
     expect(code).toBe(0);
@@ -50,8 +64,8 @@ describe("nrv models", () => {
       expect(lines[0]).toContain("as published up to 2026-12-24");
       expect(lines[1]).toBe("- gpt-astra (GPT-ASTRA), its default: agent work #2, web development #3; reads text, image, writes text, holds 1,050,000 tokens");
       expect(lines[3]).toContain("in no ranking");
-      expect(out).toContain("It makes text and code, and with tools of its own: image_gen (makes and edits images).");
-      expect(out).toContain("Its image tool uses GPT-IMAGE (image generation #4).");
+      expect(out).toContain("It makes text and code, and with a generator of its own it makes and edits images.");
+      expect(out).toContain("The best image model of its maker in the rankings is GPT-IMAGE (image generation #4); its generator picks the one it uses.");
     });
 
     test("the name a person uses, all of them in JSON, and the best of each with no runtime", () => {

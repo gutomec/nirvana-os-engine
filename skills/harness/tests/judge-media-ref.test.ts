@@ -12,6 +12,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { __internal__ } from "../lib/judge.ts";
+import { canMeasure } from "../lib/media-look.ts";
 import { isMediaOrBinary, mediaRef } from "../../_shared/lib/media-ref.ts";
 import type { RubricMeta } from "../lib/rubric-selector.ts";
 import { writeFakeCli } from "./helpers/fake-cli.ts";
@@ -73,6 +74,8 @@ function gate(argv: string[], env: Record<string, string> = {}): { status: numbe
       ...process.env,
       PATH: `${BIN}${path.delimiter}${process.env.PATH}`,
       NIRVANA_HOST_RUNTIME: "claude-code",
+      // This tree's own checks, not those of the engine installed on the machine.
+      NIRVANA_SKILLS_DIR: path.resolve(import.meta.dir, "..", ".."),
       // An empty home: the runtime settings of the machine running the tests stay out.
       NIRVANA_HOME: R,
       NIRVANA_AGENT_RUNTIME: "", NIRVANA_RUNTIME: "", NIRVANA_DEFAULT_RUNTIME: "",
@@ -207,11 +210,27 @@ describe("the quality gate hands the judge a media file by path", () => {
     }
   }, spawnBudgetMs(4));
 
-  test("a video with no judge: no text rubric calls its bytes a stub", () => {
+  test("a video with no judge: no text rubric calls its bytes a stub, and one that does not open is said to be broken", () => {
     const r = gate([file("teaser.mp4"), "--auto", "--offline"]);
-    expect(r.status).toBe(2);
-    expect(r.stderr).toContain("No rubrics applicable");
+    const v = JSON.parse(r.stdout);
+    expect(v.rubrics_evaluated).toEqual(["media-valid"]);
+    // It starts as a video and is none: ffmpeg tells, and a computer without it says that it did not look.
+    expect(v.results[0].reasoning).toMatch(canMeasure() ? /does not open as a video|is not a video/ : /no ffmpeg on this computer/);
+    expect(r.status).toBe(canMeasure() ? 1 : 0);
   }, spawnBudgetMs(1));
+
+  test("with no ffmpeg on the computer, a file whose first bytes are no video's is still said to be broken, and one never looked at says so", () => {
+    const text = file("words.mp4");
+    fs.writeFileSync(text, "these are only words saved under a video's name");
+    try {
+      const words = gate([text, "--auto", "--offline"], { PATH: BIN, Path: BIN });
+      expect(JSON.parse(words.stdout).results[0].reasoning).toContain("it is not a video or a sound");
+      expect(words.status).toBe(1);
+      const film = gate([file("teaser.mp4"), "--auto", "--offline"], { PATH: BIN, Path: BIN });
+      expect(JSON.parse(film.stdout).results[0].reasoning).toContain("no ffmpeg on this computer");
+      expect(film.status).toBe(0);
+    } finally { fs.rmSync(text, { force: true }); }
+  }, spawnBudgetMs(2));
 
   test("--batch: one session, every media file by reference", () => {
     const files = [file("cover.png"), file("page.pdf"), file("theme.mp3")];

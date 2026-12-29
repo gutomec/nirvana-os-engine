@@ -8,7 +8,7 @@
 | Runtime | Vendor | Doc | Status |
 |---|---|---|---|
 | `claude-code` | Anthropic | [`claude-code.md`](./claude-code.md) | Reference (all 15 sections) |
-| `codex` | OpenAI | [`codex.md`](./codex.md) | Stable. `codex exec` argv verified against 0.159.2 help and the 0.162.1 source (2026-10-11), and against 0.164.0 help and the 0.172.0 release notes (2026-11-25); hooks with trust, skills in `~/.agents/skills`, TOML custom agents. |
+| `codex` | OpenAI | [`codex.md`](./codex.md) | Stable. `codex exec` argv verified against 0.159.2 help and the 0.162.1 source (2026-10-11), and against 0.164.0 help and the 0.172.0 release notes (2026-11-25), run on 0.180.0 (2026-12-28); hooks with trust, skills in `~/.agents/skills`, TOML custom agents. |
 | `antigravity-cli` | Google | [`antigravity-cli.md`](./antigravity-cli.md) | Flags verified against `agy --help` 1.3.3 (2026-10-11) and 1.5.14 (2026-11-25): `--input-format stream-json --output-format stream-json [--conversation <id> \| --continue] --dangerously-skip-permissions --add-dir … -p=`, the prompt as one stream-json event on stdin. One spawn per turn: a mid-turn model error exits 3 with `AGY_ERROR`. |
 | `hermes` | Nous Research | [`hermes.md`](./hermes.md) | Stable (15 sections; dispatch via `hermes -z`, ceiling = Codex). Run against the installed 0.20.5 and read at v0.23.4 (2026-11-25); the audit hooks match `terminal`, `write_file` and `patch`. |
 | `kimi-cli` | Moonshot AI | [`kimi-cli.md`](./kimi-cli.md) | Invocation (`kimi -p … --output-format stream-json -m <model> --add-dir <d>`) from the official Kimi Code 2.x reference (2026-10-11); not run against a local binary. Only assistant messages make the result. Free via Kimi.com OAuth; paid via `~/.kimi-code/config.toml`. |

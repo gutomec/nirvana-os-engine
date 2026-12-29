@@ -419,6 +419,32 @@ describe("nrv multi-target run", () => {
     expect(spawns(setup).sort()).toEqual(["business-a", "business-a", "business-b", "business-b", "final-output", "squad-c"]);
   }, spawnBudgetMs(14));
 
+  // Ending a job signals its group and then each of its processes, so the plan hears the same signal twice.
+  test.skipIf(process.platform === "win32")("a plan told to stop again while it closes still closes itself", async () => {
+    const setup = fixture();
+    const started = nrv(setup, ["run", setup.planFile, "--detach", "--json"], { FAKE_DISPATCH_SLEEP_MS: "2500" });
+    expect(started.status).toBe(0);
+    const { job_id: jobId } = JSON.parse(started.stdout.trim());
+    const db = openJobStore(path.join(setup.root, "jobs.sqlite"));
+    try {
+      const jobs = () => listJobs(db, { limit: 50 }).map((job) => refreshJob(db, job));
+      const until = Date.now() + 20_000;
+      while (jobs().filter((job) => job.command[0] === "dispatch" && job.status === "running").length < 2 && Date.now() < until) await Bun.sleep(100);
+      const pid = jobs().find((job) => job.id === jobId)!.pid!;
+      const parts = jobs().filter((job) => job.command[0] === "dispatch").map((job) => job.pid!);
+      let told = 0;
+      try { while (Date.now() < until) { process.kill(pid, "SIGTERM"); told += 1; Bun.sleepSync(1); } } catch { /* it ended */ }
+      // Only the plan was told here: the parts it had at work are ended by the test.
+      for (const part of parts) { try { process.kill(part, "SIGKILL"); } catch { /* it ended */ } }
+      expect(told).toBeGreaterThan(1);
+    } finally {
+      db.close();
+    }
+    const account = JSON.parse(fs.readFileSync(path.join(setup.workspace, "_STATUS.json"), "utf8"));
+    expect(account).toMatchObject({ state: "cancelled", reason: "cancelled (SIGTERM)" });
+    expect(account.closed_by).toBeUndefined();
+  }, spawnBudgetMs(6));
+
   test("a plan whose process ended before it could close itself, as taskkill ends one on Windows, is closed by its canceller", async () => {
     const setup = fixture();
     const started = nrv(setup, ["run", setup.planFile, "--detach", "--json"], { FAKE_DISPATCH_SLEEP_MS: "2500" });

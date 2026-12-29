@@ -62,9 +62,10 @@ describe("the dispatch instruction states done, not method", () => {
 });
 
 describe("the autonomous directive is a page of guardrails, not a manual", () => {
-  test("under 3.35K bytes, keeps the markers the gates read, drops the library table and the hyphen rule", async () => {
+  test("under 3.65K bytes, keeps the markers the gates read, drops the library table and the hyphen rule", async () => {
     const { AUTONOMOUS_DIRECTIVE } = await import("../lib/host-agent-driver.ts");
-    expect(Buffer.byteLength(AUTONOMOUS_DIRECTIVE)).toBeLessThanOrEqual(3350);
+    // 0.19.75 added one line, AI that runs on this computer needs the user's yes: it has to reach every worker.
+    expect(Buffer.byteLength(AUTONOMOUS_DIRECTIVE)).toBeLessThanOrEqual(3650);
     for (const kept of ["FUNDAMENTAL PREMISE", "AUTONOMOUS MODE", "HEADLESS SESSION LIFETIME", "CONTINUOUS FLOW", "MESSAGE INTERRUPTION", "## Assumptions", "Finish the whole task"]) {
       expect(AUTONOMOUS_DIRECTIVE).toContain(kept);
     }
