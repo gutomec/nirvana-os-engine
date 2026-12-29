@@ -6,6 +6,17 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.76 — 2026-12-28
+
+A picture is made with the generator of the program the work runs on, found by what that program offers today.
+
+### Changed
+
+- A worker on a program that makes pictures or videos uses that program's own generator first, always, and another only when the request asks for it. No tool and no model is named to it any more: it finds the generator among its own tools and agents, so a new version of the program needs no change here.
+- A tool of an MCP server the user added is not taken for the program's own when both have the same name. On Antigravity that sent pictures to a server with a key and credits of its own.
+- When the program's own generator fails, the worker tries once more, delivers the rest and says what failed.
+- `nrv models <runtime>` names the best image model of the program's maker in the rankings, and says that the program picks the one it uses.
+
 ## 0.19.75 — 2026-12-28
 
 A video and a sound are watched and listened to before they are delivered, and an update gives back what it replaced of yours.

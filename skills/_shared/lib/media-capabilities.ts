@@ -12,7 +12,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { createRequire } from "node:module";
 import { depsCache } from "./deps-home.ts";
-import { OWN_TOOLS, ownTools, ownToolsInWords } from "./runtime-abilities.ts";
+import { OWN_MEDIA, ownMedia, ownMediaInWords } from "./runtime-abilities.ts";
 
 const require = createRequire(import.meta.url);
 const hostMcp = require("./host-mcp.js") as {
@@ -170,10 +170,10 @@ export function mediaWithinReach(caps: MediaCapabilities, reach: MediaReach): { 
   }
   // What a runtime makes with tools of its own, with no server configured: this
   // worker's first, then those of the runtimes it may call.
-  for (const t of [...ownTools(reach.runtime)].reverse()) own[t.kind].unshift({ id: t.tool, via: "runtime", detail: `this program's own tool, ${t.does}` });
+  for (const m of ownMedia(reach.runtime)) own[m.kind].unshift({ id: "this program's own generator", via: "runtime", detail: `${m.does}; always this one, unless the brief asks for another` });
   for (const rt of reach.callable) {
     if (rt === reach.runtime) continue;
-    for (const t of ownTools(rt)) if (!through[t.kind]?.includes(rt)) (through[t.kind] ??= []).push(rt);
+    for (const m of ownMedia(rt)) if (!through[m.kind]?.includes(rt)) (through[m.kind] ??= []).push(rt);
   }
   return { own, through };
 }
@@ -201,9 +201,9 @@ export function renderMediaCapabilities(caps: MediaCapabilities): string {
     ...MEDIA_KINDS.map((k) => `  ${k.padEnd(6)} ${providerLine(caps[k])}`),
     `  ${"tools".padEnd(6)} ${toolsLine(caps.tools)}`,
     "",
-    "What each runtime makes with tools of its own (one not listed makes text and code):",
+    "What each runtime makes with a generator of its own (one not listed makes text and code):",
     "",
-    ...Object.keys(OWN_TOOLS).map((rt) => `  ${rt.padEnd(16)} ${ownToolsInWords(rt)}`),
+    ...Object.keys(OWN_MEDIA).map((rt) => `  ${rt.padEnd(16)} ${ownMediaInWords(rt)}`),
     "",
     "A key or server being present does not prove it works or has credit; nothing was called.",
   ].join("\n");

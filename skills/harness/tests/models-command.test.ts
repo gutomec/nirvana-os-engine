@@ -64,8 +64,8 @@ describe("nrv models", () => {
       expect(lines[0]).toContain("as published up to 2026-12-24");
       expect(lines[1]).toBe("- gpt-astra (GPT-ASTRA), its default: agent work #2, web development #3; reads text, image, writes text, holds 1,050,000 tokens");
       expect(lines[3]).toContain("in no ranking");
-      expect(out).toContain("It makes text and code, and with tools of its own: image_gen (makes and edits images).");
-      expect(out).toContain("Its image tool uses GPT-IMAGE (image generation #4).");
+      expect(out).toContain("It makes text and code, and with a generator of its own it makes and edits images.");
+      expect(out).toContain("The best image model of its maker in the rankings is GPT-IMAGE (image generation #4); its generator picks the one it uses.");
     });
 
     test("the name a person uses, all of them in JSON, and the best of each with no runtime", () => {

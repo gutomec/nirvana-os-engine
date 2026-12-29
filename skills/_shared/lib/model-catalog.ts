@@ -8,7 +8,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { ownToolsInWords, playsInWords } from "./runtime-abilities.ts";
+import { ownMediaInWords, playsInWords } from "./runtime-abilities.ts";
 
 export interface CatalogBoard { id: string; name: string; published: string | null; total: number }
 export interface CatalogEntry {
@@ -86,8 +86,8 @@ export function renderRuntimeModels(c: ModelCatalogFile, runtime: string, all = 
     ...shown.map((m) => lineOf(m, c.boards)),
     ...(shown.some((m) => m.price) ? ["List prices are the maker's, per million tokens: on a subscription they tell only how fast a model uses up its limit."] : []),
     ...(models.length > shown.length ? [`- and ${models.length - shown.length} more, placed below these or in no ranking: nrv models ${runtime} --all`] : []),
-    `It makes text and code${ownToolsInWords(runtime) ? `, and with tools of its own: ${ownToolsInWords(runtime)}` : "; it has no image, video or speech tool of its own"}.${playsInWords(runtime)}`,
-    ...drawn.map((m) => `Its image tool uses ${m.label}${placesOf(m, c.boards) ? ` (${placesOf(m, c.boards)})` : ""}.`),
+    `It makes text and code${ownMediaInWords(runtime) ? `, and with a generator of its own it ${ownMediaInWords(runtime)}` : "; it has no image, video or speech tool of its own"}.${playsInWords(runtime)}`,
+    ...drawn.map((m) => `The best image model of its maker in the rankings is ${m.label}${placesOf(m, c.boards) ? ` (${placesOf(m, c.boards)})` : ""}; its generator picks the one it uses.`),
   ].join("\n");
 }
 

@@ -6,6 +6,17 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.76 — 2026-12-28
+
+Uma imagem é feita com o gerador do programa em que o trabalho roda, encontrado pelo que esse programa oferece hoje.
+
+### Alterado
+
+- Quem trabalha em um programa que faz imagens ou vídeos usa primeiro, sempre, o gerador do próprio programa, e outro só quando o pedido diz. Nenhuma ferramenta e nenhum modelo é mais dito a ele pelo nome: ele encontra o gerador entre as próprias ferramentas e os próprios agentes, e uma versão nova do programa não pede mudança aqui.
+- Uma ferramenta de um servidor MCP que o usuário adicionou não é mais tomada pela do programa quando as duas têm o mesmo nome. No Antigravity, isso mandava as imagens para um servidor com chave e créditos próprios.
+- Quando o gerador do próprio programa falha, quem trabalha tenta mais uma vez, entrega o resto e diz o que falhou.
+- `nrv models <runtime>` diz qual é o melhor modelo de imagem do fabricante do programa nos rankings, e que é o programa que escolhe o que usa.
+
 ## 0.19.75 — 2026-12-28
 
 Um vídeo e um som são vistos e ouvidos antes da entrega, e uma atualização devolve o que substituiu do que era seu.

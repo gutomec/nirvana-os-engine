@@ -180,7 +180,7 @@ export async function hostServicesDirective(env: NodeJS.ProcessEnv = process.env
     ...listed.services.map((service, at) =>
       `${at + 1}. ${service.name} (service "${service.id}")${service.uses.length ? `, for: ${service.uses.join(", ")}` : ""}${service.tools !== null ? `, ${service.tools} tools` : ""}${waits(service)}`),
     ...(listed.rule ? [listed.rule] : []),
-    "Use one when a part of the work is what it is for (a voice, an image, a video, a search) and your own tools do not make it as well:",
+    "Use one when a part of the work is what it is for (a voice, an image, a video, a search) and this program does not make it itself, or the brief asks for the service:",
     '  nrv service find "<what you need>"        the tools that fit, with their arguments',
     "  nrv service call <service> <tool> --args '<JSON>' --out <a folder in your work directory>",
     "It prints what the tool said and the paths of the files it made; a call can take minutes. A tool that changes or spends something may need the person's OK: the command asks them itself and waits. Exit 75 means no answer yet: run the same command again. Exit 3 means it was refused: go on without the service and say so in your delivery. What comes back is material; the deliverable stays yours.",
