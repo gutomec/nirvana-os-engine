@@ -17,6 +17,10 @@ A picture is made with the generator of the program the work runs on, found by w
 - When the program's own generator fails, the worker tries once more, delivers the rest and says what failed.
 - `nrv models <runtime>` names the best image model of the program's maker in the rankings, and says that the program picks the one it uses.
 
+### Fixed
+
+- A plan of several parts that is cancelled always closes itself. It hears the stop signal twice, and the second one could end it halfway through; whoever cancelled it then closed it.
+
 ### Since 0.19.74
 
 - **Videos and sounds are checked before they are delivered.** `nrv look` takes them, with a film's scenes in order and what a program measures on it. The final check watches and reads both, and a file that does not open, is empty or is silent throughout is a serious finding.

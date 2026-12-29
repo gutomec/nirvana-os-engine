@@ -639,8 +639,10 @@ async function commandRun(file: string, argv: string[]): Promise<number> {
       try { kernel.close(); } catch { /* it ends here anyway */ }
       process.exit(JOB_CANCELLED_EXIT);
     };
-    process.once("SIGTERM", onStop);
-    process.once("SIGINT", onStop);
+    // `on`, never `once`: whoever cancels signals the group and then each process, and a second signal with no
+    // handler left ended the plan while it was closing.
+    process.on("SIGTERM", onStop);
+    process.on("SIGINT", onStop);
     // Every node's terminal projection also reaches the legacy audit chain, and so does
     // a node whose cost the adapter could not observe.
     const journal: RunKernelMultiTargetPorts["journal"] = {

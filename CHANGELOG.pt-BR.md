@@ -17,6 +17,10 @@ Uma imagem é feita com o gerador do programa em que o trabalho roda, encontrado
 - Quando o gerador do próprio programa falha, quem trabalha tenta mais uma vez, entrega o resto e diz o que falhou.
 - `nrv models <runtime>` diz qual é o melhor modelo de imagem do fabricante do programa nos rankings, e que é o programa que escolhe o que usa.
 
+### Corrigido
+
+- Um plano de várias partes que é cancelado sempre se fecha sozinho. Ele ouve o sinal de parada duas vezes, e o segundo podia encerrá-lo no meio; quem cancelou é que terminava de fechá-lo.
+
 ### Desde a 0.19.74
 
 - **Vídeos e sons são conferidos antes da entrega.** O `nrv look` aceita os dois, com as cenas do filme em ordem e o que um programa mede nele. A verificação final assiste e lê ambos, e um arquivo que não abre, está vazio ou fica mudo do começo ao fim é um problema grave.
