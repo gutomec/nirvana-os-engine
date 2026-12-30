@@ -2432,14 +2432,20 @@ function runCodex(opts: RunHeadlessOpts): RunHeadlessResult {
         streamError = envelopeErrorMessage(j.error ?? j?.msg?.error) || "codex turn failed";
       } else if (evType === "turn.completed") {
         streamError = null;
+        // Since 0.178 (openai/codex#66928) `codex exec` runs an active goal's
+        // follow-up turns too, and each `turn.completed` carries that turn's
+        // own tokens, no longer the thread's running total; codex's own SDK
+        // adds them up. Older builds end the run on the first completed turn,
+        // so the sum is that one count.
         const u = j.usage;
         if (u && typeof u === "object") {
+          const prev = usage;
           usage = {
-            inputTokens: Number(u.input_tokens) || 0,
-            cachedInputTokens: Number(u.cached_input_tokens) || 0,
-            cacheWriteInputTokens: Number(u.cache_write_input_tokens) || 0,
-            outputTokens: Number(u.output_tokens) || 0,
-            reasoningOutputTokens: Number(u.reasoning_output_tokens) || 0,
+            inputTokens: (prev?.inputTokens ?? 0) + (Number(u.input_tokens) || 0),
+            cachedInputTokens: (prev?.cachedInputTokens ?? 0) + (Number(u.cached_input_tokens) || 0),
+            cacheWriteInputTokens: (prev?.cacheWriteInputTokens ?? 0) + (Number(u.cache_write_input_tokens) || 0),
+            outputTokens: (prev?.outputTokens ?? 0) + (Number(u.output_tokens) || 0),
+            reasoningOutputTokens: (prev?.reasoningOutputTokens ?? 0) + (Number(u.reasoning_output_tokens) || 0),
           };
         }
       } else if (evType === "item.completed" && j.item?.type === "error" && j.item?.message) {
@@ -2528,6 +2534,9 @@ export function agyStreamConversationId(stdout: string): string | null {
   return null;
 }
 
+/** agy's words for a `--conversation` id it does not know: a warning on 1.3.3, an error since 1.5.20. */
+const AGY_CONVERSATION_NOT_FOUND = /conversation\s+["'`]?[^"'`\s]*["'`]?\s+not found/i;
+
 /**
  * A resume agy did not honour, read from its output, or null when it held (or
  * nothing says otherwise). Two signs, either one enough: stderr carries
@@ -2543,7 +2552,7 @@ export function agyResumeLost(requested: string, stdout: string, stderr: string)
     const id = j?.session_id || j?.sessionId || j?.conversation_id;
     if (typeof id === "string" && id) returned = id;
   } catch { /* no envelope: only stderr can tell */ }
-  const notFound = /conversation\s+["'`]?[^"'`\s]*["'`]?\s+not found/i.test(stderr);
+  const notFound = AGY_CONVERSATION_NOT_FOUND.test(stderr);
   if (!notFound && (returned === null || returned === requested)) return null;
   const newId = returned !== null && returned !== requested ? returned : null;
   const why = notFound ? `agy reported conversation "${requested}" not found` : `agy answered from conversation ${returned}`;
@@ -2683,7 +2692,13 @@ function runAntigravity(opts: RunHeadlessOpts): RunHeadlessResult {
   // `--conversation <id>` with exit 0, `warning: conversation "<id>" not found`
   // on stderr and a NEW conversation_id in the envelope: the turn ran, paid,
   // with none of the previous context. Not re-run; said, and the new id kept.
-  const lost = resumeById ? agyResumeLost(opts.sessionId!, j ? JSON.stringify(j) : "", stderr) : null;
+  // Since 1.5.20 agy refuses that id before any turn: exit 1, the same words on
+  // stderr and, on 1.6.6, an envelope with `num_turns: 0` that repeats the id.
+  // Nothing ran, so nothing was lost: a failed resume, whose error the callers
+  // read as a missing session (session-capture.ts) and start afresh.
+  const refused = resumeById && exitCode !== 0 && AGY_CONVERSATION_NOT_FOUND.test(stderr) && !(Number(j?.num_turns) > 0);
+  if (refused) sessionId = null;
+  const lost = resumeById && !refused ? agyResumeLost(opts.sessionId!, j ? JSON.stringify(j) : "", stderr) : null;
   if (lost) sessionId = lost.newId;
 
   // No USD in agy's envelope (1.3.3: token counts only, and no model name). The
@@ -2770,14 +2785,18 @@ export function argvRejectedFlag(
 // MAX_ARGV_PROMPT_BYTES.
 function runKimi(opts: RunHeadlessOpts): RunHeadlessResult {
   const started = Date.now();
-  let sid: string | null = opts.sessionId || randomUUID();
+  let sid: string | null = opts.sessionId || null;
+  // Its id is known only once kimi names it, except on a resume.
   workerStarts(opts, sid);
   const delivery = argvOrPromptFile(withPreamble(opts), (p) => ["-p", p]);
-  // `--session <id>` resumes that session, and "if the specified session ID
-  // does not exist, a new session is created automatically"
-  // (moonshotai.github.io/kimi-cli/en/guides/sessions.html, read 2026-10-15):
-  // the same flag continues a run and gives a fresh one the id the engine chose.
-  const args = [...delivery.args, "--output-format", "stream-json", "--session", sid];
+  // `--session <id>` resumes a session that exists, and only on a resume. Kimi
+  // Code 2.x refuses an id it does not know before any model call: `Session
+  // "<id>" not found.`, exit 1 (apps/kimi-code/src/cli/v2/run-v2-print.ts, the
+  // same from 2.1.1 to 2.9.0). A fresh run passes no id: kimi creates the
+  // session and names it on a stream-json `session.resume_hint` line
+  // (docs/en/reference/kimi-command.md, 2.9.0), which the stream reader below
+  // records as the session id.
+  const args = [...delivery.args, "--output-format", "stream-json", ...(sid ? ["--session", sid] : [])];
   const kmModel = opts.model ?? resolveSystemModel("kimi-cli");
   if (kmModel) args.push("-m", kmModel);
   for (const d of opts.addDirs ?? []) args.push("--add-dir", d);
@@ -2804,7 +2823,7 @@ function runKimi(opts: RunHeadlessOpts): RunHeadlessResult {
     }
     // A build without `--session`, on the same proof: the run goes on, and
     // its id is only what its own output names.
-    if (argvRejectedFlag(r, "--session")) {
+    if (args.includes("--session") && argvRejectedFlag(r, "--session")) {
       args.splice(args.indexOf("--session"), 2);
       warnings.push("kimi-cli: this version does not know --session; retried without it (the session id is only what kimi reports)");
       sid = null;
@@ -3225,7 +3244,11 @@ function runQwen(opts: RunHeadlessOpts): RunHeadlessResult {
 // Autonomy: `opencode run --auto` "Auto-approve[s] permissions that are not
 // explicitly denied" (opencode.ai/docs/cli, audited 2026-10-11), the bypass
 // every other adapter passes by default; `--safe` (yolo false) leaves the
-// user's own permission config in charge.
+// user's own permission config in charge. Since 2.4.4 `--auto` rejects a
+// request whose policy marks it `metadata.required` (a managed policy, or a
+// shell deny policy) instead of approving it. With no default model
+// configured, 2.4.5 runs `opencode run` on the model of the user's most recent
+// session; the driver passes no `-m`.
 function runOpencode(opts: RunHeadlessOpts): RunHeadlessResult {
   const started = Date.now();
   const delivery = argvOrPromptFile(withPreamble(opts), (p) => ["run", p, ...(opts.yolo !== false ? ["--auto"] : [])]);

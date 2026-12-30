@@ -22,8 +22,14 @@
  *  (measured: `claude -p` spawned in an Orca terminal registered the pane as a
  *  claude session; the same child without them registered nothing). The
  *  engine strips them from the children it spawns, so the pane keeps
- *  describing the process the user started there. */
-const PANE_ENV_KEYS = ['ORCA_PANE_KEY', 'ORCA_TAB_ID', 'ORCA_AGENT_LAUNCH_TOKEN', 'ORCA_TERMINAL_HANDLE'];
+ *  describing the process the user started there. ORCA_AGENT_PANE and
+ *  ORCA_AGENT_LAUNCH are Orca's copies of the pane key and the launch token,
+ *  made to survive a CLI that scrubs names with KEY or TOKEN in them: Orca's
+ *  hook refills the two canonical names from them (POSIX and Windows
+ *  prologues alike), and its CLI reads the pane alias first since 1.4.309
+ *  (stablyai/orca `agent-hook-scrub-safe-env.ts`, already at v1.4.295). A
+ *  child that kept them was attributed to the pane again. */
+const PANE_ENV_KEYS = ['ORCA_PANE_KEY', 'ORCA_AGENT_PANE', 'ORCA_TAB_ID', 'ORCA_AGENT_LAUNCH_TOKEN', 'ORCA_AGENT_LAUNCH', 'ORCA_TERMINAL_HANDLE'];
 
 function insideOrcaTerminal(env) {
   const e = env || process.env;

@@ -169,6 +169,13 @@ describe("nrv mcp register", () => {
     expect(fs.readFileSync(path.join(fx.home, "claude-calls.jsonl"), "utf8").trim().split("\n").length).toBe(1);
   }, 60_000);
 
+  test("the text output names Hermes' reload command: /reload mcp since v0.23.6, /reload-mcp before", () => {
+    const fx = fixture();
+    const r = spawnSync(process.execPath, [MCP, "register", "--host", "hermes"], { env: fx.env, encoding: "utf8", timeout: 60_000 });
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(r.stdout).toContain("Hermes: /reload mcp, or /reload-mcp before v0.23.6");
+  }, 60_000);
+
   test("--dry-run writes nothing; --host limits the hosts", () => {
     const fx = fixture();
     const before = fs.readFileSync(path.join(fx.codex, "config.toml"), "utf8");

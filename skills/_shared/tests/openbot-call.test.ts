@@ -21,7 +21,7 @@ const ENV = {
 };
 
 /** What the stand-in answers next, set by each test. */
-let script: { status: string; answer?: string; error?: string; pending?: any; onMessage?: () => void } = { status: "completed" };
+let script: { status: string; answer?: string; earlierAnswers?: string[]; error?: string; pending?: any; onMessage?: () => void } = { status: "completed" };
 let received: any = null;
 let server: ReturnType<typeof Bun.serve>;
 
@@ -47,7 +47,7 @@ beforeAll(() => {
         script.onMessage?.();
         return Response.json({ messageId: "m1", deliveries: [{ id: "d1", recipientAgentId: "agent-image", status: "queued" }] });
       }
-      if (url.pathname.endsWith("/deliveries/d1")) return Response.json({ id: "d1", status: script.status, answer: script.answer ?? null, error: script.error ?? null });
+      if (url.pathname.endsWith("/deliveries/d1")) return Response.json({ id: "d1", status: script.status, answer: script.answer ?? null, error: script.error ?? null, ...(script.earlierAnswers ? { earlierAnswers: script.earlierAnswers } : {}) });
       if (url.pathname.endsWith("/pending")) return Response.json(script.pending ?? { prompts: [], approvals: [], browserTakeovers: [] });
       return Response.json({ error: "no route" }, { status: 404 });
     },
@@ -122,6 +122,23 @@ describe("a call", () => {
     expect(done.state).toBe("done");
     expect(done.files).toContain(path.join(out, "icon.png"));
     expect((await resumeOpenBot("d1", { timeoutMs: 1000 })).state).toBe("unreachable");
+  });
+
+  test("a task OpenBot continued in more turns: the earlier answers come first", async () => {
+    script = { status: "completed", answer: "Confirmed.", earlierAnswers: ["The palette is #102030.", "The font is Inter."] };
+    const r = await askOpenBot("Image Studio", "A palette.", { outDir: path.join(root, "o5"), timeoutMs: 5000 });
+    expect(r).toMatchObject({ state: "done", answer: "The palette is #102030.\n\nThe font is Inter.\n\nConfirmed." });
+  });
+
+  test("a detached question does not stop the wait; one that holds the turn does", async () => {
+    const detached = { detached: true, questions: [{ question: "Which blue?" }] };
+    script = { status: "running", pending: { prompts: [detached], approvals: [], browserTakeovers: [] } };
+    const on = await askOpenBot("Image Studio", "x", { outDir: path.join(root, "o6"), timeoutMs: 1 });
+    expect(on).toMatchObject({ state: "timed-out", waitingFor: [] });
+
+    script.pending.prompts.push({ questions: [{ question: "Attach it?" }] });
+    const held = await askOpenBot("Image Studio", "x", { outDir: path.join(root, "o7"), timeoutMs: 1 });
+    expect(held).toMatchObject({ state: "needs-person", waitingFor: ["Attach it?"] });
   });
 
   test("a failed turn, an unknown agent and a wait that runs out", async () => {

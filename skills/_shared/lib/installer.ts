@@ -29,6 +29,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { InstallManifest, type AssetKind, type InstallEvent, type InstalledItem } from "./install-manifest.ts";
 import { resolveScope } from "./scope.ts";
 import { verifyHook } from "./verify/index.ts";
+import { isFolderName } from "./run-id.ts";
 
 // Lazy path resolution — picks up env changes (useful for tests + project scope).
 function nirvanaHome(): string { return process.env.NIRVANA_HOME ?? homedir(); }
@@ -350,7 +351,15 @@ export function mindCloneLibraryDir(opts: { scope: "global" | "project"; project
   return dnaLibrary();
 }
 
+/** Why a manifest's `name` or a pack's `rename_to` cannot be installed, or null.
+ *  It becomes a folder of the library: `../../x` used to install there, outside. */
+function nameTrouble(field: "name" | "rename_to", name: unknown): string | null {
+  return isFolderName(name) ? null : `${field} must be the name of one folder, never a path: ${JSON.stringify(name)}`;
+}
+
 export function targetPathFor(kind: AssetKind, name: string, opts: { scope: "global" | "project"; projectRoot?: string }): string {
+  const trouble = nameTrouble("name", name);
+  if (trouble) throw new Error(trouble);
   if (kind === "mind-clone") return join(mindCloneLibraryDir(opts), name);
   if (opts.scope === "project") {
     const base = projectScopeRoot({ source: "", scope: "project", projectRoot: opts.projectRoot });
@@ -479,6 +488,11 @@ export async function install(opts: InstallOptions): Promise<InstallResult> {
     }
 
     const meta = readAssetMeta(resolved.workdir, kind);
+    const trouble = nameTrouble("name", meta.name);
+    if (trouble) {
+      errors.push(trouble);
+      return failed();
+    }
     if (!opts.skipValidate) {
       const v = validateLight(resolved.workdir, kind);
       if (!v.ok) {
@@ -739,6 +753,8 @@ async function installPack(packDir: string, opts: InstallOptions, manifest: Inst
       try {
         const meta = readAssetMeta(srcDir, kind);
         const name = item.rename_to ?? meta.name;
+        const trouble = nameTrouble(item.rename_to === undefined || item.rename_to === null ? "name" : "rename_to", name);
+        if (trouble) throw new Error(trouble);
         // Flat layout: the category becomes metadata, not a subdirectory.
         const cloneCategory = kind === "mind-clone" ? (inferMindCloneCategory(srcDir) ?? undefined) : undefined;
         const targetDir = targetPathFor(kind, name, { scope: opts.scope ?? "global", projectRoot: opts.projectRoot });

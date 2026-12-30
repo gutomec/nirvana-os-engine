@@ -224,17 +224,19 @@ export interface WorkerSession { resume?: string; assign?: string }
 /**
  * How each interactive CLI continues a session or starts one under a given id
  * (each `--help` read 2026-10-15: claude 2.1.301, codex 0.162.1, agy 1.3.5,
- * grok 1.0.52, pi 0.84.3; kimi from its sessions guide). `assign` is false
+ * grok 1.0.52, pi 0.84.3; kimi from its 2.9.0 source). `assign` is false
  * where the CLI picks its own id: the engine reads it back after the worker
- * finishes (session-capture.ts). opencode has neither, so a resume there runs
- * as the headless child.
+ * finishes (session-capture.ts) where it knows how, and records none for kimi,
+ * whose TUI refuses an id it does not know (`Session "<id>" not found.`,
+ * apps/kimi-code/src/tui/kimi-tui.ts). opencode has neither, so a resume there
+ * runs as the headless child.
  */
 export const INTERACTIVE_SESSION: Partial<Record<Runtime, { resume: boolean; assign: boolean }>> = {
   "claude-code": { resume: true, assign: true },
   codex: { resume: true, assign: false },
   "antigravity-cli": { resume: true, assign: false },
   "grok-cli": { resume: true, assign: true },
-  "kimi-cli": { resume: true, assign: true },
+  "kimi-cli": { resume: true, assign: false },
   pi: { resume: true, assign: true },
 };
 
@@ -243,8 +245,11 @@ export const INTERACTIVE_SESSION: Partial<Record<Runtime, { resume: boolean; ass
  * headless runners' (audited against the installed CLIs on 2026-09-09:
  * `claude --dangerously-skip-permissions`, `codex
  * --dangerously-bypass-approvals-and-sandbox`, `agy --dangerously-skip-permissions`, `grok --always-approve`); `--safe`
- * (yolo false) drops them, and claude takes `--permission-mode acceptEdits`
- * like its headless twin. Null for a runtime Orca has no agent id for.
+ * (yolo false) drops them, claude takes `--permission-mode acceptEdits` and
+ * codex `--approve-for-me`, like their headless twins. Codex 0.176 sends an
+ * approval to the person when no reviewer is named (openai/codex#66480), so a
+ * bare `codex` worker would wait at the first one for somebody to answer.
+ * Null for a runtime Orca has no agent id for.
  */
 export function interactiveArgv(opts: Pick<RunHeadlessOpts, "runtime" | "yolo" | "model" | "effort" | "addDirs" | "claudeSettings"> & Partial<Pick<RunHeadlessOpts, "allowSubagents">>, session: WorkerSession = {}): string[] | null {
   if (!ORCA_AGENT_ID[opts.runtime]) return null;
@@ -285,7 +290,7 @@ export function interactiveArgv(opts: Pick<RunHeadlessOpts, "runtime" | "yolo" |
     }
     case "codex": {
       // `codex resume <id>` takes the same options as `codex` itself.
-      const a = ["codex", ...(resume ? ["resume", resume] : []), ...(yolo ? ["--dangerously-bypass-approvals-and-sandbox"] : [])];
+      const a = ["codex", ...(resume ? ["resume", resume] : []), ...(yolo ? ["--dangerously-bypass-approvals-and-sandbox"] : ["--approve-for-me"])];
       if (model) a.push("-m", model);
       if (effort) a.push("-c", `model_reasoning_effort=${JSON.stringify(effort)}`);
       // The context ceiling, as the headless runner passes it.
@@ -305,7 +310,7 @@ export function interactiveArgv(opts: Pick<RunHeadlessOpts, "runtime" | "yolo" |
     case "grok-cli":
       return ["grok", ...(yolo ? ["--always-approve"] : []), ...(resume ? ["-r", resume] : assign ? ["--session-id", assign] : []), ...(model ? ["-m", model] : [])];
     case "kimi-cli":
-      return ["kimi", ...((resume ?? assign) ? ["--session", (resume ?? assign)!] : []), ...(model ? ["-m", model] : [])];
+      return ["kimi", ...(resume ? ["--session", resume] : []), ...(model ? ["-m", model] : [])];
     case "pi":
       // `--session-id` continues the session when it exists and creates it otherwise.
       return ["pi", ...((resume ?? assign) ? ["--session-id", (resume ?? assign)!] : []), ...(model ? ["--model", model] : [])];

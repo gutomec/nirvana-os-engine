@@ -25,6 +25,7 @@ import { appendRunEvent, type RunActor } from "../../_shared/lib/run-events.ts";
 import { botSession, botSoul, saveBotSession, type NirvanaBot } from "../../_shared/lib/nirvana-bots.ts";
 import { DEFAULT_ALLOWED_TOOLS, runHeadless } from "../../_shared/lib/host-agent-driver.ts";
 import { RUN_WORKSPACE_ENV } from "../../_shared/lib/run-workspace.ts";
+import { looksLikeMissingSession } from "../../_shared/lib/session-capture.ts";
 import { serverLaunch } from "./mcp-register.ts";
 import { claudeConnectorRules, connectorLabel, type BotConnector } from "../../_shared/lib/bot-connectors.ts";
 import { getSettingSpec } from "../../_shared/lib/settings-schema.ts";
@@ -168,8 +169,9 @@ export function runBotTurn(bot: NirvanaBot, task: string, opts: BotTurnOptions):
   });
   const previous = opts.resume ? botSession(bot) : null;
   let result = turn(previous);
-  // A session the runtime no longer has: the bot starts a new one.
-  if (!result.ok && previous && result.resumeLost) result = turn(null);
+  // A session the runtime no longer has: the bot starts a new one. Claude Code
+  // and Codex say it in their error, and only there.
+  if (!result.ok && previous && looksLikeMissingSession([result.error, result.stderr].filter(Boolean).join("\n"))) result = turn(null);
   const seconds = Math.round((Date.now() - started) / 1000);
   const answer = (result.answer ?? result.result ?? "").trim() || null;
   if (result.ok && result.sessionId) saveBotSession(bot, result.sessionId);

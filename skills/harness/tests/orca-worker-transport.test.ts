@@ -15,7 +15,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { writeFakeCli, readCapturedArgs } from "./helpers/fake-cli.ts";
 import {
-  ORCA_AGENT_ID, briefFileContent, forwardedEnv, interactiveArgv, preTrustWorkspace, runOrcaWorker, screenDialog, screenShowsTrustPrompt, workerCommand, workerRoleEnv,
+  INTERACTIVE_SESSION, ORCA_AGENT_ID, briefFileContent, forwardedEnv, interactiveArgv, preTrustWorkspace, runOrcaWorker, screenDialog, screenShowsTrustPrompt, workerCommand, workerRoleEnv,
 } from "../../_shared/lib/orca-worker.ts";
 import { getRun, markState, openLedger, openRun } from "../lib/run-ledger.ts";
 import type { OrcaCall } from "../../_shared/lib/orca.ts";
@@ -85,6 +85,10 @@ describe("the interactive command per runtime", () => {
     expect(interactiveArgv({ runtime: "claude-code", yolo: false, model: "opus" })).toEqual(["claude", "--permission-mode", "acceptEdits", "--model", "opus", "--disallowedTools", "Task", "Agent", "Workflow"]);
     expect(interactiveArgv({ runtime: "codex", yolo: true, model: "gpt-5" })).toEqual(["codex", "--dangerously-bypass-approvals-and-sandbox", "-m", "gpt-5", "-c", "agents.enabled=false"]);
     expect(interactiveArgv({ runtime: "codex", yolo: true, model: "gpt-5", allowSubagents: true })).toEqual(["codex", "--dangerously-bypass-approvals-and-sandbox", "-m", "gpt-5"]);
+    // --safe: codex's own reviewer answers approvals, as in the headless runner;
+    // since 0.176 a bare codex sends each one to the person (openai/codex#66480).
+    expect(interactiveArgv({ runtime: "codex", yolo: false, allowSubagents: true })).toEqual(["codex", "--approve-for-me"]);
+    expect(interactiveArgv({ runtime: "codex", yolo: false, allowSubagents: true }, { resume: "t1" })).toEqual(["codex", "resume", "t1", "--approve-for-me"]);
     expect(interactiveArgv({ runtime: "gemini-cli" as any, yolo: true })).toBeNull();
     expect(interactiveArgv({ runtime: "antigravity-cli", yolo: true, model: "a" })).toEqual(["agy", "--dangerously-skip-permissions", "--model", "a"]);
     expect(interactiveArgv({ runtime: "grok-cli", yolo: true, model: "x" })).toEqual(["grok", "--always-approve", "-m", "x"]);
@@ -445,7 +449,9 @@ describe("the worker's session: assigned, resumed or read back", () => {
     expect(interactiveArgv({ runtime: "antigravity-cli", yolo: true }, { resume: "nrv-agy-x" })).toEqual(["agy", "--dangerously-skip-permissions", "--continue"]);
     expect(interactiveArgv({ runtime: "grok-cli", yolo: true }, { assign: "g1" })).toEqual(["grok", "--always-approve", "--session-id", "g1"]);
     expect(interactiveArgv({ runtime: "grok-cli", yolo: true }, { resume: "g1" })).toEqual(["grok", "--always-approve", "-r", "g1"]);
-    expect(interactiveArgv({ runtime: "kimi-cli", yolo: true }, { assign: "k1" })).toEqual(["kimi", "--session", "k1"]);
+    expect(interactiveArgv({ runtime: "kimi-cli", yolo: true }, { resume: "k1" })).toEqual(["kimi", "--session", "k1"]);
+    expect(interactiveArgv({ runtime: "kimi-cli", yolo: true }, { assign: "k1" })).toEqual(["kimi"]);
+    expect(INTERACTIVE_SESSION["kimi-cli"]).toEqual({ resume: true, assign: false });
     expect(interactiveArgv({ runtime: "pi", yolo: true }, { resume: "p1" })).toEqual(["pi", "--session-id", "p1"]);
     expect(interactiveArgv({ runtime: "opencode", yolo: true }, { resume: "o1" })).toBeNull();
   });

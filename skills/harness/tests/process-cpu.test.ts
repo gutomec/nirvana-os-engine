@@ -2,7 +2,10 @@
 // worker that is thinking from one that hangs.
 import { describe, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
-import { parseCpuTime, processTreeCpuMs, treeCpuMs, type ProcRow } from "../lib/process-cpu.ts";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { parseCpuTime, processCommands, processTreeCpuMs, treeCpuMs, type ProcRow } from "../lib/process-cpu.ts";
 
 describe("parseCpuTime", () => {
   test.each([
@@ -82,4 +85,19 @@ describe("processTreeCpuMs, measured live", () => {
   test("a pid that does not exist is unknown", () => {
     expect(processTreeCpuMs(0)).toBeNull();
   });
+});
+
+// A busy computer's table is larger than the 1 MiB spawnSync holds on its own.
+test.skipIf(process.platform === "win32")("a table past 1 MiB is read whole", () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-big-ps-"));
+  const before = process.env.PATH;
+  try {
+    fs.writeFileSync(path.join(bin, "table"), Array.from({ length: 8000 }, (_, i) => `${i + 2} 1 worker-${i} ${"x".repeat(200)}\n`).join(""), "utf8");
+    fs.writeFileSync(path.join(bin, "ps"), `#!/bin/sh\nexec cat "${path.join(bin, "table")}"\n`, { mode: 0o755 });
+    process.env.PATH = `${bin}${path.delimiter}${before}`;
+    expect(processCommands()).toHaveLength(8000);
+  } finally {
+    process.env.PATH = before;
+    fs.rmSync(bin, { recursive: true, force: true });
+  }
 });

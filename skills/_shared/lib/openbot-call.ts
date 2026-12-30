@@ -226,6 +226,8 @@ function forgetCall(deliveryId: string): void {
 function questionsOf(pending: any): string[] {
   const out: string[] = [];
   for (const prompt of pending?.prompts ?? []) {
+    // A detached question holds no turn: the agent went on without the answer.
+    if (prompt?.detached === true) continue;
     for (const q of prompt?.questions ?? []) {
       const options = (q?.options ?? []).map((o: any) => o?.label).filter(Boolean);
       const text = String(q?.question ?? q?.header ?? "").trim();
@@ -235,6 +237,15 @@ function questionsOf(pending: any): string[] {
   if ((pending?.approvals ?? []).length) out.push(`${pending.approvals.length} approval(s) wait in OpenBot.`);
   if ((pending?.browserTakeovers ?? []).length) out.push("The agent asks the person to take over its browser.");
   return out;
+}
+
+/** The agent's whole answer. When OpenBot continued the task in more turns, the
+ *  last answer can be one line that confirms the result, and the turns before
+ *  it are in `earlierAnswers`, oldest first. Joined as `openbot-cli` does. */
+function answerOf(delivery: any): string | null {
+  const earlier = Array.isArray(delivery?.earlierAnswers) ? delivery.earlierAnswers : [];
+  const parts = [...earlier, delivery?.answer].filter((a): a is string => typeof a === "string" && a !== "");
+  return parts.length ? parts.join("\n\n") : null;
 }
 
 async function waitFor(
@@ -262,7 +273,7 @@ async function waitFor(
       return finish("unreachable", null, { reason: `OpenBot stopped answering: ${(e as Error).message}` });
     }
     if (ENDED.has(delivery?.status)) {
-      const answer = typeof delivery.answer === "string" ? delivery.answer : null;
+      const answer = answerOf(delivery);
       return delivery.status === "completed"
         ? finish("done", answer)
         : finish("failed", answer, { reason: typeof delivery.error === "string" && delivery.error ? delivery.error : `the agent's turn ended as ${delivery.status}` });

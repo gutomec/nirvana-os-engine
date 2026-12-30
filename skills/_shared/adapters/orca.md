@@ -5,7 +5,8 @@
 > others). This document says what the engine does when it finds itself inside
 > one of Orca's terminals, and why nothing changes anywhere else. Decision record:
 > `docs/architecture/adrs/ADR-009-orca-host.md`. Measured against Orca 1.4.198
-> on 2026-09-09.
+> on 2026-09-09; release notes and the source of the commands the engine calls
+> checked up to 1.4.295 on 2026-12-07.
 
 ---
 
@@ -23,7 +24,7 @@
 
 ## 2. Detection, and the two settings
 
-An Orca terminal exports `TERM_PROGRAM=Orca`, `ORCA_WORKTREE_ID` (`<repoId>::<path>`), `ORCA_TERMINAL_HANDLE`, `ORCA_PANE_KEY`, `ORCA_TAB_ID`, `ORCA_APP_VERSION`, `ORCA_USER_DATA_PATH` and the `ORCA_AGENT_HOOK_*` endpoint its status hooks post to. The engine reads those and nothing else (`_shared/lib/orca.js`).
+An Orca terminal exports `TERM_PROGRAM=Orca`, `ORCA_WORKTREE_ID` (`<repoId>::<path>`; since 1.4.291 a terminal a teammate opens in a shared bot's home carries the home's id, `folder:<id>`, rather than the teammate's own key, so the engine's card and worker calls there go to the home's card, stablyai/orca#57091), `ORCA_TERMINAL_HANDLE`, `ORCA_PANE_KEY`, `ORCA_TAB_ID`, `ORCA_APP_VERSION`, `ORCA_USER_DATA_PATH` and the `ORCA_AGENT_HOOK_*` endpoint its status hooks post to. The engine reads those and nothing else (`_shared/lib/orca.js`).
 
 | Setting | Variable | Default | Meaning |
 |---|---|---|---|
@@ -45,7 +46,7 @@ Being inside an Orca terminal no longer moves workers into Orca tabs by itself. 
 | Desktop notifications (`os-notify`) | unchanged | the same text lands on the card |
 | `nrv glance` | system browser | a tab in Orca's embedded browser, scoped to the workspace |
 | `runHeadless` (every `--exec` seat, squad, agent-x) | invisible child process | the same child by default; with `execution.orca_workers: on`, a worker terminal (§4), falling back to the child when it cannot start or stops on a dialog |
-| Children the engine spawns | inherit the environment | inherit it **minus** the pane identity, so a `claude -p` is not reported as the coordinator pane's agent |
+| Children the engine spawns | inherit the environment | inherit it **minus** the pane identity (`ORCA_PANE_KEY`, `ORCA_TAB_ID`, `ORCA_AGENT_LAUNCH_TOKEN`, `ORCA_TERMINAL_HANDLE`, and `ORCA_AGENT_PANE` and `ORCA_AGENT_LAUNCH`, the copies Orca's hooks refill the first and the third from), so a `claude -p` is not reported as the coordinator pane's agent |
 
 ## 4. The worker transport
 
@@ -60,7 +61,7 @@ Being inside an Orca terminal no longer moves workers into Orca tabs by itself. 
 7. **Did it take the task?** For about six seconds after the inject (`NIRVANA_ORCA_POST_INJECT_MS`), `terminal read` every 1.5 s. A trust, permission or plan-review dialog on screen, or the task spec left sitting unsent on a screen that never moves, closes the terminal, fails the task and returns `null`: the same run goes to the headless child, under the session rules the headless runner always applies (`x_orca_transport_fallback` with `after_inject: true`). The `tui-idle` wait answers before a slow TUI has drawn its dialog, so the check before the inject alone missed it.
 8. The terminal, Run, task and dispatch ids are recorded on the run's ledger row (`meta.orca_worker`), so `nrv run-track stop` and the stall guard can close the terminal: a worker in an Orca tab is not in the dispatcher's process tree.
 9. `orchestration check --run <R> --wait --types worker_done,escalation,question --timeout-ms <window>` in a loop, acknowledging each delivery; a `question` is answered with `orchestration reply` and the zero-human policy. The wait ends on the report, a failed dispatch, a vanished terminal, an explicit `--timeout`, or the **silence budget**: no message, no Orca check-in (`worker-show`'s heartbeat), no file written under the run's folders, no hook-recorded tool activity and no live child run since the inject for `execution.stall_timeout_min` (90), or nothing at all for `execution.stall_no_start_min` (45). A window never outlasts the budget. A stall marks the ledger row `stalled` and the dispatch exits 76, as the heartbeat sidecar's stall guard does for a headless child (`harness/lib/stall-guard.ts`). The 7-day ledger backstop no longer applies to a worker.
-10. `orchestration worker-read --dispatch <D>` — the provider transcript, archived beside the brief.
+10. `orchestration worker-read --dispatch <D>` — the provider transcript, archived beside the brief. Since 1.4.291, without `--cursor`, an archived or frozen transcript gives its newest messages (its first ones before, stablyai/orca#57208), so `--limit 500` keeps the last 500.
 11. `terminal close` on success, on a timeout and on a stall; the tab stays open on another failure (and with `NIRVANA_ORCA_KEEP_WORKERS=1`).
 
 Audit: `x_orca_worker_started`, `x_orca_worker_done`, `x_orca_transport_fallback` (with the stage and Orca's error code). The result is a `RunHeadlessResult` like any other: `ok` from the outcome, `result` from the worker's summary and report path, `costUsd` from the worker's own transcript when it is claude and the model has a price (an estimate: `costEstimated: true`), else `null`; `sessionId` as §5 says; `warnings` naming the terminal, the dispatch and the transcript. `x_orca_worker_done` carries the `session_id`.
@@ -82,13 +83,15 @@ Orca reports an operator-started worker as `unsupervised`, which is exact: the e
 | `opencode` | `opencode` | `opencode` |
 | `qwen-code` | none | headless child |
 
+Under `--safe` the autonomy flag is dropped; claude takes `--permission-mode acceptEdits` and codex `--approve-for-me`, as their headless runners do. Since Codex 0.176 an approval goes to the person when no reviewer is named (openai/codex#66480), so a bare `codex` worker waited at the first one.
+
 **The worker's session.** Every worker records a session `nrv revise` and the gate's corrections can continue, as a headless run does:
 
 | Runtime | New worker | Resume (revise, corrections) | Where the id comes from |
 |---|---|---|---|
 | `claude-code` | `--session-id <uuid>` | `--resume <id>` | chosen by the engine |
 | `grok-cli` | `--session-id <uuid>` | `-r <id>` | chosen by the engine |
-| `kimi-cli` | `--session <uuid>` | `--session <id>` | chosen by the engine |
+| `kimi-cli` | (kimi chooses) | `--session <id>` | none: the TUI refuses an id it does not know (`Session "<id>" not found.`, Kimi Code 2.x), and no reader for its sessions exists yet, so a revise runs fresh and seeded |
 | `pi` | `--session-id <uuid>` | `--session-id <id>` | chosen by the engine |
 | `codex` | (codex chooses) | `codex resume <id> …` | `$CODEX_HOME/sessions/…/rollout-*.jsonl` whose `session_meta` names the worker's folder and a start after the worker's |
 | `antigravity-cli` | (agy chooses) | `--conversation <id>` | the last `~/.gemini/antigravity-cli/history.jsonl` entry for the worker's folder since it started |
@@ -175,6 +178,8 @@ Tests: `orca plugin test skills/_shared/orca-plugin` (Orca's own kit, under Node
 On 2026-09-09, Orca 1.4.198, macOS: the transport sequence ran end to end from a shell outside Orca targeting a registered workspace (`run-create`, `task-create`, `terminal create` with `claude --dangerously-skip-permissions`, `wait tui-idle`, `dispatch --inject`, `check --run --wait`); the worker sent `worker_done` with `taskId`, `dispatchId`, `outcome: succeeded`, `filesModified` and `reportPath`, and the file the brief asked for existed eighteen seconds after injection. `worker-read` returned the provider transcript with `source: "transcript"`. Two headless `claude -p` children were spawned in Orca terminals: the one inheriting `ORCA_PANE_KEY` registered its pane as a `claude` agent; the one without it registered nothing. `run-create` from a shell outside any Orca terminal succeeded and bound the Run to a live agent terminal of the workspace, which is why the engine creates Runs only for its own dispatches and addresses every later call with `--run`.
 
 On 2026-11-20, Orca 1.4.265, macOS: a bot created in the UI on Claude Code used Nirvana-OS with no instruction (the agent found the `nirvana` skill) and delivered through `nrv dispatch --auto --exec`; its hook events carried the bot folder as `cwd` and no `orca` block; its `AGENTS.md` carried the "edits to them are replaced" line quoted in §7. `nrv init . --adopt` was run twice in a row (written, then "already a Nirvana project"). A scaffold-only dispatch inside a simulated workspace (fake `orca`, `ORCA_WORKTREE_ID`) adopted it, wrote `orca.yaml` and registered once. Not measured: the setup script firing in a real worktree, the bots root on Windows, and whether a bot rereads `MEMORY.md` at the start of every chat.
+
+On 2026-12-21, read at v1.4.295 and v1.4.316 (Orca source, `src/shared/agent-hook-listener/transport/agent-hook-scrub-safe-env.ts`, and the hook installed by 1.4.311 in `~/.orca/agent-hooks/claude-hook.sh`): an Orca terminal also exports `ORCA_AGENT_PANE` and `ORCA_AGENT_LAUNCH`, copies of the pane key and the launch token that survive a CLI scrubbing names with KEY or TOKEN in them. The hook prologue, POSIX and Windows `.cmd` alike, sets `ORCA_PANE_KEY` and `ORCA_AGENT_LAUNCH_TOKEN` from them when they are missing, and the CLI reads the pane alias first since 1.4.309. A child stripped of the canonical names only was attributed to the pane again; the engine now strips the copies too.
 
 ## 10. Sources
 
