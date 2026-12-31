@@ -6,6 +6,16 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.78 — 2026-12-30
+
+Um trabalho no Claude Code publica um artefato do claude.ai quando o brief pede um.
+
+### Corrigido
+
+- **Um brief que pede um artefato do claude.ai recebe o artefato, com o link.** O Claude Code deixa a ferramenta de artefatos fora do `claude -p`, e o trabalho terminava sem link. Um worker, um worker do Orca e uma conversa do Glance agora a têm (`CLAUDE_CODE_ARTIFACT=1`, conferida no Claude Code 2.1.358; a Anthropic não documenta a variável e pode mudá-la). Nenhum navegador abre sozinho.
+- Um worker só publica quando o brief pede, nunca compartilha e diz o motivo quando não consegue.
+- Juízes, gates e chamadas sem ferramentas nunca a recebem. Se você desligou os artefatos no Claude Code (`CLAUDE_CODE_DISABLE_ARTIFACT=1` ou `enableArtifact: false`), eles continuam desligados.
+
 ## 0.19.77 — 2026-12-30
 
 Um nome ou uma data que vem de fora nunca escolhe uma pasta, e os runtimes que mudaram neste mês são acompanhados.

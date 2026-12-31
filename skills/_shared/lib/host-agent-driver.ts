@@ -63,7 +63,7 @@ import { childEnv } from "./orca.ts";
 import { childEnvFor, doNotTrack, type ChildEnvMode } from "./child-env.ts";
 import { gatewayArgs, gatewayEnv, gatewayRoute } from "./gateway.ts";
 import { callsAreCounted, childDepth, currentDepth, currentRole, DEFAULT_MAX_DEPTH, DEPTH_ENV, mayDispatch, refusalMessage, underBusiness, UNDER_BUSINESS_ENV, roleMayDispatch, roleRefusalMessage, ROLE_ENV, type DispatchRole } from "./dispatch-depth.ts";
-import { ownToolsDirective } from "./runtime-abilities.ts";
+import { CLAUDE_ARTIFACTS, ownToolsDirective } from "./runtime-abilities.ts";
 import { runOrcaWorker } from "./orca-worker.ts";
 import { confineToWorkspace, FENCE_FILE_PREFIX, RUN_WORKSPACE_ENV } from "./run-workspace.ts";
 import { autonomousAt, chromeGateHooks, claudeHasChrome, settingsWithHooks } from "./claude-chrome.ts";
@@ -164,8 +164,17 @@ export function runsAsRoot(): boolean {
  *  that takes the bypass (`bypass`, by default the setting) is given the
  *  variable when the engine runs as root (`root`, by default this process). A
  *  child on the restricted path needs nothing and gets nothing; a value the
- *  person set is left as it is. */
-export function headlessClaudeEnv<T extends Record<string, string | undefined>>(env: T, opts: { denySubagents?: boolean; bypass?: boolean; root?: boolean } = {}): T {
+ *  person set is left as it is.
+ *
+ *  `claude -p` has no tool for claude.ai artifacts unless CLAUDE_CODE_ARTIFACT=1
+ *  is in its environment, so a brief that asked for one ended with no link. A
+ *  child that does the work (`artifacts`) gets it, and no browser opens by
+ *  itself; a child that only answers or judges does not, one inherited from the
+ *  session that started the engine included. Whoever turned artifacts off
+ *  (CLAUDE_CODE_DISABLE_ARTIFACT=1, `enableArtifact: false`, or their own value
+ *  of the variable) keeps them off. Read on claude 2.1.358, 2026-12-30: the
+ *  variable is not in Anthropic's documentation and may change. */
+export function headlessClaudeEnv<T extends Record<string, string | undefined>>(env: T, opts: { denySubagents?: boolean; bypass?: boolean; root?: boolean; artifacts?: boolean } = {}): T {
   if (env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS === undefined) (env as Record<string, string | undefined>).CLAUDE_CODE_DISABLE_BACKGROUND_TASKS = "1";
   if (env.IS_SANDBOX === undefined && (opts.root ?? runsAsRoot()) && (opts.bypass ?? headlessSkipPermissions())) (env as Record<string, string | undefined>).IS_SANDBOX = "1";
   // A worker that may not open subagents may not open a workflow either: the
@@ -174,6 +183,12 @@ export function headlessClaudeEnv<T extends Record<string, string | undefined>>(
   // deny is one fence; this variable, documented on the same page, is the
   // second. Forced, not defaulted: it is a fence, like the deny it backs.
   if (opts.denySubagents) (env as Record<string, string | undefined>).CLAUDE_CODE_DISABLE_WORKFLOWS = "1";
+  const own = env as Record<string, string | undefined>;
+  if (!opts.artifacts) delete own.CLAUDE_CODE_ARTIFACT;
+  else if (own.CLAUDE_CODE_ARTIFACT === undefined && !/^(?:1|true|yes|on)$/i.test(own.CLAUDE_CODE_DISABLE_ARTIFACT ?? "")) {
+    own.CLAUDE_CODE_ARTIFACT = "1";
+    own.CLAUDE_CODE_ARTIFACT_AUTO_OPEN ??= "0";
+  }
   // The context ceiling (execution.context_window): the child compacts its
   // conversation above it instead of re-reading up to the model's full window
   // on every call. Verified in claude 2.1.284: the variable caps the window
@@ -1431,6 +1446,10 @@ export interface RunHeadlessOpts {
    *  Off by default: a dispatched worker produces the artifact, and the engine
    *  is the only orchestrator. See the deny in the claude-code arg builder. */
   allowSubagents?: boolean;
+  /** claude-code only: the child may publish a claude.ai artifact when the
+   *  request asks for one. Left out, whoever does work may (WORK_ROLES and
+   *  `exec`) and whoever decides or judges may not. */
+  artifacts?: boolean;
   /** WHAT is being dispatched, so the role rule can be enforced: a business
    *  employee may dispatch a squad, a squad may dispatch nothing. Absent means
    *  the target is unknown, and then only the empty-allowance roles refuse. */
@@ -1843,6 +1862,9 @@ let spawnExtraEnv: Record<string, string> | null = null;
  *  so the claude child also gets CLAUDE_CODE_DISABLE_WORKFLOWS. Same
  *  save-and-restore idiom as the four above. */
 let spawnDenySubagents = false;
+/** True while runClaudeCode spawns a child that may publish a claude.ai
+ *  artifact (RunHeadlessOpts.artifacts). Same idiom as the five above. */
+let spawnArtifacts = false;
 
 /** All runners spawn their child through this. Pass-through to spawnSync when
  * unledgered (zero behavior change); with an active ledger context, stdout/
@@ -1885,7 +1907,7 @@ function driverSpawnSync(cmd: string, args: string[], options: SpawnSyncOptions 
   if (spawnInWorkspace) baseEnv[RUN_WORKSPACE_ENV] = spawnInWorkspace;
   if (spawnExtraEnv) Object.assign(baseEnv, spawnExtraEnv);
   // The bypass is what root is refused: a child on the restricted path (`--safe`, an explicit mode) is not told it is sandboxed.
-  if (isClaude) headlessClaudeEnv(baseEnv, { denySubagents: spawnDenySubagents, bypass: args.includes("--dangerously-skip-permissions") });
+  if (isClaude) headlessClaudeEnv(baseEnv, { denySubagents: spawnDenySubagents, bypass: args.includes("--dangerously-skip-permissions"), artifacts: spawnArtifacts });
   if (route) gatewayEnv(route, baseEnv);
   options = {
     // Windows: a process without its own console makes Windows allocate a VISIBLE
@@ -2214,6 +2236,8 @@ function runClaudeCode(opts: RunHeadlessOpts): RunHeadlessResult {
   let r!: SpawnSyncReturns<string>;
   const previousDenySubagents = spawnDenySubagents;
   spawnDenySubagents = !opts.allowSubagents;
+  const previousArtifacts = spawnArtifacts;
+  spawnArtifacts = !!opts.artifacts;
   try {
     r = driverSpawnSync("claude", args, {
       cwd: opts.cwd,
@@ -2224,6 +2248,7 @@ function runClaudeCode(opts: RunHeadlessOpts): RunHeadlessResult {
     });
   } finally {
     spawnDenySubagents = previousDenySubagents;
+    spawnArtifacts = previousArtifacts;
     removeTmpFiles(directive.tmpFiles);
     removeTmpFiles(settingsTmp);
   }
@@ -3496,6 +3521,9 @@ export function runHeadless(opts: RunHeadlessOpts): RunHeadlessResult {
   if (opts.appendSystemPrompt && !opts.noTools && WORK_ROLES.has(opts.dispatchRole ?? "")) {
     opts = { ...opts, appendSystemPrompt: `${opts.appendSystemPrompt}\n${ownToolsDirective(opts.runtime)}` };
   }
+  // Who makes something can publish it as a claude.ai artifact, and is told when; a router, a planner and a judge cannot.
+  const publishes = opts.runtime === "claude-code" && !opts.noTools && (opts.artifacts ?? (WORK_ROLES.has(opts.dispatchRole ?? "") || opts.dispatchRole === "exec"));
+  opts = { ...opts, artifacts: publishes, ...(publishes ? { appendSystemPrompt: [opts.appendSystemPrompt, CLAUDE_ARTIFACTS].filter(Boolean).join("\n") } : {}) };
   // A budget cap the runtime cannot enforce is worse than no cap: the caller
   // believes the run is bounded. The contract calls the cap HARD, so say
   // plainly when it is not being applied. The caller-side accumulator

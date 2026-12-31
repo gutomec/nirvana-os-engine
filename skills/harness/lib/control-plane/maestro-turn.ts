@@ -28,6 +28,7 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { paths as nrvPaths } from "../../../_shared/lib/bun-helpers.ts";
 import { claudeRunCost } from "../../../_shared/lib/claude-session-cost.ts";
+import { CLAUDE_ARTIFACTS } from "../../../_shared/lib/runtime-abilities.ts";
 import { DEFAULT_ALLOWED_TOOLS, headlessClaudeEnv, resolveExecutable, runHeadless, runtimeAvailable, type Runtime } from "../../../_shared/lib/host-agent-driver.ts";
 import { doNotTrack } from "../../../_shared/lib/child-env.ts";
 import { harnessLogsDir } from "../../../_shared/lib/log-paths.ts";
@@ -89,7 +90,7 @@ export function catalogHint(projectRoot: string): string {
 /** The system-prompt suffix of a turn: the directive plus the light catalog line. */
 export function maestroDirective(projectRoot: string): string {
   const hint = catalogHint(projectRoot);
-  return hint ? `${MAESTRO_DIRECTIVE}\n\n${hint}` : MAESTRO_DIRECTIVE;
+  return [MAESTRO_DIRECTIVE, CLAUDE_ARTIFACTS, hint].filter(Boolean).join("\n\n");
 }
 
 /** The environment of a turn's child: the server's, the effective settings pinned as the variables
@@ -102,7 +103,7 @@ export function turnEnvironment(projectRoot: string, base: NodeJS.ProcessEnv = p
   Object.assign(env, settingsEnvForChild({ env, projectRoot }));
   if (!env.HARNESS_LOGS_DIR) env.HARNESS_LOGS_DIR = harnessLogsDir({ projectRoot });
   // A turn is a `-p` session: whatever it leaves in the background dies when it ends.
-  return doNotTrack(headlessClaudeEnv(env));
+  return doNotTrack(headlessClaudeEnv(env, { artifacts: true }));
 }
 
 /** How a CLI is started on this platform (`resolveExecutable`'s shape). Injected in tests so the

@@ -5,15 +5,16 @@
 // turns `rmSync` into EBUSY inside afterEach, where it hides the real failure
 // and skips whatever cleanup follows it: on CI a leaked NIRVANA_PROJECT_ROOT
 // from one file reached `nrv installed` two files later. The retry gives a
-// departing child the moment it needs to release its handles; a leak that
-// never resolves still throws, so nothing is masked.
+// departing child the moment it needs to release its handles, which for one that
+// sleeps through its parent's end is some seconds; a leak that never resolves
+// still throws, so nothing is masked.
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
 const RETRYABLE = new Set(["EBUSY", "EPERM", "EACCES", "ENOTEMPTY"]);
 
-export function removeDir(dir: string, attempts = 10, delayMs = 100): void {
+export function removeDir(dir: string, attempts = 40, delayMs = 100): void {
   for (let attempt = 1; ; attempt++) {
     try { fs.rmSync(dir, { recursive: true, force: true }); return; }
     catch (error) {
