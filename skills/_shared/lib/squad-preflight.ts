@@ -92,7 +92,7 @@ export function squadPreflight(squadDir: string, opts: { env?: NodeJS.ProcessEnv
 export function preflightWarnings(p: Preflight, slug: string): string[] {
   const lines: string[] = [];
   if (p.missingRequired.length) {
-    lines.push(`credentials: ${slug} declares ${p.missingRequired.map((v) => v.name).join(", ")} as required and ${p.missingRequired.length === 1 ? "it is" : "they are"} not set in this environment${p.missingRequired.some((v) => v.description) ? ` (${p.missingRequired.filter((v) => v.description).map((v) => `${v.name}: ${v.description}`).join("; ")})` : ""}`);
+    lines.push(`credentials: ${slug} declares ${p.missingRequired.map((v) => v.name).join(", ")} as required and ${p.missingRequired.length === 1 ? "it is" : "they are"} not set (\`nrv keys set ${p.missingRequired[0]!.name}\` asks the user for the value and keeps it)${p.missingRequired.some((v) => v.description) ? ` (${p.missingRequired.filter((v) => v.description).map((v) => `${v.name}: ${v.description}`).join("; ")})` : ""}`);
   }
   if (p.missingTools.length) {
     lines.push(`tools: ${slug} needs ${p.missingTools.join(", ")}, not on PATH here, and the run can stop partway without ${p.missingTools.length === 1 ? "it" : "them"} — \`nrv activate ${slug}\` installs what can be installed`);

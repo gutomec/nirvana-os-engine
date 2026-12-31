@@ -83,8 +83,8 @@ lexical search. Agent-x never gets a searched voice.
 
 ## The Jev step (optional, only with a TypeSafe key)
 
-With `TYPESAFE_API_KEY` configured (the environment, the project's `.env` or
-`~/.env`) and `routing.jev` not `off`, `nrv dispatch --auto` asks TypeSafe's
+With `TYPESAFE_API_KEY` configured (`nrv keys set TYPESAFE_API_KEY`, or the
+environment) and `routing.jev` not `off`, `nrv dispatch --auto` asks TypeSafe's
 Jev classifier before the LLM router (`lib/jev-router.ts`, client in
 `_shared/lib/typesafe-client.ts`). Without the key nothing changes and nothing
 is sent. With it, **the request text goes to TypeSafe**.

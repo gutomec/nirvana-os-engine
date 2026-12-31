@@ -15,7 +15,8 @@
 
 import * as path from "node:path";
 import * as fs from "node:fs";
-import { exec, paths, log, EXIT, BUN_BIN } from "../../_shared/lib/bun-helpers.ts";
+import { exec, paths, log, EXIT } from "../../_shared/lib/bun-helpers.ts";
+import { engineBunCommand } from "../../_shared/lib/engine-bun.js";
 import { resolveScope, enumerate } from "../../_shared/lib/scope.ts";
 
 const args = process.argv.slice(2);
@@ -85,7 +86,7 @@ const env: Record<string, string> = { ...process.env, NIRVANA_RESOLVED_SQUAD_PAT
 if (match.source === "project" && scope.projectRoot) {
   env.NIRVANA_STATE_DIR = path.join(scope.projectRoot, ".nirvana", "state", "squads");
 }
-const cmdLine = `${JSON.stringify(BUN_BIN)} ${JSON.stringify(LIB)} ${cmd} ${JSON.stringify(slug)} ${rest.map(a => JSON.stringify(a)).join(" ")}`;
+const cmdLine = `${engineBunCommand()} ${JSON.stringify(LIB)} ${cmd} ${JSON.stringify(slug)} ${rest.map(a => JSON.stringify(a)).join(" ")}`;
 const result = exec(cmdLine, { silent: false, env });
 
 // activator.js prints its JSON result to stdout. exec() only streams live

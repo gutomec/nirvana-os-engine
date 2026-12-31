@@ -9,9 +9,9 @@ The Glance "Settings" panel turns the engine on and off and tunes it from the in
 The gear in the header opens a modal with two families of tabs, labeled on the tab bar itself:
 
 - **Engine**: the keys of `skills/_shared/lib/settings-schema.ts`, grouped by section in schema order. It is the main section and the only one that edits `.nirvana/config.yaml`.
-- **Environment (.env)**: the section that already existed, with its previous behavior, for what has no key in the schema: secrets (API keys, OAuth token), library scope (`NIRVANA_SCOPE`, includes and excludes), paths, verbosity, the legacy host defaults and `LLM_CASCADE`, plus the runtime rules (`USE_*`, `NOT_USE_*`).
+- **Keys and rules**: the keys of the services the squads use, as `nrv keys` keeps them (`~/.nirvana/keys.json`), and the runtime rules, as `runtime_rules` of `config.yaml`. A key is typed and never shown: the panel says only whether there is one.
 
-There is no second place for the same thing. The variables that became schema keys (`NIRVANA_MODEL`, `NIRVANA_ROUTING_MODE`, `NIRVANA_DNA_INJECTION`, `NIRVANA_STALL_THRESHOLD_MS`) left the `.env` list; a line with one of them that still exists in a `.env` keeps applying, because the variable wins, and it shows up in the Engine section as a pinned key.
+There is no second place for the same thing. The variables that became schema keys (`NIRVANA_MODEL`, `NIRVANA_ROUTING_MODE`, `NIRVANA_DNA_INJECTION`, `NIRVANA_STALL_THRESHOLD_MS`) show up in the Engine section as a pinned key when the environment sets them, because the variable wins.
 
 ## What the panel shows, group by group
 
@@ -52,13 +52,13 @@ The server reads two keys at its own startup, so they apply at the next `nrv gla
 
 ## What stays read-only, and why
 
-**Key pinned by a variable.** When the source of the effective value is a variable (`source: env`), the control is disabled, with the "read-only" badge and the explanation: pinned by `NIRVANA_X=value` in the server's environment. The variable may come from the shell that started Glance or from the project's `.env`, which Bun loads. Writing to the file would be useless, because the variable would win, and the API refuses with `409` saying which one. The way out is to remove the variable, restart Glance and edit.
+**Key pinned by a variable.** When the source of the effective value is a variable (`source: env`), the control is disabled, with the "read-only" badge and the explanation: pinned by `NIRVANA_X=value` in the server's environment. The variable comes from the shell that started Glance; no `.env` is read. Writing to the file would be useless, because the variable would win, and the API refuses with `409` saying which one. The way out is to remove the variable, restart Glance and edit.
 
 **`--read-only` mode.** Every control is disabled and the API answers `403` to any write; reading continues.
 
 **`engine` source.** The value that comes from `skills/harness/config.yaml` is editable like any other, but the panel never writes to that file: the write goes to the project or to the global file, which survive `nrv update`. The `engine` source only tells where the current value comes from.
 
-**Secrets.** They do not exist in the schema (`secret: false` on every key), so the Engine section never shows or writes a secret; they stay in the `.env` section, masked, as before.
+**Secrets.** They do not exist in the schema (`secret: false` on every key), so the Engine section never shows or writes a secret; they stay in the keys section, which writes them and never answers with a value.
 
 **An unreadable file.** Malformed YAML or a value of the wrong type in `.nirvana/config.yaml` makes the whole section show the error naming the file and the key, and the API answers `409` until the file is fixed by hand; `nrv config list` gives the same error. Nothing is written over a file the resolver refuses.
 

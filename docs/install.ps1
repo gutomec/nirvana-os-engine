@@ -8,18 +8,27 @@
 # Node.js is NOT required. The engine runs on Bun by design, and this script only
 # uses what Windows 10+ already has: PowerShell and tar.
 #
+# The download is checked against the checksum its release publishes, and its
+# list of files is read, before anything is unpacked.
+#
 # Variables:
-#   NIRVANA_ENGINE_REPO      alternative repo (default: gutomec/nirvana-os-engine)
-#   NIRVANA_ENGINE_URL       direct tarball URL
+#   NIRVANA_ENGINE_URL       a tarball of another official release
 #   NIRVANA_ENGINE_TARBALL   local .tar.gz, to install offline
+#   NIRVANA_DEV=1            engine development: also takes NIRVANA_ENGINE_REPO
+#                            and an address outside the official releases
 # Everything runs inside a function, and the end uses `return`, never `exit`: under
 # `irm ... | iex` the script runs in the user's session, and an `exit` would close
 # their PowerShell window. $ErrorActionPreference stays scoped to the function.
 function Install-NirvanaEngine {
   $ErrorActionPreference = "Stop"
 
-  $repo = if ($env:NIRVANA_ENGINE_REPO) { $env:NIRVANA_ENGINE_REPO } else { "gutomec/nirvana-os-engine" }
+  $official = "gutomec/nirvana-os-engine"
+  $repo = if ($env:NIRVANA_ENGINE_REPO) { $env:NIRVANA_ENGINE_REPO } else { $official }
   $url  = if ($env:NIRVANA_ENGINE_URL)  { $env:NIRVANA_ENGINE_URL }  else { "https://github.com/$repo/releases/latest/download/nirvana-os-engine.tar.gz" }
+
+  if (-not $env:NIRVANA_ENGINE_TARBALL -and $env:NIRVANA_DEV -ne "1" -and -not ([Uri]$url).AbsoluteUri.StartsWith("https://github.com/$official/releases/")) {
+    Write-Error "The engine is not downloaded from ${url}: only https://github.com/$official/releases/ is accepted."; $script:NirvanaInstallCode = 1; return
+  }
 
   function Find-Bun {
     $c = Get-Command bun -ErrorAction SilentlyContinue
@@ -63,10 +72,19 @@ function Install-NirvanaEngine {
       Write-Host "Downloading the engine: $url"
       # ProgressPreference: without it Invoke-WebRequest is orders of magnitude slower.
       $prev = $ProgressPreference; $ProgressPreference = "SilentlyContinue"
+      $sum = Join-Path $work "engine.sha256"
       try { Invoke-WebRequest -Uri $url -OutFile $tarball -UseBasicParsing }
       catch { Write-Error "Could not download the engine. Check your internet connection, or download the .tar.gz and use NIRVANA_ENGINE_TARBALL=..."; $script:NirvanaInstallCode = 1; return }
       finally { $ProgressPreference = $prev }
+      try { Invoke-WebRequest -Uri "$url.sha256" -OutFile $sum -UseBasicParsing }
+      catch { Write-Error "Could not read the release's checksum, so the download cannot be verified. Nothing was installed."; $script:NirvanaInstallCode = 1; return }
+      $expected = ("" + (Get-Content -LiteralPath $sum -TotalCount 1)).Split(" ")[0].ToLower()
+      $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $tarball).Hash.ToLower()
+      if (-not $expected -or $actual -ne $expected) { Write-Error "The download is not the file the release published (sha256 $actual, expected $expected). Nothing was installed."; $script:NirvanaInstallCode = 1; return }
+      Write-Host "Checksum verified."
     }
+    $bad = & tar -tzf $tarball | Where-Object { $_ -match '^/|^[A-Za-z]:|(^|/)\.\.(/|$)' } | Select-Object -First 1
+    if ($bad) { Write-Error "The archive has the path '$bad', which would land outside the install folder. Nothing was installed."; $script:NirvanaInstallCode = 1; return }
 
     # Absolute paths here on purpose. The relative-path precaution (a "C:\..."
     # path has a ":" and becomes a remote host) applies to Git Bash's GNU tar; the
@@ -87,7 +105,13 @@ function Install-NirvanaEngine {
     }
     if (-not (Test-Path (Join-Path $root "scripts/install.ts"))) { Write-Error "Invalid engine asset (no scripts/install.ts)."; $script:NirvanaInstallCode = 1; return }
 
-    & $bun (Join-Path $root "scripts/install.ts") @args
+    # The arguments keep Bun from reading the settings of the folder this runs in.
+    $boot = Join-Path $root "skills/_shared/boot"
+    $guard = @()
+    if (Test-Path (Join-Path $boot "boot.ts")) {
+      $guard = @("--env-file=$(Join-Path $boot 'no-env.txt')", "--config=$(Join-Path $boot 'bunfig.toml')", "--preload=$(Join-Path $boot 'boot.ts')")
+    }
+    & $bun @guard (Join-Path $root "scripts/install.ts") @args
     $code = $LASTEXITCODE
   } finally {
     # -LiteralPath + -Confirm:$false: without both, Remove-Item asks for confirmation

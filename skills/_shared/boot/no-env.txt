@@ -1,0 +1,1 @@
+# Named to Bun with --env-file by every start of an engine program, so Bun reads this file and no `.env` of the folder it runs in.

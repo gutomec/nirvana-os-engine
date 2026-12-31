@@ -33,7 +33,7 @@ This directory exists so that the three skills don't drift. When you change a JS
 ├── scripts/
 │   └── init-project.{ts,sh,cmd}        ← bootstrap a scoped project skeleton
 ├── templates/
-│   └── project-skeleton/               ← .env / .env.example / .agents/skills (canonical)
+│   └── project-skeleton/               ← .agents/skills (canonical)
 │                                         + per-agent symlinks (skills.sh truth table)
 │                                         + .nirvana/{squads,businesses,mind-clones}
 ├── tests/
@@ -65,9 +65,9 @@ In project mode, registries / state / logs persist under `<project>/.nirvana/` (
 Bootstrap a new scoped project:
 
 ```bash
-# Materialize skeleton with .env, .env.example, .agents/skills (canonical),
+# Materialize skeleton with .agents/skills (canonical),
 # per-agent symlinks (.claude/skills, .continue/skills, …) and .nirvana/{...}
-bun ~/.nirvana/skills/_shared/scripts/init-project.ts <target_dir> --scope=project
+nrv init <target_dir> --scope=project
 
 # Inspect resolved scope at any time
 cd <target_dir>
@@ -78,7 +78,7 @@ bun ~/.nirvana/skills/_shared/tests/scope.test.ts
 bun ~/.nirvana/skills/_shared/tests/scope-isolation-smoke.ts
 ```
 
-The `.env.example` in the skeleton lists the environment variables a project may set (runtime cascade, `USE_*` runtime rules, paths, authentication). `nrv init` creates no `.env`; engine settings live in `nrv config`.
+The engine reads no `.env` of a project. Its settings (runtime fallbacks, runtime rules, where the library is) live in `nrv config`, and the keys of the services the squads use in `nrv keys`.
 
 ---
 

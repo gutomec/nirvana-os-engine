@@ -7,6 +7,7 @@ import * as path from "node:path";
 import { randomBytes } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { serveDir } from "./auth.ts";
+import { ENGINE_BUN_ARGS } from "../../../_shared/lib/engine-bun.js";
 
 /**
  * Which library a session's briefs can route to.
@@ -86,7 +87,7 @@ export function createSession(keyId: string, library: SessionLibrary = "global")
   // invokes the scripted cascade directly), but we record the warning.
   const init = path.join(SKILLS_ROOT, "_shared", "scripts", "init-project.ts");
   if (fs.existsSync(init)) {
-    spawnSync(process.env.NIRVANA_SERVE_BUN || "bun", [init, dir, `--scope=${SCOPE_FOR_LIBRARY[library]}`], {
+    spawnSync(process.env.NIRVANA_SERVE_BUN || "bun", [...ENGINE_BUN_ARGS, init, dir, `--scope=${SCOPE_FOR_LIBRARY[library]}`], {
       windowsHide: true,
       stdio: "ignore", timeout: 60_000, env: { ...process.env },
     });

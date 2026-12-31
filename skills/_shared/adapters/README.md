@@ -55,27 +55,28 @@
 - **`hermes`**: when the user already runs Hermes Agent and wants businesses/squads/mind-clones there: query (`nrv list/inspect/search/ask`) with no degradation, deterministic dispatch (`nrv dispatch`) and in-runtime orchestration via `hermes -z` (ceiling = Codex). Advantages: `hermes cron` (scheduled) and escalation via Slack/Telegram. Trade-off: dispatch is text→JSON (no `--output-format json`), shell hooks are consent-gated.
 - **`pi`**: when you want ONE runtime with access to 15+ providers (API keys or OAuth of Claude/ChatGPT/Copilot subscriptions) and to **local models** (Ollama, llama.cpp, LM Studio, vLLM): privacy-sensitive briefs running 100% offline, a $0/token cost fallback on your own hardware, or a provider that no official CLI covers. Native resume (`--session`) and session fork; skills in the Agent Skills standard (reads `~/.pi/agent/skills`; `nrv install` symlinks the Nirvana tree there). MCP is built in since 0.99. Trade-off: no built-in subagents, no shell hooks (TypeScript extensions cover it), and the exit code does not signal a provider error (the driver detects it from the stream).
 
-### Automatic routing by USE_* rules
+### Automatic routing by the user's rules
 
-Instead of deciding by hand on every dispatch, the user declares the rules in natural language in the project's `.env` (or in `~/.claude/.env`):
+Instead of deciding by hand on every dispatch, the user declares the rules in natural language, for every project (`--global`) or for one (`--project`):
 
-```dotenv
-USE_CODEX="When the work needs image generation or visual refinement"
-USE_ANTIGRAVITY="When the work is deep research on the web"
-NOT_USE_ANTIGRAVITY="When the work is codebase analysis"   # veto: beats the positive rule
-USE_HERMES="When the work needs to talk to the user over messaging"
-USE_PI="When the work needs local models (Ollama/llama.cpp) or a provider no official CLI covers"
+```bash
+nrv config set runtime_rules.use_codex "When the work needs image generation or visual refinement" --global
+nrv config set runtime_rules.use_antigravity "When the work is deep research on the web" --global
+nrv config set runtime_rules.not_use_antigravity "When the work is codebase analysis" --global   # veto: beats the positive rule
+nrv config set runtime_rules.use_pi "When the work needs local models (Ollama/llama.cpp) or a provider no official CLI covers" --global
 ```
 
-`nrv dispatch --exec` picks the runtime preferred by the rule that matches the brief (a zero-token BM25 match of the brief against the rules; the rules also go verbatim into the agentic router's and the maestro's prompt, and the maestro respects them when delegating sub-tasks). An explicit flag (`--exec=<rt>`/`--runtime`) always wins; with no match, it stays on the runtime the user is already using. Quota resilience stays in `LLM_CASCADE`. Details: `project-skeleton/.env.example`.
+A variable of the same name in the environment (`USE_CODEX`, `NOT_USE_ANTIGRAVITY`) wins over them.
+
+`nrv dispatch --exec` picks the runtime preferred by the rule that matches the brief (a zero-token BM25 match of the brief against the rules; the rules also go verbatim into the agentic router's and the maestro's prompt, and the maestro respects them when delegating sub-tasks). An explicit flag (`--exec=<rt>`/`--runtime`) always wins; with no match, it stays on the runtime the user is already using. Quota resilience stays in `execution.fallbacks`.
 
 ### A host app's settings come first
 
-A host app that decides the runtime of the work in its own settings writes them to `~/.nirvana/runtime-policy.json` (Nirvana Desktop does: Settings, Models). While that file is there, the `USE_*` rules of every `.env` and `execution.default_runtime` are not read:
+A host app that decides the runtime of the work in its own settings writes them to `~/.nirvana/runtime-policy.json` (Nirvana Desktop does: Settings, Models). While that file is there, `runtime_rules` and `execution.default_runtime` are not read:
 
 - `conversation`: the work runs on the runtime of the session it comes from; with no session (a schedule, a bot, a bare terminal), on the app's own runtime;
 - `best` / `cheapest`: on the runtime the app chose for the best or the cheapest model, wherever the work comes from, when it is installed;
-- `manual`: the person's rules, written in the app and matched as `USE_*` rules are; what none of them takes runs as in `conversation`.
+- `manual`: the person's rules, written in the app and matched as these are; what none of them takes runs as in `conversation`.
 
 A runtime named for one piece of work (`--runtime`, or the brief in the person's own words) still goes past the app. `nrv doctor` says when the file decides, and `nrv runtime-pick "<brief>" --host <runtime>` says where a dispatch of a brief would run, and why, without running it.
 

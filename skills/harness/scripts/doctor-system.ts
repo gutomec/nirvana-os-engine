@@ -53,6 +53,7 @@ import { resolveActiveTemplate, templateProblems } from "../lib/brief-templates.
 import {
   describeSettingSource, discoverProjectRoot, engineConfigPath, globalConfigPath, projectConfigPath, resolveAllSettings, resolveSetting,
 } from "../../_shared/lib/settings.ts";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 
 const ANSI = {
   reset: "\x1b[0m", bold: "\x1b[1m", dim: "\x1b[2m",
@@ -265,7 +266,7 @@ for (const kind of ["browser", "computer"] as const) {
   else add(`tools: ${kind}`, "PASS", `${tool.pkg} ${version}, through \`nrv ${kind}\``);
 }
 if (process.platform === "darwin" && toolEntry("computer")) {
-  const done = spawnSync(process.execPath, [toolEntry("computer")!, "doctor", "--json"], { encoding: "utf8", timeout: 15_000 });
+  const done = spawnSync(process.execPath, [...ENGINE_BUN_ARGS, toolEntry("computer")!, "doctor", "--json"], { encoding: "utf8", timeout: 15_000 });
   let state: { allGranted?: boolean; missingPermissions?: string[] } | null = null;
   try { state = JSON.parse(done.stdout); } catch { /* no answer */ }
   if (state) add("tools: computer permissions", state.allGranted ? "PASS" : "WARN",
@@ -717,7 +718,7 @@ if (which("claude")) {
     add("auth: claude-code", "WARN",
       `CLAUDE_CODE_OAUTH_TOKEN is exported in ${offenders.join(", ")} — the interactive model picker `
       + "hides plan-included models behind \"requires usage credits\". Remove the export, run /login, and "
-      + "keep the token in a project .env injected per command if a headless runner needs it.");
+      + "give the token to the one command that needs it if a headless runner does.");
   } else {
     add("auth: claude-code", "PASS", "no persistent CLAUDE_CODE_OAUTH_TOKEN export (shell startup files / Windows registry)");
   }

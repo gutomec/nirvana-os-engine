@@ -8,8 +8,9 @@
  * (env > project > global > engine default > default); `nrv config`,
  * `nrv doctor` and the Glance settings panel read it, never a private copy.
  *
- * Secrets (API keys, license, provenance) are deliberately absent: they stay
- * in `.env`, so `secret` is always false here and a reader may rely on it.
+ * Secrets (API keys, license, provenance) are deliberately absent: the keys of
+ * services live in keys.ts (`nrv keys`), so `secret` is always false here and a
+ * reader may rely on it.
  * Variables that identify a process or a run (NIRVANA_TRACE_ID,
  * NIRVANA_PROJECT_ROOT, HARNESS_LOGS_DIR, ...) are plumbing, not settings;
  * docs/architecture/configuration.md lists them and says why.
@@ -19,6 +20,7 @@
  */
 
 import { z } from "zod";
+import { expandPath } from "./env-path.js";
 
 export type SettingScope = "global" | "project";
 export type SettingKind = "string" | "boolean" | "number" | "enum";
@@ -167,6 +169,18 @@ function enumSetting<const O extends readonly [string, ...string[]]>(key: string
   };
 }
 
+/** A folder of the person's: empty (the default place), or absolute once `~` and `$HOME` are expanded. */
+function folderSetting(key: string, description: string, env: string): SettingSpec<string> {
+  return stringSetting(key, description, {
+    env, type: z.string().refine((value) => value === "" || expandPath(value) !== null),
+    expects: "a full path (~/ and $HOME/ are accepted) or empty",
+    // env-path.js already warns of a variable that is not a full path, and its readers go on without it.
+    fromEnv: (raw) => (expandPath(raw) === null ? null : raw),
+    // Never pinned into a child: it may work in another project.
+    toEnv: () => null,
+  });
+}
+
 /** `0|false|off|no` switches it off; any other text keeps today's default (on). */
 const offWordDisables: SettingSpec["fromEnv"] = (raw) => parseBooleanWord(raw) !== false;
 
@@ -265,6 +279,9 @@ export const SETTINGS = {
   "execution.effort": stringSetting("execution.effort",
     "Effort pinned on Nirvana spawns; empty (default) = a worker on the runtime of the session that started it takes that session's effort (Claude Code, Codex), else nothing is specified and the CLI uses the user's default.",
     { env: "NIRVANA_EFFORT", expects: "low | medium | high | xhigh | max or empty" }),
+  "execution.fallbacks": stringSetting("execution.fallbacks",
+    "Where the work goes on when an AI program reaches its limit, in order: program[:model[@provider]][$budget], such as codex:gpt-6.1-sol$10,claude-code. Empty (default) = the run keeps its program and says why it stopped.",
+    { env: "LLM_CASCADE", toEnv: () => null, expects: "programs separated by commas, or empty" }),
   "execution.child_env": enumSetting("execution.child_env",
     "Environment a dispatched agent receives: inherit = the parent process's whole environment (local default); declared = only the system base, the NIRVANA_* scope, the credentials of the runtime about to run and the env_vars that installed squads declare (the nrv serve default).",
     ["inherit", "declared"], { default: "inherit", env: "NIRVANA_CHILD_ENV" }),
@@ -414,7 +431,7 @@ export const SETTINGS = {
       retired: { cascade: { to: "agent-x-only", why: "the keyword match is never a fallback for the router; a failure goes to agent-x" } },
     }),
   "routing.jev": enumSetting("routing.jev",
-    "TypeSafe's Jev classifier as the first step of --auto routing and of the voice pick: auto = on when TYPESAFE_API_KEY is configured (environment, project .env or ~/.env), and then the request text is sent to TypeSafe; off = never, even with the key. Without the key it has no effect.",
+    "TypeSafe's Jev classifier as the first step of --auto routing and of the voice pick: auto = on when TYPESAFE_API_KEY is configured (`nrv keys set TYPESAFE_API_KEY`, or the environment), and then the request text is sent to TypeSafe; off = never, even with the key. Without the key it has no effect.",
     ["auto", "off"], { default: "auto", env: "NIRVANA_ROUTING_JEV" }),
   "routing.timeout_ms": numberSetting("routing.timeout_ms",
     "Ceiling for one agentic router call, in milliseconds. A timeout is not retried: the dispatch goes straight to routing.on_router_failure.",
@@ -492,6 +509,19 @@ export const SETTINGS = {
       default: "global", env: "NIRVANA_SCOPE", manifest: "scope", toEnv: () => null,
       fromEnv: (raw) => (["global", "project", "merge"].includes(raw.toLowerCase()) ? raw.toLowerCase() : null),
     }),
+  // own-settings.js puts these five in the environment before a program's first line.
+  "library.squads_dir": folderSetting("library.squads_dir",
+    "Folder of the user's squads; empty (default) = ~/squads.", "SQUADS_DIR"),
+  "library.businesses_dir": folderSetting("library.businesses_dir",
+    "Folder of the user's businesses; empty (default) = ~/businesses. The mind-clones inside it (_library/dna) go with it unless library.mind_clones_dir says otherwise.", "BUSINESSES_DIR"),
+  "library.mind_clones_dir": folderSetting("library.mind_clones_dir",
+    "Folder of the user's mind-clones; empty (default) = _library/dna inside the businesses folder.", "DNA_LIBRARY"),
+  "library.include_only": stringSetting("library.include_only",
+    "The only squads and businesses of the user's library a project sees, by slug; empty (default) = all of them.",
+    { env: "NIRVANA_GLOBAL_INCLUDE_ONLY", toEnv: () => null, expects: "slugs separated by commas, or empty" }),
+  "library.exclude": stringSetting("library.exclude",
+    "Squads and businesses of the user's library a project does not see, by slug; empty (default) = none.",
+    { env: "NIRVANA_GLOBAL_EXCLUDE", toEnv: () => null, expects: "slugs separated by commas, or empty" }),
   "orchestrator.mode": enumSetting("orchestrator.mode",
     "When the agents working in a project use Nirvana: on-demand (default) = only when the request names Nirvana, or one of the user's businesses, squads or mind-clones; always = every concrete deliverable goes through it. A project's own choice is kept in its .nirvana/project.yaml (also `nrv init --orchestrators`); a project with none follows the global one. Claude Code, Codex and Antigravity are told the mode in force as a session starts; a project's own choice also rewrites the engine's note in its AGENTS.md (and in a CLAUDE.md or GEMINI.md it keeps), for every other runtime.",
     ["on-demand", "always"], { default: "on-demand", manifest: "orchestration_mode" }),
@@ -605,7 +635,25 @@ export const SETTINGS_SCHEMA: SettingSpec[] = Object.values(SETTINGS) as Setting
 export const SETTING_KEYS: SettingKey[] = Object.keys(SETTINGS) as SettingKey[];
 
 export function getSettingSpec(key: string): SettingSpec | undefined {
-  return (SETTINGS as Record<string, SettingSpec>)[key];
+  return (SETTINGS as Record<string, SettingSpec>)[key] ?? runtimeRuleSpec(key);
+}
+
+/** The section of config.yaml with the person's rules on which AI program does what. */
+export const RUNTIME_RULES = "runtime_rules";
+
+/**
+ * `runtime_rules.use_codex: "when the task is code"` sends work to a program,
+ * `runtime_rules.not_use_codex` keeps work from it. One key per program, so
+ * they are not in the table: a list shows the ones that are set. Which names
+ * are programs is runtime-rules.ts's to say.
+ */
+function runtimeRuleSpec(key: string): SettingSpec | undefined {
+  const match = /^runtime_rules\.((not_)?use_([a-z0-9_]+))$/.exec(key);
+  if (!match) return undefined;
+  const program = match[3]!.replace(/_/g, "-");
+  return stringSetting(key,
+    match[2] ? `When work must not run on ${program}, in the user's own words.` : `When work runs on ${program}, in the user's own words.`,
+    { env: match[1]!.toUpperCase(), toEnv: () => null, expects: "a sentence saying when" });
 }
 
 /** The spec without its zod type: what a JSON consumer (the CLI, the Glance panel) gets. */

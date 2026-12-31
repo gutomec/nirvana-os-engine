@@ -49,6 +49,7 @@ import { parseAuditLine } from "../../../_shared/lib/cloudevents.js";
 import { accountIn } from "../worker-account.ts";
 import { factsFile } from "../work-facts.ts";
 import { workFolder } from "../work-record.ts";
+import { ENGINE_BUN_ARGS } from "../../../_shared/lib/engine-bun.js";
 
 export const MULTI_TARGET_RESULT_MARKER = ".multi-target-result.json";
 export const MULTI_TARGET_INSTRUCTION_FILE = "DISPATCH-INSTRUCTION.md";
@@ -161,7 +162,7 @@ export const jobSpawn: DispatchSpawn = async (request) => {
     // `nrv job cancel` in a process of its own: this one keeps reaping the part's process while it ends,
     // which a wait in this process would hold up (an unreaped process still reads as alive).
     const stop = () => {
-      Bun.spawn([process.execPath, JOB_SCRIPT, "cancel", id], { cwd: request.cwd, env: request.env, stdin: "ignore", stdout: "ignore", stderr: "ignore", windowsHide: true });
+      Bun.spawn([process.execPath, ...ENGINE_BUN_ARGS, JOB_SCRIPT, "cancel", id], { cwd: request.cwd, env: request.env, stdin: "ignore", stdout: "ignore", stderr: "ignore", windowsHide: true });
     };
     if (request.signal?.aborted) stop();
     else request.signal?.addEventListener("abort", stop, { once: true });
@@ -479,7 +480,7 @@ export function createDispatchMultiTargetAdapters(input: DispatchMultiTargetAdap
 Read ${instructionFile} before producing anything: it gives the account of each phase you start after and every file they delivered, and fixes your output path (${outputsDir}). End your turn with your account of the work as your final answer.
 `, "utf8");
 
-    const command = ["bun", dispatchScript];
+    const command = ["bun", ...ENGINE_BUN_ARGS, dispatchScript];
     if (adapterInput.target.kind === "business") command.push("--business", adapterInput.target.id);
     // The node id carries `<slug>:<capabilityId>` when the plan named a capability;
     // the dispatch parses that grammar, so the id travels verbatim.

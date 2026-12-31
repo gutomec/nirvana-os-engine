@@ -26,6 +26,7 @@ import { formatSquadTarget } from "../capability-resolver.ts";
 import type { Runtime } from "../host-agent-driver.ts";
 import { canonicalRuntimeName, detectCurrentHost, readAppRuntimePolicy, resolveDefaultRuntime } from "../runtime-rules.ts";
 import type { TargetRef } from "../run-kernel/index.ts";
+import { ENGINE_BUN_ARGS } from "../../../_shared/lib/engine-bun.js";
 
 export interface ExecutionStartInput {
   projectRoot: string;
@@ -109,7 +110,7 @@ export function createDispatchExecutionRunner(options: DispatchExecutionRunnerOp
     start(input) {
       const runDir = glanceRunDir(input.projectRoot, input.runId);
       fs.mkdirSync(runDir, { recursive: true });
-      const argv = ["bun", dispatchScript];
+      const argv = ["bun", ...ENGINE_BUN_ARGS, dispatchScript];
       if (input.target.kind === "business") argv.push("--business", input.target.slug);
       // `<slug>:<capabilityId>` so the capability the Message resolved reaches the child;
       // the legacy id stays a bare slug, byte-for-byte the argv Glance always spawned.

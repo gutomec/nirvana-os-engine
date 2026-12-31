@@ -34,8 +34,7 @@ def _resolve_default_registry_path() -> str:
     """Scope-aware resolution mirroring paths.js / scope.ts.
 
     Priority: env BUSINESSES_REGISTRY_PATH > project-scoped path > global default.
-    Project mode is detected by walking up from cwd looking for .env / .nirvana
-    / .git, then reading NIRVANA_SCOPE from the .env file if present.
+    Project mode comes from NIRVANA_SCOPE in the environment.
     """
     env_override = os.environ.get('BUSINESSES_REGISTRY_PATH')
     if env_override:
@@ -43,7 +42,7 @@ def _resolve_default_registry_path() -> str:
     cur = Path(os.getcwd()).resolve()
     project_root = None
     for _ in range(30):
-        for marker in ('.env', '.nirvana', '.git', 'package.json', 'pyproject.toml'):
+        for marker in ('.nirvana', '.git', 'package.json', 'pyproject.toml'):
             if (cur / marker).exists():
                 project_root = cur
                 break
@@ -51,12 +50,6 @@ def _resolve_default_registry_path() -> str:
             break
         cur = cur.parent
     mode = (os.environ.get('NIRVANA_SCOPE') or '').lower()
-    if not mode and project_root and (project_root / '.env').exists():
-        for line in (project_root / '.env').read_text(encoding='utf-8').splitlines():
-            line = line.strip()
-            if line.startswith('NIRVANA_SCOPE='):
-                mode = line.split('=', 1)[1].strip().strip('"\'').lower()
-                break
     if mode == 'project' and project_root:
         return str(project_root / '.nirvana' / '.businesses-registry.json')
     return os.path.expanduser('~/.businesses-registry.json')

@@ -45,6 +45,7 @@ import { targetsAreIndependent } from "./evaluator-registry.ts";
 import { JUDGE_X_BUDGET_EXHAUSTED_MARK, JUDGE_X_SLUG, isJudgeX } from "./judge-x.ts";
 import { costMatcher, observedCostUsd } from "./multi-target-dispatch-adapters.ts";
 import type { EvaluationScorecard, GauntletPlan } from "./types.ts";
+import { ENGINE_BUN_ARGS } from "../../../_shared/lib/engine-bun.js";
 
 export interface EvaluatorSpawnRequest {
   command: string[];
@@ -199,7 +200,7 @@ export function createDispatchEvaluator(input: DispatchEvaluatorInput): AgentXGa
 
     if (input.signal?.aborted) return indeterminate(`aborted before the evaluator ran: ${String(input.signal.reason)}`);
 
-    const command = ["bun", dispatchScript];
+    const command = ["bun", ...ENGINE_BUN_ARGS, dispatchScript];
     if (target.kind === "squad") command.push("--squad", target.slug);
     else command.push(isJudgeX(target) ? "--judge-x" : "--agent-x");
     command.push("--brief-file", briefFile, "--exec", "--project", projectId, "--outputs-root", outputsRoot,

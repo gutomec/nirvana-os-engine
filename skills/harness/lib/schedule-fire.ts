@@ -20,6 +20,7 @@ import { arrivalsBrief, DAILY_STARTS, everyFile, lookForArrivals, reasonOf, sett
 import {
   claimSchedule, dueSchedules, FIRES_KEPT, listFires, recordFire, runningJobOf, watchingSchedules, type Schedule, type ScheduleAction, type ScheduleFire,
 } from "../../_shared/lib/schedule-store.ts";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 
 /** Set for the command a schedule starts: the job's own process knows which schedule it is. */
 export const SCHEDULE_ID_ENV = "NIRVANA_SCHEDULE_ID";
@@ -69,7 +70,7 @@ export const launch: Launch = (schedule, files) => {
     fs.mkdirSync(folder, { recursive: true });
     const brief = path.join(folder, "brief.md");
     fs.writeFileSync(brief, `${action.brief.trim()}${arrived}\n`, "utf8");
-    const r = spawnSync(process.execPath, [path.join(SCRIPTS, "dispatch.ts"), ...dispatchArgs(action, brief)], {
+    const r = spawnSync(process.execPath, [...ENGINE_BUN_ARGS, path.join(SCRIPTS, "dispatch.ts"), ...dispatchArgs(action, brief)], {
       cwd: schedule.cwd, env, encoding: "utf8", timeout: 180_000, windowsHide: true,
     });
     const job = (r.stdout ?? "").split("\n").map(line => line.replace(ANSI, "").trim()).reverse().find(line => JOB_ID_RE.test(line));
@@ -77,7 +78,7 @@ export const launch: Launch = (schedule, files) => {
   }
   // The task goes in the environment, as an app passes free text, never on a command line.
   env.NIRVANA_BOT_TASK = `${action.task}${arrived}`;
-  const args = [path.join(SCRIPTS, "bot.ts"), "ask", action.bot, "--detach", "--json", ...(action.host ? ["--host", action.host] : [])];
+  const args = [...ENGINE_BUN_ARGS, path.join(SCRIPTS, "bot.ts"), "ask", action.bot, "--detach", "--json", ...(action.host ? ["--host", action.host] : [])];
   const r = spawnSync(process.execPath, args, { cwd: schedule.cwd, env, encoding: "utf8", timeout: 180_000, windowsHide: true });
   try {
     const answer = JSON.parse((r.stdout ?? "").trim().split("\n").at(-1) ?? "") as { ok?: boolean; job?: string };

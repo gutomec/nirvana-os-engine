@@ -17,7 +17,7 @@ Flags below were checked on 2026-10-11 against `pi --help` and `dist/cli/args.js
 | `runtime` | `pi` |
 | `vendor` | Earendil Inc. (pi.dev), MIT, npm `@earendil-works/pi-coding-agent` (the old `@mariozechner/pi-coding-agent` stops at 0.73.1) |
 | `min_version` | `pi 0.82.1` (headless verified). Target 1.1.0 (2026-10-07); 1.0.0 shipped 2026-10-01. Installed here: 0.84.3. `--mode json` with a fallback to plain `-p` on builds without it (§7). |
-| `default_model` | Inherited from the runtime. The engine never sets a model; it comes from the `pi:<model>@<provider>` entry of `LLM_CASCADE`. `--model` accepts `provider/id` and a `:<thinking>` suffix (e.g. `sonnet:high`). The `@provider` becomes `--provider` only together with `--model` (§7). |
+| `default_model` | Inherited from the runtime. The engine never sets a model; it comes from the `pi:<model>@<provider>` entry of `execution.fallbacks`. `--model` accepts `provider/id` and a `:<thinking>` suffix (e.g. `sonnet:high`). The `@provider` becomes `--provider` only together with `--model` (§7). |
 | `tested_against` | `pi 0.82.1` (2026-07-28): `--help` plus real headless runs: (a) ERROR path (xai provider with no credits → exit 0 with `stopReason:"error"` in the stream, classified `quota_exhausted`); (b) LOCAL SUCCESS path (`--provider ollama --model qwen2.5-coder:7b` via `models.json`), assistant text from the stream, $0 cost, real resume via `--session-id`. 0.84.3 (2026-10-11): `--help` and `args.js` re-read, no run. Release notes up to v1.8.0 (2026-12-03) read on 2026-12-07; the argument parser, the print and JSON modes and `docs/json.md` are identical at v1.7.0 and v1.8.0. |
 | `config_paths` | `~/.pi/agent/` (`settings.json`, `auth.json`, `models.json`, `mcp.json`, `trust.json`, `SYSTEM.md`, `APPEND_SYSTEM.md`); project `.pi/settings.json`, `.pi/mcp.json`, `.pi/SYSTEM.md`, `AGENTS.md`/`CLAUDE.md` |
 | `skills_root` | Agent Skills standard. Global `~/.pi/agent/skills/` **and** `~/.agents/skills/`; project `.pi/skills/` and `.agents/skills/` from the cwd up to the git root (project roots only once the project is trusted). Same name in two roots: pi warns and keeps the first one found. `nrv install` links the engine into `~/.pi/agent/skills/`, and into `~/.agents/skills/` for OpenClaw, so with both present every Nirvana skill shows up twice and pi logs one collision warning per skill (§13). |
@@ -247,12 +247,12 @@ pi -p --mode json --session-id "$SID" --model qwen3-coder --provider ollama --ap
   -- "<follow-up instruction + JSON contract>" > .handoffs/nexus-2.jsonl
 ```
 
-### Example 3: Cascade entries (`.env`)
+### Example 3: Fallback entries
 
-```dotenv
+```bash
 # pi as a multi-provider resilience layer + endless local fallback
-LLM_CASCADE=claude-code:opus,pi:gpt-6.1-sol@openai$10,pi:qwen3-coder@ollama
-USE_PI="When the work needs local models (Ollama/llama.cpp) or a provider no official CLI covers"
+nrv config set execution.fallbacks 'claude-code:opus,pi:gpt-6.1-sol@openai$10,pi:qwen3-coder@ollama' --global
+nrv config set runtime_rules.use_pi "When the work needs local models (Ollama/llama.cpp) or a provider no official CLI covers" --global
 ```
 
 Every `pi:` entry that names a provider must also name a model; `pi:@openai` alone ends up without `--provider` (§7).

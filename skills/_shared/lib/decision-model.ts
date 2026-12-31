@@ -20,10 +20,9 @@
 // a server the user started, and `localCapacity()` only reads the hardware to
 // say whether starting one is sensible. See ../DECISION_MODELS.md.
 
-import * as fs from "node:fs";
 import * as os from "node:os";
-import * as path from "node:path";
 import { spawnSync } from "node:child_process";
+import { decisionKeys } from "./own-settings.js";
 import { resolveSetting } from "./settings.ts";
 
 export type DecisionProvider = "local" | "typesafe" | "gemini" | "openai" | "subscription";
@@ -41,7 +40,7 @@ export function settingText(key: string): string {
   try { return String(resolveSetting(key as never).value ?? "").trim(); } catch { return ""; }
 }
 
-const KEY_ENV: Record<"typesafe" | "gemini" | "openai", string[]> = {
+export const KEY_ENV: Record<"typesafe" | "gemini" | "openai", string[]> = {
   typesafe: ["TYPESAFE_API_KEY"],
   gemini: ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
   openai: ["OPENAI_API_KEY"],
@@ -115,24 +114,9 @@ export function validateRequest(req: DecisionRequest): void {
 
 // ── keys and settings ───────────────────────────────────────────────────────
 
-/** The env and the engine's .env chain, read for the decision keys only. */
+/** The environment and the keys kept for the decision models alone (own-settings.js `decisions`). */
 export function decisionEnv(base: Record<string, string | undefined> = process.env): Record<string, string | undefined> {
-  const wanted = Object.values(KEY_ENV).flat();
-  const out: Record<string, string | undefined> = { ...base };
-  const home = base.NIRVANA_HOME || os.homedir();
-  const files = [path.join(process.cwd(), ".env"), path.join(home, ".nirvana", ".env"), path.join(os.homedir(), ".claude", ".env"), path.join(os.homedir(), ".env")];
-  for (const file of files) {
-    let text = "";
-    try { text = fs.readFileSync(file, "utf8"); } catch { continue; }
-    for (const line of text.split(/\r?\n/)) {
-      const m = line.match(/^\s*(?:export\s+)?([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/);
-      if (!m || !wanted.includes(m[1]) || out[m[1]]) continue;
-      let v = m[2];
-      if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
-      if (v) out[m[1]] = v;
-    }
-  }
-  return out;
+  return { ...decisionKeys(base), ...Object.fromEntries(Object.entries(base).filter(([, value]) => value?.trim())) };
 }
 
 function keyFor(provider: "typesafe" | "gemini" | "openai", env: Record<string, string | undefined>): string | null {

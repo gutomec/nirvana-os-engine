@@ -13,6 +13,7 @@
 // Values are compared as strings the caller already holds; nothing here writes
 // a secret to a log, and the findings name the VARIABLE, never the value.
 import * as fs from "node:fs";
+import { keysFile, readJson } from "./own-settings.js";
 
 // AUTHOR and KEYWORDS are not credentials: an editorial project's BOOK_AUTHOR
 // and a site's SEO_KEYWORDS hold what it publishes.
@@ -64,6 +65,14 @@ export function dotenvEntries(file: string): Array<[string, string]> {
   return out;
 }
 
+/** Every key of keys.json (keys.ts), whoever it belongs to. */
+function keptKeys(file: string): Array<[string, string]> {
+  const { global, projects, decisions } = readJson(file) as Record<string, Record<string, unknown> | undefined>;
+  return [global, decisions, ...Object.values(projects ?? {})]
+    .flatMap((entries) => Object.entries(entries && typeof entries === "object" ? entries : {}))
+    .filter((entry): entry is [string, string] => typeof entry[1] === "string" && entry[1].length >= MIN_VALUE_LEN);
+}
+
 /**
  * The secrets a scan must recognise: credential-like variables of `env`, and
  * the lines of the dotenv files named that are secrets by their name (the rule
@@ -77,7 +86,7 @@ export function knownSecrets(opts: { env?: Record<string, string | undefined>; d
   const seen = new Map<string, string>();
   for (const [k, v] of secretLikeEntries(opts.env ?? process.env)) seen.set(v, k);
   for (const f of opts.dotenvFiles ?? []) {
-    for (const [k, v] of dotenvEntries(f)) {
+    for (const [k, v] of f.endsWith(".json") ? keptKeys(f) : dotenvEntries(f)) {
       if (seen.has(v) || !(secretByName(k, v) || (!PUBLIC_NAME_RE.test(k) && credentialShaped(v)))) continue;
       seen.set(v, k);
     }
@@ -185,12 +194,13 @@ export function redactText(text: string, known: Array<[string, string]>): { text
   return { text: out, redactions: n };
 }
 
-/** The dotenv files the engine's own configuration chain reads, plus the
- *  project's: the ones an agent working here could echo. */
+/** The files whose values an agent working here could echo: the dotenv files of
+ *  the project and of the person, and the keys kept with `nrv keys`. */
 export function defaultDotenvFiles(opts: { cwd?: string; projectRoot?: string | null; home?: string } = {}): string[] {
   const home = opts.home ?? (process.env.HOME || "");
   const files = new Set<string>();
   for (const d of [opts.projectRoot, opts.cwd]) if (d) { files.add(`${d}/.env`); files.add(`${d}/.env.local`); }
   if (home) for (const f of [`${home}/.nirvana/.env`, `${home}/.claude/.env`, `${home}/.env`]) files.add(f);
+  files.add(keysFile());
   return [...files];
 }

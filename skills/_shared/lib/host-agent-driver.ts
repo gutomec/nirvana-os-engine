@@ -71,6 +71,7 @@ import { endSeat } from "./run-seat.ts";
 import { claudeRunCost } from "./claude-session-cost.ts";
 import { estimateCostUsd } from "../../harness/lib/cost-estimator.ts";
 import { codexSessionFor, findClaudeTranscript, looksLikeMissingSession } from "./session-capture.ts";
+import { ENGINE_BUN_ARGS } from "./engine-bun.js";
 
 /** `execution.child_env`. The variable NIRVANA_CHILD_ENV wins over any file
  *  (settings precedence), which is how a child that was itself filtered — it
@@ -2018,7 +2019,7 @@ function runWithLedgerHeartbeat(opts: RunHeadlessOpts, runner: (o: RunHeadlessOp
   try {
     // Live env (not Bun's original-env snapshot) so audit/state paths set at
     // runtime reach the sidecar.
-    const sc = spawn(process.execPath, sidecarArgs, { windowsHide: true, detached: true, stdio: "ignore", env: { ...process.env } });
+    const sc = spawn(process.execPath, [...ENGINE_BUN_ARGS, ...sidecarArgs], { windowsHide: true, detached: true, stdio: "ignore", env: { ...process.env } });
     sc.unref();
     sidecarPid = sc.pid ?? null;
   } catch (e) {

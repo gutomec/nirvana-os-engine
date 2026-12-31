@@ -1,12 +1,13 @@
 // runtime-rules.ts — per-runtime routing rules written by the USER in natural
-// language, in the .env:
+// language, in the `runtime_rules` of config.yaml (`nrv config set
+// runtime_rules.use_codex "…" --global`), or in a variable of the same name:
 //
-//   USE_CODEX="When you need to generate images or refine visuals"
-//   USE_ANTIGRAVITY="When doing deep research on the internet"
-//   USE_HERMES="When you need to interact with the user through messaging"
+//   use_codex: "When you need to generate images or refine visuals"
+//   use_antigravity: "When doing deep research on the internet"
+//   not_use_hermes: "Never for code"
 //
 // A rule only picks the PREFERRED runtime (head of the queue) for the dispatch
-// exec; resilience (quota/budget/cooldown) remains LLM_CASCADE's job
+// exec; resilience (quota/budget/cooldown) remains execution.fallbacks' job
 // (cascade-runner.ts) — routing is semantic, fallback is mechanical, never mix them.
 //
 // Two decision modes, mirroring the harness routing-mode:
@@ -21,7 +22,7 @@
 // system stays on whatever is running.
 //
 // A host app's settings (runtime-policy.json, written by Nirvana Desktop)
-// prevail over the .env rules and over execution.default_runtime: the person
+// prevail over the runtime_rules of config.yaml and over execution.default_runtime: the person
 // set them where they work. See readAppRuntimePolicy.
 //
 // Hermes is a valid target only on the agentic path (delegation via `hermes -z`):
@@ -32,8 +33,8 @@ import * as path from "node:path";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { listRuntimes, retiredRuntimeMessage, runtimeAvailable, type Runtime } from "../../_shared/lib/host-agent-driver.ts";
-import { hostFilesDir, resolveSetting } from "../../_shared/lib/settings.ts";
-import { globalEnvFiles, readEnvFile, resolveCascadeRoot } from "./cascade.ts";
+import { hostFilesDir, resolveSetting, runtimeRuleLayers } from "../../_shared/lib/settings.ts";
+import { resolveCascadeRoot } from "./cascade.ts";
 import { parseWorkBrief, requestWords } from "./work-brief.ts";
 
 const require = createRequire(import.meta.url);
@@ -45,7 +46,7 @@ export interface RuntimeRule {
   runtime: RoutableRuntime;
   rule: string;              // the rule text, verbatim
   envKey: string;            // e.g. "USE_CODEX" | "NOT_USE_ANTIGRAVITY"
-  sourceFile: string | null; // source .env (null = process.env)
+  sourceFile: string | null; // the config.yaml or the host app's file it came from (null = process.env)
   /** true = NEGATIVE rule (NOT_USE_*): VETOES the runtime for matching briefs.
    *  Veto beats positive rule; explicit flag beats everything. */
   negate: boolean;
@@ -338,7 +339,7 @@ export function runtimesNamedIn(text: string): Runtime[] {
 /**
  * What a host app decided for the runtime of the work, in its own settings:
  * `<host files dir>/runtime-policy.json`, which Nirvana Desktop writes and keeps
- * current. When it is there it prevails over the .env USE_* rules and over
+ * current. When it is there it prevails over the runtime_rules and over
  * execution.default_runtime, here and in every run the work starts; only a
  * runtime named for one piece of work (the flag, or the brief in the person's
  * own words) goes past it.
@@ -510,54 +511,50 @@ export function unavailableRuntimeMessage(choice: { runtime: Runtime; installed:
     + `Install it, or name one of those instead — the work is not silently moved to another vendor.`;
 }
 
-/** Collects the USE_* vars along the SAME .env chain as LLM_CASCADE (literal
- *  file beats process.env — same reason as the cascade: Bun expands $ on auto-load).
- *  The first file defining a key wins (project overrides global). A host app's
- *  settings prevail: with its policy, its rules (or none) take the place of the .env ones. */
+/** Whether the end of a USE_<suffix> variable or of a use_<suffix> setting names a program of the roster. */
+export function isRuntimeSuffix(suffix: string): boolean {
+  return Object.hasOwn(RUNTIME_ALIASES, suffix.toUpperCase());
+}
+
+/** The names a rule may end in, for a refusal. */
+export function runtimeSuffixes(): string[] {
+  return Object.keys(RUNTIME_ALIASES).map((name) => name.toLowerCase());
+}
+
+/** The person's rules on which program does what: USE_<rt> attracts, NOT_USE_<rt>
+ *  is a veto. A variable of the environment, then `runtime_rules` of the
+ *  project's config.yaml, then of the global one; the first to define a key wins.
+ *  A host app's settings prevail: with its policy, its rules (or none) take
+ *  the place of these. */
 export function loadRuntimeRules(projectRoot: string | null, env: NodeJS.ProcessEnv = process.env): RuntimeRule[] {
   const policy = readAppRuntimePolicy(env);
   if (policy) return policy.rules;
-  const files: string[] = [];
-  if (projectRoot) {
-    files.push(path.join(projectRoot, ".env"));
-    const resolved = path.join(resolveCascadeRoot(projectRoot), ".env");
-    if (!files.includes(resolved)) files.push(resolved);
-  }
-  for (const f of globalEnvFiles()) if (!files.includes(f)) files.push(f);
-
   const claimed = new Set<string>();
   const rules: RuntimeRule[] = [];
   const collect = (vars: Record<string, string | undefined>, sourceFile: string | null) => {
-    for (const [key, value] of Object.entries(vars)) {
-      // USE_<rt> = positive rule (attracts); NOT_USE_<rt> = veto (blocks).
+    for (const [name, value] of Object.entries(vars)) {
+      const key = sourceFile ? name.toUpperCase() : name;
       const m = key.match(/^(NOT_USE|USE)_([A-Z0-9_]+)$/);
-      if (!m || !value || !String(value).trim()) continue;
-      if (claimed.has(key)) continue;
-      const negate = m[1] === "NOT_USE";
+      if (!m || !value || !String(value).trim() || claimed.has(key)) continue;
+      claimed.add(key);
       const runtime = RUNTIME_ALIASES[m[2]];
       if (!runtime) {
         // Only complain about a rule the user WROTE. `USE_*` is a common prefix
         // in the wild — a CI runner with Bazel exports USE_BAZEL_FALLBACK_VERSION,
-        // and every `nrv` call on that machine printed "unknown runtime" at it,
-        // which is alarming, useless and (measured on this repo's own CI) real.
-        // A typo inside a .env is still worth saying, because that file exists
-        // to hold these rules and nothing else claims the prefix there.
+        // and every `nrv` call on that machine printed "unknown runtime" at it.
         const retired = retiredRuntimeMessage(m[2]);
         if (retired) {
           console.error(`[runtime-rules] ${key}${sourceFile ? ` (${sourceFile})` : ""}: ${retired} — rule ignored.`);
         } else if (sourceFile) {
-          console.error(`[runtime-rules] unknown runtime in ${key} (${sourceFile}) — rule ignored. Known: ${Object.keys(RUNTIME_ALIASES).join(", ")}`);
+          console.error(`[runtime-rules] unknown runtime in ${name} (${sourceFile}) — rule ignored. Known: ${runtimeSuffixes().join(", ")}`);
         }
-        claimed.add(key);
         continue;
       }
-      claimed.add(key);
-      rules.push({ runtime, rule: String(value).trim(), envKey: key, sourceFile, negate });
+      rules.push({ runtime, rule: String(value).trim(), envKey: key, sourceFile, negate: m[1] === "NOT_USE" });
     }
   };
-
-  for (const f of files) collect(readEnvFile(f), f);
   collect(env as Record<string, string | undefined>, null);
+  for (const layer of runtimeRuleLayers({ env, projectRoot: projectRoot && resolveCascadeRoot(projectRoot) })) collect(layer.rules, layer.path);
   return rules;
 }
 

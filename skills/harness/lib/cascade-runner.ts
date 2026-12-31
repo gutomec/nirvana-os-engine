@@ -75,13 +75,13 @@ export interface CascadeRunResult extends RunHeadlessResult {
   finalRuntime: Runtime;
 }
 
-/** Run a dispatch with cross-runtime cascade. If LLM_CASCADE is unset in the
- *  project .env, behaves as a pass-through to runHeadless (no rotation). */
+/** Run a dispatch with cross-runtime cascade. With no execution.fallbacks
+ *  set, behaves as a pass-through to runHeadless (no rotation). */
 export function runWithCascade(args: CascadeRunArgs): CascadeRunResult {
   // Normalize projectRoot UP-FRONT. Callers (dispatch.ts) sometimes pass a
   // deep subdir like <root>/.nirvana/outputs/<id>/businesses/<slug>. We need
-  // the TRUE root (where .env, .nirvana/state/, .nirvana/logs/ live) so the
-  // .env is read, spend tracker writes to the right file, and cooldowns are
+  // the TRUE root (where .nirvana/config.yaml, state/ and logs/ live) so its
+  // settings are read, spend tracker writes to the right file, and cooldowns are
   // shared across team-steps of the same project.
   const realRoot = resolveCascadeRoot(args.projectRoot);
   if (realRoot !== args.projectRoot) {

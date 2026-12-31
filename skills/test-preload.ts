@@ -136,8 +136,13 @@ if (!process.env.NIRVANA_AUDIT_KEY) {
   process.env.NIRVANA_AUDIT_KEY = path.join(process.env.HARNESS_LOGS_DIR!, "audit-key");
 }
 
-// TypeSafe's Jev is on wherever the owner keeps a TYPESAFE_API_KEY (~/.env is
-// one of the places it is read from), and every dispatch test would then send
+// The keys the owner keeps (`nrv keys`): a test neither reads nor writes them.
+if (!process.env.NIRVANA_KEYS_FILE) {
+  process.env.NIRVANA_KEYS_FILE = path.join(process.env.HARNESS_LOGS_DIR!, "keys.json");
+}
+
+// TypeSafe's Jev is on wherever the owner has a TYPESAFE_API_KEY in the shell,
+// and every dispatch test would then send
 // its request text to TypeSafe and pay for it. Off for the suite, and the
 // endpoint points at a closed local port so a call that slips through fails
 // here instead of leaving the machine. A test that exercises the Jev sets both.

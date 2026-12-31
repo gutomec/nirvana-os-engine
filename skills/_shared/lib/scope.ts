@@ -3,8 +3,7 @@
  *
  * The mode comes from the project's manifest (`scope` in .nirvana/project.yaml,
  * project-root.js resolveScopeMode); an explicit NIRVANA_SCOPE in the
- * environment overrides it, and a NIRVANA_SCOPE line in a legacy project's .env
- * is read only when the manifest has none. Returns ordered path lists for
+ * environment overrides it. Returns ordered path lists for
  * squads, businesses and mind-clones. The first hit per slug wins, so when
  * mode = "merge" the project copy automatically overrides the global one.
  *
@@ -13,7 +12,7 @@
  *   "project" → only <project>/.nirvana/{squads,businesses,mind-clones}/*
  *   "merge"   → project first, global second; project overrides by slug
  *
- * Reads (all optional, .env-style KEY=VALUE):
+ * Variables (all optional; the last two come from library.include_only and library.exclude):
  *   NIRVANA_PROJECT_ROOT                explicit override (else auto-detect)
  *   NIRVANA_PROJECT_SQUADS_DIR          default: <project>/.nirvana/squads
  *   NIRVANA_PROJECT_BUSINESSES_DIR      default: <project>/.nirvana/businesses
@@ -59,36 +58,6 @@ interface SlugLocation {
 // this file's own dependency chain (bun-helpers.ts's top-level
 // `await import("bun")`) never has to be duplicated into the walk.
 
-// Expand $VAR / ${VAR} using process.env + previously seen keys in the file.
-function expandEnvRefs(value: string, scope: Record<string, string>): string {
-  if (typeof value !== "string") return value;
-  return value.replace(/\$\{([A-Za-z_][\w]*)\}|\$([A-Za-z_][\w]*)/g, (full, braced, bare) => {
-    const key = braced || bare;
-    if (process.env[key] != null && process.env[key] !== "") return process.env[key]!;
-    if (scope && scope[key] != null && scope[key] !== "") return scope[key];
-    return full;
-  });
-}
-
-function loadDotenv(envPath: string): Record<string, string> {
-  if (!fs.existsSync(envPath)) return {};
-  const out: Record<string, string> = {};
-  const txt = fs.readFileSync(envPath, "utf8");
-  for (const raw of txt.split(/\r?\n/)) {
-    const line = raw.trim();
-    if (!line || line.startsWith("#")) continue;
-    const eq = line.indexOf("=");
-    if (eq === -1) continue;
-    const k = line.slice(0, eq).trim();
-    let v = line.slice(eq + 1).trim();
-    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
-      v = v.slice(1, -1);
-    }
-    out[k] = expandEnvRefs(v, out);
-  }
-  return out;
-}
-
 function csv(s: string | undefined): Set<string> {
   if (!s) return new Set();
   return new Set(s.split(",").map(x => x.trim()).filter(Boolean));
@@ -112,11 +81,9 @@ export function resolveScope(opts: { cwd?: string; explicitMode?: ScopeMode } = 
   const cwd = opts.cwd ?? process.cwd();
   const projectRoot = sharedResolveProjectRoot({ cwd });
 
-  // Layered config: defaults < .env (project) < process.env < CLI flag
-  const dotenv = projectRoot ? loadDotenv(path.join(projectRoot, ".env")) : {};
-  const cfg = (k: string) => process.env[k] ?? dotenv[k];
+  const cfg = (k: string) => process.env[k];
 
-  const mode: ScopeMode = opts.explicitMode ?? cliScope() ?? (resolveScopeMode(projectRoot, process.env, dotenv) as ScopeMode);
+  const mode: ScopeMode = opts.explicitMode ?? cliScope() ?? (resolveScopeMode(projectRoot, process.env) as ScopeMode);
 
   // Defensive — the "ran from inside the skill dir" footgun. Scope detection
   // walks UP from cwd; if a loader is invoked after `cd`-ing into the skill
@@ -168,7 +135,7 @@ export function resolveScope(opts: { cwd?: string; explicitMode?: ScopeMode } = 
   let mindCloneDirs: string[] = [];
 
   if (mode === "project") {
-    if (!projectRoot) throw new Error("[scope] NIRVANA_SCOPE=project but no project root found (no .env / .nirvana / .git in ancestors)");
+    if (!projectRoot) throw new Error("[scope] NIRVANA_SCOPE=project but no project root found (no .nirvana/project.yaml in this folder or above it)");
     squadDirs = projectSquadsList;
     businessDirs = projectBusinessesList;
     mindCloneDirs = projectMindClonesList;

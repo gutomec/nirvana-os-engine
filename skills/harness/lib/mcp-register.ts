@@ -34,6 +34,7 @@ import { codexConfigPath, codexHome } from "../../_shared/lib/codex-hooks.ts";
 import { hermesBinary, hermesRoot, hermesSoulFile, listHermesProfiles } from "../../_shared/lib/hermes-bots.ts";
 import { resolveExecutable, whichSync } from "../../_shared/lib/host-agent-driver.ts";
 import { teamOfText } from "../../_shared/lib/team-hosts.ts";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 
 export const MCP_SERVER_NAME = "nirvana";
 /** The tool timeout written for hosts that have one: above the 45 s a tool blocks. */
@@ -55,7 +56,7 @@ export function serverLaunch(env: NodeJS.ProcessEnv = process.env): ServerLaunch
   const script = path.resolve(fs.existsSync(installed) ? installed : here);
   // `which bun` gives the stable link a package manager keeps; execPath can be a versioned path.
   const bun = whichSync("bun") ?? process.execPath;
-  return { command: path.resolve(bun), args: [script] };
+  return { command: path.resolve(bun), args: [...ENGINE_BUN_ARGS, script] };
 }
 
 export interface HostResult {

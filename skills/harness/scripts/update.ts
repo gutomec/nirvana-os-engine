@@ -29,8 +29,9 @@ import * as os from "node:os";
 import { spawnSync } from "node:child_process";
 import { ensureDir } from "../../_shared/lib/ensure-dir.ts";
 import { depsStore } from "../../_shared/lib/deps-home.ts";
-import { mayReplace, planEngineUpdate, whatsNew } from "../../nirvana/scripts/engine-release.ts";
+import { archivePathRefusal, checksumRefusal, engineSourceRefusal, mayReplace, planEngineUpdate, whatsNew } from "../../nirvana/scripts/engine-release.ts";
 import { installedPackLicenses, legacyProvenancePath } from "../../_shared/lib/license-store.ts";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 
 const ANSI = {
   reset: "\x1b[0m", bold: "\x1b[1m", dim: "\x1b[2m",
@@ -58,7 +59,9 @@ const USAGE = [
   "  --skip-pull      re-apply skills without pulling",
   "A release install stays on its channel: a prerelease engine moves to the newest greater",
   "release (prerelease or stable), a stable one to the newest greater stable, and an older or",
-  "equal version is never installed. NIRVANA_ENGINE_URL / NIRVANA_ENGINE_TARBALL pin the source.",
+  "equal version is never installed. NIRVANA_ENGINE_URL (an address of the official releases) or",
+  "NIRVANA_ENGINE_TARBALL (a file here) pin the source. A download is checked against the checksum",
+  "its release publishes before anything is unpacked.",
 ].join("\n");
 if (args.includes("--help") || args.includes("-h")) { console.log(USAGE); process.exit(0); }
 {
@@ -84,8 +87,9 @@ const INSTALL_SCRIPT = path.join(REPO, "scripts/install.ts");
 //   - DEV (a git checkout at ~/nirvana-os): git pull + reinstall (the path below).
 //   - INSTALLED (no git checkout — e.g. installed via `npx @nirvana-os/cli`):
 //     re-fetch the latest ENGINE release from GitHub and re-run its installer.
-// Overrides for the release path: NIRVANA_ENGINE_REPO, NIRVANA_ENGINE_URL,
-// NIRVANA_ENGINE_TARBALL (local tarball, no network — used by tests).
+// Overrides for the release path: NIRVANA_ENGINE_URL (an official release) and
+// NIRVANA_ENGINE_TARBALL (a local file, no network); NIRVANA_ENGINE_REPO and an
+// address elsewhere with NIRVANA_DEV=1 (engine-release.ts engineSourceRefusal).
 //
 // Without an explicit URL or tarball the release is chosen by the installed
 // engine's channel (nirvana/scripts/engine-release.ts): `releases/latest` is
@@ -124,7 +128,7 @@ function checkInstalledPacks(): void {
   for (const slug of installedPackSlugs()) {
     console.log("");
     console.log(c("lime", "▶") + c("bold", ` Pack installed ('${slug}') — checking for an update...`));
-    spawnSync(process.execPath, [script, slug, "--check"], { windowsHide: true, stdio: "inherit" });
+    spawnSync(process.execPath, [...ENGINE_BUN_ARGS, script, slug, "--check"], { windowsHide: true, stdio: "inherit" });
   }
 }
 
@@ -200,7 +204,7 @@ function checkJudgeAfterUpdate(): void {
   if (!fs.existsSync(script)) return;
   console.log("");
   console.log(c("lime", "▶") + c("bold", " Quality judge"));
-  spawnSync(process.execPath, [script, "--if-changed"], { windowsHide: true, stdio: "inherit" });
+  spawnSync(process.execPath, [...ENGINE_BUN_ARGS, script, "--if-changed"], { windowsHide: true, stdio: "inherit" });
 }
 
 /** Nirvana's browser and computer use (agent-tools.ts), brought to the versions the engine just
@@ -213,7 +217,7 @@ function updateAgentTools(): void {
   if (!fs.existsSync(path.join(store, "@playwright", "cli")) && !fs.existsSync(path.join(store, "open-computer-use"))) return;
   console.log("");
   console.log(c("lime", "▶") + c("bold", " Browser and computer"));
-  spawnSync(process.execPath, [script, "tools", "install", "--installed"], { windowsHide: true, stdio: "inherit" });
+  spawnSync(process.execPath, [...ENGINE_BUN_ARGS, script, "tools", "install", "--installed"], { windowsHide: true, stdio: "inherit" });
 }
 
 /** What the engine keeps for itself and no longer needs (backups, trash, old skills copies, search cache
@@ -222,7 +226,7 @@ function updateAgentTools(): void {
 function tidyAfterUpdate(): void {
   const script = path.join(SKILLS_ROOT, "harness", "scripts", "tidy.ts");
   if (!fs.existsSync(script)) return;
-  spawnSync(process.execPath, [script, "--after-update"], { windowsHide: true, stdio: "inherit", timeout: 120_000 });
+  spawnSync(process.execPath, [...ENGINE_BUN_ARGS, script, "--after-update"], { windowsHide: true, stdio: "inherit", timeout: 120_000 });
 }
 
 /** What to run if the update made things worse. Printed by both paths. */
@@ -231,6 +235,12 @@ function rollbackHint(backupDir: string | null): void {
   console.log(c("dim", "If something broke, the owner can roll back with (do not run unasked):"));
   console.log("  " + c("yellow", `rm -rf ${SKILLS_ROOT} && mv ${backupDir} ${SKILLS_ROOT}`));
   console.log("");
+}
+
+/** Nothing was unpacked or changed: the last line printed says why. */
+function refuseEngine(why: string): never {
+  console.error(c("red", `✗ Nothing was installed: ${why}.`));
+  process.exit(1);
 }
 
 async function updateFromRelease(): Promise<never> {
@@ -252,6 +262,8 @@ async function updateFromRelease(): Promise<never> {
     guarded = plan.kind === "fallback";
     console.log(c(guarded ? "yellow" : "dim", `  ${plan.reason}`));
   }
+  const refusal = ENGINE_TARBALL ? null : engineSourceRefusal(source);
+  if (refusal) refuseEngine(refusal);
   if (checkOnly) {
     console.log(c("dim", `  source: ${source}`));
     console.log(c("dim", `  --check: would fetch this engine release${guarded ? " (installed only if newer)" : ""} and re-run the installer.`));
@@ -265,15 +277,23 @@ async function updateFromRelease(): Promise<never> {
   } else {
     console.log(c("dim", `  downloading: ${source}`));
     let res: Response;
-    try { res = await fetch(source, { redirect: "follow" }); }
-    catch (e) { console.error(c("red", `network failure downloading the engine: ${(e as Error).message}`)); process.exit(1); }
+    let published: string | null = null;
+    try {
+      const sum = fetch(`${source}.sha256`, { redirect: "follow" }).then((r) => (r.ok ? r.text() : null), () => null);
+      res = await fetch(source, { redirect: "follow" });
+      published = await sum;
+    } catch (e) { console.error(c("red", `network failure downloading the engine: ${(e as Error).message}`)); process.exit(1); }
     if (!res.ok) {
       console.error(c("red", `failed to download the engine (HTTP ${res.status}).`));
       if (res.status === 404) console.error(c("dim", `no public release in ${ENGINE_REPO} (or the repo is still private).`));
       process.exit(1);
     }
+    const archive = Buffer.from(await res.arrayBuffer());
+    const wrong = checksumRefusal(archive, published);
+    if (wrong) refuseEngine(wrong);
+    console.log(c("dim", "  checksum verified"));
     tarball = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "nrv-update-")), "engine.tar.gz");
-    fs.writeFileSync(tarball, Buffer.from(await res.arrayBuffer()));
+    fs.writeFileSync(tarball, archive);
   }
   const srcDir = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-engine-src-"));
   // tar with cwd at the tarball's dir and RELATIVE "/" paths: an absolute
@@ -284,6 +304,10 @@ async function updateFromRelease(): Promise<never> {
     const r = path.relative(tarCwd, p);
     return (r === "" ? "." : r.includes(":") ? p : r).split(path.sep).join("/");
   };
+  const listed = spawnSync("tar", ["-tzf", rel(tarball)], { windowsHide: true, encoding: "utf8", cwd: tarCwd, maxBuffer: 64 * 1024 * 1024 });
+  if (listed.status !== 0) { console.error(c("red", "failed to read the engine archive (needs 'tar').")); process.exit(1); }
+  const outside = archivePathRefusal(listed.stdout.split(/\r?\n/).filter(Boolean));
+  if (outside) refuseEngine(outside);
   const x = spawnSync("tar", ["-xzf", rel(tarball), "-C", rel(srcDir)], { windowsHide: true, stdio: "inherit", cwd: tarCwd });
   if (x.status !== 0) { console.error(c("red", "failed to extract the engine (needs 'tar').")); process.exit(1); }
   // Asset extracts flat (scripts/install.ts at root); a source archive wraps it
@@ -305,7 +329,7 @@ async function updateFromRelease(): Promise<never> {
   // path does, so it needs the copy just as much.
   const backupDir = backupSkills();
   console.log(c("lime", "▶") + c("bold", " Re-running installer (engine only)..."));
-  const r = spawnSync(process.execPath, [installer, "--no-starter"], { windowsHide: true, stdio: "inherit" });
+  const r = spawnSync(process.execPath, [...ENGINE_BUN_ARGS, installer, "--no-starter"], { windowsHide: true, stdio: "inherit" });
   const ok = (r.status ?? 1) === 0;
   if (ok) {
     pruneOldBackups(backupDir);
@@ -335,7 +359,7 @@ function packChecks(): Array<Record<string, unknown>> {
   const script = path.join(import.meta.dir, "..", "..", "_shared", "scripts", "update-pack.ts");
   if (!fs.existsSync(script)) return [];
   return installedPackSlugs().map((slug) => {
-    const r = spawnSync(process.execPath, [script, slug, "--check", "--json"], { windowsHide: true, encoding: "utf8", timeout: 30_000 });
+    const r = spawnSync(process.execPath, [...ENGINE_BUN_ARGS, script, slug, "--check", "--json"], { windowsHide: true, encoding: "utf8", timeout: 30_000 });
     const line = (r.stdout || "").trim().split("\n").pop() ?? "";
     try { return JSON.parse(line); } catch { return { slug, installed: null, latest: null, newer: false, license: null, error: "the pack check did not answer" }; }
   });
@@ -484,7 +508,7 @@ if (!fs.existsSync(INSTALL_SCRIPT)) {
   process.exit(1);
 }
 
-const installer = spawnSync("bun", [INSTALL_SCRIPT, "--no-starter"], {
+const installer = spawnSync("bun", [...ENGINE_BUN_ARGS, INSTALL_SCRIPT, "--no-starter"], {
   windowsHide: true,
   cwd: REPO,
   stdio: "inherit",

@@ -38,6 +38,7 @@ import { canonicalRuntimeName } from "../runtime-rules.ts";
 import type { ConversationService } from "./conversation-service.ts";
 import { detectExecutionRuntime, signalProcessGroup } from "./execution-runner.ts";
 import { parseAuditLine } from "../../../_shared/lib/cloudevents.js";
+import { ENGINE_BUN_ARGS } from "../../../_shared/lib/engine-bun.js";
 
 /** Wall-clock ceiling of one turn. A turn that dispatches work waits for the dispatch, so the
  * ceiling is the dispatch's order of magnitude, not the concierge's five minutes. */
@@ -54,7 +55,7 @@ export const MAESTRO_DIRECTIVE = [
   "",
   "Work request: follow the harness protocol (enriched brief in `.nirvana/briefs/`, Business → Squad → agent-x cascade, `run-track` and audit, gate, delivery). Before starting, say which business, squad, mind-clone and runtime you would use, the mode (standard, Gauntlet and intensity, multi-target) and why, and ask for whatever the brief is missing. `use business <slug>:` or `use squad <slug>:` at the start of the message is a user order. Respect the settings (`gauntlet.default_mode`, `routing.mode`). Never skip the gate.",
   "",
-  "Runtime: without a user choice, the default is this session's runtime; the `USE_*`/`NOT_USE_*` rules in `.env` redirect by task type. If asked which system you will work with, explain this and state your choice.",
+  "Runtime: without a user choice, the default is this session's runtime; the user's `runtime_rules` (`nrv config list`) redirect by task type. If asked which system you will work with, explain this and state your choice.",
   "",
   "Style: markdown, concise. You are in a narrow chat window; a greeting deserves one or two sentences.",
 ].join("\n");
@@ -285,7 +286,7 @@ export function startMaestroTurn(input: StartTurnInput): StartedTurn {
 
 /** The non-streaming runtimes: a child of this module runs the driver synchronously. */
 function childCommand(input: StartTurnInput): TurnCommand {
-  const args = [MAESTRO_TURN_SCRIPT, "--child", "--runtime", input.runtime, "--cwd", input.cwd];
+  const args = [...ENGINE_BUN_ARGS, MAESTRO_TURN_SCRIPT, "--child", "--runtime", input.runtime, "--cwd", input.cwd];
   if (input.sessionId) args.push("--resume", input.sessionId);
   if (input.model) args.push("--model", input.model);
   if (input.maxBudgetUsd > 0) args.push("--max-budget-usd", String(input.maxBudgetUsd));

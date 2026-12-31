@@ -37,6 +37,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { engineBunCommand } from "./engine-bun.js";
 import { canonical, findProjectRoot, isInvalidProjectRoot, outputsBaseDir, resolveProjectRoot, sameDir } from "./project-root.js";
 
 /** Prefix of the per-run settings file, so the driver's orphan reaper knows it. */
@@ -176,7 +177,7 @@ export const RUN_MESSAGES_HOOK_SCRIPT = path.join(import.meta.dir, "..", "script
  */
 export function runMessagesHooks(bun: string = process.execPath): { PostToolUse: Array<{ hooks: Array<{ type: "command"; command: string; timeout: number }> }> } {
   const runner = /^bun(\.exe)?$/i.test(path.basename(bun)) ? bun : "bun";
-  return { PostToolUse: [{ hooks: [{ type: "command", command: `"${runner}" "${RUN_MESSAGES_HOOK_SCRIPT}" claude-code`, timeout: 10 }] }] };
+  return { PostToolUse: [{ hooks: [{ type: "command", command: `${engineBunCommand(runner)} "${RUN_MESSAGES_HOOK_SCRIPT}" claude-code`, timeout: 10 }] }] };
 }
 
 type Confinable = {

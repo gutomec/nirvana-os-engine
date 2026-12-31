@@ -169,10 +169,10 @@ function glance() {
     // Settings modal state (env editor)
     settingsOpen: false,
     settingsData: null,
-    // 'engine:<section>' for the engine settings (nrv config), a .env group id, or '__rules__'.
+    // 'engine:<section>' for the engine settings (nrv config), the id of a group of keys, or '__rules__'.
     // Empty until the modal opens: the first engine group becomes the default then.
     settingsActiveGroup: '',
-    settingsScopePicker: 'project',  // 'project' | 'global' (the .env section)
+    settingsScopePicker: 'project',  // 'project' | 'global' (keys and rules)
     settingsDraft: {},
     settingsDeletes: {},
     settingsSaving: false,
@@ -1693,7 +1693,7 @@ function glance() {
         const m = r.key.match(/^(NOT_USE|USE)_([A-Z0-9_]+)$/);
         const mode = m && m[1] === 'NOT_USE' ? 'not' : 'use';
         // No fallback runtime: a key this build does not recognise keeps its
-        // own name and travels back to the .env untouched.
+        // own name and travels back to the file untouched.
         const runtime = (m && byKey[m[2]]) || '';
         return { mode, runtime, text: r.value, rawKey: r.key, rawRuntime: runtime };
       });
@@ -1730,7 +1730,7 @@ function glance() {
           method: 'PUT', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ scope: this.settingsScopePicker, updates, deletes }),
         }).then(x => x.json());
-        if (r.ok) { this.flash(`✓ ${r.applied_count} rule(s) saved → ${this.settingsScopePicker} .env`); await this.fetchRules(); }
+        if (r.ok) { this.flash(`✓ ${r.applied_count} rule(s) saved → ${this.settingsScopePicker}`); await this.fetchRules(); }
         else { this.flash(`✗ ${r.error || 'failed'}`, 3000); }
       } catch (e) { this.flash(`✗ ${e.message}`, 3000); }
     },
@@ -1764,18 +1764,9 @@ function glance() {
     },
     settingsPendingCount() {
       let count = 0;
-      const idx = new Map();
-      for (const g of this.settingsData?.groups || []) for (const f of g.fields) idx.set(f.key, f);
       for (const [k, v] of Object.entries(this.settingsDraft)) {
-        const f = idx.get(k);
-        if (!f) continue;
-        // Sensitive blank means "leave unchanged"
-        if (f.sensitive && v === '') continue;
-        // Staged delete (__DELETE__ + flag) counts
-        if (v === '__DELETE__' && this.settingsDeletes[k]) { count++; continue; }
-        if (v === '__DELETE__') continue;
-        const current = this.settingsScopePicker === 'project' ? f.project_value : f.global_value;
-        if (v !== current) count++;
+        // Staged delete (__DELETE__ + flag) counts; a blank leaves the key as it is.
+        if (v === '__DELETE__' ? this.settingsDeletes[k] : v !== '') count++;
       }
       return count;
     },
@@ -1785,17 +1776,9 @@ function glance() {
       try {
         const updates = {};
         const deletes = [];
-        const idx = new Map();
-        for (const g of this.settingsData.groups) for (const f of g.fields) idx.set(f.key, f);
         for (const [k, v] of Object.entries(this.settingsDraft)) {
-          const f = idx.get(k);
-          if (!f) continue;
-          if (v === '__DELETE__' || this.settingsDeletes[k]) { deletes.push(k); continue; }
-          // Sensitive blank = skip (leave unchanged)
-          if (f.sensitive && v === '') continue;
-          const current = this.settingsScopePicker === 'project' ? f.project_value : f.global_value;
-          if (v === current) continue;
-          updates[k] = v;
+          if (v === '__DELETE__' || this.settingsDeletes[k]) deletes.push(k);
+          else if (v !== '') updates[k] = v; // a blank leaves the key as it is
         }
         if (Object.keys(updates).length === 0 && deletes.length === 0) {
           this.toast = { visible: true, message: 'no changes to save' };
@@ -1810,8 +1793,8 @@ function glance() {
         }).then(x => x.json());
         if (r.ok) {
           const liveMsg = r.live_reloaded
-            ? `saved & live · ${r.applied_count} change${r.applied_count === 1 ? '' : 's'} → ${this.settingsScopePicker} .env`
-            : `saved ${r.applied_count} change${r.applied_count === 1 ? '' : 's'} to ${this.settingsScopePicker} .env (restart required)`;
+            ? `saved & live · ${r.applied_count} change${r.applied_count === 1 ? '' : 's'} → ${this.settingsScopePicker}`
+            : `saved ${r.applied_count} change${r.applied_count === 1 ? '' : 's'} to ${this.settingsScopePicker} (restart required)`;
           this.toast = { visible: true, message: liveMsg };
           this.settingsRestartRequired = !r.live_reloaded;
           this.settingsDraft = {};

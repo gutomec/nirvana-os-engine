@@ -205,7 +205,9 @@ describe("no reader bypasses the core", () => {
   }
 
   test("every schema variable is read only through settings.ts across skills/**/{lib,scripts}", () => {
-    const variables = SETTINGS_SCHEMA.flatMap((spec) => [spec.env, ...(spec.envAliases ?? [])]).filter((name): name is string => !!name);
+    // Where the library is goes the other way: boot.ts puts it in the environment before any reader runs (own-settings.js).
+    const variables = SETTINGS_SCHEMA.filter((spec) => !/^library\..*_dir$/.test(spec.key))
+      .flatMap((spec) => [spec.env, ...(spec.envAliases ?? [])]).filter((name): name is string => !!name);
     const direct = new RegExp(`(?:process\\.env\\.|\\benv\\.|\\benvironment\\.)(${variables.join("|")})\\b|(?:process\\.env|\\benv|\\benvironment)\\[["'](${variables.join("|")})["']\\]`);
     const offenders: string[] = [];
     for (const skill of fs.readdirSync(SKILLS, { withFileTypes: true })) {

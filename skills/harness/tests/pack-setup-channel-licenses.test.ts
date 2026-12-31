@@ -230,6 +230,18 @@ describe("pack setup keeps the engine's release channel", () => {
     expect(installs(home)).toEqual(["0.14.10"]);
   }, spawnBudgetMs(5));
 
+  test("a file that is not the one the release published is not installed, and npm is not tried in its place", async () => {
+    releases.setReleases([{ version: "0.14.10" }]);
+    releases.setChecksum("wrong");
+    const home = machine("setup-wrong-sum", "0.14.9");
+    const r = await setup(home, pack("alpha"));
+    releases.setChecksum("right");
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain("is not the file the release published");
+    expect(r.out).not.toContain("Trying npm");
+    expect(installs(home)).toEqual([]);
+  }, spawnBudgetMs(5));
+
   test("rate limited: latest is fetched, and kept out when it is older", async () => {
     releases.setRateLimited(true);
     releases.setLatest("0.14.10");

@@ -34,7 +34,7 @@ if command -v bun >/dev/null 2>&1; then
 elif [ -x "$HOME/.bun/bin/bun" ]; then
   BUN_BIN="$HOME/.bun/bin/bun"
 else
-  # Bun IS the runtime: every subcommand below ends in `exec "$BUN_BIN"`, so a
+  # Bun IS the runtime: every subcommand below ends in an `exec` of it, so a
   # missing binary is the end of the road. "bun not found" was the whole message,
   # which left anyone whose ~/.bun was wiped (new machine, cleaned PATH) with the
   # bare fact and no way out. setup.sh already answers this well; the launcher is
@@ -58,6 +58,14 @@ else
   esac
   echo "  Already installed? Open a new terminal, or put ~/.bun/bin on your PATH." >&2
   exit 1
+fi
+
+# How every engine program starts (skills/_shared/lib/engine-bun.js): it runs in
+# the person's folder and takes nothing of its own from the files there.
+BUN=("$BUN_BIN")
+BOOT="$SKILLS/_shared/boot"
+if [ -f "$BOOT/boot.ts" ]; then
+  BUN+=("--env-file=$BOOT/no-env.txt" "--config=$BOOT/bunfig.toml" "--preload=$BOOT/boot.ts")
 fi
 
 cmd="${1:-}"
@@ -116,7 +124,7 @@ nrv_update_notice() {
   if [ $(( now - checked_at )) -ge 86400 ]; then
     # The subshell + & detaches: this shell is about to exec, and the child
     # reparents instead of dying with it.
-    ( "$BUN_BIN" "$SKILLS/harness/scripts/update-check.ts" --refresh >/dev/null 2>&1 & ) 2>/dev/null || true
+    ( "${BUN[@]}" "$SKILLS/harness/scripts/update-check.ts" --refresh >/dev/null 2>&1 & ) 2>/dev/null || true
   fi
   return 0
 }
@@ -124,7 +132,7 @@ nrv_update_notice || true
 
 case "$cmd" in
   update-check)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/update-check.ts" "${@:---status}" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/update-check.ts" "${@:---status}" ;;
   version|--version|-v|-V)
     if [ -f "$SKILLS/VERSION" ]; then
       v=$(cat "$SKILLS/VERSION")
@@ -137,56 +145,56 @@ case "$cmd" in
     [ -f "$SKILLS/EDITION" ] && edition=$(cat "$SKILLS/EDITION")
     printf 'nrv %s (%s)\n' "$v" "$edition" ;;
   glance)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/glance.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/glance.ts" "$@" ;;
   route)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/route.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/route.ts" "$@" ;;
   runtime-pick)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/runtime-pick.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/runtime-pick.ts" "$@" ;;
   use-businesses|business|businesses)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/route.ts" "$@" --prefer business ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/route.ts" "$@" --prefer business ;;
   use-squads|squad|squads)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/route.ts" "$@" --prefer squad ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/route.ts" "$@" --prefer squad ;;
   decide)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/decide.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/decide.ts" "$@" ;;
   find)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/find.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/find.ts" "$@" ;;
   validate|verify)
     # the admission gate; bare `nrv validate` still runs the doctor with a deprecation notice
-    exec "$BUN_BIN" "$SKILLS/_shared/scripts/verify.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/_shared/scripts/verify.ts" "$@" ;;
   evidence)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/evidence.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/evidence.ts" "$@" ;;
   intake)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/intake.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/intake.ts" "$@" ;;
   media)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/media.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/media.ts" "$@" ;;
   models)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/models.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/models.ts" "$@" ;;
   look)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/look.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/look.ts" "$@" ;;
   browser|computer|tools)
     # The browser and the computer every worker has (harness/scripts/agent-tools.ts), as nrv.ts does.
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/agent-tools.ts" "$cmd" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/agent-tools.ts" "$cmd" "$@" ;;
   watch|tail)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/watch.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/watch.ts" "$@" ;;
   watch-fs|fswatch)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/watch-fs.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/watch-fs.ts" "$@" ;;
   index)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/index.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/index.ts" "$@" ;;
   config)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/config.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/config.ts" "$@" ;;
   pack-manifest|gen-pack-manifest)
-    exec "$BUN_BIN" "$SKILLS/_shared/scripts/gen-pack-manifest.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/_shared/scripts/gen-pack-manifest.ts" "$@" ;;
   init|init-project)
-    exec "$BUN_BIN" "$SKILLS/_shared/scripts/init-project.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/_shared/scripts/init-project.ts" "$@" ;;
   install)
     # nrv install — overloaded: with --bootstrap routes to the system installer.
     # Default routes to the asset installer (Tier 0/1: businesses, squads, mind-clones, packs).
     if [[ "${1:-}" == "--bootstrap" || "${1:-}" == "--check" || "${1:-}" == "--starter" || "${1:-}" == "--no-starter" || "${1:-}" == "--dry" || "${1:-}" == "--repair-path" ]]; then
-      exec "$BUN_BIN" "$SKILLS/_shared/scripts/install.ts" "$@"
+      exec "${BUN[@]}" "$SKILLS/_shared/scripts/install.ts" "$@"
     fi
-    exec "$BUN_BIN" "$SKILLS/_shared/scripts/install-asset.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/_shared/scripts/install-asset.ts" "$@" ;;
   setup)
-    exec "$BUN_BIN" "$SKILLS/_shared/scripts/install.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/_shared/scripts/install.ts" "$@" ;;
   uninstall)
     # nrv uninstall <name>     → remove an installed asset (squad/business/clone/pack)
     # nrv uninstall --engine   → remove the engine (skills+CLI+links+hooks); keeps content
@@ -195,15 +203,15 @@ case "$cmd" in
       # A paid pack (Track A: ~/.nirvana/packs/<slug>.json) takes precedence over
       # the asset registry (Track B), and --kind=pack forces it.
       if [ -f "$HOME/.nirvana/packs/${1}.json" ] || [[ " $* " == *" --kind=pack "* ]]; then
-        exec "$BUN_BIN" "$SKILLS/_shared/scripts/uninstall-pack.ts" "$@"
+        exec "${BUN[@]}" "$SKILLS/_shared/scripts/uninstall-pack.ts" "$@"
       fi
-      exec "$BUN_BIN" "$SKILLS/_shared/scripts/uninstall-asset.ts" "$@"
+      exec "${BUN[@]}" "$SKILLS/_shared/scripts/uninstall-asset.ts" "$@"
     fi
     case "${1:-}" in
       --engine)
-        shift; exec "$BUN_BIN" "$SKILLS/_shared/scripts/uninstall-engine.ts" "$@" ;;
+        shift; exec "${BUN[@]}" "$SKILLS/_shared/scripts/uninstall-engine.ts" "$@" ;;
       --hooks)
-        shift; exec "$BUN_BIN" "$SKILLS/_shared/scripts/install.ts" --uninstall "$@" ;;
+        shift; exec "${BUN[@]}" "$SKILLS/_shared/scripts/install.ts" --uninstall "$@" ;;
       *)
         echo "usage: nrv uninstall <name>      remove an installed asset"
         echo "       nrv uninstall --engine    remove the engine (keeps ~/squads, ~/businesses)"
@@ -211,33 +219,33 @@ case "$cmd" in
         exit 2 ;;
     esac ;;
   installed|list-installed)
-    exec "$BUN_BIN" "$SKILLS/_shared/scripts/list-installed.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/_shared/scripts/list-installed.ts" "$@" ;;
   validate-mind-clones|mc-validate)
-    exec "$BUN_BIN" "$SKILLS/_shared/scripts/validate-mind-clones.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/_shared/scripts/validate-mind-clones.ts" "$@" ;;
   validate-trace|trace-validate)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/validate-trace.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/validate-trace.ts" "$@" ;;
   baseline)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/baseline.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/baseline.ts" "$@" ;;
   improver)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/improver.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/improver.ts" "$@" ;;
   embeddings|embedder)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/embeddings.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/embeddings.ts" "$@" ;;
   guard)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/guard.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/guard.ts" "$@" ;;
   fix-squad|doctor-squad)
-    exec "$BUN_BIN" "$SKILLS/squads/scripts/fix-squad.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/squads/scripts/fix-squad.ts" "$@" ;;
   migrate|migrate-squad)
     # v5 -> v6 conversion; dry-run by default, --apply writes, --rollback <ts> restores
-    exec "$BUN_BIN" "$SKILLS/squads/scripts/migrate-squad.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/squads/scripts/migrate-squad.ts" "$@" ;;
   memory|mem)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/memory.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/memory.ts" "$@" ;;
   lessons|lesson)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/lessons.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/lessons.ts" "$@" ;;
   gate)
     # nrv gate <rubric> <args>… — currently only voice-fidelity is wired
     case "${1:-}" in
       voice-fidelity|voice|mind-clone-voice-fidelity)
-        shift; exec "$BUN_BIN" "$SKILLS/harness/scripts/gate-voice-fidelity.ts" "$@" ;;
+        shift; exec "${BUN[@]}" "$SKILLS/harness/scripts/gate-voice-fidelity.ts" "$@" ;;
       *)
         echo "usage: nrv gate <rubric> <args>"
         echo "available rubrics: voice-fidelity"
@@ -245,10 +253,13 @@ case "$cmd" in
     esac ;;
   deps)
     # nrv deps [status|scan|adopt|link|install|env] — the single dependency home
-    exec "$BUN_BIN" "$SKILLS/_shared/scripts/deps.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/_shared/scripts/deps.ts" "$@" ;;
   env)
     # nrv env names|set — a project's .env files: the names, never the values
-    exec "$BUN_BIN" "$SKILLS/_shared/scripts/env.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/_shared/scripts/env.ts" "$@" ;;
+  keys)
+    # nrv keys list|set|unset — the keys of the services the person's squads use
+    exec "${BUN[@]}" "$SKILLS/_shared/scripts/keys.ts" "$@" ;;
   doctor|capability-doctor)
     # nrv doctor [--system|--capability|--judge]
     # --judge anywhere: one short call to the quality judge on each runtime
@@ -257,145 +268,145 @@ case "$cmd" in
       if [ "$arg" = "--judge" ]; then
         rest=()
         for arg in "$@"; do [ "$arg" = "--judge" ] || rest+=("$arg"); done
-        exec "$BUN_BIN" "$SKILLS/harness/scripts/judge-check.ts" ${rest[@]+"${rest[@]}"}
+        exec "${BUN[@]}" "$SKILLS/harness/scripts/judge-check.ts" ${rest[@]+"${rest[@]}"}
       fi
     done
     case "${1:-system}" in
-      --capability|capability) shift; exec "$BUN_BIN" "$SKILLS/_shared/scripts/capability-doctor.ts" "$@" ;;
-      --system|system|"") exec "$BUN_BIN" "$SKILLS/harness/scripts/doctor-system.ts" "$@" ;;
-      *) exec "$BUN_BIN" "$SKILLS/harness/scripts/doctor-system.ts" "$@" ;;
+      --capability|capability) shift; exec "${BUN[@]}" "$SKILLS/_shared/scripts/capability-doctor.ts" "$@" ;;
+      --system|system|"") exec "${BUN[@]}" "$SKILLS/harness/scripts/doctor-system.ts" "$@" ;;
+      *) exec "${BUN[@]}" "$SKILLS/harness/scripts/doctor-system.ts" "$@" ;;
     esac ;;
   dispatch)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/dispatch.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/dispatch.ts" "$@" ;;
   brief)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/brief.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/brief.ts" "$@" ;;
   cards)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/cards.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/cards.ts" "$@" ;;
   audit-where)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/audit-where.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/audit-where.ts" "$@" ;;
   audit-tail)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/audit-tail.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/audit-tail.ts" "$@" ;;
   run|autopilot)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/dispatch.ts" "$@" --exec ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/dispatch.ts" "$@" --exec ;;
   auto)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/dispatch.ts" "$@" --exec --auto ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/dispatch.ts" "$@" --exec --auto ;;
   versions|version-history)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/versions.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/versions.ts" "$@" ;;
   revise)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/revise.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/revise.ts" "$@" ;;
   work)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/work.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/work.ts" "$@" ;;
   run-track)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/run-track.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/run-track.ts" "$@" ;;
   job|jobs)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/job.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/job.ts" "$@" ;;
   skill|skills)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/skill.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/skill.ts" "$@" ;;
   schedule|schedules)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/schedule.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/schedule.ts" "$@" ;;
   mcp)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/mcp.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/mcp.ts" "$@" ;;
   cloud)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/cloud.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/cloud.ts" "$@" ;;
   multi-target|mt)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/multi-target.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/multi-target.ts" "$@" ;;
   supervisor)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/supervisor.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/supervisor.ts" "$@" ;;
   status)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/status.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/status.ts" "$@" ;;
   clean|clean-project|purge)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/clean-project.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/clean-project.ts" "$@" ;;
   tidy)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/tidy.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/tidy.ts" "$@" ;;
   update|self-update|upgrade)
     # nrv update            → atualiza o ENGINE (git pull / re-fetch do release)
     # nrv update <slug>     → updates an installed paid PACK (--check only compares)
     if [[ -n "${1:-}" && "${1:0:1}" != "-" ]]; then
-      exec "$BUN_BIN" "$SKILLS/_shared/scripts/update-pack.ts" "$@"
+      exec "${BUN[@]}" "$SKILLS/_shared/scripts/update-pack.ts" "$@"
     fi
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/update.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/update.ts" "$@" ;;
   install-content)
-    exec "$BUN_BIN" "$SKILLS/_shared/scripts/install-content.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/_shared/scripts/install-content.ts" "$@" ;;
   pack)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/pack.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/pack.ts" "$@" ;;
   audit-view|audit)
     if [ "${1:-}" = "emit" ]; then
-      shift; exec "$BUN_BIN" "$SKILLS/harness/scripts/audit-emit.ts" "$@"
+      shift; exec "${BUN[@]}" "$SKILLS/harness/scripts/audit-emit.ts" "$@"
     fi
     if [ "${1:-}" = "where" ]; then
-      shift; exec "$BUN_BIN" "$SKILLS/harness/scripts/audit-where.ts" "$@"
+      shift; exec "${BUN[@]}" "$SKILLS/harness/scripts/audit-where.ts" "$@"
     fi
     if [ "${1:-}" = "tail" ]; then
-      shift; exec "$BUN_BIN" "$SKILLS/harness/scripts/audit-tail.ts" "$@"
+      shift; exec "${BUN[@]}" "$SKILLS/harness/scripts/audit-tail.ts" "$@"
     fi
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/audit-view.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/audit-view.ts" "$@" ;;
   seal)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/seal.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/seal.ts" "$@" ;;
   search)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/search.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/search.ts" "$@" ;;
   export)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/export.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/export.ts" "$@" ;;
   ask)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/ask.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/ask.ts" "$@" ;;
   ask-person)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/ask-person.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/ask-person.ts" "$@" ;;
   seat)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/seat.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/seat.ts" "$@" ;;
   scaffold)
-    exec "$BUN_BIN" "$SKILLS/_shared/scripts/scaffold.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/_shared/scripts/scaffold.ts" "$@" ;;
   link)
-    exec "$BUN_BIN" "$SKILLS/_shared/scripts/link.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/_shared/scripts/link.ts" "$@" ;;
   schema)
-    exec "$BUN_BIN" "$SKILLS/_shared/scripts/schema.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/_shared/scripts/schema.ts" "$@" ;;
   exec)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/exec.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/exec.ts" "$@" ;;
   muse-app)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/muse-app.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/muse-app.ts" "$@" ;;
   build-catalog)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/build-catalog.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/build-catalog.ts" "$@" ;;
   eval-recall)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/eval-recall.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/eval-recall.ts" "$@" ;;
   mine-briefs)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/mine-real-briefs.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/mine-real-briefs.ts" "$@" ;;
   launch)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/launch.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/launch.ts" "$@" ;;
   tui|cockpit-tui)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/tui.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/tui.ts" "$@" ;;
   activate|activate-squad|squad-activate)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/activate.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/activate.ts" "$@" ;;
   serve|api|server)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/serve.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/serve.ts" "$@" ;;
   graph|entity-graph)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/graph.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/graph.ts" "$@" ;;
   validate-chain|chain-validate|chain)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/validate-chain.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/validate-chain.ts" "$@" ;;
   resume|resume-project)
-    exec "$BUN_BIN" "$SKILLS/_shared/scripts/resume-project.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/_shared/scripts/resume-project.ts" "$@" ;;
   list-squads|squads-list)
-    exec "$BUN_BIN" "$SKILLS/squads/scripts/list-squads.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/squads/scripts/list-squads.ts" "$@" ;;
   list-businesses|businesses-list)
-    exec "$BUN_BIN" "$SKILLS/businesses/scripts/list-businesses.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/businesses/scripts/list-businesses.ts" "$@" ;;
   list-clones|clones-list|list-mind-clones|mind-clones)
-    exec "$BUN_BIN" "$SKILLS/_shared/scripts/list-clones.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/_shared/scripts/list-clones.ts" "$@" ;;
   inspect-clone|clone-inspect|inspect-mind-clone)
-    exec "$BUN_BIN" "$SKILLS/_shared/scripts/inspect-clone.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/_shared/scripts/inspect-clone.ts" "$@" ;;
   find-clone|clone-find|find-mind-clone)
-    exec "$BUN_BIN" "$SKILLS/_shared/scripts/find-clone.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/_shared/scripts/find-clone.ts" "$@" ;;
   team|teams)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/team.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/team.ts" "$@" ;;
   bot|bots)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/bot.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/bot.ts" "$@" ;;
   service|services)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/service.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/service.ts" "$@" ;;
   blueprint|blueprints)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/blueprint.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/blueprint.ts" "$@" ;;
   hosts|host)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/hosts.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/hosts.ts" "$@" ;;
   performance|perf)
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/performance.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/performance.ts" "$@" ;;
 
   changes|surface)
-    exec "$BUN_BIN" "$SKILLS/_shared/scripts/nirvana-changes.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/_shared/scripts/nirvana-changes.ts" "$@" ;;
   validate-starter|starter-validate)
     # Dev-only: validates a starter/content pack inside the PACKS repo
     # (NIRVANA_PACKS_DIR, default ~/nirvana-packs). This script is not shipped
@@ -403,12 +414,12 @@ case "$cmd" in
     # instead of a raw "module not found".
     NIRVANA_PACKS_DIR="${NIRVANA_PACKS_DIR:-$HOME/nirvana-packs}"
     if [ -f "$NIRVANA_PACKS_DIR/scripts/validate-starter.ts" ]; then
-      exec "$BUN_BIN" "$NIRVANA_PACKS_DIR/scripts/validate-starter.ts" "$@"
+      exec "${BUN[@]}" "$NIRVANA_PACKS_DIR/scripts/validate-starter.ts" "$@"
     fi
     echo "nrv validate-starter: dev-only command (requires the packs repo at ~/nirvana-packs, or set NIRVANA_PACKS_DIR)." >&2
     exit 2 ;;
   license|verify-license|whoami)
-    exec "$BUN_BIN" "$SKILLS/_shared/scripts/license.ts" "$@" ;;
+    exec "${BUN[@]}" "$SKILLS/_shared/scripts/license.ts" "$@" ;;
   help|-h|--help|"")
     if [ -t 1 ] && [ -z "${NO_COLOR:-}" ] && [ -f "$SKILLS/harness/assets/octo.ansi" ]; then
       printf '\n'
@@ -416,12 +427,12 @@ case "$cmd" in
       printf '  \033[1;38;2;230;57;53mNirvana-OS\033[0m  \033[2m·  command a universe of companies\033[0m\n\n'
     fi
     # `nrv` alone is a person starting out: the few commands to begin with; `nrv help` lists them all.
-    if [ -z "$cmd" ]; then exec "$BUN_BIN" "$SKILLS/harness/scripts/help.ts" --start; fi
-    exec "$BUN_BIN" "$SKILLS/harness/scripts/help.ts"
+    if [ -z "$cmd" ]; then exec "${BUN[@]}" "$SKILLS/harness/scripts/help.ts" --start; fi
+    exec "${BUN[@]}" "$SKILLS/harness/scripts/help.ts"
     ;;
   *)
     echo "nrv: unknown subcommand '$cmd'" >&2
-    meant=$("$BUN_BIN" "$SKILLS/harness/scripts/help.ts" --suggest "$cmd" 2>/dev/null || true)
+    meant=$("${BUN[@]}" "$SKILLS/harness/scripts/help.ts" --suggest "$cmd" 2>/dev/null || true)
     if [ -n "$meant" ]; then echo "     did you mean: $meant" >&2; fi
     echo "     run 'nrv help' to list available commands" >&2
     exit 2 ;;

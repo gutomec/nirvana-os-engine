@@ -38,8 +38,8 @@ export interface SystemStatus {
 export interface TickCommand {
   /** bun itself. */
   bun: string;
-  /** schedule.ts, the script whose `tick` the entry runs. */
-  script: string;
+  /** Its arguments: the engine's own, schedule.ts and `tick`. */
+  args: string[];
   /** Variables the tick needs and a system timer would not give it (PATH, where Nirvana's folders are). */
   env: Record<string, string>;
   /** Where the tick's lines go. */
@@ -91,9 +91,7 @@ export function launchdPlist(tick: TickCommand): string {
 \t<string>${LAUNCHD_LABEL}</string>
 \t<key>ProgramArguments</key>
 \t<array>
-\t\t<string>${xml(tick.bun)}</string>
-\t\t<string>${xml(tick.script)}</string>
-\t\t<string>tick</string>
+${[tick.bun, ...tick.args].map((word) => `\t\t<string>${xml(word)}</string>`).join("\n")}
 \t</array>
 \t<key>StartInterval</key>
 \t<integer>60</integer>
@@ -127,7 +125,7 @@ Description=Nirvana-OS: start the scheduled work that is due
 
 [Service]
 Type=oneshot
-ExecStart=${unitWord(tick.bun)} ${unitWord(tick.script)} tick
+ExecStart=${[tick.bun, ...tick.args].map(unitWord).join(" ")}
 ${env}
 StandardOutput=append:${tick.log}
 StandardError=append:${tick.log}
@@ -152,7 +150,7 @@ const shellWord = (text: string) => `'${text.replace(/'/g, `'\\''`)}'`;
 
 export function cronLine(tick: TickCommand): string {
   const env = Object.entries(tick.env).map(([k, v]) => `${k}=${shellWord(v)}`).join(" ");
-  return `* * * * * ${env ? `${env} ` : ""}${shellWord(tick.bun)} ${shellWord(tick.script)} tick >> ${shellWord(tick.log)} 2>&1 ${CRON_MARK}`;
+  return `* * * * * ${env ? `${env} ` : ""}${[tick.bun, ...tick.args].map(shellWord).join(" ")} >> ${shellWord(tick.log)} 2>&1 ${CRON_MARK}`;
 }
 
 /**
@@ -194,7 +192,7 @@ export function taskXml(tick: TickCommand, now: Date = new Date()): string {
   <Actions Context="Author">
     <Exec>
       <Command>conhost.exe</Command>
-      <Arguments>${xml(`--headless "${tick.bun}" "${tick.script}" tick`)}</Arguments>
+      <Arguments>${xml(`--headless ${[tick.bun, ...tick.args].map((word) => `"${word}"`).join(" ")}`)}</Arguments>
     </Exec>
   </Actions>
 </Task>

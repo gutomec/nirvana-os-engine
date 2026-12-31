@@ -84,6 +84,7 @@ import { openFacts } from "../lib/work-facts.ts";
 import { findWork, workFolder } from "../lib/work-record.ts";
 import { attemptsAccount, isAttemptsPlan, writeAttemptsAccount } from "../lib/attempts.ts";
 import { accountIn } from "../lib/worker-account.ts";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 
 const requireCjs = createRequire(import.meta.url);
 const auditLib = requireCjs("../lib/audit.js") as {
@@ -472,7 +473,7 @@ function judgePlan(projectId: string, projectRoot: string, ws: string, json: boo
       jobEnv = { [JOB_ID_ENV]: job.id };
     } finally { db.close(); }
   } catch { /* no job store: the judgment runs, unlisted */ }
-  const r = spawnSync(process.execPath, [path.join(import.meta.dir, "work.ts"), ...args],
+  const r = spawnSync(process.execPath, [...ENGINE_BUN_ARGS, path.join(import.meta.dir, "work.ts"), ...args],
     { windowsHide: true, cwd: projectRoot, env: { ...process.env, NIRVANA_PROJECT_ROOT: projectRoot, ...jobEnv }, stdio: ["ignore", json ? 2 : "inherit", "inherit"] });
   return r.status ?? EXIT.failed;
 }

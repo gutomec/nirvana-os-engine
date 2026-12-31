@@ -20,7 +20,7 @@ import * as path from "node:path";
 import { paths, parseArgs, EXIT } from "../lib/bun-helpers.ts";
 import { resolveScope } from "../lib/scope.ts";
 import { writeFileAtomic } from "../lib/atomic-write.js";
-import { isInvalidProjectRoot } from "../lib/project-root.js";
+import { projectMovesLibrary } from "../lib/own-settings.js";
 import { projectOwnsLibraryIndex } from "../lib/paths.js";
 import { globalCloneRegistryPath } from "../lib/clone-resolver.ts";
 import { entryFolders } from "../lib/library-links.js";
@@ -33,20 +33,6 @@ const quiet = !!flags.quiet || !!flags.q;
 const allowEmpty = !!flags["allow-empty"];
 
 const scope = resolveScope();
-
-// A folder that is not a project can still hand this script a library of its
-// own: Bun loads the cwd's `.env` into the environment of every script it
-// starts. With no project there is no project registry to write, so that
-// library would be published as the global one. Home is exempt: a relocation in
-// `~/.env` is the user's own install setting, not a folder's.
-if (!scope.projectRoot && !isInvalidProjectRoot(process.cwd())) {
-  let cwdEnv = "";
-  try { cwdEnv = fs.readFileSync(path.join(process.cwd(), ".env"), "utf8"); } catch { /* no .env here */ }
-  if (/^\s*(?:export\s+)?(?:DNA_LIBRARY|NIRVANA_HOME)\s*=/m.test(cwdEnv)) {
-    console.error(`[index-clones] ${process.cwd()} relocates the clone library in its .env but is not a Nirvana project, so indexing here would overwrite the global registry with that library. Declare it a project (nrv init --adopt) or run the index from elsewhere.`);
-    process.exit(2);
-  }
-}
 
 const roots = scope.mindCloneDirs.length ? scope.mindCloneDirs : [paths.DNA_LIBRARY];
 
@@ -251,7 +237,7 @@ function existingCount(p: string): number {
  *
  * The floor: a scan that found NOTHING never replaces a registry that had
  * something. Going from N>0 to 0 is a misconfiguration far more often than an
- * intent — a library behind a bad mount, a wrong NIRVANA_HOME, a fixture .env —
+ * intent — a library behind a bad mount, a wrong NIRVANA_HOME, a fixture's settings —
  * and every consumer reads this file as truth, so an index describing nothing
  * makes the whole library invisible. A stale index is the lesser harm. When
  * emptying IS the intent, `--allow-empty` says so out loud.
@@ -282,7 +268,7 @@ function writeRegistry(target: string, label: string): boolean {
 // Deciding "exactly the global library" used to be
 // `resolve(roots[0]) === resolve(paths.DNA_LIBRARY)`, and in global mode
 // `roots` IS `[paths.DNA_LIBRARY]` — a tautology. Worse, DNA_LIBRARY resolves
-// through the PROJECT's .env, so a project pointing it at a local fixture
+// through the PROJECT's settings, so a project pointing it at a local fixture
 // scanned that fixture, passed the guard by construction, and published it as
 // the global truth. It happened: an empty benchmark fixture took the owner's
 // 617 clones out of every listing for two minutes.
@@ -290,11 +276,9 @@ function writeRegistry(target: string, label: string): boolean {
 // So the root must also live OUTSIDE the project. A directory the project
 // carries is the project's, whatever a variable calls it, and it never speaks
 // for the install.
-// Does the PROJECT relocate the clone library? That is the whole attack
-// surface, and naming it directly beats measuring it. `paths.DNA_LIBRARY`
-// resolves through `cfg()`, which reads the project's .env, so a project that
-// declares DNA_LIBRARY (or moves NIRVANA_HOME under it) is describing ITS
-// library, never the install's — and must not publish it as the global truth.
+// Does the PROJECT say where the library is (`library.*` in its config.yaml)?
+// It is then describing ITS library, never the install's, and must not publish
+// it as the global truth (paths.js projectOwnsLibraryIndex).
 //
 // This replaced a path-containment test, which was right in principle and kept
 // losing to the filesystem. On macOS /tmp is a symlink to /private/tmp and
@@ -303,14 +287,6 @@ function writeRegistry(target: string, label: string): boolean {
 // (C:\Users\RUNNER~1) against their long form. Both waved the fixture through.
 // Containment is kept below as a second net, now case-folded, but the decision
 // no longer rests on it.
-const projectEnvRelocatesLibrary = (): boolean => {
-  if (!scope.projectRoot) return false;
-  try {
-    const env = fs.readFileSync(path.join(scope.projectRoot, ".env"), "utf8");
-    return /^\s*(?:export\s+)?(?:DNA_LIBRARY|NIRVANA_HOME)\s*=/m.test(env);
-  } catch { return false; }
-};
-
 const real = (p: string): string => {
   try { return fs.realpathSync(path.resolve(p)); } catch { return path.resolve(p); }
 };
@@ -323,7 +299,7 @@ const insideProject = (dir: string): boolean => {
 const scannedOnlyGlobalLibrary =
   roots.length === 1
   && path.resolve(roots[0]) === path.resolve(paths.DNA_LIBRARY)
-  && !projectEnvRelocatesLibrary()
+  && !projectMovesLibrary(scope.projectRoot)
   && !insideProject(roots[0]);
 // A global-scope project that scanned only the global library has no registry
 // of its own: its readers resolve the global one (paths.js

@@ -76,8 +76,10 @@ project still works and delivers under `~/.nirvana/outputs`.
 ## Where the content lives
 
 Defaults: `~/squads`, `~/businesses`, `~/businesses/_library/dna`. To relocate
-them, set `NIRVANA_HOME`, `SQUADS_DIR`, `BUSINESSES_DIR` or `DNA_LIBRARY` in the
-project `.env`, the only file read for paths besides the real environment.
+them, run `nrv config set library.squads_dir <folder>`, `library.businesses_dir`
+or `library.mind_clones_dir`, with `--global` or, for one project, `--project`.
+No `.env` is read. The keys of the services the squads use are kept with
+`nrv keys set <NAME>`, which asks the user for the value and never shows it.
 Whether a project sees the global library, its own `.nirvana/` one, or both is
 its scope (`global`, `project`, `merge`): its own, in `.nirvana/project.yaml`,
 set with `nrv init --scope=<mode>`, or else the one for every project
@@ -95,6 +97,7 @@ set with `nrv init --scope=<mode>`, or else the one for every project
 
 An engine update never installs an older or equal release: a stable engine
 moves to the newest greater stable, a beta to the newest greater release, beta
-or stable. When `nrv update <pack>` fails with a license error, tell the user to
+or stable. The download is checked against the checksum the release publishes,
+and nothing is installed when they differ. When `nrv update <pack>` fails with a license error, tell the user to
 download the pack again from squads.sh and run its setup (`bash setup.sh`, or
 `powershell -ExecutionPolicy Bypass -File setup.ps1` on Windows).

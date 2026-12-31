@@ -3,7 +3,7 @@
 // Setting HARNESS_LOGS_DIR / MAESTRO_LOGS_DIR is not enough, and the reason is a
 // trap worth naming: `_shared/lib/paths.js` exports a plain object resolved ONCE
 // at require time (its own comment says so), and `bun-helpers.ts` caches that
-// module. `invalidatePathsCache()` only drops bun-helpers' reference, so the next
+// module. A write to process.env does not reach it, so the next
 // read re-requires the SAME frozen object out of the require cache and answers
 // with the values captured when the first test file in the process loaded it.
 // `listProjects`, `tailLogs`, `listAvailableLogDates` and `tailJsonlEvents` all

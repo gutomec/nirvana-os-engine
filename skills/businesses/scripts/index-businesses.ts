@@ -11,6 +11,7 @@ import * as path from "node:path";
 import * as fs from "node:fs";
 import { run, paths, parseArgs, EXIT, BUN_BIN } from "../../_shared/lib/bun-helpers.ts";
 import { resolveScope } from "../../_shared/lib/scope.ts";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 
 const { flags } = parseArgs();
 const quiet = !!flags.quiet || !!flags.q;
@@ -38,7 +39,7 @@ const cmdArgs = [REGISTRY_LIB, "rebuild"];
 if (roots.length > 0) cmdArgs.push("--roots", ...roots);
 cmdArgs.push("--output", targetRegistry);
 if (quiet) cmdArgs.push("--quiet");
-const r = run(BUN_BIN, cmdArgs, {
+const r = run(BUN_BIN, [...ENGINE_BUN_ARGS, ...cmdArgs], {
   silent: false,
   env: {
     BUSINESSES_DIR: roots[0] || paths.BUSINESSES_DIR,

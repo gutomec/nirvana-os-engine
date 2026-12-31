@@ -18,6 +18,7 @@ import { listArtifacts } from "./artifacts.ts";
 import { childEnvFor } from "../../../_shared/lib/child-env.ts";
 import { defaultDotenvFiles, knownSecrets, redactText } from "../../../_shared/lib/secret-scan.ts";
 import { accountIn } from "../worker-account.ts";
+import { ENGINE_BUN_ARGS } from "../../../_shared/lib/engine-bun.js";
 
 /** The secrets a response from this server must never carry: credential-like
  *  variables of the server and the dotenv files of the session and the home. */
@@ -260,7 +261,7 @@ export function start(memo: RunMemo, opts: { budgetUsd?: number } = {}): Promise
   fs.writeFileSync(briefFile, memo.brief);
 
   const args = [
-    script, "--auto",
+    ...ENGINE_BUN_ARGS, script, "--auto",
     "--brief-file", briefFile,
     "--exec",
     "--project", memo.trace_id,

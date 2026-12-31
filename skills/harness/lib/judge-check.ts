@@ -26,6 +26,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 
 export const CHECK_BRIEF =
   "Write page.md: one short paragraph telling a first-time visitor what time the bakery Pão Quente opens (7:00) and closes (19:00), Monday to Saturday.\n";
@@ -114,7 +115,7 @@ export function checkJudge(runtime: string, opts: CheckOpts): Promise<JudgeCheck
   return new Promise((resolve) => {
     let stdout = "";
     let stderr = "";
-    const child = spawn(process.execPath, [gate, "--batch", "--with-revisions", `--brief-file=${path.join(dir, "brief.md")}`, "page.md"], {
+    const child = spawn(process.execPath, [...ENGINE_BUN_ARGS, gate, "--batch", "--with-revisions", `--brief-file=${path.join(dir, "brief.md")}`, "page.md"], {
       cwd: dir,
       env: { ...(opts.env ?? process.env), NIRVANA_AGENT_RUNTIME: runtime },
       stdio: ["ignore", "pipe", "pipe"],

@@ -26,6 +26,7 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { buildEntityGraph, installKindOrder, readCloneBindings } from "../lib/entity-graph.ts";
+import { ENGINE_BUN_ARGS } from "../lib/engine-bun.js";
 
 /** Best-effort audit emission (open x_ namespace); never blocks an install. */
 function auditEmit(event: string, payload: Record<string, unknown>): void {
@@ -493,7 +494,7 @@ if (!DRY) {
   const indexer = join(import.meta.dir, "..", "..", "harness", "scripts", "index.ts");
   const reindex = existsSync(nrvBin)
     ? spawnSync(nrvBin, ["index"], { windowsHide: true, stdio: "inherit" })
-    : spawnSync("bun", [indexer], { windowsHide: true, stdio: "inherit" });
+    : spawnSync("bun", [...ENGINE_BUN_ARGS, indexer], { windowsHide: true, stdio: "inherit" });
   if (reindex.status !== 0) {
     console.log(`  ⚠ Indexes not built (exit ${reindex.status ?? "?"}). The content is installed;`);
     console.log(`    run 'nrv index' — without them routing cannot find what was just installed.`);

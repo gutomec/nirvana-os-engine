@@ -25,6 +25,7 @@ import { join } from "node:path";
 // Same list the installer wires — see skills/_shared/lib/runtime-dirs.ts.
 import { LEGACY_RUNTIME_SKILL_DIRS, RUNTIME_SKILL_DIRS, SKILLS, RETIRED_SKILLS } from "../lib/runtime-dirs.ts";
 import { classifyRuntimeEntry, findParkedBackup, foreignProvider } from "../lib/runtime-install.ts";
+import { ENGINE_BUN_ARGS } from "../lib/engine-bun.js";
 
 const HOME = homedir();
 const NIRVANA_DIR = join(HOME, ".nirvana");
@@ -59,7 +60,7 @@ console.log("  keeps:   ~/squads, ~/businesses, installed packs, license, audit 
 const door = join(NIRVANA_SKILLS, "harness", "scripts", "cloud.ts");
 if (existsSync(join(NIRVANA_DIR, "cloud", "door.json")) && existsSync(door)) {
   if (DRY) console.log("[dry] would close the door for cloud agents (nrv cloud close)");
-  else spawnSync(process.execPath, [door, "close"], { windowsHide: true, stdio: "inherit" });
+  else spawnSync(process.execPath, [...ENGINE_BUN_ARGS, door, "close"], { windowsHide: true, stdio: "inherit" });
 }
 
 // 1. Hooks — run the hook uninstaller while the tree still exists.
@@ -67,7 +68,7 @@ const hookInstaller = join(NIRVANA_SKILLS, "_shared", "scripts", "install.ts");
 if (existsSync(hookInstaller)) {
   console.log("[1/4] Audit hooks");
   if (DRY) console.log("  [dry] would run the hook uninstaller (Claude / Codex / Antigravity)");
-  else spawnSync(process.execPath, [hookInstaller, "--uninstall"], { windowsHide: true, stdio: "inherit" });
+  else spawnSync(process.execPath, [...ENGINE_BUN_ARGS, hookInstaller, "--uninstall"], { windowsHide: true, stdio: "inherit" });
 } else {
   console.log("[1/4] Audit hooks — hook uninstaller not found, skipping");
 }

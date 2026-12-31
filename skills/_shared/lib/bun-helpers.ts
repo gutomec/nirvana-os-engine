@@ -57,14 +57,11 @@ const PATHS_JS_CANDIDATES = [
 ];
 
 let _paths: Record<string, string> | null = null;
-/** Invalidate the cached paths object so the next access re-reads process.env.
- *  Used by Glance Settings panel after live-reloading .env vars. */
-export function invalidatePathsCache(): void { _paths = null; }
 /**
  * Overrides one resolved path for the life of the process, or until restored with another call.
  * paths.js exports a plain object resolved ONCE at require time (its own comment says so); a
- * process.env write plus invalidatePathsCache() alone does NOT pick it up, because require()
- * hands back that same frozen object out of the module cache on the next load — the trap
+ * process.env write alone does NOT reach it, because require() hands back
+ * that same frozen object out of the module cache — the trap
  * skills/harness/tests/helpers/engine-log-dirs.ts documents and works around by mutating the
  * cached object's properties directly, in place, rather than trying to force a re-resolution.
  * This is that same technique, exposed for a production caller (a served Glance instance

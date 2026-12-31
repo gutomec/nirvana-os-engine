@@ -150,7 +150,7 @@ describe("dispatch.ts prep scripts", () => {
   test("the prep-script environment carries the pinned settings and every prep spawn uses it", () => {
     const src = fs.readFileSync(path.join(import.meta.dir, "..", "scripts", "dispatch.ts"), "utf8");
     expect(src).toMatch(/const prepScriptEnv = \{ \.\.\.process\.env, \.\.\.settingsEnvForChild\(\), NIRVANA_DISPATCH_TRACKS_RUN: "1" \};/);
-    const prepScriptSpawns = src.match(/spawnSync\("bun", (?:args|\[briefSquadScript)[^\n]*/g) ?? [];
+    const prepScriptSpawns = src.match(/spawnSync\("bun", \[\.\.\.ENGINE_BUN_ARGS, (?:\.\.\.args|briefSquadScript)[^\n]*/g) ?? [];
     expect(prepScriptSpawns.length).toBe(2);
     for (const spawn of prepScriptSpawns) expect(spawn).toContain("env: prepScriptEnv");
   });

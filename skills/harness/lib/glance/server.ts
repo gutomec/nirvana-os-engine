@@ -44,14 +44,15 @@ import { orcaOpenUrl } from "../../../_shared/lib/orca.ts";
 import { listRuntimes, runtimeAvailable } from "../../../_shared/lib/host-agent-driver.ts";
 import { deriveAgentStates, summarizeStates } from "./agent-state.ts";
 import { readSubsystems } from "./subsystems.ts";
-import { paths, invalidatePathsCache, overridePath } from "../../../_shared/lib/bun-helpers.ts";
-import { readEnvFile, writeEnvFile, setVar, deleteVar, getVar, toMap } from "../../../_shared/lib/env-file.ts";
-import { CONFIG_SCHEMA, getField, isEditableKey, maskSecret } from "./config-schema.ts";
-import { manifestChoice } from "../../../_shared/lib/project-root.js";
+import { paths, overridePath } from "../../../_shared/lib/bun-helpers.ts";
+import { KEY_ENV } from "../../../_shared/lib/decision-model.ts";
+import { KeysError, listKeys, removeKey, setKey, type KeyPlace } from "../../../_shared/lib/keys.ts";
+import { applyOwnSettings, keysFile } from "../../../_shared/lib/own-settings.js";
+import { CONFIG_SCHEMA, isEditableKey } from "./config-schema.ts";
 import { followSettingChange } from "../../../_shared/lib/project-contract.ts";
 import {
   SETTINGS_SCHEMA, SettingsError, engineConfigPath, globalConfigPath, projectConfigPath,
-  requireSpec, resolveAllSettings, resolveSetting, setSetting, settingInfo, unsetSetting,
+  requireSpec, resolveAllSettings, resolveSetting, RUNTIME_RULES, runtimeRuleLayers, setSetting, settingInfo, unsetSetting,
   type ResolveOptions, type ResolvedSetting, type SettingScope, type SettingsAudit, type SettingsErrorCode,
 } from "../../../_shared/lib/settings.ts";
 import { validateMindCloneFile, type ValidationResult } from "../../../_shared/lib/mindclone-validator.ts";
@@ -65,6 +66,9 @@ import { getGauntlet, listCandidateRevisions, listScorecards, projectMultiTarget
 // `nrv serve keygen`/`keys`) — one credential system for both HTTP surfaces of the engine,
 // never a second one invented here for the cockpit.
 import { authenticate as authenticateApiKey } from "../serve/auth.ts";
+import { ENGINE_BUN_ARGS } from "../../../_shared/lib/engine-bun.js";
+
+const DECISION_KEYS = new Set(Object.values(KEY_ENV).flat());
 
 /**
  * A gate report in the shape the mind-clone validation routes have always
@@ -391,7 +395,7 @@ export async function startServer(opts: ServerOptions) {
     if (!fs.existsSync(script)) return problem(501, "Gate unavailable", `the admission gate is not installed at ${script}`);
     let child: ReturnType<typeof Bun.spawn> | null = null;
     try {
-      child = Bun.spawn([process.env.NIRVANA_BUN || "bun", script, kind, slug, "--json", "--no-retrieval"], {
+      child = Bun.spawn([process.env.NIRVANA_BUN || "bun", ...ENGINE_BUN_ARGS, script, kind, slug, "--json", "--no-retrieval"], {
         windowsHide: true,
         env: { ...process.env, NO_COLOR: "1" }, stdout: "pipe", stderr: "pipe",
       });
@@ -490,7 +494,7 @@ export async function startServer(opts: ServerOptions) {
   // HARNESS_LOGS_DIR/MAESTRO_LOGS_DIR on its own WHEN a project root is present at the moment
   // it first resolves (module load, before startServer runs) — but that resolution is a plain
   // object computed ONCE at require time (paths.js's own comment says so) and never
-  // re-evaluated; a later process.env write plus invalidatePathsCache() does not reach it,
+  // re-evaluated; a later process.env write does not reach it,
   // because require() hands back the same frozen object out of the module cache (the trap
   // skills/harness/tests/helpers/engine-log-dirs.ts documents and works around for tests).
   // `overridePath()` is that same in-place-mutation technique, for a production caller: it pins
@@ -761,6 +765,7 @@ export async function startServer(opts: ServerOptions) {
               const options = { ...settingsResolveOptions(), scope, audit: settingsAudit };
               const change = req.method === "PUT" ? setSetting(key, body.value, options) : unsetSetting(key, options);
               followSettingChange(change);
+              if (key.startsWith("library.")) refreshOwnSettings();
               return json({ ...change, effective: settingValueView(resolveSetting(key, settingsResolveOptions())) });
             } catch (error) { return settingsProblem(error); }
           });
@@ -855,7 +860,6 @@ export async function startServer(opts: ServerOptions) {
         const cwd = process.env.NIRVANA_PROJECT_ROOT || process.cwd();
         const projectDir = scope.projectRoot || cwd;
         const hasNirvana = fs.existsSync(path.join(projectDir, ".nirvana"));
-        const hasEnv = fs.existsSync(path.join(projectDir, ".env"));
         const localSquads = fs.existsSync(path.join(projectDir, ".nirvana", "squads"))
           ? fs.readdirSync(path.join(projectDir, ".nirvana", "squads")).filter(x => !x.startsWith("."))
           : [];
@@ -869,7 +873,6 @@ export async function startServer(opts: ServerOptions) {
           project_root: projectDir,
           scope_mode: scope.mode,
           has_nirvana: hasNirvana,
-          has_env: hasEnv,
           local: {
             squads: localSquads,
             businesses: localBusinesses,
@@ -888,7 +891,7 @@ export async function startServer(opts: ServerOptions) {
           const targetDir = body.target_dir || process.env.NIRVANA_PROJECT_ROOT || process.cwd();
           const scope = body.scope || "global";
           const initScript = path.join(SKILLS_ROOT, "_shared", "scripts", "init-project.ts");
-          const args = ["run", initScript, targetDir];
+          const args = [...ENGINE_BUN_ARGS, initScript, targetDir];
           if (scope === "project" || scope === "merge") args.push(`--scope=${scope}`);
           const result = await new Promise<any>((resolve) => {
             const child = require("child_process").spawn("bun", args, {
@@ -1205,7 +1208,7 @@ export async function startServer(opts: ServerOptions) {
             }
             // Re-index (best-effort, silent)
             const reindex = (script: string) => new Promise<void>((resolve) => {
-              require("child_process").spawn("bun", ["run", path.join(SKILLS_ROOT, script)], {
+              require("child_process").spawn("bun", [...ENGINE_BUN_ARGS, path.join(SKILLS_ROOT, script)], {
                 windowsHide: true,
                 env: { ...process.env, NIRVANA_PROJECT_ROOT: targetDir, NIRVANA_SCOPE: "project" },
                 stdio: "ignore",
@@ -1268,7 +1271,7 @@ export async function startServer(opts: ServerOptions) {
           }
           // Re-index local registries (best-effort) — silent fail
           const reindex = (script: string) => new Promise<void>((resolve) => {
-            require("child_process").spawn("bun", ["run", path.join(SKILLS_ROOT, script)], {
+            require("child_process").spawn("bun", [...ENGINE_BUN_ARGS, path.join(SKILLS_ROOT, script)], {
               windowsHide: true,
               env: { ...process.env, NIRVANA_PROJECT_ROOT: targetDir, NIRVANA_SCOPE: "project" },
               stdio: "ignore",
@@ -1290,49 +1293,18 @@ export async function startServer(opts: ServerOptions) {
         }
       }
 
-      // ─── Config (.env) endpoints — read whitelisted keys, write gated by --allow-actions ───
+      // ─── Keys of services (_shared/lib/keys.ts) — which are kept, writes gated by --allow-actions ───
       if (p === "/api/config" && req.method === "GET") {
-        const scope = getScope();
-        const projectDir = scope.projectRoot || process.cwd();
-        const projectEnvPath = path.join(projectDir, ".env");
-        const globalEnvPath = path.join(os.homedir(), ".env");
-        const projectEntries = readEnvFile(projectEnvPath);
-        const globalEntries = readEnvFile(globalEnvPath);
-        const projectMap = toMap(projectEntries);
-        const globalMap = toMap(globalEntries);
-        // The scope lives in no .env: the project's own is in its manifest, and
-        // the one for every project is the setting library.scope.
-        const ownScope = manifestChoice(projectDir, "scope");
-        const everyScope = resolveSetting("library.scope", { projectRoot: null, env: { ...process.env, NIRVANA_SCOPE: "" } });
-
-        const groups = CONFIG_SCHEMA.map(g => ({
-          ...g,
-          fields: g.fields.map(f => {
-            const isScope = f.key === "NIRVANA_SCOPE";
-            const projectVal = isScope ? (ownScope ?? projectMap[f.key]) : projectMap[f.key];
-            const globalVal = isScope ? (everyScope.source === "global" ? String(everyScope.value) : undefined) : globalMap[f.key];
-            const effective = projectVal !== undefined ? projectVal : (globalVal !== undefined ? globalVal : f.default || "");
-            const source: "project" | "global" | "default" =
-              projectVal !== undefined ? "project" :
-              globalVal !== undefined ? "global" : "default";
-            return {
-              ...f,
-              project_value: f.sensitive ? (projectVal ? maskSecret(projectVal) : "") : (projectVal ?? ""),
-              global_value: f.sensitive ? (globalVal ? maskSecret(globalVal) : "") : (globalVal ?? ""),
-              effective_value: f.sensitive ? (effective ? maskSecret(effective) : "") : effective,
-              source,
-              has_project: projectVal !== undefined,
-              has_global: globalVal !== undefined,
-            };
-          }),
-        }));
+        const projectRoot = getScope().projectRoot;
+        const kept = listKeys(projectRoot);
+        const has = (key: string, project: boolean) => kept.some((item) => item.name === key && (item.scope === "project") === project);
         return json({
-          project_env_path: projectEnvPath,
-          global_env_path: globalEnvPath,
-          project_env_exists: fs.existsSync(projectEnvPath),
-          global_env_exists: fs.existsSync(globalEnvPath),
+          path: keysFile(),
           allow_actions: opts.allowActions,
-          groups,
+          groups: CONFIG_SCHEMA.map((group) => ({
+            ...group,
+            fields: group.fields.map((field) => ({ ...field, has_project: has(field.key, true), has_global: has(field.key, false) })),
+          })),
         });
       }
 
@@ -1343,113 +1315,42 @@ export async function startServer(opts: ServerOptions) {
         try {
           const body = await req.json() as any;
           const targetScope: "project" | "global" = body.scope === "global" ? "global" : "project";
-          const updates: Record<string, string> = { ...(body.updates || {}) };
-          const deletes: string[] = Array.isArray(body.deletes) ? [...body.deletes] : [];
-
-          const scope = getScope();
-          const projectDir = scope.projectRoot || process.cwd();
-          const filePath = targetScope === "global"
-            ? path.join(os.homedir(), ".env")
-            : path.join(projectDir, ".env");
-
-          // Validate keys against whitelist
-          const invalid: string[] = [];
-          for (const k of Object.keys(updates)) if (!isEditableKey(k)) invalid.push(k);
-          for (const k of deletes) if (!isEditableKey(k)) invalid.push(k);
-          if (invalid.length) {
-            return json({ error: `keys not in editable schema: ${invalid.join(", ")}` }, 400);
+          const updates: Record<string, string> = body.updates || {};
+          const deletes: string[] = Array.isArray(body.deletes) ? body.deletes : [];
+          const invalid = [...Object.keys(updates), ...deletes].filter((key) => !isEditableKey(key));
+          if (invalid.length) return json({ error: `not a key this panel keeps: ${invalid.join(", ")}` }, 400);
+          const projectRoot = getScope().projectRoot;
+          if (targetScope === "project" && !projectRoot) return json({ error: "not a Nirvana project: run `nrv init` first" }, 400);
+          // A key of the decision models kept for every project stays with them: as a
+          // variable of the environment it would change the account an AI program runs on.
+          const placeOf = (key: string): KeyPlace => targetScope === "project" ? { project: projectRoot! } : DECISION_KEYS.has(key) ? "decisions" : "global";
+          const applied: Array<{ key: string; action: string }> = [];
+          for (const [key, value] of Object.entries(updates)) {
+            if (!String(value).trim()) continue; // blank leaves it as it is
+            setKey(key, String(value), placeOf(key));
+            applied.push({ key, action: "set" });
           }
-
-          // Validate enum values
-          for (const [k, v] of Object.entries(updates)) {
-            const f = getField(k);
-            if (f?.type === "enum" && f.options && !f.options.includes(v)) {
-              return json({ error: `${k}: value '${v}' not in allowed [${f.options.join(", ")}]` }, 400);
-            }
-          }
-
-          const applied: Array<{ key: string; from: string; to: string; action: string }> = [];
-
-          // The scope is the setting library.scope: the project's own goes to
-          // its .nirvana/project.yaml and every project's to the global
-          // config.yaml, never to a .env and never to process.env (an
-          // environment value would outrank both for the rest of this process).
-          const scopeUpdate = "NIRVANA_SCOPE" in updates ? updates.NIRVANA_SCOPE : deletes.includes("NIRVANA_SCOPE") ? "" : null;
-          delete updates.NIRVANA_SCOPE;
-          const scopeDeleteAt = deletes.indexOf("NIRVANA_SCOPE");
-          if (scopeDeleteAt >= 0) deletes.splice(scopeDeleteAt, 1);
-          if (scopeUpdate !== null) {
-            if (targetScope === "project" && projectInspection().kind !== "project") return json({ error: "not a Nirvana project: run `nrv init` first" }, 400);
-            const where = { scope: targetScope, projectRoot: projectDir, ignoreEnv: true } as const;
-            const done = scopeUpdate ? setSetting("library.scope", scopeUpdate, where) : unsetSetting("library.scope", where);
-            applied.push({ key: "NIRVANA_SCOPE", from: String(done.from ?? ""), to: scopeUpdate, action: scopeUpdate ? "set" : "delete" });
-          }
-
-          let entries = readEnvFile(filePath);
-          const before = toMap(entries);
-
-          for (const [k, v] of Object.entries(updates)) {
-            // For sensitive fields, empty string means "leave unchanged"
-            const f = getField(k);
-            if (f?.sensitive && v === "") continue;
-            const from = before[k] ?? "";
-            entries = setVar(entries, k, String(v));
-            applied.push({ key: k, from: f?.sensitive ? maskSecret(from) : from, to: f?.sensitive ? maskSecret(v) : v, action: "set" });
-          }
-          for (const k of deletes) {
-            const from = before[k] ?? "";
-            if (from === "") continue;
-            entries = deleteVar(entries, k);
-            const f = getField(k);
-            applied.push({ key: k, from: f?.sensitive ? maskSecret(from) : from, to: "", action: "delete" });
-          }
-
-          if (Object.keys(updates).length || deletes.length) writeEnvFile(filePath, entries, { backup: true });
-
-          // Live-reload: update process.env so resolveScope() and other readers
-          // see new values immediately. Without this the running Glance process
-          // keeps the values it had when Bun loaded the .env at boot.
-          for (const [k, v] of Object.entries(updates)) {
-            const f = getField(k);
-            if (f?.sensitive && v === "") continue;
-            process.env[k] = String(v);
-          }
-          for (const k of deletes) delete process.env[k];
-          // Invalidate paths cache so SQUADS_DIR / NIRVANA_HOME etc are re-derived
-          invalidatePathsCache();
-
-          return json({
-            ok: true,
-            file: filePath,
-            scope: targetScope,
-            applied,
-            applied_count: applied.length,
-            restart_required: false,  // values reloaded in-process
-            live_reloaded: true,
-            backup: filePath + ".bak",
-          });
+          for (const key of deletes) if (removeKey(key, placeOf(key))) applied.push({ key, action: "delete" });
+          refreshOwnSettings();
+          return json({ ok: true, scope: targetScope, applied, applied_count: applied.length, live_reloaded: true });
         } catch (e: any) {
-          return json({ error: e.message }, 500);
+          return json({ error: e.message }, e instanceof KeysError ? 400 : 500);
         }
       }
 
-      // ─── Runtime routing rules (USE_* / NOT_USE_*) — dynamic keys, outside the
-      //     static whitelist. Each rule is natural language: "USE_CODEX=when generating images".
-      //     GET reads them all; PUT writes/deletes (gated by allow-actions).
+      // ─── Runtime routing rules: the `runtime_rules` section of config.yaml, one
+      //     dynamic key per program (use_codex: "when generating images"). The panel
+      //     knows them by the variable's name, USE_CODEX / NOT_USE_CODEX.
       const RULE_KEY_RE = /^(NOT_USE|USE)_[A-Z0-9_]+$/;
       if (p === "/api/config/rules" && req.method === "GET") {
-        const scope = getScope();
-        const projectDir = scope.projectRoot || process.cwd();
-        const readRules = (fp: string) => {
-          const out: Array<{ key: string; value: string }> = [];
-          if (!fs.existsSync(fp)) return out;
-          const m = toMap(readEnvFile(fp));
-          for (const [k, v] of Object.entries(m)) if (RULE_KEY_RE.test(k) && String(v).trim()) out.push({ key: k, value: String(v) });
-          return out;
+        const projectRoot = getScope().projectRoot;
+        const readRules = (file: string | null) => {
+          const layer = file && runtimeRuleLayers({ projectRoot: null, globalPath: file, enginePath: null })[0];
+          return layer ? Object.entries(layer.rules).map(([name, value]) => ({ key: name.toUpperCase(), value })) : [];
         };
         return json({
-          project: readRules(path.join(projectDir, ".env")),
-          global: readRules(path.join(os.homedir(), ".env")),
+          project: readRules(projectRoot && projectConfigPath(projectRoot)),
+          global: readRules(globalConfigPath()),
           // Derived: this list drives the rules editor's runtime picker and the
           // chat runtime override. Hand-written, it had four of the nine the
           // driver ships, so a user on pi/kimi/grok/qwen/opencode could neither
@@ -1475,16 +1376,13 @@ export async function startServer(opts: ServerOptions) {
           // Only valid USE_*/NOT_USE_* keys — never writes outside the pattern.
           const invalid = [...Object.keys(updates), ...deletes].filter(k => !RULE_KEY_RE.test(k));
           if (invalid.length) return json({ error: `invalid rule keys: ${invalid.join(", ")}` }, 400);
-
-          const scope = getScope();
-          const projectDir = scope.projectRoot || process.cwd();
-          const filePath = targetScope === "global" ? path.join(os.homedir(), ".env") : path.join(projectDir, ".env");
-          let entries = readEnvFile(filePath);
+          const projectRoot = getScope().projectRoot;
+          if (targetScope === "project" && !projectRoot) return json({ error: "not a Nirvana project: run `nrv init` first" }, 400);
+          const where = { scope: targetScope, projectRoot, ignoreEnv: true, audit: settingsAudit } as const;
           const applied: Array<{ key: string; action: string }> = [];
-          for (const [k, v] of Object.entries(updates)) { entries = setVar(entries, k, String(v)); process.env[k] = String(v); applied.push({ key: k, action: "set" }); }
-          for (const k of deletes) { entries = deleteVar(entries, k); delete process.env[k]; applied.push({ key: k, action: "delete" }); }
-          writeEnvFile(filePath, entries, { backup: true });
-          return json({ ok: true, file: filePath, scope: targetScope, applied, applied_count: applied.length, live_reloaded: true, backup: filePath + ".bak" });
+          for (const [k, v] of Object.entries(updates)) { setSetting(`${RUNTIME_RULES}.${k.toLowerCase()}`, String(v), where); applied.push({ key: k, action: "set" }); }
+          for (const k of deletes) { unsetSetting(`${RUNTIME_RULES}.${k.toLowerCase()}`, where); applied.push({ key: k, action: "delete" }); }
+          return json({ ok: true, scope: targetScope, applied, applied_count: applied.length, live_reloaded: true });
         } catch (e: any) {
           return json({ error: e.message }, 500);
         }
@@ -1517,26 +1415,6 @@ export async function startServer(opts: ServerOptions) {
         } catch (e: any) {
           return json({ ok: true, exists: false, reason: e.code || "stat_failed" });
         }
-      }
-
-      if (p === "/api/config/secret" && req.method === "GET") {
-        if (!opts.allowActions) {
-          return json({ error: "actions disabled; restart Glance with --allow-actions to enable" }, 403);
-        }
-        const key = u.searchParams.get("key") || "";
-        const scopeQ = (u.searchParams.get("scope") || "project") === "global" ? "global" : "project";
-        const f = getField(key);
-        if (!f || !f.sensitive) {
-          return json({ error: "key is not a sensitive field" }, 400);
-        }
-        const scope = getScope();
-        const projectDir = scope.projectRoot || process.cwd();
-        const filePath = scopeQ === "global"
-          ? path.join(os.homedir(), ".env")
-          : path.join(projectDir, ".env");
-        const entries = readEnvFile(filePath);
-        const v = getVar(entries, key) ?? "";
-        return json({ ok: true, key, scope: scopeQ, value: v });
       }
 
       if (p === "/api/config/restart" && req.method === "POST") {
@@ -2511,6 +2389,7 @@ async function handleSwitchProject(req: Request, isLoopback: boolean): Promise<R
     PROJECTS_OUTPUT_DIR: "outputs",
   };
   process.env.NIRVANA_PROJECT_ROOT = to;
+  refreshOwnSettings();
   // The library's indexes stay global unless the new project owns a library of
   // its own (paths.js projectOwnsLibraryIndex): the same rule paths.js applies.
   const pathsLib = createRequire(import.meta.url)("../../../_shared/lib/paths.js");
@@ -2535,6 +2414,14 @@ async function handleSwitchProject(req: Request, isLoopback: boolean): Promise<R
   return json({ ok: true, from, to, scope: getScope() });
 }
 
+/** After a change of project, of the library's folders or of a key: this process's
+ *  environment, and the folders paths.js resolved when it started, follow. */
+function refreshOwnSettings(): void {
+  applyOwnSettings({ again: true });
+  const fresh = createRequire(import.meta.url)("../../../_shared/lib/paths.js").resolvePaths();
+  for (const key of ["SQUADS_DIR", "BUSINESSES_DIR", "BUSINESSES_LIBRARY", "DNA_LIBRARY"]) overridePath(key, fresh[key]);
+}
+
 async function handleAction(req: Request, p: string, opts: any): Promise<Response> {
   const name = p.replace(/^\/api\/actions\//, "");
   if (name === "jobs") return methodNotAllowed();
@@ -2557,7 +2444,7 @@ async function handleAction(req: Request, p: string, opts: any): Promise<Respons
   const result = startJob({
     action: name,
     command: def.command,
-    args,
+    args: def.command === "bun" ? [...ENGINE_BUN_ARGS, ...args] : args,
     cwd: scope.projectRoot || undefined,
     mutating: def.mutating,
     lane: def.lane,

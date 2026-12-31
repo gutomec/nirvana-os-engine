@@ -68,7 +68,8 @@ if [ -n "$NIRVANA_ROOT" ]; then
   [ -n "${NIRVANA_PROJECT_SKILLS:-}" ] && echo "nrv-hermes: project skills → $NIRVANA_PROJECT_SKILLS" >&2
   echo "nrv-hermes: starting fs-watch daemon (trace=$TRACE_ID, label=hermes-real)" >&2
   if command -v bun >/dev/null 2>&1; then
-    bun "$SKILLS/harness/scripts/watch-fs.ts" "$NIRVANA_ROOT" --trace "$TRACE_ID" --label hermes-real --quiet &
+    BOOT="$SKILLS/_shared/boot" # how every engine program starts (skills/_shared/lib/engine-bun.js)
+    bun "--env-file=$BOOT/no-env.txt" "--config=$BOOT/bunfig.toml" "--preload=$BOOT/boot.ts" "$SKILLS/harness/scripts/watch-fs.ts" "$NIRVANA_ROOT" --trace "$TRACE_ID" --label hermes-real --quiet &
     WATCH_PID=$!
   fi
 fi

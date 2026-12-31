@@ -199,7 +199,7 @@ export function issueFromItem(squad: string, severity: Severity, item: Record<st
   }
   if (kind === "env_var") {
     return { ...base, kind: "env_var", error: trimError(item.description || `${name} is not set`), fix: null,
-      needs_permission: true, permission_reason: `the user must supply ${name} (environment or the project's .env)`, agent_fixable: false };
+      needs_permission: true, permission_reason: `the user must supply ${name}: \`nrv keys set ${name}\` asks for the value and keeps it`, agent_fixable: false };
   }
   if (status === "host_missing") {
     return make(null, { agent: false, reason: "configure this MCP server in the runtime that runs the squad (it may need the user's credentials)" });

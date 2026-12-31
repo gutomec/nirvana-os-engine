@@ -38,7 +38,7 @@ root. `nrv audit where` prints the resolved root and the reason.
 `AGENTS.md`, which every runtime reads (Claude Code since 2.1.277 when the
 folder has no `CLAUDE.md`; agy beside `GEMINI.md`), with the same contract in a
 `CLAUDE.md` or `GEMINI.md` the project already keeps — plus `.nirvana/` (briefs, businesses,
-squads, mind-clones, `project.yaml`), `.env`, `.env.example`, `.gitignore`,
+squads, mind-clones, `project.yaml`), `.gitignore`,
 `README.md`. Per-project skills are opt-in (`--with-skills`); by default the
 project relies on the machine's `~/.nirvana/skills`.
 

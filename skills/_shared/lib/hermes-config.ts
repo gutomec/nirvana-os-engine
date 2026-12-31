@@ -99,7 +99,8 @@ const HERMES_AUDIT_MATCHER_BEFORE = "terminal|file";
  *  hook, and bring a Nirvana hook that still carries the matcher of earlier
  *  releases to the current one. A hook whose matcher someone changed, or took
  *  out, is theirs and stays as it is. The allowlist keys on (event, command),
- *  so a new matcher needs no new consent. */
+ *  so a new matcher needs no new consent. The command an earlier release wrote,
+ *  `bun <script> pre`, becomes the current one, which the caller approves with it. */
 export function patchHermesAuditHooks(raw: string, file: string, token: string, hooks: Array<[string, string]>): string | null {
   const doc = parseYaml(raw, file);
   const root = rootMapping(doc, file);
@@ -110,9 +111,9 @@ export function patchHermesAuditHooks(raw: string, file: string, token: string, 
     const ours = (hook: any) => hook && typeof hook.command === "string" && hook.command.includes(token);
     if (current.some(ours)) {
       current.forEach((hook, index) => {
-        if (!ours(hook) || hook.matcher !== HERMES_AUDIT_MATCHER_BEFORE) return;
-        doc.setIn(["hooks", event, index, "matcher"], HERMES_AUDIT_MATCHER);
-        changed = true;
+        if (!ours(hook)) return;
+        if (hook.matcher === HERMES_AUDIT_MATCHER_BEFORE) { doc.setIn(["hooks", event, index, "matcher"], HERMES_AUDIT_MATCHER); changed = true; }
+        if (/^bun [^"-]*\.ts (pre|post)$/.test(hook.command) && hook.command !== command) { doc.setIn(["hooks", event, index, "command"], command); changed = true; }
       });
       continue;
     }

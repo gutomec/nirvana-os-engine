@@ -7,6 +7,7 @@ import * as path from "node:path";
 import { spawnSync } from "node:child_process";
 import { LINGER_DIR, systemKind, tickEnvironment } from "../schedule-system.ts";
 import { cloudDir } from "./store.ts";
+import { ENGINE_BUN_ARGS } from "../../../_shared/lib/engine-bun.js";
 
 export const UNIT = "nirvana-cloud.service";
 export const LABEL = "sh.squads.nirvana.cloud";
@@ -21,7 +22,7 @@ const run: Run = (command, args) => {
 export interface ServiceCommand { bun: string; args: string[]; env: Record<string, string>; log: string }
 
 export const serviceCommand = (env: NodeJS.ProcessEnv = process.env): ServiceCommand => ({
-  bun: process.execPath, args: [SCRIPT, "start", "--service"],
+  bun: process.execPath, args: [...ENGINE_BUN_ARGS, SCRIPT, "start", "--service"],
   env: { ...tickEnvironment(env), ...(env.NIRVANA_CLOUD_DIR ? { NIRVANA_CLOUD_DIR: env.NIRVANA_CLOUD_DIR } : {}) },
   log: path.join(cloudDir(env), "service.log"),
 });

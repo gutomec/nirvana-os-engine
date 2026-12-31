@@ -22,6 +22,7 @@ import { follow, NOTICE_KINDS, pushNotice, readInbox, saveInbox, takeNotices, un
 import { noteActivity, powersAnywhere, powersIn, type DoorAgent, type DoorPower, type DoorProject } from "./store.ts";
 import { askWork, changeWork, jobOf, limitOf, listWorks, outputsOf, readWork, runIdOf, withdrawWork, withJobs, WORK_ID_RE, type Starter, type Work } from "./works.ts";
 import { accountIn } from "../worker-account.ts";
+import { ENGINE_BUN_ARGS } from "../../../_shared/lib/engine-bun.js";
 
 export const WAIT_MAX_S = 45;
 const TEXT_MAX = 100_000;
@@ -284,7 +285,7 @@ const SKILLS = path.join(import.meta.dir, "..", "..", "..");
 /** The library as the project sees it, read by the engine's own lists from that folder. */
 async function libraryOf(project: string): Promise<string[]> {
   const list = (script: string) => new Promise<Record<string, unknown>[]>((resolve, reject) => {
-    const child = spawn(process.execPath, [path.join(SKILLS, script), "--format=json"], { cwd: project, stdio: ["ignore", "pipe", "ignore"], windowsHide: true, timeout: 30_000 });
+    const child = spawn(process.execPath, [...ENGINE_BUN_ARGS, path.join(SKILLS, script), "--format=json"], { cwd: project, stdio: ["ignore", "pipe", "ignore"], windowsHide: true, timeout: 30_000 });
     let out = "";
     child.stdout.setEncoding("utf8").on("data", (chunk: string) => { out += chunk; });
     child.on("error", reject);

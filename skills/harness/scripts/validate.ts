@@ -14,7 +14,8 @@
 import { spawnSync } from "node:child_process";
 import * as path from "node:path";
 import { paths } from "../../_shared/lib/bun-helpers.ts";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 
 const doctor = path.join(paths.CLAUDE_SKILLS_DIR, "harness", "scripts", "doctor-system.ts");
-const r = spawnSync(process.execPath, [doctor, ...process.argv.slice(2)], { windowsHide: true, stdio: "inherit" });
+const r = spawnSync(process.execPath, [...ENGINE_BUN_ARGS, doctor, ...process.argv.slice(2)], { windowsHide: true, stdio: "inherit" });
 process.exit(r.status ?? 1);

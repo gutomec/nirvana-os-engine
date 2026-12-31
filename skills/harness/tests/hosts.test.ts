@@ -95,7 +95,7 @@ describe("nrv hosts", () => {
     const { doc, status, out } = fx.nrv("list");
     expect(status, out).toBe(0);
     expect(doc.hosts.map((host: any) => [host.id, host.state])).toEqual([["hermes", "off"], ["openclaw", "absent"]]);
-    expect(doc.block.mcpServers.nirvana.args[0]).toEndWith(path.join("harness", "scripts", "mcp.ts"));
+    expect(doc.block.mcpServers.nirvana.args.at(-1)).toEndWith(path.join("harness", "scripts", "mcp.ts"));
   });
 
   test("Hermes: the skill and the tools go in, the rest of the file stays as it was, and both come out", () => {
@@ -172,6 +172,18 @@ describe("nrv hosts", () => {
     expect(fs.existsSync(path.join(fx.state, "skills", "nirvana", "SKILL.md"))).toBe(true);
     expect(fx.nrv("remove", "openclaw").doc).toMatchObject({ ok: true, changed: false });
     expect(fx.nrv("add", "openclaw").doc).toMatchObject({ ok: true, changed: true, host: { state: "on" } });
+  });
+
+  test("OpenClaw: a server written up to 0.19.78, with the program alone, is still on, and adding writes it anew", () => {
+    const fx = fixture();
+    fx.nrv("add", "openclaw");
+    const doc = fx.claw();
+    const now = doc.mcp.servers.nirvana.args;
+    doc.mcp.servers.nirvana.args = now.slice(-1);
+    fs.writeFileSync(path.join(fx.state, "openclaw.json"), JSON.stringify(doc), "utf8");
+    expect(fx.nrv("list").doc.hosts.find((host: any) => host.id === "openclaw")).toMatchObject({ state: "on", tools: true });
+    expect(fx.nrv("add", "openclaw").doc).toMatchObject({ ok: true, changed: true, host: { state: "on" } });
+    expect(fx.claw().mcp.servers.nirvana.args).toEqual(now);
   });
 
   test("OpenClaw: a server an earlier engine left is replaced", () => {

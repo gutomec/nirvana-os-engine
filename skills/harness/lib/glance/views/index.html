@@ -1779,14 +1779,14 @@
     </div>
   </div>
 
-  <!-- ───────── Settings modal: the engine settings (nrv config) and the .env editor, one tab, two sources ───────── -->
+  <!-- ───────── Settings modal: the engine settings (nrv config), the keys of services (nrv keys) and the runtime rules ───────── -->
   <div class="modal" x-cloak x-show="settingsOpen" x-transition.opacity @click.self="closeSettings()" @keydown.escape.window="closeSettings()" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
     <div class="modal-card modal-xl settings-modal-card" @click.stop>
       <header class="modal-head">
         <div class="modal-head-title">
           <i data-lucide="settings"></i>
           <span class="text-headline" id="settings-modal-title">Settings</span>
-          <span class="text-caption" x-text="settingsIsEngineTab() ? 'Engine (nrv config): applies on the next dispatch, no restart needed' : 'Environment (.env): secrets, library scope, runtime rules'"></span>
+          <span class="text-caption" x-text="settingsIsEngineTab() ? 'Engine (nrv config): applies on the next dispatch, no restart needed' : 'Keys of services and runtime rules: kept on this computer'"></span>
         </div>
         <div class="modal-head-meta">
           <div class="toolbar toolbar-sm" x-show="!settingsIsEngineTab()">
@@ -1804,15 +1804,11 @@
       </header>
 
       <div class="modal-body">
-        <!-- File path indicator (.env section) -->
+        <!-- Where the keys are kept -->
         <div class="settings-filepath text-caption" x-show="settingsData && !settingsIsEngineTab()">
-          <span x-show="settingsScopePicker === 'project'">
-            Editing: <code class="text-mono-sm" x-text="settingsData?.project_env_path"></code>
-            <span class="badge badge-warn badge-xs" x-show="!settingsData?.project_env_exists">will be created</span>
-          </span>
-          <span x-show="settingsScopePicker === 'global'">
-            Editing: <code class="text-mono-sm" x-text="settingsData?.global_env_path"></code>
-            <span class="badge badge-warn badge-xs" x-show="!settingsData?.global_env_exists">will be created</span>
+          <span x-show="settingsActiveGroup !== '__rules__'">
+            <span x-text="settingsScopePicker === 'project' ? 'For this project, in' : 'For every project, in'"></span>
+            <code class="text-mono-sm" x-text="settingsData?.path"></code>
           </span>
         </div>
 
@@ -1833,7 +1829,7 @@
           </div>
         </div>
 
-        <!-- Group tabs: the engine settings (nrv config) first, then the .env groups, each cluster labelled -->
+        <!-- Group tabs: the engine settings (nrv config) first, then the keys and the rules, each cluster labelled -->
         <nav class="tabs settings-tabs-nav" x-show="settingsData || engineGroups.length" aria-label="Settings sections">
           <span class="settings-tabs-source text-caption" x-show="engineGroups.length">Engine</span>
           <template x-for="g in engineGroups" :key="'engine:' + g.id">
@@ -1842,7 +1838,7 @@
                     :aria-current="settingsActiveGroup === 'engine:' + g.id ? 'true' : null"
                     x-text="g.label"></button>
           </template>
-          <span class="settings-tabs-source text-caption" x-show="settingsData">Environment (.env)</span>
+          <span class="settings-tabs-source text-caption" x-show="settingsData">Keys and rules</span>
           <template x-for="g in settingsData?.groups || []" :key="g.id">
             <button @click="settingsActiveGroup = g.id"
                     :class="settingsActiveGroup === g.id ? 'tab active' : 'tab'"
@@ -1951,65 +1947,36 @@
           </div>
         </div>
 
-        <!-- Group description (.env tabs) -->
+        <!-- Group description (keys) -->
         <p class="text-caption" x-show="settingsActiveGroupObj() && settingsActiveGroup !== '__rules__' && !settingsIsEngineTab()" x-text="settingsActiveGroupObj()?.description"></p>
 
-        <!-- Fields (.env tabs) -->
+        <!-- Fields (keys) -->
         <div class="settings-body" x-show="settingsData && settingsActiveGroup !== '__rules__' && !settingsIsEngineTab()">
           <template x-for="f in settingsActiveGroupObj()?.fields || []" :key="f.key">
             <div class="settings-field">
               <div class="settings-field-head">
                 <label class="settings-field-label" x-text="f.label"></label>
-                <span class="badge badge-neutral badge-xs" :class="f.source === 'project' ? 'badge-info' : ''" x-text="f.source"></span>
+                <span class="badge badge-neutral badge-xs" :class="f.has_project ? 'badge-info' : ''" x-text="f.has_project ? 'project' : f.has_global ? 'global' : 'not set'"></span>
                 <code class="text-mono-sm settings-field-key" x-text="f.key"></code>
               </div>
               <div class="text-caption settings-field-desc" x-text="f.description"></div>
 
-              <!-- Enum -->
-              <select x-show="f.type === 'enum'"
-                      class="input input-md"
-                      :value="settingsDraft[f.key] !== undefined ? settingsDraft[f.key] : (settingsScopePicker === 'project' ? f.project_value : f.global_value)"
-                      @change="settingsDraft[f.key] = $event.target.value">
-                <template x-for="opt in f.options || []" :key="opt">
-                  <option :value="opt" x-text="opt"></option>
-                </template>
-              </select>
-
-              <!-- Boolean -->
-              <select x-show="f.type === 'boolean'"
-                      class="input input-md"
-                      :value="settingsDraft[f.key] !== undefined ? settingsDraft[f.key] : (settingsScopePicker === 'project' ? f.project_value : f.global_value) || '0'"
-                      @change="settingsDraft[f.key] = $event.target.value">
-                <option value="0">disabled</option>
-                <option value="1">enabled</option>
-              </select>
-
               <!-- Secret -->
-              <div x-show="f.type === 'secret'" class="settings-secret-row">
+              <div class="settings-secret-row">
                 <input type="password"
                        class="input input-md"
-                       :placeholder="(settingsScopePicker === 'project' ? f.project_value : f.global_value) || '(empty — leave blank to keep current)'"
+                       :placeholder="(settingsScopePicker === 'project' ? f.has_project : f.has_global) ? 'set (leave blank to keep it)' : 'not set'"
                        :value="settingsDraft[f.key] || ''"
                        @input="settingsDraft[f.key] = $event.target.value"
                        autocomplete="off"
                        spellcheck="false">
-                <button @click="if (confirm(`Delete ${f.key} from ${settingsScopePicker} .env?`)) { settingsDeletes[f.key] = true; settingsDraft[f.key] = '__DELETE__'; }"
+                <button @click="if (confirm(`Delete ${f.key} (${settingsScopePicker})?`)) { settingsDeletes[f.key] = true; settingsDraft[f.key] = '__DELETE__'; }"
                         class="icon-btn"
                         :title="`Delete ${f.key}`"
                         x-show="(settingsScopePicker === 'project' ? f.has_project : f.has_global)"><i data-lucide="trash-2"></i></button>
               </div>
 
-              <!-- String / path / csv -->
-              <input x-show="f.type === 'string' || f.type === 'path' || f.type === 'csv'"
-                     type="text"
-                     class="input input-md"
-                     :placeholder="f.default || ''"
-                     :value="settingsDraft[f.key] !== undefined ? settingsDraft[f.key] : (settingsScopePicker === 'project' ? f.project_value : f.global_value)"
-                     @input="settingsDraft[f.key] = $event.target.value"
-                     spellcheck="false">
-
               <div class="settings-field-foot text-caption">
-                <span x-show="f.default">default: <code class="text-mono-sm" x-text="f.default"></code></span>
                 <span x-show="f.recommendedScope"
                       x-text="`recommended: ${f.recommendedScope}`"></span>
               </div>
@@ -2018,7 +1985,7 @@
         </div>
       </div>
 
-      <!-- Footer / save bar (.env tabs only; Rules has its own save, the engine section saves per key) -->
+      <!-- Footer / save bar (keys only; Rules has its own save, the engine section saves per key) -->
       <footer class="modal-foot" x-show="settingsData && settingsActiveGroup !== '__rules__' && !settingsIsEngineTab()">
         <span class="text-caption"
               x-text="`${settingsPendingCount()} change${settingsPendingCount() === 1 ? '' : 's'} staged`"></span>

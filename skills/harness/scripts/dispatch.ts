@@ -146,6 +146,7 @@ import { applyIntake, businessIntake, intakeFlags, squadIntake } from "../lib/in
 import { shellQuoted } from "../lib/shell-quoted.ts";
 import { declaresMediaNeeds, detectMediaCapabilities, mediaSection } from "../../_shared/lib/media-capabilities.ts";
 import { gatherAccounts } from "../lib/worker-account.ts";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 
 // Back-compat re-exports: these helpers moved to lib/delivery-pipeline.ts in
 // routing-360 Phase 4.2 (the pipeline is shared by all three dispatch paths).
@@ -882,7 +883,7 @@ if (!wantExec && !scaffoldOnly) {
 // Precedence: explicit flag (--exec=<rt> | --claude-code | --runtime given)
 // > brief mention > USE_* rule > default = the runtime the USER IS ALREADY
 // USING (session host). The LLM_CASCADE still owns resilience (quota).
-// A host app's settings (runtime-policy.json) prevail over the .env rules and
+// A host app's settings (runtime-policy.json) prevail over the runtime_rules and
 // over execution.default_runtime: its rules, its pick and its own runtime.
 const appPolicy = readAppRuntimePolicy();
 const runtimeRules = loadRuntimeRules(resolveCascadeRoot(process.cwd()));
@@ -1027,7 +1028,7 @@ if (cliArgs.some((a) => a === "--attempts" || a.startsWith("--attempts="))) {
   const childEnv = { ...process.env, NIRVANA_PROJECT_ROOT: PROJECT_ROOT };
   if (process.argv.includes("--detach")) {
     // The plan is the job, as `nrv multi-target run --detach` makes it; its id is printed the way any dispatch prints it.
-    const child = Bun.spawnSync([process.execPath, mt, ...run, "--detach", "--json"], { cwd: PROJECT_ROOT, stdin: "ignore", stdout: "pipe", stderr: "inherit", env: childEnv });
+    const child = Bun.spawnSync([process.execPath, ...ENGINE_BUN_ARGS, mt, ...run, "--detach", "--json"], { cwd: PROJECT_ROOT, stdin: "ignore", stdout: "pipe", stderr: "inherit", env: childEnv });
     let id: string | null = null;
     try { id = JSON.parse(child.stdout.toString().trim().split("\n").pop() ?? "")?.job_id ?? null; } catch { /* said below */ }
     if (child.exitCode !== 0 || !id) {
@@ -1040,7 +1041,7 @@ if (cliArgs.some((a) => a === "--attempts" || a.startsWith("--attempts="))) {
     console.error(c("dim", `  Attempts: nrv multi-target status ${planFile} · the best, at the end: _ATTEMPTS.json in the plan's folder`));
     process.exit(0);
   }
-  const child = Bun.spawnSync([process.execPath, mt, ...run], { cwd: PROJECT_ROOT, stdin: "inherit", stdout: "inherit", stderr: "inherit", env: childEnv });
+  const child = Bun.spawnSync([process.execPath, ...ENGINE_BUN_ARGS, mt, ...run], { cwd: PROJECT_ROOT, stdin: "inherit", stdout: "inherit", stderr: "inherit", env: childEnv });
   process.exit(child.exitCode ?? 1);
 }
 
@@ -1472,7 +1473,7 @@ if (hostDefaultFrom === "app" && runtimeDecision.source === "default") {
   // A runtime the person, the brief or a rule named needs no host to be known: nothing is being guessed.
   const how = envDefault && !appPolicy ? `execution.default_runtime=${hostDefault} (${describeSettingSource(defaultRuntimeSetting)})` : `first available on PATH: ${hostDefault}`;
   console.error(c("yellow", "⚠") + ` host runtime not identified — using ${how}.`
-    + " Pin it with NIRVANA_DEFAULT_RUNTIME in .env, nrv config set execution.default_runtime <runtime>, --runtime, or by naming it in the brief.");
+    + " Pin it with nrv config set execution.default_runtime <runtime> --global, --runtime, or by naming it in the brief.");
   emit("x_host_runtime_undetected", { used: hostDefault, from: envDefault && !appPolicy ? defaultRuntimeSetting.source : "path-scan", cwd: process.cwd() });
 }
 if (runtimeDecision.source === "brief") {
@@ -1803,7 +1804,7 @@ if (briefTarget) {
         process.exit(3);
       }
       console.log(c("dim", `  plan: ${planFile} → nrv multi-target run`));
-      const child = Bun.spawnSync([process.execPath, path.join(import.meta.dir, "multi-target.ts"), ...run], {
+      const child = Bun.spawnSync([process.execPath, ...ENGINE_BUN_ARGS, path.join(import.meta.dir, "multi-target.ts"), ...run], {
         cwd: PROJECT_ROOT, stdin: "inherit", stdout: "inherit", stderr: "inherit",
         env: { ...process.env, NIRVANA_PROJECT_ROOT: PROJECT_ROOT },
       });
@@ -2406,7 +2407,7 @@ if (pendingCascade?.kind === "squad-only") {
   console.log(c("lime", "▶") + c("bold", ` Squad-only — scaffold (${squads.length} squad(s))`));
   let projDir: string | null = null;
   for (const sq of squads) {
-    const r = spawnSync("bun", [briefSquadScript, sq, brief, "--project", pid], { windowsHide: true, encoding: "utf8", env: prepScriptEnv });
+    const r = spawnSync("bun", [...ENGINE_BUN_ARGS, briefSquadScript, sq, brief, "--project", pid], { windowsHide: true, encoding: "utf8", env: prepScriptEnv });
     if (r.status !== 0) {
       console.error(c("red", `✗ brief-squad failed for '${sq}':`));
       console.error(r.stdout || r.stderr);
@@ -2895,7 +2896,7 @@ console.log(c("lime", "▶") + c("bold", " Step 1/4 — brief-business.ts"));
 const pid = projectId || claimProjectId(runFolderId(slug), prepOutputsBase());
 const args = [briefBiz, slug, brief, "--project", pid];
 if (manifest) args.push("--manifest", manifest);
-const r1 = spawnSync("bun", args, { windowsHide: true, encoding: "utf8", env: prepScriptEnv });
+const r1 = spawnSync("bun", [...ENGINE_BUN_ARGS, ...args], { windowsHide: true, encoding: "utf8", env: prepScriptEnv });
 if (r1.status !== 0) {
   console.error(c("red", "✗ brief-business failed:"));
   console.error(r1.stdout || r1.stderr);

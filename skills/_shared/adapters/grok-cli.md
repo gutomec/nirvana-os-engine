@@ -15,7 +15,7 @@
 | `vendor` | xAI |
 | `min_version` | Not pinned. The driver's argv needs `--prompt-file`, `--output-format json` and `--always-approve`; `--trust` is optional (a build that rejects it is retried without it, §7). Older builds fall back to `-p` and to `plain` output. |
 | `tested_against` | `grok 1.0.44 (5b807183dd79)`, released 2026-09-28, audited 2026-10-11. Latest published then: 1.0.50 (2026-10-06). `--help` and the bundled user guide read again on `grok 1.0.92 (b06756fd6256)` on 2026-11-25: every flag the driver passes is there and `--trust` still parses. Read again on `grok 1.0.100 (a43f92cc35ed)` on 2026-12-07, with the same result; `grok update --check` names 1.0.104, not installed. |
-| `default_model` | Inherited from the runtime. The engine NEVER sets a model; it comes from the `grok-cli:<model>` entry of `LLM_CASCADE` (or `opts.model`). Pass a model only when the user explicitly asks. `grok models` lists what the account can use. |
+| `default_model` | Inherited from the runtime. The engine NEVER sets a model; it comes from the `grok-cli:<model>` entry of `execution.fallbacks` (or `opts.model`). Pass a model only when the user explicitly asks. `grok models` lists what the account can use. |
 | `config_paths` | `~/.grok/config.toml`, `~/.grok/trusted_folders.toml` (folder trust), `~/.grok/sandbox.toml`, `~/.grok/sessions/`, `<project>/.grok/`, `<project>/AGENTS.md`. `GROK_HOME` moves the whole `~/.grok` tree. |
 | `skills_root` | `./.grok/skills`, `<repo>/.grok/skills`, `~/.grok/skills`, plus `.agents/skills` at each tier and `~/.claude/skills` / `./.claude/skills` (Claude compatibility, on by default). Project skills load only in a trusted folder. |
 | `agents_root` | Native: `--agent <NAME or file>`, `--agents <JSON>` and personas in config (`16-subagents.md`). The engine uses none of them; the persona travels in the prompt file. |
@@ -235,7 +235,7 @@ The main agent calls `spawn_subagent`; built-in types are `general-purpose`, `ex
 
 ## 9. Context window and compaction
 
-- Window: depends on the model chosen via `LLM_CASCADE`. Since 1.0.44 a model can advertise several window sizes (`/context-window <size>` in the TUI); the first listed size is the default. The engine does not pin a number.
+- Window: depends on the model chosen via `execution.fallbacks`. Since 1.0.44 a model can advertise several window sizes (`/context-window <size>` in the TUI); the first listed size is the default. The engine does not pin a number.
 - Compaction: automatic at 85% of the window (`[session] auto_compact_threshold_percent`), manual with `/compact`. Hooks `PreCompact` / `PostCompact` fire around it; `streaming-json` may emit `auto_compact_*` events.
 - When the brief asks for a visual artifact, `image_gen` / `image_edit` / `image_to_video` run in the same session.
 

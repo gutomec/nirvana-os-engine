@@ -50,6 +50,8 @@ export interface FakeReleaseServer {
   setLatest(version: string): void;
   /** Answer the release list with GitHub's rate-limit response. */
   setRateLimited(on: boolean): void;
+  /** What stands beside each asset: its checksum, another file's, or nothing. */
+  setChecksum(kind: "right" | "wrong" | "missing"): void;
   /** Paths the server was asked for, in order. */
   hits: string[];
   stop(): void;
@@ -59,6 +61,7 @@ export function startFakeReleases(dir: string): FakeReleaseServer {
   let releases: FakeRelease[] = [];
   let latest = "";
   let limited = false;
+  let checksum: "right" | "wrong" | "missing" = "right";
   const tarballs = new Map<string, string>();
   const tarball = (v: string) => {
     if (!tarballs.has(v)) tarballs.set(v, buildStubEngine(dir, v));
@@ -85,7 +88,9 @@ export function startFakeReleases(dir: string): FakeReleaseServer {
         })));
       }
       // Every asset has its .sha256 beside it, as the real release publishes.
-      const sum = (file: string) => new Response(`${new Bun.CryptoHasher("sha256").update(fs.readFileSync(file)).digest("hex")}  nirvana-os-engine.tar.gz\n`);
+      const sum = (file: string) => checksum === "missing" ? new Response("not found", { status: 404 })
+        : checksum === "wrong" ? new Response(`${"0".repeat(64)}  nirvana-os-engine.tar.gz\n`)
+        : new Response(`${new Bun.CryptoHasher("sha256").update(fs.readFileSync(file)).digest("hex")}  nirvana-os-engine.tar.gz\n`);
       const m = /^\/download\/v([^/]+)\/nirvana-os-engine\.tar\.gz(\.sha256)?$/.exec(url.pathname);
       if (m) return m[2] ? sum(tarball(m[1])) : new Response(fs.readFileSync(tarball(m[1])));
       if (url.pathname === "/latest/nirvana-os-engine.tar.gz" && latest) return new Response(fs.readFileSync(tarball(latest)));
@@ -102,6 +107,7 @@ export function startFakeReleases(dir: string): FakeReleaseServer {
     setReleases(list) { releases = list; },
     setLatest(v) { latest = v; },
     setRateLimited(on) { limited = on; },
+    setChecksum(kind) { checksum = kind; },
     hits,
     stop() { server.stop(true); },
   };

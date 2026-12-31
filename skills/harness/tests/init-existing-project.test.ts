@@ -261,7 +261,7 @@ describe("the scope lives in .nirvana/project.yaml", () => {
     const dir = project("scope-flag");
     expect(runInitWith(dir, "--scope=project").status).toBe(0);
     expect(fs.existsSync(path.join(dir, ".env"))).toBe(false);
-    expect(fs.existsSync(path.join(dir, ".env.example"))).toBe(true);
+    expect(fs.existsSync(path.join(dir, ".env.example"))).toBe(false);
     expect(manifest(dir).scope).toBe("project");
   }, INIT_TIMEOUT_MS);
 
@@ -273,14 +273,12 @@ describe("the scope lives in .nirvana/project.yaml", () => {
     expect(manifest(dir).scope).toBe("merge");
   }, INIT_TIMEOUT_MS);
 
-  test("a legacy .env scope moves into the manifest and leaves the .env", () => {
-    const dir = project("scope-legacy", { ".env": "OPENAI_API_KEY=x\nNIRVANA_SCOPE=project\n" });
-    const r = runInit(dir);
-    expect(`${r.stdout}`).toContain("moved NIRVANA_SCOPE=project from .env into .nirvana/project.yaml");
+  test("a scope an older version kept in the .env goes to the manifest, and the .env stays as it was", () => {
+    const env = "OPENAI_API_KEY=x\nNIRVANA_SCOPE=project\n";
+    const dir = project("scope-legacy", { ".env": env });
+    runInit(dir);
     expect(manifest(dir).scope).toBe("project");
-    const env = fs.readFileSync(path.join(dir, ".env"), "utf8");
-    expect(env).not.toContain("NIRVANA_SCOPE");
-    expect(env).toContain("OPENAI_API_KEY=x");
+    expect(fs.readFileSync(path.join(dir, ".env"), "utf8")).toBe(env);
   }, INIT_TIMEOUT_MS);
 
   test("--adopt carries a legacy .env scope into the manifest and leaves the .env untouched", () => {

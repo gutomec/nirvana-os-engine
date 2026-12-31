@@ -4,7 +4,7 @@ REM Cross-platform: this file is for Windows native (cmd.exe / PowerShell).
 
 where /q bun
 if %ERRORLEVEL% EQU 0 (
-  bun "%~dp0validate.ts" %*
+  bun "--env-file=%~dp0..\..\_shared\boot\no-env.txt" "--config=%~dp0..\..\_shared\boot\bunfig.toml" "--preload=%~dp0..\..\_shared\boot\boot.ts" "%~dp0validate.ts" %*
   exit /b
 )
 

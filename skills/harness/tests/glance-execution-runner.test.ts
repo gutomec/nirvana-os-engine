@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 import { createDispatchExecutionRunner, detectExecutionRuntime, glanceRunDir, parseMessageTarget } from "../lib/control-plane/index.ts";
 import { canonicalRuntimeName, resolveDefaultRuntime } from "../lib/runtime-rules.ts";
 import { canonicalRunIdFor } from "../scripts/dispatch.ts";
@@ -58,7 +59,7 @@ describe("createDispatchExecutionRunner", () => {
     const runner = createDispatchExecutionRunner({ dispatchScriptPath: fake });
     const child = runner.start({ projectRoot: root, projectId: "prj_one", runId: "run_one", briefFile, target: { kind: "agent-x", slug: "agent-x" }, intensity: "light" });
     expect(child.pid).toBeGreaterThan(0);
-    expect(child.argv.slice(0, 2)).toEqual(["bun", fake]);
+    expect(child.argv.slice(0, ENGINE_BUN_ARGS.length + 2)).toEqual(["bun", ...ENGINE_BUN_ARGS, fake]);
     expect(await child.done).toEqual({ exitCode: 0 });
     const seen = capture(root, "run_one");
     expect(seen.argv).toEqual(["--agent-x", "--brief-file", briefFile, "--exec", "--project", "prj_one", "--run-id", "run_one",
@@ -138,11 +139,11 @@ describe("createDispatchExecutionRunner", () => {
     const { root, briefFile, fake } = fixture();
     process.env.NIRVANA_DISPATCH_SCRIPT = fake;
     const fromEnv = createDispatchExecutionRunner().start({ projectRoot: root, projectId: "prj_four", runId: "run_env", briefFile, target: { kind: "agent-x", slug: "agent-x" }, intensity: "light" });
-    expect(fromEnv.argv[1]).toBe(fake);
+    expect(fromEnv.argv[ENGINE_BUN_ARGS.length + 1]).toBe(fake);
     fromEnv.kill();
     const other = writeFakeDispatch(path.join(root, "other"));
     const explicit = createDispatchExecutionRunner({ dispatchScriptPath: other }).start({ projectRoot: root, projectId: "prj_four", runId: "run_opt", briefFile, target: { kind: "agent-x", slug: "agent-x" }, intensity: "light" });
-    expect(explicit.argv[1]).toBe(other);
+    expect(explicit.argv[ENGINE_BUN_ARGS.length + 1]).toBe(other);
     explicit.kill();
   });
 

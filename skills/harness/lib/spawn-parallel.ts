@@ -6,17 +6,18 @@
 // itself as a child, which is the one place that can wait for many at once.
 import { spawn, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 
 export interface SpawnResult { status: number | null; stdout: string }
 
-/** Runs `bun <argv>` for each entry, all at the same time, and returns their results in order. */
+/** Runs `bun <argv>` (one of the engine's programs) for each entry, all at the same time, and returns their results in order. */
 export function spawnAllSync(calls: readonly (readonly string[])[], env: NodeJS.ProcessEnv): SpawnResult[] {
   const options = { windowsHide: true, encoding: "utf8" as const, env, maxBuffer: 256 * 1024 * 1024 };
   if (calls.length === 1) {
-    const one = spawnSync("bun", [...calls[0]], options);
+    const one = spawnSync("bun", [...ENGINE_BUN_ARGS, ...calls[0]], options);
     return [{ status: one.status, stdout: one.stdout ?? "" }];
   }
-  const r = spawnSync("bun", [import.meta.path], { ...options, input: JSON.stringify(calls), stdio: ["pipe", "pipe", "inherit"] });
+  const r = spawnSync("bun", [...ENGINE_BUN_ARGS, import.meta.path], { ...options, input: JSON.stringify(calls), stdio: ["pipe", "pipe", "inherit"] });
   try {
     const out = JSON.parse(r.stdout);
     if (Array.isArray(out) && out.length === calls.length) return out;
@@ -26,7 +27,7 @@ export function spawnAllSync(calls: readonly (readonly string[])[], env: NodeJS.
 
 function run(argv: string[]): Promise<SpawnResult> {
   return new Promise((resolve) => {
-    const child = spawn("bun", argv, { windowsHide: true, stdio: ["ignore", "pipe", "inherit"] });
+    const child = spawn("bun", [...ENGINE_BUN_ARGS, ...argv], { windowsHide: true, stdio: ["ignore", "pipe", "inherit"] });
     const chunks: Buffer[] = [];
     child.stdout.on("data", (chunk) => chunks.push(chunk));
     child.on("error", () => resolve({ status: null, stdout: "" }));

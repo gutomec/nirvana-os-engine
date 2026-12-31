@@ -39,8 +39,8 @@ USAGE
 
 WRITE ACTIONS (--allow-actions)
   With --allow-actions the cockpit operates the system: chat, setup (copy
-  squads/businesses/mind-clones into a project), save .env changes
-  (live-reload), and the actions menu (index, audit-batch, run-smoke, …).
+  squads/businesses/mind-clones into a project), save settings, rules and
+  keys, and the actions menu (index, audit-batch, run-smoke, …).
   Work it starts runs with the engine's full autonomy, so it is off unless
   asked for. The server binds to 127.0.0.1 only, and on loopback it answers
   only to its own host name (no DNS rebinding) and takes writes only from its
@@ -67,8 +67,8 @@ EXAMPLES
   glance                              # browse without any write capability
   glance --theme apple-dark           # dark cockpit
 
-The cockpit auto-detects the project root from \$cwd (walks up looking for
-.env / .nirvana / .git). To target a different project: cd into it first.
+The cockpit auto-detects the project root from \$cwd (the nearest folder
+with .nirvana/project.yaml). To target a different project: cd into it first.
 `);
   process.exit(0);
 }
@@ -89,7 +89,7 @@ if (host !== "127.0.0.1" && host !== "localhost" && host !== "::1") {
   }
 }
 // Glance is the Nirvana-OS control cockpit. It starts read-only: write actions
-// (setup, saving .env, chat, running actions) start work with the engine's full
+// (setup, saving settings, chat, running actions) start work with the engine's full
 // autonomy, so they are on only when asked for with --allow-actions, as every
 // doc and agent invocation passes. On loopback the browser boundary in the
 // server also keeps other sites out; --read-only wins over --allow-actions.

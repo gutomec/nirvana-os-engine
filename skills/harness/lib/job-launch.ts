@@ -15,6 +15,7 @@ import { killProcessTree, pidAlive } from "./run-ledger.ts";
 import { descendants, processTable } from "./process-cpu.ts";
 import { othersAtWork, recordRemoved, removedLine, removeNewDepFolders, takeScan } from "./dep-leftovers.ts";
 import { releaseHostForJob } from "./host-session.ts";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 
 /** The variable a detached child reads to adopt the row its parent created. */
 export const JOB_ID_ENV = "NIRVANA_JOB_ID";
@@ -54,7 +55,7 @@ export function startDetachedJob(db: Database, init: DetachedJobInit): { ok: tru
   let error = "";
   try {
     // bun itself, on the engine's own script: no shell and no launcher to resolve, on any system.
-    const child = spawn(process.execPath, [init.script, ...init.args], {
+    const child = spawn(process.execPath, [...ENGINE_BUN_ARGS, init.script, ...init.args], {
       cwd: init.cwd, env: { ...(init.env ?? process.env), [JOB_ID_ENV]: id }, detached: true, stdio: ["ignore", fd, fd], windowsHide: true,
     });
     child.on("error", () => { /* recorded below: no pid */ });
@@ -126,7 +127,7 @@ export function endJob(db: Database, job: Job): { job: Job | null; cancelled: bo
   // A plan that could not close itself (Windows' taskkill reaches no handler; elsewhere one killed after its TERM) is
   // closed here the way it closes itself; one that did is left as it is.
   if (r.cancelled && job.command[0] === "multi-target" && job.command[1] === "run" && job.command[2]) {
-    spawnSync(process.execPath, [path.join(import.meta.dir, "..", "scripts", "multi-target.ts"), "stopped", job.command[2], ...(job.project ? ["--project", job.project] : []), "--reason", "cancelled (SIGTERM)"], {
+    spawnSync(process.execPath, [...ENGINE_BUN_ARGS, path.join(import.meta.dir, "..", "scripts", "multi-target.ts"), "stopped", job.command[2], ...(job.project ? ["--project", job.project] : []), "--reason", "cancelled (SIGTERM)"], {
       cwd: fs.existsSync(job.cwd) ? job.cwd : process.cwd(), stdio: "ignore", windowsHide: true, timeout: 30_000,
     });
   }
@@ -151,7 +152,7 @@ export function endJob(db: Database, job: Job): { job: Job | null; cancelled: bo
     runsIn.set(cwd, (runsIn.get(cwd) ?? new Set()).add(stopped.project));
   }
   for (const [cwd, projects] of runsIn) {
-    spawnSync(process.execPath, [path.join(import.meta.dir, "..", "scripts", "run-track.ts"), "stop", ...projects], {
+    spawnSync(process.execPath, [...ENGINE_BUN_ARGS, path.join(import.meta.dir, "..", "scripts", "run-track.ts"), "stop", ...projects], {
       cwd, stdio: "ignore", windowsHide: true, timeout: 30_000 + 10_000 * (projects.size - 1),
     });
   }

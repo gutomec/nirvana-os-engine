@@ -1,0 +1,1 @@
+# Named to Bun with --config by every start of an engine program, so Bun reads this file and no `bunfig.toml` of the folder it runs in.

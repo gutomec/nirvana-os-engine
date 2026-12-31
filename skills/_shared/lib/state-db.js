@@ -50,7 +50,7 @@ function resolveDbPath(projectRoot) {
   if (process.env.NIRVANA_STATE_DB) return process.env.NIRVANA_STATE_DB;
   // HOME and OS root are never valid project roots — fall through to global db.
   // (Defends against callers that wrongly resolved scope to HOME when it had
-  // .env/.nirvana markers — those creates a stray ~/.nirvana/state.db.)
+  // project markers — those creates a stray ~/.nirvana/state.db.)
   const home = path.resolve(os.homedir());
   if (projectRoot && fs.existsSync(projectRoot)) {
     const resolved = path.resolve(projectRoot);

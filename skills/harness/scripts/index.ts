@@ -27,6 +27,7 @@ import { paths, EXIT, BUN_BIN } from "../../_shared/lib/bun-helpers.ts";
 import { resolveScope } from "../../_shared/lib/scope.ts";
 import { cloneRegistryPath } from "../../_shared/lib/clone-resolver.ts";
 import { entryFolders } from "../../_shared/lib/library-links.js";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 
 const args = process.argv.slice(2);
 const quiet = args.includes("--quiet") || args.includes("-q");
@@ -57,7 +58,7 @@ function runIndexer(label: string, scriptRelPath: string) {
   const childArgs = [script];
   if (quiet) childArgs.push("--quiet");
   if (jsonOut) childArgs.push("--json");
-  const r = spawnSync(BUN, childArgs, {
+  const r = spawnSync(BUN, [...ENGINE_BUN_ARGS, ...childArgs], {
     windowsHide: true,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],

@@ -37,7 +37,7 @@ TypeSafe's own list, inherited by JEV-27B: literal reading of the question, weak
 | Runtime choice | Only when the user asks the engine to choose the runtime: the orchestrator passes `nrv dispatch --runtime auto`. Picks among installed runtimes outside cooldown when the confidence clears `decision.min_confidence`; otherwise the session host stays. Audited as `x_runtime_decision`. Without that request the session host always runs the work (in Claude Code, Claude Code). | API or local only |
 | Quality gate | When the LLM judge is out of quota, grades the file (meets the brief? quality 0-4). Decides only when both answers agree and the confidence clears the floor; otherwise the file stays unjudged (exit 3). | API or local only |
 
-Provider order under `decision.provider=auto`: `local` (when `decision.local_url` is set), `typesafe`, `gemini`, `openai`, `subscription`. The first that answers wins, and each failure is reported. Keys are read from the environment and the engine's `.env` chain, never printed.
+Provider order under `decision.provider=auto`: `local` (when `decision.local_url` is set), `typesafe`, `gemini`, `openai`, `subscription`. The first that answers wins, and each failure is reported. Keys are read from the environment and from the ones kept with `nrv keys set <NAME> --decisions`, which no agent receives, and are never printed.
 
 ## Settings
 

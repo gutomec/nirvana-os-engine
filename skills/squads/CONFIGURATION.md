@@ -17,11 +17,11 @@ The skill has no `config.yaml` of its own.
 
 | Variable | Default | Effect |
 |---|---|---|
-| `SQUADS_DIR` | `~/squads` (under `$NIRVANA_HOME` when set) | Canonical squads directory. New squads go here and `nrv index` scans it. |
+| `SQUADS_DIR` | `library.squads_dir` of `nrv config`, else `~/squads` (under `$NIRVANA_HOME` when set) | Canonical squads directory. New squads go here and `nrv index` scans it. |
 | `SQUADS_LEGACY_DIR` | `<home>/squads-legacy-v4` | Extra directory scanned by the indexer. On a slug collision `${SQUADS_DIR}` wins. |
 | `SQUADS_REGISTRY_PATH` | project `.squads-registry.json`, else `~/.squads-registry.json` | Where the registry is written (`SQUAD_PROTOCOL_V6.md` §23). |
 | `NIRVANA_PROJECT_ROOT`, `SQUADS_PROJECT_ROOT` | nearest declared project | Project root used for standalone run output `.squads-outputs/` (§16bis). |
-| `NIRVANA_SCOPE` | `global` | `global`, `project` or `merge`, read from `<project>/.env`; decides which squads `list-squads` and the indexer see. |
+| `NIRVANA_SCOPE` | `global` | `global`, `project` or `merge`; without it, the project's own scope (`.nirvana/project.yaml`); decides which squads `list-squads` and the indexer see. |
 | `NIRVANA_LIMIT_<KEY>` | none | Overrides a payload limit (section 5). |
 
 ## 3. Commands and flags

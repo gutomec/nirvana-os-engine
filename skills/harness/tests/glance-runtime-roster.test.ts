@@ -15,7 +15,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { getField } from "../lib/glance/config-schema.ts";
 import { listRuntimes } from "../../_shared/lib/host-agent-driver.ts";
 
 const VIEWS = path.join(import.meta.dir, "..", "lib", "glance", "views");
@@ -109,11 +108,6 @@ describe("the pickers offer what the machine has", () => {
     const bar = html.slice(html.indexOf('x-model="chatRuntime"'), html.indexOf('x-model="chatRuntime"') + 400);
     expect(bar).toContain("runtimeOptions");
     expect(bar).not.toContain('value="claude-code"');
-  });
-
-  test("both settings enums come from the roster", () => {
-    expect(getField("NIRVANA_HOST_RUNTIME")?.options).toEqual(["", ...ROSTER]);
-    expect(getField("NIRVANA_DEFAULT_HOST")?.options).toEqual(listRuntimes().map((r) => r.cli));
   });
 });
 

@@ -90,8 +90,8 @@ export function sessionContext(cwd: string, env: NodeJS.ProcessEnv = process.env
     "  load the skill at ~/.nirvana/skills/harness/SKILL.md and follow it.",
     "Never produce the artifact inline: dispatch Business → Squad → agent-x.",
     "`nrv route` and `nrv find` are DIAGNOSTIC only, never the source of truth.",
-    "Stay in THIS runtime. Switch only on an explicit user flag, a USE_* rule",
-    "  in .env, or a runtime the user names for a part of the work.",
+    "Stay in THIS runtime. Switch only on an explicit user flag, a rule of the",
+    "  user's (runtime_rules), or a runtime the user names for a part of the work.",
     ...safety,
   ].join("\n");
   return [

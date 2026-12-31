@@ -41,6 +41,7 @@ import {
   detectCaller, issuesFromOutcome, parseActivatorJson, parseFixWithAgent, recover, renderAgentBlock,
   type ActivationIssue, type FixEnv, type SquadOutcome,
 } from "../lib/activate-recovery.ts";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 
 const SKILLS_ROOT = process.env.NIRVANA_SKILLS_DIR
   || (fs.existsSync(path.join(process.env.HOME || "", ".nirvana", "skills"))
@@ -102,7 +103,7 @@ then checked again.
 
 /** status passes straight through — it is a per-squad question. */
 if (positional[0] === "status" || positional[0] === "deactivate") {
-  const r = spawnSync(BUN, [ACTIVATOR, positional[0], positional[1] ?? "", ...passthrough], { windowsHide: true, stdio: "inherit" });
+  const r = spawnSync(BUN, [...ENGINE_BUN_ARGS, ACTIVATOR, positional[0], positional[1] ?? "", ...passthrough], { windowsHide: true, stdio: "inherit" });
   process.exit(r.status ?? 1);
 }
 
@@ -140,7 +141,7 @@ async function runOne(slug: string, opts: { echo?: boolean } = {}): Promise<Squa
   const echo = opts.echo !== false;
   const gate = await gateOne(slug);
   if (!gate.ok) return { slug, dir: null, exitCode: 1, result: null, gateLines: gate.lines };
-  const proc = Bun.spawn([BUN, ACTIVATOR, "activate", slug, ...passthrough], {
+  const proc = Bun.spawn([BUN, ...ENGINE_BUN_ARGS, ACTIVATOR, "activate", slug, ...passthrough], {
     stdin: "inherit", stdout: "pipe", stderr: "pipe", windowsHide: true,
   });
   const [stdout, stderr] = await Promise.all([
