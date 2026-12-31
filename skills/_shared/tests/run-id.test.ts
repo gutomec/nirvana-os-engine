@@ -1,6 +1,6 @@
 // run-id.test.ts — a run's folder is named date first, so outputs/ sorts by when it ran.
 import { describe, expect, test } from "bun:test";
-import { isSafeId, runFolderId } from "../lib/run-id.ts";
+import { isFolderName, isSafeId, runFolderId } from "../lib/run-id.ts";
 
 describe("run folder ids", () => {
   test("date and time first, in local time, then the target", () => {
@@ -17,5 +17,10 @@ describe("run folder ids", () => {
     expect(isSafeId(runFolderId("launch-lab-br"))).toBe(true);
     expect(isSafeId("20261001-motion-design-genius-copy")).toBe(true);
     for (const bad of ["../x", "a\\b", "C:x", "con", "x.", ""]) expect(isSafeId(bad)).toBe(false);
+  });
+
+  test("a person's own name is one folder; a path never is", () => {
+    for (const good of ["handmade", "Alex Hormozi", "Estúdio de Criação 2", "a.b", "consul"]) expect(isFolderName(good), good).toBe(true);
+    for (const bad of ["../x", "a/b", "a\\b", "..", ".", ".x", "/x", "C:x", "NUL", "aux.txt", "x.", "x ", "a\nb", "a\0b", "x".repeat(201), "", null, 7, undefined]) expect(isFolderName(bad), String(bad)).toBe(false);
   });
 });

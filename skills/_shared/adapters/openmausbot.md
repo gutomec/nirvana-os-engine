@@ -4,7 +4,8 @@
 > talks to them, and each bot runs on an agent CLI the machine already has
 > (`claude`, `codex`, `grok`). This document says what the engine does for those
 > bots, on its own. Read from OpenMausBot's source at commit `3aec210`
-> (2026-11-23); the paths quoted are files of that repository.
+> (2026-11-23), checked again at `31c6bde` on 2026-12-07; the paths quoted are
+> files of that repository.
 
 ---
 

@@ -5,7 +5,8 @@
 > on an agent CLI of this computer (Claude Code, Codex, Grok, OpenCode, Gemini,
 > Cursor, Kimi and others). This document says what the engine does for those
 > agents, on its own. Read from OpenBot's source at commit `00f9e69`
-> (2026-11-24, app 0.78.0); the paths quoted are files of that repository.
+> (2026-11-24, app 0.78.0), checked again at `410e072` on 2026-12-07; the paths
+> quoted are files of that repository.
 >
 > It is not CopilotKit's OpenBot, an unrelated project of the same name. That
 > one keeps its bots on a server, out of reach of a local `nrv`, and the engine
@@ -145,12 +146,28 @@ Hidden folders and the agent's own instruction files are never copied. The
 audit gets `x_bot_called` with the agent, the state, the file count and the
 seconds.
 
+Since commit `c1aab0d` (2026-12-03, nightly-labs/openbot#20613) a script's
+message to an agent in the middle of a turn waits for that turn to end and
+starts its own (`docs/automation.md`); before, it joined the running turn and
+`ask` could return the earlier turn's answer. Messages that wait together can
+share one turn, each delivery then giving that turn's answer. The wait counts
+against `--timeout`, and files the earlier turn writes while the message waits
+are copied as well, since the copy starts at the call.
+
 | Exit | Meaning |
 |---|---|
 | 0 | the agent finished; its answer and the copied files are printed |
 | 1 | the turn failed, the wait ran out, or OpenBot could not be reached |
 | 2 | the agent waits for its person: the question is printed, the person answers in OpenBot, `nrv bot status <deliveryId>` finishes the call |
 | 4 | wrong arguments |
+
+Read again at commit `5762969` (2026-12-28), not run. A delivery stays
+`running` while OpenBot checks the answer or continues the task in more turns.
+Its `answer` is then the last turn's, sometimes one line that confirms the
+result, and `earlierAnswers` holds the ones before it (`b99aa50`, #42756):
+`nrv bot` prints them all, oldest first, as OpenBot's own CLI does. A pending
+question with `detached: true` (`1006a4e`, #36581) holds no turn, since the
+agent went on without the answer, so it no longer ends the wait with exit 2.
 
 What does not work:
 

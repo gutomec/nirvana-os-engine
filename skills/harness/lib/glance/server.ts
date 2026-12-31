@@ -6,7 +6,7 @@
  * (auto-cleanup on exit).
  */
 
-import { isSafeId } from "../../../_shared/lib/run-id.ts";
+import { isFolderName, isSafeId } from "../../../_shared/lib/run-id.ts";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
@@ -927,6 +927,7 @@ export async function startServer(opts: ServerOptions) {
         const cat = u.searchParams.get("cat") || "";
         const slug = u.searchParams.get("slug") || "";
         if (!slug) return json({ error: "the slug query param is required" }, 400);
+        if (!isFolderName(slug) || (cat && !isFolderName(cat))) return json({ error: "slug and cat are folder names of the library, never a path" }, 400);
         const dir = mindCloneModule.resolveDir(cat ? path.join(paths.DNA_LIBRARY, cat, slug) : slug)
           ?? mindCloneModule.resolveDir(path.join(paths.DNA_LIBRARY, slug));
         if (!dir) {

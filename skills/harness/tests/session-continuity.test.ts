@@ -82,11 +82,22 @@ beforeAll(() => {
     agyReply({ conversation_id: "conv-777", response: "ok" });
   `);
 
-  // kimi and grok: record argv, echo the session they were given.
+  // kimi: Kimi Code 2.x refuses a --session id it does not know before any
+  // turn, and names the session of every -p run on a session.resume_hint line.
+  // "old" is the legacy line: no --session flag, no resume hint.
   writeFakeCli(BIN, "kimi", CAPTURE_PRELUDE + `
     if (process.env.FAKE_MODE === "old" && argv.includes("--session")) { process.stderr.write("Error: No such option: --session\\n"); process.exit(2); }
+    const s = argv.indexOf("--session");
+    const known = s < 0 ? "kimi-own" : argv[s + 1];
+    if (s >= 0 && known !== "k-1") {
+      console.log(JSON.stringify({ role: "meta", type: "system.version", version: "2.9.0" }));
+      process.stderr.write("error: failed to run prompt: Session \\"" + known + "\\" not found.\\n");
+      process.exit(1);
+    }
     console.log(JSON.stringify({ role: "assistant", content: "ok" }));
+    if (process.env.FAKE_MODE !== "old") console.log(JSON.stringify({ role: "meta", type: "session.resume_hint", session_id: known, command: "kimi -r " + known, content: "To resume this session: kimi -r " + known }));
   `);
+  // grok: record argv, echo the session it was given.
   writeFakeCli(BIN, "grok", CAPTURE_PRELUDE + `
     const i = argv.indexOf("--session-id");
     console.log(JSON.stringify({ text: "ok", sessionId: i >= 0 ? argv[i + 1] : "grok-own" }));
@@ -162,18 +173,22 @@ describe("headless runs record a resumable id", () => {
     expect(r.sessionId).toBe("conv-777");
   }, spawnBudgetMs(1));
 
-  test("kimi: `--session <id>` names a fresh run and continues a resumed one; a build without it records none", () => {
+  test("kimi: a fresh run takes the id kimi names, `--session <id>` only resumes; a build without it records none", () => {
     const fresh = run("kimi-cli", null);
-    const argv = readCapturedArgs(CAP, "kimi");
-    expect(flag(argv, "--session")).toMatch(UUID);
-    expect(fresh.sessionId).toBe(flag(argv, "--session")!);
-    run("kimi-cli", null, { sessionId: "k-1" });
+    expect(fresh.ok).toBe(true);
+    expect(readCapturedArgs(CAP, "kimi")).not.toContain("--session");
+    expect(fresh.sessionId).toBe("kimi-own");
+    const resumed = run("kimi-cli", null, { sessionId: "k-1" });
     expect(flag(readCapturedArgs(CAP, "kimi"), "--session")).toBe("k-1");
-    const old = run("kimi-cli", "old");
+    expect(resumed.sessionId).toBe("k-1");
+    const gone = run("kimi-cli", null, { sessionId: "k-gone" });
+    expect(gone.ok).toBe(false);
+    expect(looksLikeMissingSession(gone.error)).toBe(true);
+    const old = run("kimi-cli", "old", { sessionId: "k-1" });
     expect(readCapturedArgs(CAP, "kimi")).not.toContain("--session");
     expect(old.sessionId).toBeNull();
     expect(old.warnings?.join(" ")).toContain("--session");
-  }, spawnBudgetMs(4));
+  }, spawnBudgetMs(5));
 
   test("grok: `--session-id` on a fresh run, `-r` on a resume", () => {
     const fresh = run("grok-cli", null);

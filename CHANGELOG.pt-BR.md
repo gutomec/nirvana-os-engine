@@ -6,6 +6,34 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.77 — 2026-12-30
+
+Um nome ou uma data que vem de fora nunca escolhe uma pasta, e os runtimes que mudaram neste mês são acompanhados.
+
+### Segurança
+
+- O `nrv install` recusa um squad, uma empresa, um mind-clone ou um item de pack cujo nome é um caminho. O nome vira uma pasta da biblioteca, e um com `../` era copiado para fora dela. A recusa vem antes de qualquer cópia, também com `--skip-validate`. Nomes com espaços e acentos instalam como antes.
+- O Glance lê o log de um dia só quando a data é um dia, e um mind-clone só quando a categoria e o nome são pastas da biblioteca. Um endereço com `../` podia ler outros arquivos do computador.
+
+### Corrigido
+
+- **Kimi Code: uma execução nova começa.** O Kimi Code 2.x recusa um id de sessão que não conhece, e toda execução nova recebia um. O id agora só vai quando uma sessão continua, e o de uma execução nova é o que o Kimi informa.
+- **Um bot cuja sessão não existe mais começa uma nova.** Quando o Claude Code ou o Codex não tinha mais a conversa do bot, a chamada falhava todas as vezes. Agora ele responde em uma sessão nova.
+- **Antigravity: uma conversa que ele se recusa a continuar não é mais dada como uma que rodou.** Nada rodou e nada foi cobrado, e o trabalho segue em uma conversa nova.
+- **Dentro do Orca, um programa que o engine inicia não é mais tomado pelo agente do seu painel**, e um Codex restrito não para mais na primeira aprovação.
+- **Codex: todas as rodadas de uma execução contam** no custo, não só a última.
+- **Preços do Claude Opus 5.6 e do Sonnet 5.6**, para que um limite de gasto conte os dois.
+- **A resposta inteira de um agente do OpenBot** aparece quando ela veio em mais de uma rodada, e uma pergunta que não segura nada não encerra mais a espera.
+- Em um computador com muitos processos, a lista deles é lida inteira. Acima de 1 MiB, ela era lida como "não dá para saber".
+- O `nrv mcp register` e o `nrv hosts add hermes` dizem `/reload mcp`, o comando das versões atuais do Hermes.
+
+### Alterado
+
+- A tela de logs do Glance só interpreta os eventos que mostra. Em um dia com 50 MB de eventos, cada atualização leva um quarto do tempo.
+- Os registros dos adaptadores foram conferidos de novo em 07/12/2026 e 21/12/2026 com a versão atual de cada runtime e host.
+
+Obrigado a André Almeida (@AndreAlmeidaDC), que apontou e corrigiu o nome na instalação, a data do log e a lista de processos.
+
 ## 0.19.76 — 2026-12-28
 
 Uma imagem é feita com o gerador do programa em que o trabalho roda, encontrado pelo que esse programa oferece hoje.

@@ -22,7 +22,7 @@ import type { Runtime, RunHeadlessResult } from "./host-agent-driver.ts";
  * developers.openai.com/api/docs/pricing — cached input is the third number. */
 type Price = [number, number] | [number, number, number];
 const PRICE_TABLE: Record<string, Price> = {
-  // Anthropic, 2026-12-07, from the models overview in the Claude docs
+  // Anthropic, 2026-12-28, from the models overview in the Claude docs
   // (platform.claude.com); cached input is the 5-minute cache read. Haiku 5.5
   // has two tiers by prompt length; a run's token total cannot tell them apart,
   // so its row is the prompts <= 100K tier ($0.50 / $2.50 / $0.05 above it).
@@ -30,11 +30,13 @@ const PRICE_TABLE: Record<string, Price> = {
   "claude-fable-5-2":      [ 8.00, 40.00, 0.20],
   "claude-fable-5-1":      [10.00, 50.00, 0.25],
   "claude-fable-5":        [10.00, 50.00, 1.00],
+  "claude-opus-5-6":       [ 4.00, 20.00, 0.20],
   "claude-opus-5-5":       [ 4.00, 20.00, 0.20],
   "claude-opus-5":         [ 5.00, 25.00, 0.50],
   "claude-opus-4-8":       [ 5.00, 25.00, 0.50],
   "claude-opus-4-7":       [ 5.00, 25.00, 0.50],
   "claude-opus-4-6":       [ 5.00, 25.00, 0.50],
+  "claude-sonnet-5-6":     [ 2.00, 10.00, 0.10],
   "claude-sonnet-5-5":     [ 2.00, 10.00, 0.10],
   "claude-sonnet-5":       [ 2.00, 10.00, 0.20],
   "claude-sonnet-4-6":     [ 3.00, 15.00, 0.30],

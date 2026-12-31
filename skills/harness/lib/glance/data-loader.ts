@@ -22,6 +22,7 @@ import { findRunSessions } from "../run-session.ts";
 import { parseAuditLine } from "../../../_shared/lib/cloudevents.js";
 import { provenanceOf } from "../../../_shared/lib/audit-provenance.js";
 import { cloneRegistryPath, loadCloneRegistry } from "../../../_shared/lib/clone-resolver.ts";
+import { isFolderName } from "../../../_shared/lib/run-id.ts";
 
 // Neutral skills-tree root. Resolves to ~/.nirvana/skills when present so the
 // tree survives ~/.claude removal; falls back to the legacy ~/.claude/skills.
@@ -843,6 +844,9 @@ export function tailJsonlEvents(limit = 50): Array<any> {
   return out;
 }
 
+/** A day's folder under a log root. */
+const LOG_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
 export function tailLogs(opts: { type: "harness" | "maestro"; date?: string; limit?: number }) {
   const limit = opts.limit ?? 200;
   const baseDir = opts.type === "harness" ? paths.HARNESS_LOGS_DIR : paths.MAESTRO_LOGS_DIR;
@@ -851,20 +855,28 @@ export function tailLogs(opts: { type: "harness" | "maestro"; date?: string; lim
   if (!fs.existsSync(baseDir)) return { events: null, source: baseDir, type: opts.type };
 
   const date = opts.date ?? new Date().toISOString().slice(0, 10);
+  // The date comes from a query string and names a day under the root, never a
+  // path: `../../x` used to read every *.jsonl of any folder.
+  if (!LOG_DAY.test(date)) return { events: [], total_in_day: 0, source: baseDir, date, type: opts.type };
   const dayDir = path.join(baseDir, date);
   if (!fs.existsSync(dayDir)) return { events: [], total_in_day: 0, source: dayDir, date, type: opts.type };
 
-  const files = fs.readdirSync(dayDir).filter(f => f.endsWith(".jsonl")).sort();
-  const events: any[] = [];
+  // Read from the newest line back, and only what is asked for is parsed: the
+  // open log view asks again every 3 seconds, for 200 events of the whole day.
+  const files = fs.readdirSync(dayDir).filter(f => f.endsWith(".jsonl")).sort().reverse();
+  const wanted = limit > 0 ? limit : Infinity;
+  const newestFirst: any[] = [];
+  let total = 0;
   for (const f of files) {
     const lines = fs.readFileSync(path.join(dayDir, f), "utf8").split("\n").filter(Boolean);
-    for (const line of lines) {
-      try { events.push({ ...parseAuditLine(line), _file: f, _provenance: provenanceOf(JSON.parse(line)) }); } catch {}
+    total += lines.length;
+    for (let i = lines.length - 1; i >= 0 && newestFirst.length < wanted; i--) {
+      try { newestFirst.push({ ...parseAuditLine(lines[i]), _file: f, _provenance: provenanceOf(JSON.parse(lines[i])) }); } catch {}
     }
   }
   return {
-    events: events.slice(-limit),
-    total_in_day: events.length,
+    events: newestFirst.reverse(),
+    total_in_day: total,
     source: dayDir,
     date,
     type: opts.type,
@@ -1117,6 +1129,9 @@ function readCapped(abs: string, bytes: number): { content: string; truncated: b
  */
 export function getMindClone(category: string, slug: string, locale?: string, opts: { contents?: boolean } = {}) {
   const withContents = opts.contents !== false;
+  // Both come from the address asked for. Each is one folder of the library:
+  // with `../` in them this read any folder of the computer, file by file.
+  if (!isFolderName(slug) || (category !== "_root" && !isFolderName(category))) return null;
   const scope = resolveScope();
 
   // Prefix with category, unless the synthetic `_root` category which means

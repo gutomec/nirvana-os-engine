@@ -6,6 +6,34 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.77 — 2026-12-30
+
+A name or a date that comes from outside never chooses a folder, and the runtimes that changed this month are followed.
+
+### Security
+
+- `nrv install` refuses a squad, business, mind-clone or pack item whose name is a path. The name becomes a folder of the library, and one with `../` in it was copied outside it. The refusal comes before anything is copied, with `--skip-validate` too. Names with spaces and accents install as before.
+- Glance reads a day's log only when the date is a day, and a mind-clone only when its category and name are folders of the library. An address with `../` in it could read other files of the computer.
+
+### Fixed
+
+- **Kimi Code: a new run starts.** Kimi Code 2.x refuses a session id it does not know, and every new run was given one. The id now goes only when a session is continued, and a new run's id is the one Kimi names.
+- **A bot whose session is gone starts a new one.** When Claude Code or Codex no longer had the bot's conversation, the call failed every time. It now answers in a new session.
+- **Antigravity: a conversation it refuses to continue is not reported as one that ran.** Nothing ran and nothing was paid, and the work goes on in a new conversation.
+- **Inside Orca, a program the engine starts is no longer taken for your pane's agent**, and a restricted Codex worker no longer stops at its first approval.
+- **Codex: every turn of a run is counted** in its cost, not only the last.
+- **Prices of Claude Opus 5.6 and Sonnet 5.6**, so a spending limit counts them.
+- **The whole answer of an OpenBot agent** is printed when it came in more than one turn, and a question that holds nothing no longer ends the wait.
+- On a computer with very many processes, the list of them is read whole. Past 1 MiB it was read as "cannot tell".
+- `nrv mcp register` and `nrv hosts add hermes` name `/reload mcp`, the command of current Hermes versions.
+
+### Changed
+
+- Glance's log view parses only the events it shows. On a day with 50 MB of events, each refresh takes a quarter of the time.
+- The adapter records were checked again on 2026-12-07 and 2026-12-21 against the current version of each runtime and host.
+
+Thanks to André Almeida (@AndreAlmeidaDC), who reported and fixed the install name, the log date and the process list.
+
 ## 0.19.76 — 2026-12-28
 
 A picture is made with the generator of the program the work runs on, found by what that program offers today.

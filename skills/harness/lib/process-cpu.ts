@@ -91,6 +91,11 @@ function linuxTable(): ProcRow[] {
   return rows;
 }
 
+/** Room for the table of a busy computer: past spawnSync's own 1 MiB the call
+ *  fails with ENOBUFS, and the table used to read as "cannot tell". A ceiling,
+ *  not a reservation: nothing more is held than what is read. */
+const TABLE_MAX_BYTES = 32 * 1024 * 1024;
+
 /** Every process with its parent and CPU ms, or null when the table cannot be
  *  read (no `ps`, no PowerShell, a timeout): "cannot tell", never "idle". */
 export function processTable(timeoutMs = 4000): ProcRow[] | null {
@@ -101,13 +106,13 @@ export function processTable(timeoutMs = 4000): ProcRow[] | null {
       const r = spawnSync("powershell", [
         "-NoProfile", "-NonInteractive", "-Command",
         'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $([math]::Floor(($_.KernelModeTime + $_.UserModeTime) / 10000))" }',
-      ], { windowsHide: true, encoding: "utf8", timeout: timeoutMs });
+      ], { windowsHide: true, encoding: "utf8", timeout: timeoutMs, maxBuffer: TABLE_MAX_BYTES });
       if (r.status !== 0) return null;
       return (r.stdout || "").trim().split(/\r?\n/).map((l) => l.trim().split(/\s+/).map(Number))
         .filter((p) => p.length === 3 && p.every(Number.isFinite))
         .map(([pid, ppid, cpuMs]) => ({ pid, ppid, cpuMs }));
     }
-    const r = spawnSync("ps", ["-A", "-o", "pid=,ppid=,time="], { encoding: "utf8", timeout: timeoutMs });
+    const r = spawnSync("ps", ["-A", "-o", "pid=,ppid=,time="], { encoding: "utf8", timeout: timeoutMs, maxBuffer: TABLE_MAX_BYTES });
     if (r.status !== 0) return null;
     const rows: ProcRow[] = [];
     for (const line of (r.stdout || "").trim().split("\n")) {
@@ -138,11 +143,11 @@ export function processCommands(timeoutMs = 4000): ProcCommand[] | null {
       const r = spawnSync("powershell", [
         "-NoProfile", "-NonInteractive", "-Command",
         'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.CommandLine)" }',
-      ], { windowsHide: true, encoding: "utf8", timeout: timeoutMs });
+      ], { windowsHide: true, encoding: "utf8", timeout: timeoutMs, maxBuffer: TABLE_MAX_BYTES });
       if (r.status !== 0) return null;
       return parseCommandLines(r.stdout || "", /\r?\n/);
     }
-    const r = spawnSync("ps", ["-A", "-ww", "-o", "pid=,ppid=,command="], { encoding: "utf8", timeout: timeoutMs });
+    const r = spawnSync("ps", ["-A", "-ww", "-o", "pid=,ppid=,command="], { encoding: "utf8", timeout: timeoutMs, maxBuffer: TABLE_MAX_BYTES });
     if (r.status !== 0) return null;
     return parseCommandLines(r.stdout || "", "\n");
   } catch { return null; }

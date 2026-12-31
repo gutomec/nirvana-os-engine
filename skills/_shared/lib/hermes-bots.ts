@@ -13,8 +13,9 @@
 // the profile, and it never deletes one.
 //
 // Read at Hermes v0.23.4: hermes_cli/profiles.py (profile.yaml, the id rule),
-// tools/bot_mode_probe.py (the roster marker), agent/prompt_builder.py (SOUL.md
-// is loaded whole up to at least 20 000 characters).
+// tools/bot_mode_probe.py (the roster marker; bots/roster_probe.py since
+// v0.23.6), agent/prompt_builder.py (SOUL.md is loaded whole up to at least
+// 20 000 characters).
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";

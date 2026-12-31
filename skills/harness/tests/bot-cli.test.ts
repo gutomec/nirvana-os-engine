@@ -44,6 +44,8 @@ const mcp = args.includes("--mcp-config") ? JSON.parse(fs.readFileSync(at("--mcp
 const settings = args.includes("--settings") && fs.existsSync(at("--settings")) ? JSON.parse(fs.readFileSync(at("--settings"), "utf8")) : null;
 const prompt = args.includes("--append-system-prompt-file") ? fs.readFileSync(at("--append-system-prompt-file"), "utf8") : at("--append-system-prompt");
 fs.writeFileSync(path.join(process.env.FAKE_LOG_DIR, "call-" + Date.now() + ".json"), JSON.stringify({ args, task, cwd: process.cwd(), mcp, settings, prompt, workspace: process.env.NIRVANA_RUN_WORKSPACE }));
+// A session Claude Code no longer has: refused before any turn, with these words and nothing on stdout.
+if (process.env.FAKE_SESSION_GONE && args.includes("--resume")) { console.error("No conversation found with session ID: " + at("--resume")); process.exit(1); }
 fs.writeFileSync(path.join(process.cwd(), "poster.txt"), "a poster for: " + task);
 console.log(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "Made poster.txt.", session_id: args.includes("--resume") ? at("--resume") : at("--session-id"), total_cost_usd: 0.01 }));
 `);
@@ -137,6 +139,19 @@ describe("nrv bot: the person's own bots", () => {
     // The next call continues the bot's session.
     run(["ask", "cafe-poster-studio", "another poster"]);
     expect(calls().at(-1).args).toContain("--resume");
+  }, spawnBudgetMs(8));
+
+  test("a session the runtime no longer has: the bot starts a new one and answers", () => {
+    const before = calls().length;
+    const r = run(["ask", "cafe-poster-studio", "a poster after a cleanup", "--json"], { FAKE_SESSION_GONE: "1" });
+    expect(r.code, r.err).toBe(0);
+    expect(JSON.parse(r.out)).toMatchObject({ ok: true, state: "done", answer: "Made poster.txt." });
+    const made = calls().slice(before);
+    expect(made.map((c) => c.args.includes("--resume"))).toEqual([true, false]);
+    // The new session is the one the next call continues.
+    run(["ask", "cafe-poster-studio", "one more poster"]);
+    const last = calls().at(-1).args;
+    expect(last[last.indexOf("--resume") + 1]).toBe(made[1].args[made[1].args.indexOf("--session-id") + 1]);
   }, spawnBudgetMs(8));
 
   test("ask --detach is a job: its folder, its events and its answer", async () => {

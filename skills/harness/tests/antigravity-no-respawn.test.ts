@@ -11,6 +11,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { runHeadless } from "../../_shared/lib/host-agent-driver.ts";
+import { looksLikeMissingSession } from "../../_shared/lib/session-capture.ts";
 import { AGY_FAKE_PRELUDE, writeFakeCli } from "./helpers/fake-cli.ts";
 import { spawnBudgetMs } from "./helpers/test-budgets.ts";
 
@@ -35,6 +36,12 @@ beforeAll(() => {
     if (mode === "unknown-conv") {
       console.error('warning: conversation "conv-gone" not found');
       agyReply({ conversation_id: "conv-new", status: "SUCCESS", response: "OK\\n" });
+    }
+    // Since agy 1.5.20 the same id is refused before any turn; 1.6.6 also prints an envelope that repeats it.
+    if (mode === "refused" || mode === "refused-envelope") {
+      console.error('error: conversation "conv-gone" not found');
+      if (mode === "refused") process.exit(1);
+      agyReply({ conversation_id: "conv-gone", status: "ERROR", response: "", num_turns: 0, error: 'conversation "conv-gone" not found' }, 1);
     }
     if (mode === "other-conv") agyReply({ conversation_id: "conv-other", response: "done" });
     agyReply({ conversation_id: "conv-1", response: "done" });
@@ -92,6 +99,17 @@ describe("antigravity-cli runner: a resume that landed in a new conversation", (
     expect(r.resumeLost).toBe(true);
     expect(r.sessionId).toBe("conv-new");
     expect(r.warnings?.join("\n")).toMatch(/resume failed.*conv-gone.*not found.*new conversation conv-new WITHOUT the previous context/);
+  }, spawnBudgetMs(2));
+
+  test.each(["refused", "refused-envelope"])("an id agy refuses before any turn (%s) is a failed resume, not a lost one", (mode) => {
+    const { r, calls } = run(mode, "conv-gone");
+    expect(calls).toHaveLength(1);
+    expect(r.ok).toBe(false);
+    expect(r.resumeLost).toBeUndefined();
+    expect(r.warnings).toBeUndefined();
+    expect(r.sessionId).toBeNull();
+    // What the callers read to start afresh.
+    expect(looksLikeMissingSession(r.error)).toBe(true);
   }, spawnBudgetMs(2));
 
   test("a different conversation id in the envelope is a lost resume too, even with nothing on stderr", () => {

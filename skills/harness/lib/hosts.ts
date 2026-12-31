@@ -222,7 +222,7 @@ function removeOpenclaw(): Done {
 // ── both ─────────────────────────────────────────────────────────────
 
 const NEXT: Record<HostId, string> = {
-  hermes: "A running Hermes sees it in a new session, or with /reload-mcp.",
+  hermes: "A running Hermes sees it in a new session, or with /reload mcp (/reload-mcp before v0.23.6).",
   openclaw: "A running OpenClaw sees it on its next answer.",
 };
 
