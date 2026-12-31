@@ -193,6 +193,12 @@ describe("with canned Orca answers", () => {
     const termCreate = c.calls[2];
     expect(termCreate[termCreate.indexOf("--title") + 1]).toBe("brandcraft/writer · claude");
     expect(termCreate[termCreate.indexOf("--command") + 1]).toContain("'--dangerously-skip-permissions'");
+    expect(termCreate[termCreate.indexOf("--command") + 1]).not.toContain("CLAUDE_CODE_ARTIFACT");
+    // One that may publish a claude.ai artifact is started so, and opens no browser for it.
+    const publishing = canned(HAPPY);
+    runOrcaWorker(base({ artifacts: true }), publishing.hooks);
+    const published = publishing.calls.find((a) => a[0] === "terminal" && a[1] === "create")!;
+    expect(published[published.indexOf("--command") + 1]).toContain("CLAUDE_CODE_ARTIFACT='1' CLAUDE_CODE_ARTIFACT_AUTO_OPEN='0'");
     expect(c.calls[3]).toEqual(["terminal", "wait", "--terminal", "term_1", "--for", "tui-idle", "--timeout-ms", "120000"]);
     expect(c.calls[4]).toEqual(["terminal", "read", "--terminal", "term_1", "--limit", "80"]);
     expect(c.calls[5]).toEqual(["orchestration", "dispatch", "--run", "run_1", "--task", "task_1", "--to", "term_1", "--inject"]);

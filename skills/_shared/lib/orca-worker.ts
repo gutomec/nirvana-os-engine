@@ -531,8 +531,11 @@ export function runOrcaWorker(opts: RunHeadlessOpts, hooks: OrcaWorkerHooks = {}
       CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: process.env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS,
       CLAUDE_CODE_AUTO_COMPACT_WINDOW: process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW,
       IS_SANDBOX: process.env.IS_SANDBOX,
+      CLAUDE_CODE_ARTIFACT: process.env.CLAUDE_CODE_ARTIFACT,
+      CLAUDE_CODE_ARTIFACT_AUTO_OPEN: process.env.CLAUDE_CODE_ARTIFACT_AUTO_OPEN,
+      CLAUDE_CODE_DISABLE_ARTIFACT: process.env.CLAUDE_CODE_DISABLE_ARTIFACT,
     };
-    for (const [k, v] of Object.entries(headlessClaudeEnv(seeded, { denySubagents: !opts.allowSubagents, bypass: argv.includes("--dangerously-skip-permissions") }))) if (v !== undefined) workerEnv[k] = v;
+    for (const [k, v] of Object.entries(headlessClaudeEnv(seeded, { denySubagents: !opts.allowSubagents, bypass: argv.includes("--dangerously-skip-permissions"), artifacts: opts.artifacts }))) if (v !== undefined) workerEnv[k] = v;
   }
   if (opts.workspace) workerEnv[RUN_WORKSPACE_ENV] = cwd;
   const command = workerCommand(argv, cwd, workerEnv);

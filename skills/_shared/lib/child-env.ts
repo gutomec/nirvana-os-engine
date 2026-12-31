@@ -30,6 +30,8 @@ export const BASE_ENV_NAMES = [
   "TERM_PROGRAM", "ORCA_TERMINAL_HANDLE",
   // The user's own telemetry choice (doNotTrack below)
   "DO_NOT_TRACK",
+  // Whether they want claude.ai artifacts from Claude Code (host-agent-driver.ts headlessClaudeEnv)
+  "CLAUDE_CODE_ARTIFACT", "CLAUDE_CODE_ARTIFACT_AUTO_OPEN", "CLAUDE_CODE_DISABLE_ARTIFACT", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
 ];
 
 /** What each runtime CLI authenticates with when it is not logged in by file.

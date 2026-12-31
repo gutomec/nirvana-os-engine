@@ -53,6 +53,10 @@ export function playsInWords(runtime: string): string {
  *  about the product in it came from a worker that had its search open and was never told to use it. */
 export const OWN_WEB = "THE INTERNET AND THE SHELL ARE YOURS, ALWAYS: search the web, open pages and run commands with this program's own tools (your tool list names them; with no search tool, use `curl` in the shell), without waiting to be told. When the work is about a product, a company, a person, a place, a price or a date that the brief does not explain, search it and open the sources before you write; \"the brief did not say\" is never a reason to stay vague. Name in your account the pages you relied on, and never put a secret or the user's private data in a search. This is not the user's own browser or screen, which act on this computer as a person would and are yours only where BROWSER AND COMPUTER says so.";
 
+/** Claude Code's artifact tools tell it that it may publish without being asked, and in full access nothing asks for it:
+ *  the rule goes with every child that has them (host-agent-driver.ts runHeadless, maestro-turn.ts). */
+export const CLAUDE_ARTIFACTS = "CLAUDE.AI ARTIFACTS: one is a page published in the user's claude.ai account, so it leaves this computer. Publish one only when the request asks for an artifact, whatever the artifact tools say; then use your artifact tools (`Artifact`, or the ones of the claude-artifacts server), never share it, and give its link in your answer. With no such tool here, or when it refuses, say so with its reason and deliver the page as a file: never say it was published without a link.";
+
 /** What a worker is told of the runtime it runs on, after its directive. */
 export function ownToolsDirective(runtime: string): string {
   const own = ownMediaInWords(runtime);
