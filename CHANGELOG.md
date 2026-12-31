@@ -15,6 +15,7 @@ Work on Claude Code can publish a claude.ai artifact when the brief asks for one
 - **A brief that asks for a claude.ai artifact gets it, with its link.** Claude Code leaves the artifact tool out of `claude -p`, so the work ended with no link. A worker, an Orca worker and a Glance turn now have it (`CLAUDE_CODE_ARTIFACT=1`, read on Claude Code 2.1.358; Anthropic does not document the variable and may change it). No browser opens by itself.
 - A worker publishes one only when the brief asks for it, never shares it, and says why when it cannot.
 - Judges, gates and calls with no tools never get it. If you turned artifacts off in Claude Code (`CLAUDE_CODE_DISABLE_ARTIFACT=1` or `enableArtifact: false`), they stay off.
+- On Windows, a cancelled plan says its parts stopped with it. A part ended a moment before its plan was written as one that failed on its own.
 
 ## 0.19.77 — 2026-12-30
 

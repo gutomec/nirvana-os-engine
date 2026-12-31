@@ -807,9 +807,20 @@ function commandStopped(file: string, argv: string[]): number {
  */
 export function stoppedSnapshot(current: MultiTargetCoordinatorSnapshot, reason: string): MultiTargetCoordinatorSnapshot {
   const snapshot = structuredClone(current);
+  // Windows may end a part a moment before its plan, which then writes the part as one that failed on its own and
+  // leaves out what waited for it. They stopped with the plan as the others did.
+  const cancelled = `dispatch exit ${JOB_CANCELLED_EXIT}:`;
+  const stopped = new Set<string>();
   for (const node of snapshot.nodes) {
-    if (node.state === "running") Object.assign(node, { state: "failed", reason: "stopped with the plan" });
-    else if (node.state === "pending") Object.assign(node, { state: "skipped", reason: "the plan was cancelled" });
+    if (node.state !== "running" && !(node.state === "failed" && node.reason?.startsWith(cancelled))) continue;
+    Object.assign(node, { state: "failed", reason: "stopped with the plan" });
+    stopped.add(node.nodeId);
+  }
+  const left = (node: (typeof snapshot.nodes)[number]) =>
+    !stopped.has(node.nodeId) && (node.state === "pending" || (node.state === "skipped" && node.blockedBy.length > 0 && node.blockedBy.every((id) => stopped.has(id))));
+  for (let node = snapshot.nodes.find(left); node; node = snapshot.nodes.find(left)) {
+    Object.assign(node, { state: "skipped", reason: "the plan was cancelled" });
+    stopped.add(node.nodeId);
   }
   snapshot.state = "failed";
   snapshot.terminalReason = reason;

@@ -11,7 +11,7 @@ import * as path from "node:path";
 import { projectMultiTargetRun } from "../lib/gauntlet/multi-target-projection.ts";
 import { getRun, listEvents, openKernel } from "../lib/run-kernel/store.ts";
 import type { MultiTargetCoordinatorSnapshot as MultiTargetSnapshotLike } from "../lib/gauntlet/multi-target-coordinator.ts";
-import { multiTargetRunId, validatePlanFile } from "../scripts/multi-target.ts";
+import { multiTargetRunId, stoppedSnapshot, validatePlanFile } from "../scripts/multi-target.ts";
 import { writeFakeDispatch } from "./helpers/fake-dispatch.ts";
 import { removeDir } from "./helpers/temp-dirs.ts";
 import { listJobs, openJobStore, refreshJob, waitJob } from "../../_shared/lib/job-store.ts";
@@ -481,6 +481,32 @@ describe("nrv multi-target run", () => {
     expect(nrv(setup, ["stopped", setup.planFile]).status).toBe(0);
     expect(events()).toBe(before);
   }, spawnBudgetMs(10));
+
+  // Windows may end the parts a moment before the plan, which then writes them as parts that failed on their own.
+  test("a part ended a moment before its plan was stopped with it, and one that failed on its own keeps its reason", () => {
+    const node = (nodeId: string, state: string, reason?: string, blockedBy: string[] = []) => ({ nodeId, state, blockedBy, ...(reason ? { reason } : {}) });
+    const told = {
+      version: 7, state: "failed",
+      nodes: [
+        node("final", "skipped", "blocked by incomplete dependencies: late", ["late"]),
+        node("early", "failed", "dispatch exit 130: no stderr"),
+        node("late", "skipped", "blocked by incomplete dependencies: early", ["early"]),
+        node("work", "running"),
+        node("done", "delivered"),
+        node("broken", "failed", "dispatch exit 1: no key"),
+        node("after", "skipped", "blocked by incomplete dependencies: broken, early", ["broken", "early"]),
+        node("next", "pending"),
+      ],
+    } as unknown as Parameters<typeof stoppedSnapshot>[0];
+    const closed = stoppedSnapshot(told, "cancelled");
+    expect(Object.fromEntries(closed.nodes.map((item) => [item.nodeId, `${item.state}: ${item.reason ?? ""}`]))).toEqual({
+      early: "failed: stopped with the plan", work: "failed: stopped with the plan", done: "delivered: ",
+      late: "skipped: the plan was cancelled", final: "skipped: the plan was cancelled", next: "skipped: the plan was cancelled",
+      broken: "failed: dispatch exit 1: no key", after: "skipped: blocked by incomplete dependencies: broken, early",
+    });
+    expect(closed).toMatchObject({ version: 8, terminalReason: "cancelled" });
+    expect(told.nodes[1]!.state).toBe("failed");
+  });
 
   test("is on by default: the kill switch and NIRVANA_MULTI_TARGET_ENGINE=0 refuse with exit 4, name the variable, audit it and touch nothing", () => {
     // The kill switch wins over the legacy opt-in flag; the flag only counts when it says off.
