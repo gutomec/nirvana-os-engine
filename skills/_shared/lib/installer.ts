@@ -30,6 +30,7 @@ import { InstallManifest, type AssetKind, type InstallEvent, type InstalledItem 
 import { resolveScope } from "./scope.ts";
 import { verifyHook } from "./verify/index.ts";
 import { isFolderName } from "./run-id.ts";
+import { ENGINE_BUN_ARGS } from "./engine-bun.js";
 
 // Lazy path resolution — picks up env changes (useful for tests + project scope).
 function nirvanaHome(): string { return process.env.NIRVANA_HOME ?? homedir(); }
@@ -424,7 +425,7 @@ export function reindex(opts: { quiet?: boolean; kind?: AssetKind } = {}): { ok:
   if (!existsSync(indexScript)) {
     return { ok: false, stderr: `index.ts not found at ${indexScript}` };
   }
-  const r = runCmd("bun", [indexScript, ...(opts.quiet ? ["--quiet"] : [])]);
+  const r = runCmd("bun", [...ENGINE_BUN_ARGS, indexScript, ...(opts.quiet ? ["--quiet"] : [])]);
   if (!opts.quiet && r.stderr) process.stderr.write(r.stderr);
   return { ok: r.ok, stderr: r.stderr };
 }

@@ -22,6 +22,7 @@ import * as path from "node:path";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import { exec, paths, parseArgs, EXIT } from "../../_shared/lib/bun-helpers.ts";
+import { engineBunCommand } from "../../_shared/lib/engine-bun.js";
 import { resolveScope, enumerate } from "../../_shared/lib/scope.ts";
 
 const { scoreSquad } = require("../lib/squad-audit-criteria.js");
@@ -117,7 +118,7 @@ const log = (msg: string) => { if (verbose) console.error(`[improve] ${msg}`); }
 
   // 5. validate (validate-squad expects a directory path, not a slug)
   log("validating squad...");
-  const validate = exec(`bun ${JSON.stringify(path.join(paths.CLAUDE_SKILLS_DIR, "squads", "scripts", "validate-squad.ts"))} ${JSON.stringify(squadDir)}`, { silent: true });
+  const validate = exec(`${engineBunCommand()} ${JSON.stringify(path.join(paths.CLAUDE_SKILLS_DIR, "squads", "scripts", "validate-squad.ts"))} ${JSON.stringify(squadDir)}`, { silent: true });
   fs.writeFileSync(path.join(stateDir, "validation.json"), JSON.stringify({
     ok: validate.ok, code: validate.code, stdout: validate.stdout?.slice(0, 4000), stderr: validate.stderr?.slice(0, 2000),
   }, null, 2));

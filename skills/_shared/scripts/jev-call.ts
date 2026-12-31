@@ -2,7 +2,7 @@
 // jev-call.ts — one TypeSafe Jev call for synchronous callers (typesafe-client.ts
 // jevCallSync). Reads {state, questions, timeoutMs, cwd, home} as JSON on stdin,
 // prints the JevResult as one JSON line. The key is found here as the parent
-// finds it (environment, project .env, ~/.env); it never travels on argv.
+// finds it (environment, `nrv keys`); it never travels on argv.
 import { jevCall } from "../lib/typesafe-client.ts";
 
 let input: any = {};

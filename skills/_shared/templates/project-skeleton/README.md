@@ -9,7 +9,6 @@ Created by `nrv init`. Any agent runtime that opens this folder reads
 |---|---|
 | `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` | the contract every agent reads |
 | `.nirvana/project.yaml` | the project's identity and its scope |
-| `.env.example` | the environment variables a project may set; `nrv init` creates no `.env` |
 | `.nirvana/config.yaml` | engine settings for this project, written by `nrv config set` |
 | `.nirvana/briefs/` | the briefs the orchestrator writes, one per business |
 | `outputs/<run>/` | what each run delivered, with its audit trail |

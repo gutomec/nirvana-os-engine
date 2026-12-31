@@ -1,24 +1,25 @@
-// cascade.ts — reads LLM_CASCADE from .env and resolves which runtime to try next.
+// cascade.ts — reads execution.fallbacks (`nrv config`, or the variable
+// LLM_CASCADE) and resolves which runtime to try next.
 //
-// .env format (simple):
-//   LLM_CASCADE=claude-code,codex,antigravity-cli,ollama
+// Simple:
+//   claude-code,codex,antigravity-cli,ollama
 //
-// .env format (advanced, with model hints):
-//   LLM_CASCADE=claude-code:claude-opus-4-7,codex:gpt-5.3-codex,antigravity-cli:gemini-3-pro,antigravity-cli:gemini-3-flash
+// With model hints:
+//   claude-code:claude-opus-4-7,codex:gpt-5.3-codex,antigravity-cli:gemini-3-pro,antigravity-cli:gemini-3-flash
 //
 // Note: Gemini CLI (`gemini-cli`, `gemini`) is no longer a runtime. An entry
 // that still names it is dropped with "Gemini CLI is no longer supported; pick
 // another runtime" and the cascade moves on to the next entry. Google models
 // stay reachable through antigravity-cli (`agy`) and the multi-provider CLIs.
 //
-// .env format (full, with provider hint for CLIs that support multi-provider —
+// With a provider hint, for CLIs that support multi-provider —
 // codex / qwen-code / pi via the @provider suffix; on pi the @provider maps to
 // its native `--provider`, including LOCAL providers such as ollama):
-//   LLM_CASCADE=claude-code:claude-opus-4-7,codex:gpt-6.1-sol,codex:qwen-3-coder@openrouter,antigravity-cli:gemini-3-flash
+//   claude-code:claude-opus-4-7,codex:gpt-6.1-sol,codex:qwen-3-coder@openrouter,antigravity-cli:gemini-3-flash
 //
-// .env format (with USD soft-budget per entry — switches to NEXT entry when
+// With a USD soft-budget per entry (switches to NEXT entry when
 // accumulated spend on THIS project hits the threshold):
-//   LLM_CASCADE=codex:gpt-6.1-sol$10,codex:qwen3-coder@openrouter$5,antigravity-cli:gemini-3-flash
+//   codex:gpt-6.1-sol$10,codex:qwen3-coder@openrouter$5,antigravity-cli:gemini-3-flash
 //   (gpt-6.1-sol used until $10 spent on this project, then qwen3 until $5, then
 //   gemini-flash uncapped)
 //
@@ -35,13 +36,12 @@
 // runtime and lets it fail naturally).
 
 import { listRuntimes, retiredRuntimeMessage } from "../../_shared/lib/host-agent-driver.ts";
-import * as fs from "node:fs";
 import * as path from "node:path";
-import * as os from "node:os";
 import type { Runtime } from "./host-agent-driver.ts";
 import { isInCooldown, getCooldown } from "./cooldown-registry.ts";
 import { getSpend } from "./spend-tracker.ts";
 import { findProjectRoot } from "../../_shared/lib/project-root.js";
+import { resolveSetting } from "../../_shared/lib/settings.ts";
 import { canonicalRuntimeName } from "./runtime-rules.ts"; // cycle is safe: used at call time only
 
 export interface CascadeEntry {
@@ -82,8 +82,8 @@ function parseCascadeString(s: string): CascadeEntry[] {
       if (!warnedDropped.has(raw)) {
         const retired = retiredRuntimeMessage(name);
         console.error(retired
-          ? `[cascade] LLM_CASCADE entry '${raw}': ${retired} — entry dropped. Known: ${VALID_RUNTIMES.join(", ")}`
-          : `[cascade] LLM_CASCADE entry '${raw}' names an unknown runtime — entry dropped. Known: ${VALID_RUNTIMES.join(", ")}`);
+          ? `[cascade] execution.fallbacks entry '${raw}': ${retired} — entry dropped. Known: ${VALID_RUNTIMES.join(", ")}`
+          : `[cascade] execution.fallbacks entry '${raw}' names an unknown runtime — entry dropped. Known: ${VALID_RUNTIMES.join(", ")}`);
       }
       warnedDropped.add(raw);
       continue;
@@ -98,96 +98,18 @@ export function entryKey(e: CascadeEntry): string {
   return `${e.runtime}${e.model ? ":" + e.model : ""}${e.providerHint ? "@" + e.providerHint : ""}`;
 }
 
-export function readEnvFile(envPath: string): Record<string, string> {
-  if (!fs.existsSync(envPath)) return {};
-  const out: Record<string, string> = {};
-  for (const line of fs.readFileSync(envPath, "utf8").split(/\r?\n/)) {
-    const m = line.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/i);
-    if (!m) continue;
-    let v = m[2];
-    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
-    out[m[1]] = v;
-  }
-  return out;
-}
-
-/** Resolve the true project root for the cascade subsystem. Two-pass walk-up
- * to avoid confusing a nested .nirvana/ (the harness creates them inside
- * .nirvana/outputs/<id>/ for per-run logs/state) with the actual root.
- *  Pass 1: prefer .env or .git (distinctive root markers).
- *  Pass 2: fall back to .nirvana/ if pass 1 found nothing.
- *  Returns the original start if nothing matches.
- *
- * The walk itself delegates to project-root.js (the one implementation):
- * this used to compare `dir !== home` as a raw string against `os.homedir()`
- * with no canonicalization — the exact shape that broke log-paths.ts on
- * Windows (an 8.3 short path on one side, the long form on the other, never
- * string-equal at the same physical directory). */
-/**
- * The user-global `.env` files, in precedence order. One list, because three
- * subsystems had three different answers and the disagreement was not academic:
- * Glance reads and writes the user's global settings and runtime rules in
- * `~/.env`, and nothing in the engine read that file — a `USE_CODEX` rule saved
- * in the cockpit was written, shown back as saved, and never consulted by a
- * single dispatch.
- *
- * The engine's own home leads, `~/.claude/.env` stays as the pre-migration
- * fallback (a fresh install never needs a Claude Code directory), and `~/.env`
- * closes the chain so what the cockpit writes is finally read. Only the keys
- * each caller asks for are taken from these files; nothing else in them is
- * touched.
- */
-export function globalEnvFiles(): string[] {
-  const home = process.env.NIRVANA_HOME || os.homedir();
-  return [
-    path.join(home, ".nirvana", ".env"),
-    path.join(os.homedir(), ".claude", ".env"),
-    path.join(os.homedir(), ".env"),
-  ];
-}
-
 /** The project a cascade call serves (project-root.js: the nearest declared
  *  project), or the start directory itself when there is none. It used to look
- *  for `.env`/`.git` first, so a run directory nested in any repository read
- *  the repository's `.env` and wrote its spend tracker at the repository root. */
+ *  for files every repository has, so a run directory nested in one wrote its
+ *  spend tracker at the repository root. */
 export function resolveCascadeRoot(start: string): string {
   const startAbs = path.resolve(start);
   return findProjectRoot(startAbs) ?? startAbs;
 }
 
-/** Read LLM_CASCADE from disk. CRITICAL: we deliberately ignore
- *  process.env.LLM_CASCADE when reading the project .env, because Bun
- *  auto-loads .env and runs shell-style $VAR expansion on the value —
- *  so "claude-code:opus$2,codex:gpt-6.1-sol$1" gets EATEN to
- *  "claude-code:opus,codex:gpt-6.1-sol" (the $2/$1 are shell positional params
- *  that don't exist → expanded to empty). The literal file value is the
- *  source of truth.
- *
- *  Resolution order:
- *  1. <projectRoot>/.env (the user's literal file)
- *  2. Walk up from projectRoot using 2-pass logic (preferring .env/.git
- *     over .nirvana) to escape nested .nirvana traps in dispatch paths.
- *  3. ~/.nirvana/.env (user-global default), then ~/.claude/.env (legacy)
- *  4. process.env.LLM_CASCADE as last resort — only when no .env file
- *     declared it (so an explicit shell `export LLM_CASCADE="..."` still
- *     works for users who know to escape their $).
- *  Returns ordered list. Empty if not configured. */
+/** `execution.fallbacks`, in order. Empty when nothing is configured. */
 export function loadCascade(projectRoot: string | null): CascadeEntry[] {
-  const envFiles: string[] = [];
-  if (projectRoot) {
-    envFiles.push(path.join(projectRoot, ".env"));
-    const resolved = resolveCascadeRoot(projectRoot);
-    const resolvedEnv = path.join(resolved, ".env");
-    if (!envFiles.includes(resolvedEnv)) envFiles.push(resolvedEnv);
-  }
-  envFiles.push(...globalEnvFiles());
-
-  for (const f of envFiles) {
-    const env = readEnvFile(f);
-    if (env.LLM_CASCADE) return parseCascadeString(env.LLM_CASCADE);
-  }
-  if (process.env.LLM_CASCADE) return parseCascadeString(process.env.LLM_CASCADE);
-  return [];
+  return parseCascadeString(resolveSetting("execution.fallbacks", { projectRoot: projectRoot && resolveCascadeRoot(projectRoot) }).value);
 }
 
 /** True iff this entry is currently usable: runtime not in subscription cooldown
@@ -221,7 +143,7 @@ export function nextAfter(projectRoot: string, cascade: CascadeEntry[], current:
 
 /** Human-readable explanation for logs. */
 export function explain(projectRoot: string, cascade: CascadeEntry[]): string {
-  if (!cascade.length) return "(no LLM_CASCADE configured)";
+  if (!cascade.length) return "(execution.fallbacks is empty)";
   return cascade.map(e => {
     const cd = getCooldown(projectRoot, e.runtime);
     const inCD = cd && new Date(cd.until_iso).getTime() > Date.now();

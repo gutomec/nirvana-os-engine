@@ -35,6 +35,7 @@ import { SERIOUS_EXTRA_ROUNDS } from "../lib/solo-review.ts";
 import { factsFile, readFacts } from "../lib/work-facts.ts";
 import { judgeWork, workFiles, type Problem, type WorkFile } from "../lib/work-judge.ts";
 import { findWork, partReadiness, patchPart, readParts, WORK_NAME_RE, writeJson, type WorkPart } from "../lib/work-record.ts";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 
 const REFUSED = 4;
 const PARALLEL_CORRECTIONS = 4;
@@ -265,7 +266,7 @@ function correct(part: WorkPart, worker: number, problems: readonly Problem[], r
     ...(others.length ? ["The other parts of this work belong to other workers. Read them when a point is about them, and never change them:", ...others.map((p) => `- ${p.label}: ${p.outputs_root}`)] : []),
   ].join("\n") + "\n", "utf8");
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [path.join(import.meta.dir, "revise.ts"), part.project, ...(who.session_file ? [`--session-file=${who.session_file}`] : []), `--change-file=${change}`, `--corrects=${round > 1 && serious(problems).length ? "again" : "first"}`],
+    const child = spawn(process.execPath, [...ENGINE_BUN_ARGS, path.join(import.meta.dir, "revise.ts"), part.project, ...(who.session_file ? [`--session-file=${who.session_file}`] : []), `--change-file=${change}`, `--corrects=${round > 1 && serious(problems).length ? "again" : "first"}`],
       { cwd: part.project_root, env: process.env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     for (const stream of [child.stdout, child.stderr]) {
       let rest = "";

@@ -57,7 +57,7 @@ describe("command table and dispatchers", () => {
   // until this cut). Every source read here goes through `lf()` first, and the
   // same assertion is re-run against a CRLF copy so the normalization is what
   // carries it, not the checkout this happens to run on.
-  const BASH_ROUTE = /^ {2}validate\|verify\)\n(?:\s*#.*\n)*\s*exec "\$BUN_BIN" "\$SKILLS\/_shared\/scripts\/verify\.ts" "\$@" ;;/m;
+  const BASH_ROUTE = /^ {2}validate\|verify\)\n(?:\s*#.*\n)*\s*exec "\$\{BUN\[@\]\}" "\$SKILLS\/_shared\/scripts\/verify\.ts" "\$@" ;;/m;
   const TS_ROUTE = /case "validate": case "verify": runScript\(join\(S, "verify\.ts"\), rest\);/;
 
   test("bin/nrv and nrv.ts route validate|verify to the gate script", () => {

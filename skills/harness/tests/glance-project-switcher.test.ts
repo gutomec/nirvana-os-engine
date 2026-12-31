@@ -166,16 +166,16 @@ describe("POST /api/actions/switch-project", () => {
 
   // Brief's explicit out-of-scope note, verified rather than assumed: squads/businesses/
   // mind-clones stay global libraries by design — the switch must not special-case them —
-  // but a project's OWN local overrides (`.nirvana/squads` etc., NIRVANA_SCOPE=merge in that
-  // project's own `.env`) already pick up on a switch for free, because they run through the
+  // but a project's OWN local overrides (`.nirvana/squads` etc., the scope in that
+  // project's own manifest) already pick up on a switch for free, because they run through the
   // exact same resolveScope() call `getScope().projectRoot` does. No new code for this; this
   // test only confirms the existing mechanism actually reaches the new root.
-  test("a project's own local scope override (.nirvana/squads, NIRVANA_SCOPE=merge) takes effect on switch — confirmed, not assumed", async () => {
+  test("a project's own local scope override (.nirvana/squads, scope merge) takes effect on switch — confirmed, not assumed", async () => {
     const setup = fixture();
-    // Project A stays global (no .env, no local squads dir).
+    // Project A stays global (no scope, no local squads dir).
     // Project B declares merge scope and a local squad — nothing project-switcher-specific;
     // this is the pre-existing scope.ts mechanism.
-    fs.writeFileSync(path.join(setup.projectB, ".env"), "NIRVANA_SCOPE=merge\n", "utf8");
+    fs.writeFileSync(path.join(setup.projectB, ".nirvana", "project.yaml"), '{"scope": "merge"}\n', "utf8");
     fs.mkdirSync(path.join(setup.projectB, ".nirvana", "squads", "test-squad-b"), { recursive: true });
 
     const server = await start();

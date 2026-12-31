@@ -13,6 +13,7 @@
  * The pack carries NO engine — only content. Re-running is safe (idempotent).
  */
 import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { createInterface } from "node:readline";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -202,7 +203,8 @@ const localCli = process.env.NIRVANA_CLI_LOCAL;
 //
 //    npx stays as a last resort, for when the network blocks GitHub but allows
 //    the npm registry.
-const ENGINE_REPO = process.env.NIRVANA_ENGINE_REPO ?? "gutomec/nirvana-os-engine";
+const OFFICIAL_REPO = "gutomec/nirvana-os-engine";
+const ENGINE_REPO = process.env.NIRVANA_ENGINE_REPO ?? OFFICIAL_REPO;
 const ENGINE_URL =
   process.env.NIRVANA_ENGINE_URL ??
   process.env.NIRVANA_ENGINE_LATEST_URL ??
@@ -255,6 +257,38 @@ function sweepStaleWorkDirs(): void {
   } catch { /* tmpdir ilegivel: segue */ }
 }
 
+// The engine, once it is the file its release published: from the official
+// GitHub releases (NIRVANA_DEV=1, engine development, takes it from elsewhere)
+// and with the checksum the release publishes beside it. Null after saying why;
+// a file that is refused is not fetched again by another way (npx).
+let refused = false;
+async function downloadEngine(url: string): Promise<Buffer | null> {
+  const official = `https://github.com/${OFFICIAL_REPO}/releases/`;
+  if (process.env.NIRVANA_DEV !== "1" && !(URL.canParse(url) && new URL(url).href.startsWith(official))) {
+    console.error(`    ✗ The engine is not downloaded from ${url}: only ${official} is accepted.`);
+    refused = true;
+    return null;
+  }
+  const sum = fetch(`${url}.sha256`, { redirect: "follow" }).then((r) => (r.ok ? r.text() : ""), () => "");
+  const res = await fetch(url, { redirect: "follow" });
+  const expected = /^[0-9a-f]{64}\b/i.exec((await sum).trim())?.[0].toLowerCase();
+  if (!res.ok) {
+    console.error(`    ✗ Engine download failed (HTTP ${res.status}).`);
+    return null;
+  }
+  const archive = Buffer.from(await res.arrayBuffer());
+  if (!expected) {
+    console.error("    ✗ The release's checksum could not be read, so the engine download cannot be verified.");
+    return null;
+  }
+  if (createHash("sha256").update(archive).digest("hex") !== expected) {
+    console.error("    ✗ The engine download is not the file the release published.");
+    refused = true;
+    return null;
+  }
+  return archive;
+}
+
 async function installEngineWithBun(): Promise<boolean> {
   let work: string | null = null;
   sweepStaleWorkDirs();
@@ -266,16 +300,20 @@ async function installEngineWithBun(): Promise<boolean> {
       tarball = join(work, "engine.tar.gz");
       writeFileSync(tarball, readFileSync(local));
     } else {
-      const res = await fetch(engineSource, { redirect: "follow" });
-      if (!res.ok) {
-        console.error(`    ✗ Engine download failed (HTTP ${res.status}).`);
-        return false;
-      }
+      const archive = await downloadEngine(engineSource);
+      if (!archive) return false;
       tarball = join(work, "engine.tar.gz");
-      writeFileSync(tarball, Buffer.from(await res.arrayBuffer()));
+      writeFileSync(tarball, archive);
     }
     const out = join(work, "src");
     mkdirSync(out, { recursive: true });
+    const names = spawnSync("tar", ["-tzf", "engine.tar.gz"], { cwd: work, encoding: "utf8", windowsHide: true, maxBuffer: 64 * 1024 * 1024 }).stdout ?? "";
+    const outside = names.split(/\r?\n/).find((name) => /^[/\\]|^[A-Za-z]:|(^|[/\\])\.\.([/\\]|$)/.test(name));
+    if (outside) {
+      console.error(`    ✗ The engine archive has the path '${outside}', which would land outside the install folder.`);
+      refused = true;
+      return false;
+    }
     if (!(await okNested("tar", ["-xzf", "engine.tar.gz", "-C", "src"], work))) {
       console.error("    ✗ Could not extract the engine (needs 'tar').");
       return false;
@@ -313,6 +351,7 @@ async function installEngineWithBun(): Promise<boolean> {
 const runEngineInstaller = async (): Promise<boolean> => {
   if (localCli) return okNested("node", [localCli]);
   if (await installEngineWithBun()) return true;
+  if (refused) return false;
   // npx installs the latest stable whatever is installed: over a prerelease
   // that is a downgrade, so it is not tried there.
   if (enginePresent && isPrerelease(installedVer) && !process.env.NIRVANA_ENGINE_URL) {

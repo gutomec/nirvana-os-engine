@@ -189,7 +189,7 @@ function isProjectRoot(dir, opts) {
 /** `NIRVANA_PROJECT_ROOT` as a project root, or null when it is unset or names
  *  a directory that can never be one. A dispatcher serving no project hands
  *  its children the user's home as their root; read as a project, that home
- *  would give every child a project `.env`, scope and ledger of its own. */
+ *  would give every child settings, a scope and a ledger of its own. */
 function pinnedProjectRoot(env, opts) {
   const pinned = (env || process.env).NIRVANA_PROJECT_ROOT;
   if (!pinned) return null;
@@ -353,19 +353,15 @@ function everyProjectChoice(key, env) {
 
 /** The scope in force for a project, one precedence for every reader:
  *  an explicit NIRVANA_SCOPE in the environment (a spawner pinning it, a CI
- *  run) > the project's own choice, in its manifest > a legacy NIRVANA_SCOPE
- *  line in the .env of a project whose manifest holds no scope (the default
- *  there is no choice either) > the choice for every project (`library.scope`
- *  in the global config.yaml) > global.
+ *  run) > the project's own choice, in its manifest > the choice for every
+ *  project (`library.scope` in the global config.yaml) > global.
  *  Outside any project that last choice says nothing: there is no library of a
  *  project to see. */
-function resolveScopeMode(projectRoot, env, dotenv) {
+function resolveScopeMode(projectRoot, env) {
   const fromEnv = String((env || process.env).NIRVANA_SCOPE || '').toLowerCase();
   if (SCOPE_MODES.includes(fromEnv)) return fromEnv;
   const entry = manifestEntry(projectRoot, 'scope');
   if (entry.chosen) return entry.value;
-  const fromDotenv = entry.value ? '' : String((dotenv || {}).NIRVANA_SCOPE || '').toLowerCase();
-  if (SCOPE_MODES.includes(fromDotenv) && fromDotenv !== MANIFEST_CHOICES.scope.fallback) return fromDotenv;
   return (projectRoot && everyProjectChoice('scope', env)) || MANIFEST_CHOICES.scope.fallback;
 }
 

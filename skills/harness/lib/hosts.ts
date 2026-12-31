@@ -62,7 +62,12 @@ export interface HostChange {
 
 interface Done { changed: boolean; backups: string[] }
 
-const skillsRoot = (launch: ServerLaunch) => path.resolve(path.dirname(launch.args[0]), "..", "..");
+/** The server's program is its last argument: Bun's own come before it. */
+const skillsRoot = (launch: ServerLaunch) => path.resolve(path.dirname(launch.args.at(-1)!), "..", "..");
+
+/** The engine's server, as this version writes it or as one up to 0.19.78 did, with the program alone. Both work. */
+const ourServer = (entry: any, launch: ServerLaunch) =>
+  sameServer(entry, launch) || sameServer(entry, { ...launch, args: launch.args.slice(-1) });
 
 const sameServer = (entry: any, launch: ServerLaunch) =>
   Boolean(entry) && entry.command === launch.command && Array.isArray(entry.args) && entry.args.join("\n") === launch.args.join("\n");
@@ -86,7 +91,7 @@ function hermesStatus(launch: ServerLaunch): HostStatus {
       const doc = readHermesYaml(fs.readFileSync(config, "utf8"), config) as any;
       const dirs: unknown[] = Array.isArray(doc?.skills?.external_dirs) ? doc.skills.external_dirs : [];
       skill = dirs.some((dir) => typeof dir === "string" && isNirvanaExternalDir(dir) && fs.existsSync(dir));
-      tools = sameServer(doc?.mcp_servers?.[MCP_SERVER_NAME], launch);
+      tools = ourServer(doc?.mcp_servers?.[MCP_SERVER_NAME], launch);
     } catch { /* an unreadable config is said when the person asks for a change */ }
   }
   const state = !installed ? "absent" : skill && tools ? "on" : skill || tools ? "partial" : "off";
@@ -172,7 +177,7 @@ function openclawSettings(): { server: any; hidden: boolean } {
 function openclawStatus(launch: ServerLaunch): HostStatus {
   const installed = openclawBinary() !== null;
   const settings = installed ? openclawSettings() : null;
-  const tools = sameServer(settings?.server, launch);
+  const tools = ourServer(settings?.server, launch);
   const skill = Boolean(settings) && !settings!.hidden && fs.existsSync(path.join(openclawSkill(), "SKILL.md"));
   // The engine's install leaves the skill in the shared folder: by itself it is not something the person added.
   const state = !installed ? "absent" : tools && skill ? "on" : tools ? "partial" : "off";

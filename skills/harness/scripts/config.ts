@@ -23,10 +23,11 @@
 import { createRequire } from "node:module";
 import * as os from "node:os";
 import {
-  defaultWriteScope, requireSpec, resolveAllSettings, resolveSetting, setSetting, settingInfo, SettingsError, unsetSetting,
+  defaultWriteScope, requireSpec, resolveAllSettings, RUNTIME_RULES, resolveSetting, setSetting, settingInfo, SettingsError, unsetSetting,
   type ResolvedSetting, type SettingScope, type SettingValue,
 } from "../../_shared/lib/settings.ts";
 import { followSettingChange } from "../../_shared/lib/project-contract.ts";
+import { isRuntimeSuffix, runtimeSuffixes } from "../lib/runtime-rules.ts";
 import { filterWords, matchesWords } from "../../_shared/lib/list-filter.ts";
 
 const EXIT = { ok: 0, failure: 1, invalid: 4 } as const;
@@ -156,7 +157,14 @@ function reportEffective(key: string, scope: SettingScope): void {
   if (key === "orchestrator.mode" && scope === "global") console.log("Claude Code, Codex and Antigravity follow it from their next session, in every project with no choice of its own. Any other runtime reads the project's AGENTS.md: run `nrv init .` there to bring it to this mode");
 }
 
+/** A rule for a program that does not exist would be kept and never followed. */
+function checkProgram(key: string): void {
+  const suffix = key.startsWith(`${RUNTIME_RULES}.`) ? key.slice(RUNTIME_RULES.length + 1).replace(/^(?:not_)?use_/, "") : "";
+  if (suffix && !isRuntimeSuffix(suffix)) throw new SettingsError("unknown_key", `${key} names no AI program. The ones there are: ${runtimeSuffixes().join(", ")}`);
+}
+
 function set(key: string, value: string): number {
+  checkProgram(key);
   const scope = scopeFlag() ?? defaultWriteScope().scope;
   const change = setSetting(key, value, { scope, audit });
   followSettingChange(change);

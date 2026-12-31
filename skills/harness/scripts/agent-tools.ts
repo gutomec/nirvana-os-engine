@@ -26,13 +26,15 @@ import {
 } from "../../_shared/lib/agent-tools.ts";
 import { IsPdf, type Page, READER, installReader, pdfFolder, readPage, readerProgram, savePdf } from "../../_shared/lib/page-reader.ts";
 import { depsEnv, depsManifest, depsStore, ensureDepsHome } from "../../_shared/lib/deps-home.ts";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 
 const [group, ...rest] = process.argv.slice(2);
 const json = rest.includes("--json");
 
-/** The program that starts a tool's script: Node when it is here (both need 18 or later), else the Bun running this. */
-function runner(): string {
-  return Bun.which("node") ?? process.execPath;
+/** What starts a tool's script: Node when it is here (both need 18 or later), else the Bun running this. */
+function runner(): string[] {
+  const node = Bun.which("node");
+  return node ? [node] : [process.execPath, ...ENGINE_BUN_ARGS];
 }
 
 /** Installs these tools where missing or at another version; true when they are all there after. */
@@ -64,7 +66,8 @@ function run(kind: AgentToolKind, args: string[], env: Record<string, string> = 
     console.error(`nrv: ${AGENT_TOOLS[kind].pkg} is not installed; run \`nrv tools install\``);
     process.exit(4);
   }
-  const done = spawnSync(runner(), [entry, ...args], { stdio: "inherit", env: { ...process.env, ...env }, windowsHide: true });
+  const [program, ...own] = runner();
+  const done = spawnSync(program, [...own, entry, ...args], { stdio: "inherit", env: { ...process.env, ...env }, windowsHide: true });
   process.exit(done.status ?? 1);
 }
 
@@ -73,7 +76,8 @@ function permissions(): { allGranted: boolean; missingPermissions?: string[] } |
   if (process.platform !== "darwin") return null;
   const entry = toolEntry("computer");
   if (!entry) return null;
-  const done = spawnSync(runner(), [entry, "doctor", "--json"], { encoding: "utf8", timeout: 30_000, windowsHide: true });
+  const [program, ...own] = runner();
+  const done = spawnSync(program, [...own, entry, "doctor", "--json"], { encoding: "utf8", timeout: 30_000, windowsHide: true });
   try {
     return JSON.parse(done.stdout);
   } catch {

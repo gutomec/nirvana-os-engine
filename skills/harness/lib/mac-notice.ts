@@ -16,6 +16,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 
 const SELF = fileURLToPath(import.meta.url);
 const ICON = path.join(path.dirname(SELF), "..", "assets", "notice-icon.png");
@@ -121,7 +122,7 @@ export function ensureNoticeApp(dir: string): string | null {
 
 /** The command that shows the notice. Building the app takes a second the first time, so it runs outside the caller. */
 export function macNoticeCommand(title: string, body: string, folder?: string): { cmd: string; args: string[] } {
-  return { cmd: process.execPath, args: [SELF, title, body, ...(folder ? [folder] : [])] };
+  return { cmd: process.execPath, args: [...ENGINE_BUN_ARGS, SELF, title, body, ...(folder ? [folder] : [])] };
 }
 
 if (import.meta.main) {

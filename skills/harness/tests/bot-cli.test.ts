@@ -134,7 +134,7 @@ describe("nrv bot: the person's own bots", () => {
     expect(call.args).toContain("--strict-mcp-config");
     expect(call.args[call.args.indexOf("--allowedTools") + 1].split(" ")).toEqual(["Write", "Edit", "Read", "Glob", "Grep", "WebSearch", "WebFetch", "mcp__nirvana"]);
     expect(call.args).not.toContain("--dangerously-skip-permissions");
-    expect(call.mcp.mcpServers.nirvana.args[0]).toEndWith(path.join("harness", "scripts", "mcp.ts"));
+    expect(call.mcp.mcpServers.nirvana.args.at(-1)).toEndWith(path.join("harness", "scripts", "mcp.ts"));
     expect(call.mcp.mcpServers.nirvana.env).toMatchObject({ NIRVANA_BOT_ID: "cafe-poster-studio", NIRVANA_BOT_NAME: "Café Poster Studio", NIRVANA_BOT_RUN: result.folder, NIRVANA_BOT_CWD: root });
     // The next call continues the bot's session.
     run(["ask", "cafe-poster-studio", "another poster"]);

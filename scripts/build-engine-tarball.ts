@@ -94,27 +94,21 @@ if (existsSync(join(SRC, "bun.lock"))) cpSync(join(SRC, "bun.lock"), join(STAGE,
 // invariants
 const skillCount = readdirSync(join(STAGE, "skills")).filter((e) => SKILLS.includes(e)).length;
 const leaks = findContentLeaks(STAGE);
-// .env gate: NO .env may ship, EXCEPT the generic project-skeleton
-// template — and even that one may not contain anything that looks like a secret.
+// .env gate: NO .env may ship.
 // The owner's personal .env is never publishable (owner's rule, 2026-07-02).
-const ENV_ALLOWED = join("skills", "_shared", "templates", "project-skeleton", ".env");
-const SECRET_RX = /AIza[0-9A-Za-z_-]{10,}|sk-[A-Za-z0-9_-]{16,}|npm_[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{16,}|xox[bap]-|AKIA[0-9A-Z]{12,}|-----BEGIN/;
 const envLeaks: string[] = [];
 const walkEnv = (dir: string): void => {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, e.name);
     if (e.isDirectory()) { if (e.name !== "node_modules") walkEnv(full); continue; }
-    if (!/^\.env(\..+)?$/.test(e.name) || e.name === ".env.example") continue;
-    const rel = full.slice(STAGE.length + 1);
-    if (rel !== ENV_ALLOWED) { envLeaks.push(`${rel} (not allowed)`); continue; }
-    if (SECRET_RX.test(readFileSync(full, "utf8"))) envLeaks.push(`${rel} (secret pattern in the template!)`);
+    if (/^\.env(\..+)?$/.test(e.name) && e.name !== ".env.example") envLeaks.push(`${full.slice(STAGE.length + 1)} (not allowed)`);
   }
 };
 walkEnv(STAGE);
 console.log(`  version:      ${version}`);
 console.log(`  skills:       ${skillCount}/${SKILLS.length}`);
 console.log(`  content leak: ${leaks.length === 0 ? "none (correct)" : `${leaks.length} — ERROR`}`);
-console.log(`  .env gate:    ${envLeaks.length === 0 ? "clean (only the skeleton template)" : `${envLeaks.length} — ERROR`}`);
+console.log(`  .env gate:    ${envLeaks.length === 0 ? "clean" : `${envLeaks.length} — ERROR`}`);
 if (skillCount !== SKILLS.length || leaks.length > 0 || envLeaks.length > 0) {
   for (const l of leaks) console.error(`  content: ${l}`);
   for (const ev of envLeaks) console.error(`  .env: ${ev}`);

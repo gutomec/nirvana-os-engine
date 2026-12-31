@@ -15,7 +15,8 @@
 import { runFolderId } from "../../_shared/lib/run-id.ts";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { exec, paths, EXIT, BUN_BIN } from "../../_shared/lib/bun-helpers.ts";
+import { exec, paths, EXIT } from "../../_shared/lib/bun-helpers.ts";
+import { engineBunCommand } from "../../_shared/lib/engine-bun.js";
 import { resolveScope, enumerate, outputsDir } from "../../_shared/lib/scope.ts";
 import { briefExcerpt } from "../../_shared/lib/brief-excerpt.ts";
 
@@ -72,7 +73,7 @@ if (!fs.existsSync(target) || !fs.statSync(target).isDirectory()) {
 }
 
 // Validate
-const validate = exec(`${JSON.stringify(BUN_BIN)} ${JSON.stringify(path.join(skillDir, "lib", "loader.ts"))} ${JSON.stringify(target)}`, { silent: true });
+const validate = exec(`${engineBunCommand()} ${JSON.stringify(path.join(skillDir, "lib", "loader.ts"))} ${JSON.stringify(target)}`, { silent: true });
 if (!validate.ok) {
   console.error(validate.stdout || validate.stderr);
   process.exit(validate.code ?? EXIT.FAILURES);

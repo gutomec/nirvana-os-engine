@@ -22,7 +22,7 @@ Strongest first. The first one that has a value wins.
 
 | | Layer | Where | Survives `nrv update`? |
 |---|---|---|---|
-| 1 | Environment variable | your shell, a CI runner, a `.env` | n/a — it is set per run |
+| 1 | Environment variable | your shell, a CI runner | n/a — it is set per run |
 | 2 | Project | `<project>/.nirvana/config.yaml` | yes; it travels with the repository |
 | 3 | **You** | `~/.nirvana/config.yaml` | **yes** |
 | 4 | Engine | `skills/harness/config.yaml` | **no — replaced every update** |
@@ -125,10 +125,14 @@ variable somebody exported, and that column is where they become visible.
 
 ## What is not here
 
-Paths (`NIRVANA_HOME`, `SQUADS_DIR`, `BUSINESSES_DIR`, `DNA_LIBRARY`), library
-scope (`NIRVANA_SCOPE`) and locale have their own contract and live in the
-project's `.env` — see `docs/architecture/configuration.md` for the reasons and
-for the complete key table. Credentials never live in a config file.
+Credentials never live in a config file. The keys of the services your squads
+use are kept with `nrv keys set <NAME>`, which asks for the value and stores it
+in `~/.nirvana/keys.json`, readable by you alone; `--project` keeps one for a
+single project.
+
+No command reads a `.env`. What an older version kept there moves once to its
+new place, and the file stays as it was; see
+`docs/architecture/configuration.md` for the table.
 
 ---
 

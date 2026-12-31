@@ -110,6 +110,7 @@ import { notifyDesktop, outputsRootOf } from "../lib/os-notify.ts";
 import { resolveRunRuntime } from "../lib/runtime-rules.ts";
 import { runFolderOf } from "../../_shared/lib/run-workspace.ts";
 import type { DispatchRole } from "../../_shared/lib/dispatch-depth.ts";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 
 /** The runtime to resume a run whose ledger row never recorded one (a legacy
  *  row, or a row written before the runtime was decided). It used to be the
@@ -464,7 +465,7 @@ function defaultResume(h: LedgerHandle, row: RunRow): RecoveryResult {
     return redispatchRun(h, row);
   }
   const reviseScript = path.join(import.meta.dir, "revise.ts");
-  const r = spawnSync(process.execPath, [reviseScript, info.projectId, CONTINUE_PROMPT, "--no-color"], {
+  const r = spawnSync(process.execPath, [...ENGINE_BUN_ARGS, reviseScript, info.projectId, CONTINUE_PROMPT, "--no-color"], {
     windowsHide: true,
     cwd: reviseCwdFor(info.meta),
     encoding: "utf8",
@@ -1173,7 +1174,7 @@ export function maybeSweep(): boolean {
     // Count what the child will actually sweep. Counting a different scope than
     // the one it sweeps is how a pending run gets skipped forever.
     if (countNonTerminal(h, { allProjects: false }) === 0) return false;
-    const child = spawn(process.execPath, [SUPERVISOR_PATH, "sweep", "--quiet", "--inner"], {
+    const child = spawn(process.execPath, [...ENGINE_BUN_ARGS, SUPERVISOR_PATH, "sweep", "--quiet", "--inner"], {
       windowsHide: true,
       detached: true,
       stdio: "ignore",
@@ -1352,7 +1353,7 @@ function cliStatus(allProjects: boolean): number {
  * always with exit 0 like any sweep. The lazy sweep spawns `--inner` directly.
  */
 function sweepStoppable(args: string[]): void {
-  const child = spawn(process.execPath, [SUPERVISOR_PATH, "sweep", "--inner", ...args.filter(a => a !== "--inner")], {
+  const child = spawn(process.execPath, [...ENGINE_BUN_ARGS, SUPERVISOR_PATH, "sweep", "--inner", ...args.filter(a => a !== "--inner")], {
     windowsHide: true,
     stdio: "inherit",
     env: { ...process.env, NRV_IN_SWEEP: "1" },

@@ -15,6 +15,7 @@ import { renderHelp, suggestCommands } from "../lib/commands.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { existsSync, readFileSync } from "node:fs";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 
 const HOME = homedir();
 const SKILLS = process.env.NIRVANA_SKILLS_DIR || (existsSync(join(HOME, ".nirvana", "skills")) ? join(HOME, ".nirvana", "skills") : join(HOME, ".claude", "skills"));
@@ -24,7 +25,7 @@ const BUN = process.execPath; // the bun running this file
 
 /** Run a bun script with args, then exit with its status. */
 function runScript(script: string, args: string[]): never {
-  const r = spawnSync(BUN, [script, ...args], { windowsHide: true, stdio: "inherit" });
+  const r = spawnSync(BUN, [...ENGINE_BUN_ARGS, script, ...args], { windowsHide: true, stdio: "inherit" });
   process.exit(r.status ?? 1);
 }
 
@@ -70,6 +71,7 @@ switch (cmd) {
   case "config": runScript(join(H, "config.ts"), rest);
   case "deps": runScript(join(S, "deps.ts"), rest);
   case "env": runScript(join(S, "env.ts"), rest);
+  case "keys": runScript(join(S, "keys.ts"), rest);
   case "pack-manifest": case "gen-pack-manifest": runScript(join(S, "gen-pack-manifest.ts"), rest);
   case "init": case "init-project": runScript(join(S, "init-project.ts"), rest);
   case "install": {

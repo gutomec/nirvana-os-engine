@@ -41,12 +41,13 @@ import YAML from "yaml";
 import { isProjectRoot, manifestChoice, pinnedProjectRoot, writeManifestChoice } from "./project-root.js";
 import { profileValue } from "./profiles.ts";
 import { closestWords } from "./closest.ts";
+import { isOwnSetting } from "./own-settings.js";
 import {
-  coerceText, getSettingSpec, retiredValue, SETTINGS_SCHEMA, validateSettingValue,
+  coerceText, getSettingSpec, retiredValue, RUNTIME_RULES, SETTINGS_SCHEMA, validateSettingValue,
   type SettingKey, type SettingScope, type SettingSpec, type SettingValue, type SettingValueOf, type SettingsEnv,
 } from "./settings-schema.ts";
 
-export { SETTINGS, SETTINGS_SCHEMA, SETTING_KEYS, getSettingSpec, settingInfo, coerceText, validateSettingValue } from "./settings-schema.ts";
+export { RUNTIME_RULES, SETTINGS, SETTINGS_SCHEMA, SETTING_KEYS, getSettingSpec, settingInfo, coerceText, validateSettingValue } from "./settings-schema.ts";
 export type { SettingInfo, SettingKey, SettingKind, SettingScope, SettingSpec, SettingValue, SettingValueOf, SettingsEnv } from "./settings-schema.ts";
 
 export type SettingSource = "env" | "project" | "global" | "profile" | "engine-default" | "default";
@@ -112,7 +113,7 @@ export function projectConfigPath(projectRoot: string): string {
 }
 
 /** The project's manifest, where the project layer of a `manifest` key lives. */
-function projectManifestPath(projectRoot: string): string {
+export function projectManifestPath(projectRoot: string): string {
   return path.join(projectRoot, ".nirvana", "project.yaml");
 }
 
@@ -245,13 +246,14 @@ export function readSettingEnv(spec: SettingSpec, env: SettingsEnv = process.env
   if (!spec.env) return null;
   for (const variable of [spec.env, ...(spec.envAliases ?? [])]) {
     const raw = env[variable];
-    if (raw === undefined || raw.trim() === "") continue;
+    // What own-settings.js put there came from the files, which are read below.
+    if (raw === undefined || raw.trim() === "" || isOwnSetting(env, variable)) continue;
     const candidate = spec.fromEnv ? spec.fromEnv(raw.trim(), variable) : coerceText(spec, raw);
     if (candidate === null) continue;
     const old = retiredValue(spec, candidate);
     if (old) {
       retired?.push({ raw, why: old.why, to: old.to, where: `the variable ${variable}`,
-        clear: `unset ${variable} in your shell profile and in the project's .env` });
+        clear: `unset ${variable} in your shell profile` });
       if (old.to === null) continue;
       return { variable, raw, value: old.to };
     }
@@ -369,10 +371,28 @@ export function resolveSetting(key: string, opts: ResolveOptions = {}): Resolved
   return resolveSpec(requireSpec(key), loadLayers(opts));
 }
 
-/** Every key of the schema, in schema order, resolved once over the same layers. */
+/** Every key of the schema, in schema order, resolved once over the same layers, then the program rules that are set. */
 export function resolveAllSettings(opts: ResolveOptions = {}): ResolvedSetting[] {
   const layers = loadLayers(opts);
-  return SETTINGS_SCHEMA.map((spec) => resolveSpec(spec, layers));
+  const rules = [...new Set(ruleLayers(layers.files).flatMap((layer) => Object.keys(layer.rules)))]
+    .map((name) => getSettingSpec(`${RUNTIME_RULES}.${name}`)).filter((spec): spec is SettingSpec => !!spec);
+  return [...SETTINGS_SCHEMA, ...rules].map((spec) => resolveSpec(spec, layers));
+}
+
+export interface RuleLayer { path: string; rules: Record<string, string> }
+
+function ruleLayers(files: Layer[]): RuleLayer[] {
+  return files.flatMap((layer) => {
+    const block = layer.data?.[RUNTIME_RULES];
+    if (!block || typeof block !== "object" || Array.isArray(block)) return [];
+    const rules = Object.entries(block as Mapping).filter((entry): entry is [string, string] => typeof entry[1] === "string" && !!entry[1].trim());
+    return rules.length ? [{ path: layer.path, rules: Object.fromEntries(rules) }] : [];
+  });
+}
+
+/** The program rules each config file holds, the strongest file first. */
+export function runtimeRuleLayers(opts: ResolveOptions = {}): RuleLayer[] {
+  return ruleLayers(loadLayers(opts).files);
 }
 
 /** `resolveAllSettings` as a key → value object, for readers that want several keys at once. */

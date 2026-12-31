@@ -57,7 +57,7 @@ export function originDetail(entry) {
 
 export function lockReason(entry) {
   if (!entry || entry.source !== 'env') return '';
-  return `Pinned by the variable ${entry.variable}=${entry.raw ?? ''} in the Glance server's environment (the shell that started it or the project's .env); a value written to the file would only apply without the variable. Remove the variable, restart Glance and edit here.`;
+  return `Pinned by the variable ${entry.variable}=${entry.raw ?? ''} in the Glance server's environment (the shell that started it); a value written to the file would only apply without the variable. Remove the variable, restart Glance and edit here.`;
 }
 
 // `nrv config set` writes the project inside one; the panel follows that rule

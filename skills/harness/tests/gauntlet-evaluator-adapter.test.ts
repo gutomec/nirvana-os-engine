@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 import { SCOPE_GUARD_SENTINEL } from "../../_shared/lib/scope-guard.ts";
 import { GAUNTLET_EVALUATION_SHARE, gauntletRoundBudget, runAgentXGauntlet, type AgentXGauntletEvaluationInput } from "../lib/gauntlet/agent-x-cutover.ts";
 import { compileGauntletPlan } from "../lib/gauntlet/compiler.ts";
@@ -340,7 +341,7 @@ describe("dispatch evaluator adapter", () => {
     expect(spawned.calls[0].timeoutMs).toBe(plan.budget.maxDurationSeconds * 1000);
     expect(spawned.calls[0].command).not.toContain("--max-budget");
     expect(spawned.calls[0].command).not.toContain("--runtime");
-    expect(spawned.calls[0].command.slice(0, 2)).toEqual(["bun", setup.dispatchScriptPath]);
+    expect(spawned.calls[0].command.slice(0, ENGINE_BUN_ARGS.length + 2)).toEqual(["bun", ...ENGINE_BUN_ARGS, setup.dispatchScriptPath]);
     expect(fs.existsSync(path.join(evaluationDirFor(setup.projectRoot, "run_1", "crv_run_1_can_1_1"), EVALUATION_OUTPUTS_DIR, SCORECARD_FILE))).toBeTrue();
   });
 

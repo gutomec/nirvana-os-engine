@@ -34,6 +34,7 @@ import {
 } from "./agentic-router.ts";
 import { resolveRoutingArtifactPaths } from "../scripts/build-routing-digest.ts";
 import { clip } from "./routing-cards.ts";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 
 export { routerCwd };
 import { findCloneForTask } from "../../_shared/lib/clone-search.ts";
@@ -92,7 +93,7 @@ export function ensureFreshCards(
 ): boolean {
   if (!digestIsStale({ ...p, digest: p.cards })) return false;
   const started = Date.now();
-  const r = spawnSync(BUN_BIN, [
+  const r = spawnSync(BUN_BIN, [...ENGINE_BUN_ARGS,
     opts.builderScript ?? DEFAULT_BUILDER_SCRIPT,
     "--businesses", p.businessesRegistry,
     "--squads", p.squadsRegistry,

@@ -102,6 +102,7 @@ import { classify, isTransportFailure, quotaStop } from "./quota-detector.ts";
 import { markCooldown } from "./cooldown-registry.ts";
 import { briefWithRequest } from "./work-brief.ts";
 import { accountIn, pendingAccount } from "./worker-account.ts";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 
 // ── deliverable surface (moved verbatim from scripts/dispatch.ts) ─────────
 
@@ -1424,7 +1425,7 @@ export function runDelivery(args: DeliveryArgs): DeliveryResult {
     // exit code is honored (0 pass · 1 fail · 2 indeterminate → fall back to
     // the scan below). It emits verify_passed/verify_failed itself. The promise comes
     // from the run's manifest, or — with no manifest — from the roles' acceptance[].
-    const runVerify = () => spawnSync("bun", [verifyScript, args.pid, args.slug!, "--outputs-root", args.outputsRoot], {
+    const runVerify = () => spawnSync("bun", [...ENGINE_BUN_ARGS, verifyScript, args.pid, args.slug!, "--outputs-root", args.outputsRoot], {
       windowsHide: true,
       encoding: "utf8",
       cwd: args.workingDir ?? process.cwd(),

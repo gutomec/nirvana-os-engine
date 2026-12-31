@@ -19,11 +19,12 @@ describe("cascade-runner starts on the requested runtime", () => {
   const BIN = path.join(TMP, "bin");
   const ENV_BEFORE = { PATH: process.env.PATH, HARNESS_LOGS_DIR: process.env.HARNESS_LOGS_DIR, LLM_CASCADE: process.env.LLM_CASCADE };
 
-  /** A fresh project dir with its own .env, so cooldowns never leak across tests. */
+  /** A fresh project dir with settings of its own, so cooldowns never leak across tests. */
   const project = (name: string, cascade: string): string => {
     const dir = path.join(TMP, name);
     fs.mkdirSync(path.join(dir, "outputs"), { recursive: true });
-    fs.writeFileSync(path.join(dir, ".env"), `LLM_CASCADE=${cascade}\n`);
+    fs.mkdirSync(path.join(dir, ".nirvana"), { recursive: true });
+    fs.writeFileSync(path.join(dir, ".nirvana", "config.yaml"), `execution:\n  fallbacks: ${JSON.stringify(cascade)}\n`);
     return dir;
   };
   const run = (proj: string, runtime: any, extra: Record<string, unknown> = {}) => runWithCascade({

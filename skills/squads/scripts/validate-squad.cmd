@@ -3,7 +3,7 @@ REM validate-squad.cmd — Windows wrapper. Runs the .ts via Bun (or Node 22+ as
 
 where /q bun
 if %ERRORLEVEL% EQU 0 (
-  bun "%~dp0validate-squad.ts" %*
+  bun "--env-file=%~dp0..\..\_shared\boot\no-env.txt" "--config=%~dp0..\..\_shared\boot\bunfig.toml" "--preload=%~dp0..\..\_shared\boot\boot.ts" "%~dp0validate-squad.ts" %*
   exit /b
 )
 

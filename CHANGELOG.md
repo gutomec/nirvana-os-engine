@@ -6,6 +6,32 @@ All notable changes to the Nirvana-OS engine. Versions map to GitHub releases
 (`nirvana-os-engine`); each release ships the full engine tarball that the
 one-line installers and pack setups consume.
 
+## 0.19.79 — 2026-12-31
+
+Nirvana-OS keeps its settings in one place, no longer reads `.env` files, and checks every download before it installs it.
+
+### Security
+
+- **No command reads the `.env` or the `bunfig.toml` of the folder it runs in.** What the engine does is set by you, in your own settings, never by a file that came with a project.
+- **Every engine download is checked against the checksum its release publishes**, in `nrv update`, the one-line installers, the npm launcher and the setup inside a pack. When they differ, or there is no checksum, nothing is installed and what you had stays.
+- An engine is downloaded only from the official releases. A machine that builds the engine may name another address with `NIRVANA_DEV=1`.
+
+### Added
+
+- **`nrv keys`**: the keys of the services your squads use, kept in `~/.nirvana/keys.json`, readable by you alone. `nrv keys set <NAME>` asks for the value and never shows it; `--project` keeps one for a single project, over the global one; `--decisions` keeps one for the decision models, which no agent receives.
+- **Settings that lived in a `.env` are now in `nrv config`**, for every project (`--global`) or for one (`--project`): where the library is (`library.squads_dir`, `library.businesses_dir`, `library.mind_clones_dir`), which entries a project sees (`library.include_only`, `library.exclude`), which runtime takes over (`execution.fallbacks`) and which runtime does which work (`runtime_rules.use_<runtime>`, `runtime_rules.not_use_<runtime>`).
+
+### Changed
+
+- **What an older version kept in a `.env` moves by itself, once.** The first command after the update takes the settings and the keys your squads declare to their new places and says what moved. What is already there wins, and the `.env` files are not changed.
+- A variable of the environment still wins over every file, as before.
+- An MCP server registered by an earlier version keeps working. Run `nrv mcp register` again to have it start the new way.
+
+### Fixed
+
+- On Windows, installing over an earlier install no longer stops at a folder link (`EFAULT`), and a link that cannot be replaced in one agent does not stop the others.
+- An update brings the new version of the packages the engine uses. On macOS and Linux they stayed at the ones of the first install.
+
 ## 0.19.78 — 2026-12-30
 
 Work on Claude Code can publish a claude.ai artifact when the brief asks for one.

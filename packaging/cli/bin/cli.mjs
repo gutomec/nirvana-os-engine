@@ -17,8 +17,9 @@
  *
  * Overrides (testing / air-gapped / forks):
  *   NIRVANA_ENGINE_TARBALL=/path/to/engine.tar.gz   use a local tarball, no network
- *   NIRVANA_ENGINE_URL=https://.../engine.tar.gz     full URL override
- *   NIRVANA_ENGINE_REPO=owner/repo                    default: gutomec/nirvana-os-engine
+ *   NIRVANA_ENGINE_URL=https://.../engine.tar.gz     a tarball of another official release
+ *   NIRVANA_DEV=1                                     engine development: also takes NIRVANA_ENGINE_REPO=owner/repo
+ *                                                     and an address outside the official releases
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, writeFileSync, readdirSync, readFileSync } from "node:fs";
@@ -28,6 +29,7 @@ import { dirname, join, relative, sep } from "node:path";
 import { createInterface } from "node:readline";
 
 const IS_WIN = process.platform === "win32";
+const OFFICIAL = "https://github.com/gutomec/nirvana-os-engine/releases/";
 const REPO = process.env.NIRVANA_ENGINE_REPO || "gutomec/nirvana-os-engine";
 const ENGINE_URL =
   process.env.NIRVANA_ENGINE_URL ||
@@ -100,6 +102,11 @@ async function fetchEngineTarball() {
     else console.log("No checksum next to the local tarball; continuing without an integrity check.");
     return p;
   }
+  // As it will be fetched, with any `..` resolved.
+  if (process.env.NIRVANA_DEV !== "1" && !(URL.canParse(ENGINE_URL) && new URL(ENGINE_URL).href.startsWith(OFFICIAL))) {
+    console.error(`The engine is not downloaded from ${ENGINE_URL}: only ${OFFICIAL} is accepted.`);
+    process.exit(6);
+  }
   console.log(`Downloading the latest engine: ${ENGINE_URL}`);
   let res;
   try {
@@ -114,15 +121,14 @@ async function fetchEngineTarball() {
     process.exit(1);
   }
   const buf = Buffer.from(await res.arrayBuffer());
-  // The release publishes <asset>.sha256 beside the tarball; when it is there,
-  // the bytes that arrived must be the bytes the CI produced.
+  // The release publishes <asset>.sha256 beside the tarball: the bytes that
+  // arrived must be the bytes the CI produced.
   let expected = null;
   try {
     const sha = await fetch(`${ENGINE_URL}.sha256`, { redirect: "follow" });
     if (sha.ok) expected = await sha.text();
   } catch { expected = null; }
-  if (expected) verifyChecksum(buf, expected);
-  else console.log("No checksum published for this asset; continuing without an integrity check.");
+  verifyChecksum(buf, expected ?? "");
   const f = join(mkdtempSync(join(tmpdir(), "nrv-engine-")), "engine.tar.gz");
   writeFileSync(f, buf);
   return f;
@@ -131,7 +137,10 @@ async function fetchEngineTarball() {
 function verifyChecksum(buf, sidecar) {
   const expected = String(sidecar).trim().slice(0, 64).toLowerCase();
   const actual = createHash("sha256").update(buf).digest("hex");
-  if (!/^[0-9a-f]{64}$/.test(expected)) { console.log("Published checksum is unreadable; continuing without an integrity check."); return; }
+  if (!/^[0-9a-f]{64}$/.test(expected)) {
+    console.error("The release's checksum could not be read, so the download cannot be verified. Nothing was installed.");
+    process.exit(6);
+  }
   if (actual !== expected) {
     console.error("Checksum mismatch: the engine tarball is not what the release published.");
     console.error(`  expected ${expected}`);

@@ -8,6 +8,7 @@ import * as path from "node:path";
 import { finishNoticeCommand, finishNoticeEnabled } from "../lib/finish-notice.ts";
 import { suppressed } from "../lib/os-notify.ts";
 import { ensureNoticeApp, NOTICE_APP_SOURCE, NOTICE_BUNDLE_ID, osascriptArgs } from "../lib/mac-notice.ts";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 
 const TITLE = 'Nirvana-OS: 20261113-site"; rm -rf $HOME delivered';
 const BODY = "C:\\Users\\Ana Souza\\outputs\\20261113-site\\deliverables";
@@ -16,9 +17,10 @@ describe("finishNoticeCommand", () => {
   test("macOS: Nirvana's own app gets the title, the body and the folder a click opens, all as arguments", () => {
     const command = finishNoticeCommand("darwin", TITLE, BODY, "/work/deliverables")!;
     expect(command.cmd).toBe(process.execPath);
-    expect(path.basename(command.args[0])).toBe("mac-notice.ts");
-    expect(command.args.slice(1)).toEqual([TITLE, BODY, "/work/deliverables"]);
-    expect(finishNoticeCommand("darwin", TITLE, BODY)!.args.slice(1)).toEqual([TITLE, BODY]);
+    expect(command.args.slice(0, ENGINE_BUN_ARGS.length)).toEqual(ENGINE_BUN_ARGS);
+    expect(path.basename(command.args[ENGINE_BUN_ARGS.length])).toBe("mac-notice.ts");
+    expect(command.args.slice(ENGINE_BUN_ARGS.length + 1)).toEqual([TITLE, BODY, "/work/deliverables"]);
+    expect(finishNoticeCommand("darwin", TITLE, BODY)!.args.slice(ENGINE_BUN_ARGS.length + 1)).toEqual([TITLE, BODY]);
   });
 
   test("macOS: the old way reads the title and the body from argv, never from the script", () => {

@@ -27,6 +27,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
 import { spawnSync } from "node:child_process";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 
 const SKILLS_ROOT = process.env.NIRVANA_SKILLS_DIR || (fs.existsSync(path.join(os.homedir(), ".nirvana", "skills")) ? path.join(os.homedir(), ".nirvana", "skills") : path.join(os.homedir(), ".claude", "skills"));
 
@@ -130,7 +131,7 @@ for (const p of pillars) {
   // The run plan below is `nrv dispatch` commands, and each one tracks its own
   // run, so brief-business opens no agentic row: nobody would close it, and a
   // dispatch into the same --project would be refused while its lease ran.
-  const r = spawnSync("bun", [briefBiz, p.business, briefText, "--project", projectId, "--manifest", manifestFile], {
+  const r = spawnSync("bun", [...ENGINE_BUN_ARGS, briefBiz, p.business, briefText, "--project", projectId, "--manifest", manifestFile], {
     windowsHide: true, encoding: "utf8", env: { ...process.env, NIRVANA_DISPATCH_TRACKS_RUN: "1" },
   });
   if (r.status !== 0) {

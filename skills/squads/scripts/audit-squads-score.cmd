@@ -2,7 +2,7 @@
 setlocal
 where /q bun
 if %ERRORLEVEL%==0 (
-    bun "%~dp0audit-squads-score.ts" %*
+    bun "--env-file=%~dp0..\..\_shared\boot\no-env.txt" "--config=%~dp0..\..\_shared\boot\bunfig.toml" "--preload=%~dp0..\..\_shared\boot\boot.ts" "%~dp0audit-squads-score.ts" %*
     exit /b
 )
 where /q node

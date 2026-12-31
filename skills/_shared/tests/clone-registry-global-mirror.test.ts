@@ -8,8 +8,8 @@
 //   roots.length === 1 && resolve(roots[0]) === resolve(paths.DNA_LIBRARY)
 //
 // and `roots` IS `[paths.DNA_LIBRARY]` in global mode, so the comparison was a
-// tautology. `paths.DNA_LIBRARY` resolves through `cfg()`, which reads the
-// PROJECT's .env — so a project pointing DNA_LIBRARY at an empty fixture
+// tautology. `paths.DNA_LIBRARY` follows the PROJECT's own library setting, so
+// a project pointing it at an empty fixture
 // scanned zero clones, passed the guard by construction, and wrote `count: 0`
 // over the owner's global registry. It happened: 617 clones went invisible for
 // two minutes during a benchmark, until the file was restored from a snapshot.
@@ -25,6 +25,7 @@ import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { ENGINE_BUN_ARGS } from "../lib/engine-bun.js";
 
 const SCRIPT = path.join(import.meta.dir, "..", "scripts", "index-clones.ts");
 const dirs: string[] = [];
@@ -43,6 +44,11 @@ function tmp(): string {
 function declare(dir: string): void {
   fs.mkdirSync(path.join(dir, ".nirvana"), { recursive: true });
   fs.writeFileSync(path.join(dir, ".nirvana", "project.yaml"), "{}\n");
+}
+
+/** The project's own place for its mind-clones (`library.mind_clones_dir`). */
+function pointLibrary(project: string, folder: string): void {
+  fs.writeFileSync(path.join(project, ".nirvana", "config.yaml"), `library:\n  mind_clones_dir: ${JSON.stringify(folder)}\n`);
 }
 
 /** One canonical clone: a directory named by its slug, with a MANIFEST.yaml. */
@@ -64,7 +70,7 @@ function globalRegistry(home: string): { count: number; roots: string[] } | null
 
 /** Runs the indexer from `cwd` under a fake HOME. */
 function index(home: string, cwd: string, extra: NodeJS.ProcessEnv = {}) {
-  return spawnSync(process.execPath, [SCRIPT, "--quiet"], {
+  return spawnSync(process.execPath, [...ENGINE_BUN_ARGS, SCRIPT, "--quiet"], {
     cwd, encoding: "utf8",
     env: { ...process.env, HOME: home, USERPROFILE: home, NIRVANA_SKIP_PATH_PERSIST: "1", ...extra },
   });
@@ -86,13 +92,13 @@ describe("a project scan never overwrites the global registry", () => {
   test("the empty fixture that wiped the owner's index is refused", () => {
     const { home } = homeWithLibrary(3);
 
-    // A project whose .env points the library at its own empty fixture — the
+    // A project whose settings point the library at its own empty fixture — the
     // exact shape of the benchmark that caused the incident.
     const project = path.join(home, "proj");
     const fixture = path.join(project, "fixture-dna");
     fs.mkdirSync(fixture, { recursive: true });
     declare(project);
-    fs.writeFileSync(path.join(project, ".env"), `DNA_LIBRARY=${fixture}\n`);
+    pointLibrary(project, fixture);
 
     const r = index(home, project);
     expect(r.status, r.stderr).toBe(0);
@@ -113,7 +119,7 @@ describe("a project scan never overwrites the global registry", () => {
     fs.mkdirSync(fixture, { recursive: true });
     clone(fixture, "project-only-clone");
     declare(project);
-    fs.writeFileSync(path.join(project, ".env"), `DNA_LIBRARY=${fixture}\n`);
+    pointLibrary(project, fixture);
 
     expect(index(home, project).status).toBe(0);
     const g = globalRegistry(home)!;
@@ -123,22 +129,20 @@ describe("a project scan never overwrites the global registry", () => {
 });
 
 describe("a folder that is not a project cannot publish its library as the global one", () => {
-  // Bun loads the cwd's `.env` into the environment of every script it starts,
-  // so a folder whose `.env` relocates the library reaches the indexer as
-  // DNA_LIBRARY even when it is no project. Without a project there is no
-  // project registry to write, and the only target left is the global one.
-  test("the indexer refuses, and the global registry stays as it was", () => {
-    const { home } = homeWithLibrary(3);
+  // Without a project there is no project registry to write, and the only target
+  // left is the global one. Bun used to load the folder's `.env` into every
+  // script, and a DNA_LIBRARY in it reached the indexer as the person's own.
+  test("its .env says nothing, and the global registry stays as it was", () => {
+    const { home, lib } = homeWithLibrary(3);
     const folder = path.join(home, "not-a-project");
     const fixture = path.join(folder, "fixture-dna");
     fs.mkdirSync(fixture, { recursive: true });
     clone(fixture, "folder-only-clone");
     fs.writeFileSync(path.join(folder, ".env"), `DNA_LIBRARY=${fixture}\n`);
 
-    const r = index(home, folder);
-    expect(r.status).not.toBe(0);
-    expect(r.stderr).toContain("nrv init --adopt");
+    expect(index(home, folder).status).toBe(0);
     expect(globalRegistry(home)?.count).toBe(3);
+    expect(globalRegistry(home)?.roots).toEqual([lib]);
   });
 });
 
@@ -150,7 +154,6 @@ describe("the mirror still does its job", () => {
     clone(lib, "global-clone-new");
     const project = path.join(home, "proj");
     fs.mkdirSync(project, { recursive: true });
-    fs.writeFileSync(path.join(project, ".env"), "NIRVANA_SCOPE=global\n");
 
     expect(index(home, project).status).toBe(0);
     expect(globalRegistry(home)?.count).toBe(3);

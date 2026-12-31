@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { AUTONOMOUS_DIRECTIVE, runHeadless, type Runtime } from "./host-agent-driver.ts";
 import { runFolderOf } from "../../_shared/lib/run-workspace.ts";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 
 type SpawnResult = Pick<SpawnSyncReturns<string>, "status" | "stdout" | "stderr">;
 
@@ -154,7 +155,7 @@ function runPdf(input: BusinessPostGateInput, deps: BusinessPostGateDependencies
       pdfArgs.push("--title", title, "--brand", brand);
       if (subtitle) pdfArgs.push("--subtitle", subtitle);
       if (clientName) pdfArgs.push("--client", clientName);
-      const pdf = deps.spawn("bun", pdfArgs, { windowsHide: true, encoding: "utf8" });
+      const pdf = deps.spawn("bun", [...ENGINE_BUN_ARGS, ...pdfArgs], { windowsHide: true, encoding: "utf8" });
       if (pdf.status === 0 && deps.exists(pdfOutput)) {
         input.log(`✓ PDF: ${pdfOutput} (${(deps.size(pdfOutput) / 1024).toFixed(1)} KB)`);
         input.emit("report_pdf_generated", { trace_id: input.projectId, project_id: input.projectId, business_slug: input.businessSlug, output: pdfOutput });
@@ -177,7 +178,7 @@ function runHtml(input: BusinessPostGateInput, deps: BusinessPostGateDependencie
     // of the work. SKILL.md always said `<outputs>/<run_id>`; the code did not.
     const htmlArgs = [htmlBuild, "--project", input.outputsRoot, "--output", htmlOutput, "--title", `Report: ${input.businessSlug}`];
     if (input.offlineSnapshot) htmlArgs.push("--offline-snapshot");
-    const html = deps.spawn("bun", htmlArgs, { windowsHide: true, encoding: "utf8", stdio: "inherit" });
+    const html = deps.spawn("bun", [...ENGINE_BUN_ARGS, ...htmlArgs], { windowsHide: true, encoding: "utf8", stdio: "inherit" });
     if (html.status === 0) input.emit("report_html_generated", { trace_id: input.projectId, project_id: input.projectId, business_slug: input.businessSlug, output: htmlOutput });
     else {
       input.warn(`⚠ build-report-html failed (rc=${html.status})`);
@@ -192,7 +193,7 @@ function runExport(input: BusinessPostGateInput, deps: BusinessPostGateDependenc
     input.log("▶ Step 7/7 — export .zip");
     const exportScript = path.join(input.skillsRoot, "harness/scripts/export.ts");
     const output = deps.resolve(`./${input.projectId}.zip`);
-    const zip = deps.spawn("bun", [exportScript, input.projectId, "--format=zip", "--deliverables-only", `--output=${output}`], { windowsHide: true, encoding: "utf8", stdio: "inherit" });
+    const zip = deps.spawn("bun", [...ENGINE_BUN_ARGS, exportScript, input.projectId, "--format=zip", "--deliverables-only", `--output=${output}`], { windowsHide: true, encoding: "utf8", stdio: "inherit" });
     if (zip.status === 0) {
       zipPath = output;
       input.sessionData.zip_path = output;

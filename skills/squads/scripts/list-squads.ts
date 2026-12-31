@@ -2,7 +2,7 @@
 /**
  * list-squads.ts — list squads, scope-aware.
  *
- * Honors NIRVANA_SCOPE (global / project / merge) from <project>/.env.
+ * Honors the project's scope (global / project / merge).
  * In merge mode, project squads override global ones with the same slug.
  */
 

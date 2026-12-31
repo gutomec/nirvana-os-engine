@@ -28,6 +28,7 @@
 'use strict';
 
 const fs = require('fs');
+const { ENGINE_BUN_ARGS } = require('../../_shared/lib/engine-bun.js');
 const path = require('path');
 const os = require('os');
 const { spawnSync } = require('child_process');
@@ -48,7 +49,7 @@ function readYaml(p) { try { return YAML?.parse(fs.readFileSync(p, 'utf8')); } c
 function c1_manifest_valid({ businessDir }) {
   const max = 12;
   if (!exists(LOADER_TS)) return { score: max, max, evidence: 'loader.ts missing — skipping' };
-  const r = spawnSync(process.execPath, [LOADER_TS, businessDir], { windowsHide: true, encoding: 'utf8', timeout: 30000 });
+  const r = spawnSync(process.execPath, [...ENGINE_BUN_ARGS, LOADER_TS, businessDir], { windowsHide: true, encoding: 'utf8', timeout: 30000 });
   const ok = r.status === 0;
   return {
     score: ok ? max : 0, max,

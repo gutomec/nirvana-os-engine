@@ -30,7 +30,7 @@ import { emptyLibraryHint, filterNote, filterWords, matchesWords } from "../lib/
 
 // The same resolution every other clone path uses (index-clones, validate,
 // translate): DNA_LIBRARY, else NIRVANA_HOME/businesses/_library/dna, with the
-// project .env layered in. A fixed homedir() join here listed nothing on any
+// project's `library` settings layered in. A fixed homedir() join here listed nothing on any
 // machine that had relocated its library.
 const HOME = homedir();
 const DNA_DIR = (paths as Record<string, string>).DNA_LIBRARY || join(HOME, "businesses/_library/dna");

@@ -33,6 +33,7 @@ import { createHash } from "node:crypto";
 import { decideLicenseRefresh } from "../lib/license-refresh.ts";
 import { lastUpdate, restoreComponent, stillReplaced, takeFromPack } from "../lib/pack-changes.ts";
 import { findProvenance, legacyProvenancePath, packLicenseDir, provenanceCandidates } from "../lib/license-store.ts";
+import { ENGINE_BUN_ARGS } from "../lib/engine-bun.js";
 
 const HOME = homedir();
 const SKILLS = process.env.NIRVANA_SKILLS_DIR
@@ -126,7 +127,7 @@ function lookBack(slug: string): number {
     if (!done.ok) { console.error(`  ${YEL}Nothing restored: ${done.error}.${RST}`); return 1; }
     console.log(`  ${GRN}✓ '${done.component}' is as you had it, and the next updates leave it alone.${RST}`);
     console.log(`  ${DIM}To have the pack's copy again: nrv update ${slug} --take ${done.component}${RST}`);
-    const indexed = spawnSync(process.execPath, [join(SKILLS, "harness", "scripts", "index.ts")], { windowsHide: true, stdio: "ignore" });
+    const indexed = spawnSync(process.execPath, [...ENGINE_BUN_ARGS, join(SKILLS, "harness", "scripts", "index.ts")], { windowsHide: true, stdio: "ignore" });
     if (indexed.status !== 0) console.log(`  ${YEL}The library was not read again: run 'nrv index'.${RST}`);
     return 0;
   }
@@ -254,7 +255,7 @@ async function main(): Promise<number> {
   }
 
   console.log(`  applying overlay (${version ?? "?"})...`);
-  const ic = spawnSync(process.execPath, [
+  const ic = spawnSync(process.execPath, [...ENGINE_BUN_ARGS,
     join(SKILLS, "_shared", "scripts", "install-content.ts"),
     content, "--slug", slug, ...(version ? ["--version", version] : []),
     // Pass-through: --keep-clones / --keep-squads / --keep-businesses / --keep-blueprints / --keep-chiefs / --no-index.

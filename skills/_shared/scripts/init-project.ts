@@ -4,7 +4,6 @@
  *
  * Creates:
  *   <target>/.nirvana/project.yaml (identity, scope, orchestration mode)
- *   <target>/.env.example (environment reference; no .env is created)
  *   <target>/.gitignore
  *   <target>/AGENTS.md (universal agent contract; also in CLAUDE.md or GEMINI.md
  *     when the project already has one)
@@ -43,10 +42,12 @@ import { ensureOrcaSetupScript, ensureOrcaWorkspace, orcaAutoSetup, orcaBotAt, B
 import { openMausBotAt, openMausBotAutoSetup, OMB_TOPIC_FILE } from "../lib/openmausbot.ts";
 import { openBotAgentAt, openBotAutoSetup, openBotInstructionFile } from "../lib/openbot.ts";
 import { resolveSetting } from "../lib/settings.ts";
+import { moveOldEnv } from "../lib/move-env.ts";
 import { ensureClaudeDenyRules } from "../lib/claude-deny-rules.ts";
 import { writeProjectContract, type OrchestrationMode } from "../lib/project-contract.ts";
 import { contractFilesIn } from "../lib/runtime-dirs.ts";
 import { applyBlueprint, prepareBlueprintInit, type BlueprintSource } from "../lib/blueprint.ts";
+import { ENGINE_BUN_ARGS } from "../lib/engine-bun.js";
 
 const SKILLS_ROOT = process.env.NIRVANA_SKILLS_DIR
   || (fs.existsSync(path.join(os.homedir(), ".nirvana", "skills")) ? path.join(os.homedir(), ".nirvana", "skills") : path.join(os.homedir(), ".claude", "skills"));
@@ -124,26 +125,6 @@ function copyFile(src: string, dst: string, overwrite = false) {
   fs.copyFileSync(src, dst);
   log.ok(`wrote ${dst}`);
   return true;
-}
-
-const LEGACY_SCOPE_LINE = /^NIRVANA_SCOPE=\s*["']?(global|project|merge)["']?\s*$/m;
-
-/** The NIRVANA_SCOPE a project's .env declares (the pre-manifest home of the scope), or null. */
-function readLegacyEnvScope(target: string): "global" | "project" | "merge" | null {
-  try { return (LEGACY_SCOPE_LINE.exec(fs.readFileSync(path.join(target, ".env"), "utf8"))?.[1] ?? null) as "global" | "project" | "merge" | null; }
-  catch { return null; }
-}
-
-/** A scope the .env really chose: the default there came with the file. */
-const chosenInEnv = (scope: ReturnType<typeof readLegacyEnvScope>) => (scope === "global" ? null : scope);
-
-/** Like readLegacyEnvScope, and removes the line: the manifest holds the scope from now on. */
-function takeLegacyEnvScope(target: string): "global" | "project" | "merge" | null {
-  const value = readLegacyEnvScope(target);
-  if (!value) return null;
-  const envPath = path.join(target, ".env");
-  fs.writeFileSync(envPath, fs.readFileSync(envPath, "utf8").replace(/^NIRVANA_SCOPE=.*\n?/m, ""), "utf8");
-  return value;
 }
 
 /**
@@ -229,7 +210,6 @@ USAGE
 
 CREATES (default — minimal)
   <target>/.nirvana/project.yaml identity, scope (global | project | merge), orchestration mode
-  <target>/.env.example          environment reference: copy into .env only what you need
   <target>/.gitignore            sensible defaults
   <target>/README.md             quickstart pointer
   <target>/AGENTS.md             universal agent contract, read by every runtime
@@ -306,11 +286,9 @@ async function main() {
       process.exit(EXIT.INVALID_ARGS);
     }
     const projectService = new ProjectService();
-    // The manifest outranks a legacy .env scope, so the one in force is carried
-    // into it; the .env itself stays untouched, as adoption promises.
-    const legacyScope = chosenInEnv(readLegacyEnvScope(dir));
-    const plan = projectService.planAdoption({ projectRoot: dir, ...(legacyScope ? { scope: legacyScope } : {}) });
-    const project = projectService.adopt({ projectRoot: dir, ...(legacyScope ? { scope: legacyScope } : {}) }, plan.plan_hash);
+    const plan = projectService.planAdoption({ projectRoot: dir });
+    const project = projectService.adopt({ projectRoot: dir }, plan.plan_hash);
+    await moveOldEnv(dir);
     log.ok(plan.creates.length
       ? `adopted: wrote ${plan.manifest_path} (${project.project_id}); nothing else was created or changed`
       : `already a Nirvana project: ${plan.manifest_path} (${project.project_id})`);
@@ -409,7 +387,6 @@ async function main() {
   const orchestrators = ownMode ?? everyMode;
 
   if (!linkOnly) {
-    copyFile(path.join(TEMPLATE_DIR, ".env.example"), path.join(target, ".env.example"), true);
     copyFile(path.join(TEMPLATE_DIR, ".gitignore"), path.join(target, ".gitignore"), force);
     copyFile(path.join(TEMPLATE_DIR, "README.md"), path.join(target, "README.md"), force);
 
@@ -542,11 +519,7 @@ async function main() {
   copyFile(path.join(TEMPLATE_DIR, ".nirvana", "README.md"), path.join(target, ".nirvana", "README.md"), force);
   if (!linkOnly) {
     const projectService = new ProjectService();
-    // A project created before the manifest kept its scope in .env. The value
-    // in force moves into the manifest (an explicit --scope wins) and the line
-    // leaves the .env, so the scope lives in one place.
-    const legacyScope = takeLegacyEnvScope(target);
-    const wanted = (scope || chosenInEnv(legacyScope)) as "global" | "project" | "merge" | null;
+    const wanted = (scope || null) as "global" | "project" | "merge" | null;
     let project = projectService.create({
       projectRoot: target,
       ...(wanted ? { scope: wanted } : {}),
@@ -562,7 +535,9 @@ async function main() {
         ? " (agents work as usual and use Nirvana only when the request asks for it; --orchestrators=always restores the old default)"
         : " (Nirvana is the default orchestrator here)"));
     }
-    if (legacyScope) say.ok(`moved NIRVANA_SCOPE=${legacyScope} from .env into .nirvana/project.yaml`);
+    // A folder used before it was a project may keep its scope in a .env.
+    await moveOldEnv(target);
+    project = projectService.inspect(target).project ?? project;
     sees = `scope ${project.scope ?? `${resolveSetting("library.scope", { projectRoot: null }).value}, as every project`}`;
     log.ok(`project manifest: ${path.join(target, ".nirvana", "project.yaml")} (${project.project_id}, ${sees})`);
   }
@@ -617,7 +592,7 @@ async function main() {
   if (sees) say.info(`Library: ${sees} (change it with nrv init --scope=<global|project|merge>). Settings: nrv config list. Every file written: --verbose.`);
   // Verify hooks are installed in the user's agent settings.
   try {
-    const result = require("node:child_process").spawnSync("bun", [path.join(SKILLS_ROOT, "_shared", "scripts", "install.ts"), "--check"], { windowsHide: true, encoding: "utf8" });
+    const result = require("node:child_process").spawnSync("bun", [...ENGINE_BUN_ARGS, path.join(SKILLS_ROOT, "_shared", "scripts", "install.ts"), "--check"], { windowsHide: true, encoding: "utf8" });
     if (result.status !== 0) {
       log.warn(`Audit hooks are NOT yet wired into your agents. Run: nrv setup`);
       log.info(`(this configures Claude Code and Codex to emit audit events automatically, and Antigravity to load the Nirvana context)`);

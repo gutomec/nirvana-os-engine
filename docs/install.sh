@@ -9,20 +9,32 @@
 # Node.js is NOT required. The engine runs on Bun by design, and this script only
 # uses what every machine already has: curl (or wget) and tar.
 #
+# The download is checked against the checksum its release publishes, and its
+# list of files is read, before anything is unpacked.
+#
 # Variables:
-#   NIRVANA_ENGINE_REPO      alternative repo (default: gutomec/nirvana-os-engine)
-#   NIRVANA_ENGINE_URL       direct tarball URL
+#   NIRVANA_ENGINE_URL       a tarball of another official release
 #   NIRVANA_ENGINE_TARBALL   local .tar.gz, to install offline
+#   NIRVANA_DEV=1            engine development: also takes NIRVANA_ENGINE_REPO
+#                            and an address outside the official releases
 #
 # Arguments are passed through to the engine installer:
 #   curl -fsSL .../install.sh | bash -s -- --no-starter
 set -euo pipefail
 
-REPO="${NIRVANA_ENGINE_REPO:-gutomec/nirvana-os-engine}"
+OFFICIAL="gutomec/nirvana-os-engine"
+REPO="${NIRVANA_ENGINE_REPO:-$OFFICIAL}"
 URL="${NIRVANA_ENGINE_URL:-https://github.com/$REPO/releases/latest/download/nirvana-os-engine.tar.gz}"
 
 say() { printf '%s\n' "$*"; }
 die() { printf '✗ %s\n' "$*" >&2; exit 1; }
+
+case "$URL" in
+  "https://github.com/$OFFICIAL/releases/"*..*|"https://github.com/$OFFICIAL/releases/"*%*) die "The engine is not downloaded from $URL." ;;
+  "https://github.com/$OFFICIAL/releases/"*) ;;
+  *) [ -n "${NIRVANA_ENGINE_TARBALL:-}" ] || [ "${NIRVANA_DEV:-}" = "1" ] \
+       || die "The engine is not downloaded from $URL: only https://github.com/$OFFICIAL/releases/ is accepted." ;;
+esac
 
 # ── 1. Bun ──────────────────────────────────────────────────────────────────
 find_bun() {
@@ -75,16 +87,27 @@ if [ -n "${NIRVANA_ENGINE_TARBALL:-}" ]; then
 else
   say "Downloading the engine: $URL"
   if command -v curl >/dev/null 2>&1; then
-    curl -fsSL "$URL" -o "$WORK/engine.tar.gz" \
-      || die "Could not download the engine. Check your internet connection, or download the .tar.gz and use NIRVANA_ENGINE_TARBALL=…"
+    fetch() { curl -fsSL "$1" -o "$2"; }
   elif command -v wget >/dev/null 2>&1; then
-    wget -qO "$WORK/engine.tar.gz" "$URL" || die "Could not download the engine (wget)."
+    fetch() { wget -qO "$2" "$1"; }
   else
     die "curl or wget is needed to download the engine."
   fi
+  fetch "$URL" "$WORK/engine.tar.gz" \
+    || die "Could not download the engine. Check your internet connection, or download the .tar.gz and use NIRVANA_ENGINE_TARBALL=…"
+  fetch "$URL.sha256" "$WORK/engine.sha256" || die "Could not read the release's checksum, so the download cannot be verified. Nothing was installed."
+  EXPECTED="$(cut -c1-64 < "$WORK/engine.sha256")"
+  if command -v sha256sum >/dev/null 2>&1; then ACTUAL="$(sha256sum < "$WORK/engine.tar.gz" | cut -c1-64)"
+  elif command -v shasum >/dev/null 2>&1; then ACTUAL="$(shasum -a 256 < "$WORK/engine.tar.gz" | cut -c1-64)"
+  elif command -v openssl >/dev/null 2>&1; then ACTUAL="$(openssl dgst -sha256 -r < "$WORK/engine.tar.gz" | cut -c1-64)"
+  else die "sha256sum, shasum or openssl is needed to verify the download. Nothing was installed."; fi
+  [ -n "$EXPECTED" ] && [ "$ACTUAL" = "$EXPECTED" ] || die "The download is not the file the release published (sha256 $ACTUAL, expected $EXPECTED). Nothing was installed."
+  say "Checksum verified."
 fi
 
 mkdir -p "$WORK/src"
+BAD="$( cd "$WORK" && tar -tzf engine.tar.gz | grep -E '^/|^[A-Za-z]:|(^|/)\.\.(/|$)' | head -1 || true)"
+[ -z "$BAD" ] || die "The archive has the path '$BAD', which would land outside the install folder. Nothing was installed."
 # cd + RELATIVE paths: an absolute Windows path (C:\…) has a ":" and Git Bash's
 # GNU tar treats it as a remote host. Relative works with both GNU tar and bsdtar.
 ( cd "$WORK" && tar -xzf engine.tar.gz -C src ) || die "Could not extract the engine ('tar' is required)."
@@ -102,4 +125,10 @@ fi
 
 # No `exec`: it replaces the process and the EXIT trap would never run, leaving the
 # extracted engine (~14 MB) behind in /tmp on every install.
-"$BUN" "$ROOT/scripts/install.ts" "$@"
+# The arguments keep Bun from reading the settings of the folder this runs in.
+BOOT="$ROOT/skills/_shared/boot"
+if [ -f "$BOOT/boot.ts" ]; then
+  "$BUN" --env-file="$BOOT/no-env.txt" --config="$BOOT/bunfig.toml" --preload="$BOOT/boot.ts" "$ROOT/scripts/install.ts" "$@"
+else
+  "$BUN" "$ROOT/scripts/install.ts" "$@"
+fi

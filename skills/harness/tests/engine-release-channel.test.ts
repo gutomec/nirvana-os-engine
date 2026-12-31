@@ -10,7 +10,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import {
-  compareSemver, fetchEngineReleases, isPrerelease, mayReplace, parseReleaseList, pickEngineRelease, planEngineUpdate,
+  archivePathRefusal, compareSemver, engineSourceRefusal, fetchEngineReleases, isPrerelease, mayReplace, parseReleaseList, pickEngineRelease, planEngineUpdate,
   type EngineRelease,
 } from "../../nirvana/scripts/engine-release.ts";
 import { runAsync, startFakeReleases, type FakeReleaseServer } from "./helpers/fake-releases.ts";
@@ -145,6 +145,46 @@ async function nrvUpdate(name: string, installed: string, extraEnv: Record<strin
     backups: fs.readdirSync(path.join(home, ".nirvana")).filter((e) => e.startsWith("skills-backup-")),
   };
 }
+
+describe("a downloaded engine is checked before it is unpacked", () => {
+  test("only the official releases are accepted, unless the engine is being developed", () => {
+    expect(engineSourceRefusal("https://github.com/gutomec/nirvana-os-engine/releases/download/v0.15.0-beta.6/nirvana-os-engine.tar.gz", {})).toBeNull();
+    for (const url of ["https://example.com/nirvana-os-engine.tar.gz", "https://github.com/gutomec/nirvana-os-engine.evil/releases/x", "http://github.com/gutomec/nirvana-os-engine/releases/x",
+      "https://github.com/gutomec/nirvana-os-engine/releases/../../../else/x", "https://github.com/gutomec/nirvana-os-engine/releases/%2e%2e/%2e%2e/%2e%2e/else/x", "x"]) {
+      expect(engineSourceRefusal(url, {})).toContain("only https://github.com/gutomec/nirvana-os-engine/releases/");
+      expect(engineSourceRefusal(url, { NIRVANA_DEV: "1" })).toBeNull();
+    }
+  });
+
+  test("a path that leaves the folder is named", () => {
+    expect(archivePathRefusal(["./", "./skills/VERSION", "./a..b/c", "scripts/..hidden"])).toBeNull();
+    for (const bad of ["/etc/x", "../x", "a/../../x", "C:\\x", "a\\..\\..\\x", ".."]) expect(archivePathRefusal(["./ok", bad])).toContain(bad);
+  });
+
+  for (const [kind, said] of [["wrong", "is not the file the release published"], ["missing", "checksum could not be read"]] as const) {
+    test(`a ${kind} checksum: nothing is unpacked, backed up or installed, and the last line says why`, async () => {
+      server.setRateLimited(false);
+      server.setReleases([{ version: "0.14.11" }]);
+      server.setChecksum(kind);
+      const r = await nrvUpdate(`sum-${kind}`, "0.14.10");
+      server.setChecksum("right");
+      expect(r.code).toBe(1);
+      expect(r.out.trim().split("\n").pop()).toContain(said);
+      expect(r.installs).toEqual([]);
+      expect(r.backups).toEqual([]);
+      expect(r.version).toBe("0.14.10");
+    }, spawnBudgetMs(3));
+  }
+
+  test("an address outside the official releases is refused before anything is asked of it", async () => {
+    const asked = server.hits.length;
+    const r = await nrvUpdate("elsewhere", "0.14.10", { NIRVANA_DEV: "", NIRVANA_ENGINE_URL: `${server.base}/download/v0.14.11/nirvana-os-engine.tar.gz` });
+    expect(r.code).toBe(1);
+    expect(r.out.trim().split("\n").pop()).toContain("Nothing was installed");
+    expect(r.installs).toEqual([]);
+    expect(server.hits.length).toBe(asked);
+  }, spawnBudgetMs(3));
+});
 
 describe("nrv update keeps the channel", () => {
   test("a beta moves to the newest greater beta, never to the older stable", async () => {

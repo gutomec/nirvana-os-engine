@@ -24,6 +24,7 @@ import {
   kindFromAlias, renderBatch, renderReport, verifyAll, verifyEntity, verifyPack,
   type AgenticOptions, type Kind,
 } from "../lib/verify/index.ts";
+import { ENGINE_BUN_ARGS } from "../lib/engine-bun.js";
 
 const BOOL_FLAGS = new Set(["fix", "strict", "json", "all", "record", "allow-regression", "no-retrieval", "all-kinds", "quiet", "q", "yes", "y", "help", "h"]);
 const VALUE_FLAGS = new Set(["baseline", "pack", "root", "runtime", "budget-usd", "timeout-min"]);
@@ -91,7 +92,7 @@ function runDoctor(argv: string[]): never {
   process.stderr.write("deprecated: `nrv validate` without arguments runs the system doctor; use `nrv doctor`.\n" +
     "           `nrv validate <squad|business|mind-clone> <slug>` is the admission gate (nrv validate --help).\n");
   const script = process.env.NIRVANA_VERIFY_DOCTOR_SCRIPT || path.join(import.meta.dir, "..", "..", "harness", "scripts", "doctor-system.ts");
-  const r = spawnSync(process.execPath, [script, ...argv], { windowsHide: true, stdio: "inherit" });
+  const r = spawnSync(process.execPath, [...ENGINE_BUN_ARGS, script, ...argv], { windowsHide: true, stdio: "inherit" });
   process.exit(r.status ?? 1);
 }
 

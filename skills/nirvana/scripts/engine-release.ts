@@ -40,6 +40,8 @@
  * URL), NIRVANA_ENGINE_LATEST_URL (where "latest" is downloaded on fallback).
  */
 
+import { createHash } from "node:crypto";
+
 export const ENGINE_ASSET = "nirvana-os-engine.tar.gz";
 export const DEFAULT_ENGINE_REPO = "gutomec/nirvana-os-engine";
 
@@ -147,6 +149,33 @@ export function latestEngineUrl(repo = DEFAULT_ENGINE_REPO, env: Record<string, 
 
 export function tagEngineUrl(repo: string, version: string): string {
   return `https://github.com/${repo}/releases/download/v${version.replace(/^v/, "")}/${ENGINE_ASSET}`;
+}
+
+/**
+ * What must hold before a downloaded engine is unpacked, each the reason it is
+ * refused or null. The bootstrap (bootstrap.sh, .ps1) applies the same three.
+ */
+
+/** The engine comes from the official GitHub releases; NIRVANA_DEV=1 (engine development) takes it from elsewhere. */
+export function engineSourceRefusal(url: string, env: Record<string, string | undefined> = process.env): string | null {
+  const official = `https://github.com/${DEFAULT_ENGINE_REPO}/releases/`;
+  // As it will be fetched, with any `..` resolved.
+  if (env.NIRVANA_DEV === "1" || (URL.canParse(url) && new URL(url).href.startsWith(official))) return null;
+  return `the engine is not downloaded from ${url}: only ${official} is accepted`;
+}
+
+/** `published` is the text of the release's <asset>.sha256, null when it could not be read. */
+export function checksumRefusal(archive: Uint8Array, published: string | null): string | null {
+  const expected = /^[0-9a-f]{64}\b/i.exec((published ?? "").trim())?.[0].toLowerCase();
+  if (!expected) return "the release's checksum could not be read, so the download cannot be verified";
+  const actual = createHash("sha256").update(archive).digest("hex");
+  return actual === expected ? null : `the download is not the file the release published (sha256 ${actual}, expected ${expected})`;
+}
+
+/** `names` is the archive's list: every path must stay inside the folder it is unpacked in. */
+export function archivePathRefusal(names: string[]): string | null {
+  const bad = names.find((name) => /^[/\\]|^[A-Za-z]:|(^|[/\\])\.\.([/\\]|$)/.test(name));
+  return bad ? `the archive has the path '${bad}', which would land outside the install folder` : null;
 }
 
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;

@@ -17,7 +17,7 @@
  * terminal and no flag records none (the engine defaults hold).
  */
 
-import { cpSync, existsSync, mkdirSync, chmodSync, readdirSync, rmSync, writeFileSync, readFileSync, statSync, symlinkSync, lstatSync, renameSync, realpathSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, chmodSync, readdirSync, rmSync, writeFileSync, readFileSync, statSync, symlinkSync, lstatSync, renameSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { basename, dirname, join, resolve, relative, sep } from "node:path";
 import { createHash } from "node:crypto";
@@ -29,9 +29,10 @@ import { createRequire } from "node:module";
 // Resolves both from the repo and from an extracted release tarball: the
 // tarball ships scripts/install.ts next to the full skills/ tree.
 import { RUNTIME_TARGETS, SKILLS, RETIRED_SKILLS, RUNTIME_ENTRIES, ENGINE_INTERNAL_SKILLS, LEGACY_RUNTIME_SKILL_DIRS, COPY_MARKER } from "../skills/_shared/lib/runtime-dirs.ts";
-import { classifyRuntimeEntry, depsLinkFor, ensureDepsLink, findParkedBackup, foreignProvider, materializeRuntimeSkillCopy, parkedBackupPath, pruneDepsLinkInside, skillsShCopyOfOurs } from "../skills/_shared/lib/runtime-install.ts";
+import { classifyRuntimeEntry, copyDeps, depsLinkFor, ensureDepsLink, findParkedBackup, foreignProvider, materializeRuntimeSkillCopy, parkedBackupPath, pruneDepsLinkInside, removeLink, skillsShCopyOfOurs } from "../skills/_shared/lib/runtime-install.ts";
 import { RUN_STATE_EXCLUDES } from "../skills/_shared/lib/run-state.ts";
 import { patchHermesAllowlist, patchHermesAuditHooks, patchHermesExternalDirs, publishHermesJson, publishHermesYaml, readHermesYaml } from "../skills/_shared/lib/hermes-config.ts";
+import { ENGINE_BUN_ARGS, engineBunCommand } from "../skills/_shared/lib/engine-bun.js";
 
 const requireCjs = createRequire(import.meta.url);
 const HOME = homedir();
@@ -219,7 +220,7 @@ function installDeps(): void {
     // A checkout whose node_modules is itself a link (a worktree sharing another
     // checkout's deps) is copied from the folder it points to: cpSync refuses a
     // link to a directory as the source.
-    try { cpSync(realpathSync(repoNM), NIRVANA_DEPS, { recursive: true, dereference: IS_WINDOWS }); console.log("  ✓ deps in ~/.nirvana/node_modules"); }
+    try { copyDeps(repoNM, NIRVANA_DEPS, IS_WINDOWS); console.log("  ✓ deps in ~/.nirvana/node_modules"); }
     catch { console.log("  ! could not copy deps — run 'bun install' in the pack, then copy node_modules to ~/.nirvana/"); }
   } else {
     console.log("  ! bun install did not produce node_modules — run 'bun install' in the pack manually.");
@@ -262,7 +263,7 @@ function installDeps(): void {
  * tells the user exactly how to unblock it.
  */
 function cleanRuntimeEntry(linkPath: string): boolean {
-  if (isSymlink(linkPath)) { rmSync(linkPath, { force: true }); return true; }
+  if (isSymlink(linkPath)) { removeLink(linkPath); return true; }
   if (!existsSync(linkPath)) return true;
   if (existsSync(join(linkPath, COPY_MARKER))) { rmSync(linkPath, { recursive: true, force: true }); return true; } // our copy
   const existing = findParkedBackup(linkPath);
@@ -449,12 +450,15 @@ function linkRuntimes(): void {
     // Stale layout: a `node_modules` link at the skills root or inside a skill
     // (what earlier installs wrote) is what Codex's scanner walks into. Remove
     // ours; a real directory is left for `nrv deps status` to report.
-    pruneDepsLinkInside(rtDir);
-    for (const s of RUNTIME_ENTRIES) pruneDepsLinkInside(join(rtDir, s));
-    if (mode.startsWith("copy")) {
-      const deps = ensureDepsLink(depsLinkFor(rtDir), NIRVANA_DEPS, IS_WINDOWS);
-      if (deps === "kept-real-dir") console.log(`  ⓘ ${depsLinkFor(rtDir)} is a real directory, not our link — left alone; scripts in the copied skills resolve through it`);
-    }
+    // A link that cannot be changed is this runtime's alone: the next ones still get theirs.
+    try {
+      pruneDepsLinkInside(rtDir);
+      for (const s of RUNTIME_ENTRIES) pruneDepsLinkInside(join(rtDir, s));
+      if (mode.startsWith("copy")) {
+        const deps = ensureDepsLink(depsLinkFor(rtDir), NIRVANA_DEPS, IS_WINDOWS);
+        if (deps === "kept-real-dir") console.log(`  ⓘ ${depsLinkFor(rtDir)} is a real directory, not our link — left alone; scripts in the copied skills resolve through it`);
+      }
+    } catch (e) { console.log(`  ! could not refresh the shared packages link of ${t.name}: ${(e as Error).message}`); }
     linked++;
     console.log(`  ✓ ${t.name}: ${rtDir} (${mode})`);
     if (t.note) console.log(`     note: ${t.note}`);
@@ -514,8 +518,13 @@ function windowsLauncherNrv(): string {
     "setlocal",
     // Resolve the skills dir like nrv.ts does: prefer ~/.nirvana/skills (the
     // shared root after the dotdir migration), fall back to legacy ~/.claude.
-    'set "NRVTS=%USERPROFILE%\\.nirvana\\skills\\harness\\scripts\\nrv.ts"',
-    'if not exist "%NRVTS%" set "NRVTS=%USERPROFILE%\\.claude\\skills\\harness\\scripts\\nrv.ts"',
+    'set "SKILLS=%USERPROFILE%\\.nirvana\\skills"',
+    'if not exist "%SKILLS%\\harness\\scripts\\nrv.ts" set "SKILLS=%USERPROFILE%\\.claude\\skills"',
+    'set "NRVTS=%SKILLS%\\harness\\scripts\\nrv.ts"',
+    // Every engine program starts with these (_shared/lib/engine-bun.js).
+    'set "BOOT=%SKILLS%\\_shared\\boot"',
+    "set GUARD=",
+    'if exist "%BOOT%\\boot.ts" set GUARD="--env-file=%BOOT%\\no-env.txt" "--config=%BOOT%\\bunfig.toml" "--preload=%BOOT%\\boot.ts"',
     'set "BUN=%USERPROFILE%\\.bun\\bin\\bun.exe"',
     'if not exist "%BUN%" (',
     "  where /q bun",
@@ -540,7 +549,7 @@ function windowsLauncherNrv(): string {
     '  echo nrv entry point not found: "%NRVTS%"',
     "  exit /b 1",
     ")",
-    '"%BUN%" "%NRVTS%" %*',
+    '"%BUN%" %GUARD% "%NRVTS%" %*',
     "",
   ].join("\r\n");
 }
@@ -605,7 +614,7 @@ function wireHooks(): void {
   }
   // Under --dry the hook installer runs in its own read-only mode: it reports
   // what is wired without rewriting settings or appending the smoke sentinel.
-  const r = spawnSync(process.execPath, FLAG_DRY ? [hookInstaller, "--check"] : [hookInstaller], { stdio: "inherit" });
+  const r = spawnSync(process.execPath, [...ENGINE_BUN_ARGS, hookInstaller, ...(FLAG_DRY ? ["--check"] : [])], { stdio: "inherit" });
   if (r.status !== 0 && !FLAG_DRY) {
     console.log("  ! hook installer reported issues — run 'nrv install --check' to inspect");
   }
@@ -990,8 +999,9 @@ function wireHermesExternalDirs(bridgeDir: string): boolean {
 
 function wireHermesAuditHooks(): boolean {
   if (!existsSync(HERMES_CONFIG)) { console.log("      ! ~/.hermes/config.yaml not found — skipped."); return false; }
-  const cmdPre = `bun ${HERMES_HOOK_SHIM} pre`;
-  const cmdPost = `bun ${HERMES_HOOK_SHIM} post`;
+  const bun = engineBunCommand("bun", join(NIRVANA_SKILLS, "_shared", "boot"));
+  const cmdPre = `${bun} "${HERMES_HOOK_SHIM}" pre`;
+  const cmdPost = `${bun} "${HERMES_HOOK_SHIM}" post`;
   const raw = readFileSync(HERMES_CONFIG, "utf8");
   try {
     const candidate = patchHermesAuditHooks(raw, HERMES_CONFIG, HERMES_HOOK_TOKEN, [["pre_tool_call", cmdPre], ["post_tool_call", cmdPost]]);
@@ -1078,7 +1088,7 @@ const PROFILE_HELP: Record<(typeof PROFILES)[number], string> = {
 
 function engineConfig(argv: string[]) {
   // From HOME, which is never a project: the global file is the one read and written.
-  return spawnSync(process.execPath, [join(NIRVANA_SKILLS, "harness/scripts/config.ts"), ...argv], { cwd: HOME, encoding: "utf8" });
+  return spawnSync(process.execPath, [...ENGINE_BUN_ARGS, join(NIRVANA_SKILLS, "harness/scripts/config.ts"), ...argv], { cwd: HOME, encoding: "utf8" });
 }
 
 /** The profile recorded in the global config, or "" when there is none. */
@@ -1142,7 +1152,7 @@ function checkOnly(): void {
 
   const hookInstaller = join(NIRVANA_SKILLS, "_shared/scripts/install.ts");
   if (existsSync(hookInstaller)) {
-    const r = spawnSync(process.execPath, [hookInstaller, "--check"], { stdio: "inherit" });
+    const r = spawnSync(process.execPath, [...ENGINE_BUN_ARGS, hookInstaller, "--check"], { stdio: "inherit" });
     if (r.status !== 0) allReady = false;
   } else {
     console.log("  hook installer:    MISSING");

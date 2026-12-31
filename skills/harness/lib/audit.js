@@ -116,7 +116,7 @@ const ALLOWED_EVENTS = new Set([
   'nirvana_updated', 'pack_created', 'project_exported', 'project_purged',
 ]);
 
-// Per-project when invoked inside a project (walk up to find .nirvana/.env/.git),
+// Per-project when invoked inside a project (the nearest .nirvana/project.yaml),
 // else fallback ~/.harness-logs. $HARNESS_LOGS_DIR still wins for explicit
 // override. Computed lazily so a single long-running process could in principle
 // serve many projects correctly. `cwd` (optional) anchors the project-root

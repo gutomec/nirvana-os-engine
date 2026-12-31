@@ -53,7 +53,7 @@ if (args[0] === "status") {
   console.log(`decision.provider = ${setting} → ${active ?? "none"}`);
   for (const c of report.configured) console.log(`  ✓ ${c.provider.padEnd(12)} ${c.model}`);
   for (const p of ["typesafe", "gemini", "openai"] as const) {
-    if (!providers.includes(p)) console.log(`  · ${p.padEnd(12)} no key (${p === "typesafe" ? "TYPESAFE_API_KEY" : p === "gemini" ? "GEMINI_API_KEY" : "OPENAI_API_KEY"})`);
+    if (!providers.includes(p)) console.log(`  · ${p.padEnd(12)} no key (nrv keys set ${p === "typesafe" ? "TYPESAFE_API_KEY" : p === "gemini" ? "GEMINI_API_KEY" : "OPENAI_API_KEY"} --decisions)`);
   }
   if (!report.local_url) console.log(`  · ${"local".padEnd(12)} decision.local_url not set`);
   console.log(`JEV-27B on this machine: ${capacity.fits} (${capacity.total_ram_gb} GB RAM${capacity.gpus.length ? ", " + capacity.gpus.map((g) => `${g.name} ${g.vram_gb} GB`).join(", ") : ""})`);

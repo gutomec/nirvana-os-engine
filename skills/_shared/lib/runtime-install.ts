@@ -18,7 +18,7 @@
 // treats as a skill tree, and never inside it. Symlinked skills (Mac/Linux
 // runtimes, ~/.agents/skills) resolve through `~/.nirvana/skills/node_modules`,
 // because Bun resolves the entry to its real path before walking up.
-import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmdirSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { homedir } from "node:os";
 import { COPY_MARKER } from "./runtime-dirs.ts";
@@ -32,6 +32,12 @@ function isSymlink(p: string): boolean {
   try { return lstatSync(p).isSymbolicLink(); } catch { return false; }
 }
 
+/** Takes a link away, never what it points at. `rmSync` failed with EFAULT on a
+ *  Windows junction under Bun 1.3 (issue #351), and stopped the whole install. */
+export function removeLink(linkPath: string): void {
+  try { unlinkSync(linkPath); } catch { rmdirSync(linkPath); }
+}
+
 /**
  * Point `linkPath` at the shared store. Replaces a previous link; never touches
  * a REAL directory — a tree somebody installed by hand is theirs to remove, and
@@ -39,7 +45,7 @@ function isSymlink(p: string): boolean {
  */
 export function ensureDepsLink(linkPath: string, store: string, isWindows = process.platform === "win32"): "linked" | "kept-real-dir" | "no-store" {
   if (!existsSync(store)) return "no-store";
-  if (isSymlink(linkPath)) rmSync(linkPath, { force: true });
+  if (isSymlink(linkPath)) removeLink(linkPath);
   else if (existsSync(linkPath)) return "kept-real-dir";
   mkdirSync(dirname(linkPath), { recursive: true });
   symlinkSync(store, linkPath, isWindows ? "junction" : undefined);
@@ -50,8 +56,17 @@ export function ensureDepsLink(linkPath: string, store: string, isWindows = proc
 export function pruneDepsLinkInside(dir: string): boolean {
   const nm = join(dir, "node_modules");
   if (!isSymlink(nm)) return false;
-  rmSync(nm, { force: true });
+  removeLink(nm);
   return true;
+}
+
+/**
+ * Copy the shared packages over the ones already there, without the command
+ * links of `.bin`: the engine uses none, and cpSync stops at a link that
+ * exists, which left every package after it at the version of the first install.
+ */
+export function copyDeps(from: string, to: string, dereference: boolean): void {
+  cpSync(realpathSync(from), to, { recursive: true, dereference, filter: (s) => basename(s) !== ".bin" });
 }
 
 /**

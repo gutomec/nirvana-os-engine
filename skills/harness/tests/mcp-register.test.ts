@@ -15,6 +15,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse as parseYaml } from "yaml";
 import { codexWithServer } from "../lib/mcp-register.ts";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 import { writeFakeCli, IS_WINDOWS } from "./helpers/fake-cli.ts";
 import { makeTempRoot, removeDir } from "./helpers/temp-dirs.ts";
 
@@ -133,7 +134,7 @@ describe("nrv mcp register", () => {
     expect(by.muse.outcome).toBe("registered");
     const { command, args } = r.doc.server;
     expect(path.isAbsolute(command)).toBe(true);
-    expect(args).toEqual([MCP]);
+    expect(args).toEqual([...ENGINE_BUN_ARGS, MCP]);
 
     const claude = JSON.parse(fs.readFileSync(path.join(fx.home, ".claude.json"), "utf8"));
     expect(claude.mcpServers.nirvana.command).toBe(command);

@@ -2,7 +2,7 @@
 setlocal
 where /q bun
 if %ERRORLEVEL%==0 (
-    bun "%~dp0init-project.ts" %*
+    bun "--env-file=%~dp0..\boot\no-env.txt" "--config=%~dp0..\boot\bunfig.toml" "--preload=%~dp0..\boot\boot.ts" "%~dp0init-project.ts" %*
     exit /b
 )
 where /q node

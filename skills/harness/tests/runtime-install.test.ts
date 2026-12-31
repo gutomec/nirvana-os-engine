@@ -7,7 +7,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { spawnSync } from "node:child_process";
-import { depsLinkFor, ensureDepsLink, materializeRuntimeSkillCopy, pruneDepsLinkInside } from "../../_shared/lib/runtime-install.ts";
+import { copyDeps, depsLinkFor, ensureDepsLink, materializeRuntimeSkillCopy, pruneDepsLinkInside, removeLink } from "../../_shared/lib/runtime-install.ts";
 import { COPY_MARKER } from "../../_shared/lib/runtime-dirs.ts";
 import { spawnBudgetMs } from "./helpers/test-budgets.ts";
 
@@ -51,6 +51,63 @@ function scanEntries(root: string): number {
   walk(root);
   return n;
 }
+
+describe("a link of an earlier install", () => {
+  // On Windows it is a junction, which Bun's rmSync answered with EFAULT (issue #351).
+  const kind = process.platform === "win32" ? "junction" as const : undefined;
+
+  test("is replaced, and removed, without touching what it points at", () => {
+    const { home, store } = fixture();
+    const link = path.join(home, ".codex", "node_modules");
+    fs.mkdirSync(path.dirname(link), { recursive: true });
+    fs.symlinkSync(store, link, kind);
+    expect(ensureDepsLink(link, store)).toBe("linked");
+    expect(fs.realpathSync(link)).toBe(fs.realpathSync(store));
+    removeLink(link);
+    expect(fs.existsSync(link)).toBe(false);
+    expect(fs.existsSync(path.join(store, "fakedep", "index.js"))).toBe(true);
+  });
+
+  test("is replaced when what it pointed at is gone", () => {
+    const { home, store } = fixture();
+    const link = path.join(home, ".codex", "node_modules");
+    const gone = path.join(home, "gone");
+    fs.mkdirSync(path.dirname(link), { recursive: true });
+    fs.mkdirSync(gone);
+    fs.symlinkSync(gone, link, kind);
+    fs.rmSync(gone, { recursive: true });
+    expect(ensureDepsLink(link, store)).toBe("linked");
+    expect(fs.existsSync(path.join(link, "fakedep"))).toBe(true);
+  });
+});
+
+test("a second install brings the new packages, whatever command links the first one left", () => {
+  const { home, store } = fixture();
+  const pack = path.join(home, "pack", "node_modules");
+  const release = (version: string) => {
+    for (const name of ["zlast", "afirst"]) {
+      fs.mkdirSync(path.join(pack, name), { recursive: true });
+      fs.writeFileSync(path.join(pack, name, "package.json"), JSON.stringify({ name, version }));
+    }
+    // As `bun install` writes it: a link, and on Windows a file.
+    const command = path.join(pack, ".bin", "afirst");
+    fs.mkdirSync(path.dirname(command), { recursive: true });
+    fs.rmSync(command, { force: true });
+    if (process.platform === "win32") fs.writeFileSync(command, version);
+    else fs.symlinkSync("../afirst/package.json", command);
+  };
+  // What an earlier version left: a link to the folder it was unpacked in, long gone.
+  if (process.platform !== "win32") {
+    fs.mkdirSync(path.join(store, ".bin"), { recursive: true });
+    fs.symlinkSync(path.join(home, "gone", "afirst"), path.join(store, ".bin", "afirst"));
+  }
+  for (const version of ["1.0.0", "2.0.0"]) {
+    release(version);
+    copyDeps(pack, store, process.platform === "win32");
+    for (const name of ["zlast", "afirst"]) expect(JSON.parse(fs.readFileSync(path.join(store, name, "package.json"), "utf8")).version).toBe(version);
+  }
+  expect(fs.existsSync(path.join(store, "fakedep", "index.js"))).toBe(true);
+});
 
 describe("runtime-install — no node_modules inside a skills root", () => {
   test("the copy has no node_modules, carries the marker, and the deps link sits beside the root", () => {

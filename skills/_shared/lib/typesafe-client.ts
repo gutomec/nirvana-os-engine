@@ -11,8 +11,8 @@
 // the key, the request text leaves the machine for TypeSafe: that is said in
 // docs/architecture/configuration.md.
 //
-// The key is looked up in the real environment, then the project's .env, then
-// ~/.env. It leaves this module only as the Authorization header: never
+// The key is a variable of the environment or the one `nrv keys` keeps for the
+// decision models. It leaves this module only as the Authorization header: never
 // printed, logged, written to an audit event or to a result, and scrubbed from
 // any error text a failed call carries back.
 //
@@ -20,12 +20,11 @@
 // not JSON all come back as `{ ok: false, error }`, and the caller takes the
 // path it would take without the key.
 
-import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import { spawnSync } from "node:child_process";
+import { decisionKeys } from "./own-settings.js";
 import { resolveSetting } from "./settings.ts";
-import { resolveProjectRoot } from "./project-root.js";
+import { ENGINE_BUN_ARGS } from "./engine-bun.js";
 
 /** The API's model identifier. It names the classifier the endpoint serves, not a generative model the engine picks. */
 export const JEV_MODEL = "jev-1.13.0";
@@ -57,37 +56,14 @@ export interface JevResult {
 
 export interface KeyLookup {
   env?: Record<string, string | undefined>;
-  /** Where the project .env is looked for; default process.cwd(). */
+  /** Where the project's settings are looked for; default process.cwd(). */
   cwd?: string;
-  /** The home whose .env is read last; default os.homedir(). */
-  home?: string;
 }
 
-/** `KEY=value`, `export KEY=value`, quoted or not; null when the file does not set it. */
-function keyFromDotenv(file: string): string | null {
-  let text: string;
-  try { text = fs.readFileSync(file, "utf8"); } catch { return null; }
-  for (const raw of text.split(/\r?\n/)) {
-    const m = raw.match(/^\s*(?:export\s+)?TYPESAFE_API_KEY\s*=\s*(.*?)\s*$/);
-    if (!m) continue;
-    const v = m[1].replace(/^(["'])(.*)\1$/, "$2").trim();
-    if (v) return v;
-  }
-  return null;
-}
-
-/** The TypeSafe key, from the environment, the project's .env, then ~/.env. Null, never an error, when there is none. */
+/** The TypeSafe key, from the environment, then the keys of the decision models. Null, never an error, when there is none. */
 export function typesafeKey(opts: KeyLookup = {}): string | null {
   const env = opts.env ?? process.env;
-  const fromEnv = env[KEY_VAR]?.trim();
-  if (fromEnv) return fromEnv;
-  let projectRoot: string | null = null;
-  try { projectRoot = resolveProjectRoot({ cwd: opts.cwd ?? process.cwd(), env }); } catch { projectRoot = null; }
-  if (projectRoot) {
-    const k = keyFromDotenv(path.join(projectRoot, ".env"));
-    if (k) return k;
-  }
-  return keyFromDotenv(path.join(opts.home ?? os.homedir(), ".env"));
+  return env[KEY_VAR]?.trim() || decisionKeys(env)[KEY_VAR] || null;
 }
 
 export type JevState = "on" | "no-key" | "setting-off";
@@ -191,7 +167,7 @@ export function jevCallSync(state: unknown, questions: Record<string, JevQuestio
   if (!typesafeKey(opts)) return fail("no TypeSafe key");
   try {
     const script = path.join(import.meta.dir, "..", "scripts", "jev-call.ts");
-    const r = spawnSync(process.execPath, [script], {
+    const r = spawnSync(process.execPath, [...ENGINE_BUN_ARGS, script], {
       input: JSON.stringify({ state, questions, timeoutMs, cwd: opts.cwd ?? process.cwd(), home: opts.home ?? null }),
       encoding: "utf8",
       env: { ...process.env, ...(opts.env ?? {}) } as NodeJS.ProcessEnv,

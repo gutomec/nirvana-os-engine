@@ -18,6 +18,7 @@ import { BUN_BIN, paths } from "../../_shared/lib/bun-helpers.ts";
 import { resolveScope } from "../../_shared/lib/scope.ts";
 import { closestWords } from "../../_shared/lib/closest.ts";
 import { emptyLibraryHint, filterWords, matchesWords } from "../../_shared/lib/list-filter.ts";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 
 const ANSI = {
   reset: "\x1b[0m", bold: "\x1b[1m", dim: "\x1b[2m",
@@ -148,7 +149,7 @@ try {
 if (answer) {
   const chosen = process.argv.slice(2).filter((a) => /^--(runtime|model|effort)=/.test(a));
   console.error(c("dim", `${displayName} is thinking…`));
-  const run = spawnSync(BUN_BIN, [path.join(import.meta.dir, "exec.ts"), "--quiet", ...chosen], { input: promptHeader, stdio: ["pipe", "inherit", "inherit"], windowsHide: true });
+  const run = spawnSync(BUN_BIN, [...ENGINE_BUN_ARGS, path.join(import.meta.dir, "exec.ts"), "--quiet", ...chosen], { input: promptHeader, stdio: ["pipe", "inherit", "inherit"], windowsHide: true });
   process.exit(run.status ?? 1);
 }
 

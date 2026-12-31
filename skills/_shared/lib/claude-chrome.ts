@@ -15,6 +15,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { randomUUID } from "node:crypto";
+import { engineBunCommand } from "./engine-bun.js";
 import { resolveSetting } from "./settings.ts";
 
 /** The tools of Claude in Chrome, as a hook's matcher names them. */
@@ -59,7 +60,7 @@ type Hooks = Record<string, unknown[]>;
 export function chromeGateHooks(bun: string = process.execPath): Hooks {
   const runner = /^bun(\.exe)?$/i.test(path.basename(bun)) ? bun : "bun";
   return {
-    PreToolUse: [{ matcher: CHROME_TOOLS_MATCHER, hooks: [{ type: "command", command: `"${runner}" "${CHROME_GATE_HOOK_SCRIPT}"`, timeout: chromeGateTimeoutS() }] }],
+    PreToolUse: [{ matcher: CHROME_TOOLS_MATCHER, hooks: [{ type: "command", command: `${engineBunCommand(runner)} "${CHROME_GATE_HOOK_SCRIPT}"`, timeout: chromeGateTimeoutS() }] }],
   };
 }
 

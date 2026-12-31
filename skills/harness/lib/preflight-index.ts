@@ -19,6 +19,7 @@ import * as path from "node:path";
 import { spawnSync } from "node:child_process";
 import { BUN_BIN } from "../../_shared/lib/bun-helpers.ts";
 import { allRegistriesFresh } from "../scripts/index.ts";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 
 /** Returns true when a reindex was actually spawned. */
 export function preflightReindex(): boolean {
@@ -27,7 +28,7 @@ export function preflightReindex(): boolean {
   try { fresh = allRegistriesFresh(); } catch { return false; } // never block routing
   if (fresh) return false;
   const indexScript = path.join(import.meta.dir, "..", "scripts", "index.ts");
-  spawnSync(BUN_BIN, [indexScript, "--if-stale", "--quiet"], {
+  spawnSync(BUN_BIN, [...ENGINE_BUN_ARGS, indexScript, "--if-stale", "--quiet"], {
     windowsHide: true,
     // stdout ignored so routing scripts keep machine-parseable output clean;
     // indexer failures still surface on stderr.

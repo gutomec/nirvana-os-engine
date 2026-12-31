@@ -33,6 +33,7 @@ import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
+import { ENGINE_BUN_ARGS } from "../lib/engine-bun.js";
 
 const SKILLS_ROOT = process.env.NIRVANA_SKILLS_DIR
   || (fs.existsSync(path.join(os.homedir(), ".nirvana", "skills")) ? path.join(os.homedir(), ".nirvana", "skills") : path.join(os.homedir(), ".claude", "skills"));
@@ -94,7 +95,7 @@ function readStdin(): Promise<string> {
           if (res && typeof res === "object") mapped.tool_response = res;
           else if (typeof status === "string") mapped.tool_response = { success: status === "ok" };
         }
-        spawnSync(process.execPath, [TARGET, stage, "hermes-cli"], {
+        spawnSync(process.execPath, [...ENGINE_BUN_ARGS, TARGET, stage, "hermes-cli"], {
           windowsHide: true,
           input: JSON.stringify(mapped),
           cwd: p.cwd || process.cwd(), // inherit so inNirvanaScope(cwd) sees the project

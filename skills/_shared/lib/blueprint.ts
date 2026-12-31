@@ -37,6 +37,7 @@ import { ensureClaudeDenyRules } from "./claude-deny-rules.ts";
 import { blockEnd } from "./project-contract.ts";
 import { resolveShimTarget } from "./host-agent-driver.ts";
 import { ProjectService, type ProjectBlueprint } from "../../harness/lib/control-plane/project-service.ts";
+import { ENGINE_BUN_ARGS } from "./engine-bun.js";
 
 export const BLUEPRINT_SCHEMA = "nirvana.blueprint/v1";
 export const MANIFEST_FILE = "blueprint.yaml";
@@ -985,7 +986,7 @@ export function trialRun(dir: string, m: BlueprintManifest): { check: CheckRun |
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "nrv-blueprint-run-"));
   try {
     const project = path.join(tmp, m.slug);
-    const init = spawnSync(process.execPath, [path.join(SKILLS_ROOT, "_shared", "scripts", "init-project.ts"), project], {
+    const init = spawnSync(process.execPath, [...ENGINE_BUN_ARGS, path.join(SKILLS_ROOT, "_shared", "scripts", "init-project.ts"), project], {
       encoding: "utf8", windowsHide: true, timeout: 120_000,
       // The trial project is thrown away: Orca must not register it as a workspace.
       env: { ...process.env, NIRVANA_SKILLS_DIR: SKILLS_ROOT, NIRVANA_ORCA_HOST: "off" },

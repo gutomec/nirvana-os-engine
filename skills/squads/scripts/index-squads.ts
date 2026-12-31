@@ -9,6 +9,7 @@
 import * as path from "node:path";
 import * as fs from "node:fs";
 import { run, paths, parseArgs, EXIT, BUN_BIN } from "../../_shared/lib/bun-helpers.ts";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 
 const args = process.argv.slice(2);
 const quiet = args.includes("--quiet") || args.includes("-q");
@@ -23,11 +24,11 @@ if (!fs.existsSync(REGISTRY_LIB)) {
 }
 
 if (emitJson) {
-  const r = run(BUN_BIN, [REGISTRY_LIB, "scan"], { silent: false });
+  const r = run(BUN_BIN, [...ENGINE_BUN_ARGS, REGISTRY_LIB, "scan"], { silent: false });
   process.exit(r.code ?? EXIT.OK);
 }
 
-const summary = run(BUN_BIN, [REGISTRY_LIB, "rebuild"], { silent: true });
+const summary = run(BUN_BIN, [...ENGINE_BUN_ARGS, REGISTRY_LIB, "rebuild"], { silent: true });
 if (!summary.ok) {
   console.error("[index-squads] FAIL: rebuild failed");
   console.error(summary.stderr || summary.error);

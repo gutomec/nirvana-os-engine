@@ -100,7 +100,8 @@ describe("cascade — a dead runtime hands off instead of ending the run", () =>
       await agyPrompt();
       agyReply({ response: "guide written" });
     `);
-    fs.writeFileSync(path.join(PROJ, ".env"), "LLM_CASCADE=codex,antigravity-cli\n");
+    fs.mkdirSync(path.join(PROJ, ".nirvana"), { recursive: true });
+    fs.writeFileSync(path.join(PROJ, ".nirvana", "config.yaml"), "execution:\n  fallbacks: codex,antigravity-cli\n");
     process.env.PATH = `${BIN}${path.delimiter}${process.env.PATH}`;
     process.env.HARNESS_LOGS_DIR = path.join(TMP, "logs");
   });

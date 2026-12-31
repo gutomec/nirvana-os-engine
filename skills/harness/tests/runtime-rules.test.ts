@@ -20,6 +20,12 @@ import {
 // this machine has one, prevails over every USE_* rule these tests write.
 const NO_APP = { NIRVANA_HOST_DIR: mkdtempSync(join(tmpdir(), "rr-no-app-")) };
 
+/** The `runtime_rules` of a project's own config.yaml. */
+function writeRules(root: string, rules: Record<string, string>) {
+  mkdirSync(join(root, ".nirvana"), { recursive: true });
+  writeFileSync(join(root, ".nirvana", "config.yaml"), `runtime_rules:\n${Object.entries(rules).map(([key, rule]) => `  ${key}: ${JSON.stringify(rule)}\n`).join("")}`);
+}
+
 const RULES: RuntimeRule[] = [
   { runtime: "codex", rule: "When it needs to generate images or refine visuals", envKey: "USE_CODEX", sourceFile: null, negate: false },
   { runtime: "antigravity-cli", rule: "When it is deep research on the internet", envKey: "USE_ANTIGRAVITY", sourceFile: null, negate: false },
@@ -27,17 +33,17 @@ const RULES: RuntimeRule[] = [
   { runtime: "hermes", rule: "When it needs to talk to the user over messaging", envKey: "USE_HERMES", sourceFile: null, negate: false },
 ];
 
-describe("loadRuntimeRules (parser + .env chain)", () => {
-  test("reads USE_* from the project .env, with aliases and quotes", () => {
+describe("loadRuntimeRules (the settings and the environment)", () => {
+  test("reads the rules of the project's config, with aliases", () => {
     const root = mkdtempSync(join(tmpdir(), "rr-"));
-    writeFileSync(join(root, ".env"), [
-      'USE_CODEX="When it needs to generate images"',
-      "USE_AGY='Deep research on the internet'",
-      "USE_KIMI_CLI=Huge context",
-      'USE_PI="Run local models through Ollama"',
-      'USE_FOO="a runtime that does not exist"',
-      'USE_HERMES=""',
-    ].join("\n"));
+    writeRules(root, {
+      use_codex: "When it needs to generate images",
+      use_agy: "Deep research on the internet",
+      use_kimi_cli: "Huge context",
+      use_pi: "Run local models through Ollama",
+      use_foo: "a runtime that does not exist",
+      use_hermes: "",
+    });
     const rules = loadRuntimeRules(root, { ...NO_APP });
     const byKey = Object.fromEntries(rules.map(r => [r.envKey, r]));
     expect(byKey.USE_CODEX.runtime).toBe("codex");
@@ -49,12 +55,13 @@ describe("loadRuntimeRules (parser + .env chain)", () => {
     expect(byKey.USE_HERMES).toBeUndefined();   // empty value → ignore
   });
 
-  test("the project overrides global; process.env is the last resort", () => {
+  test("a variable of the environment wins over the project, as with every setting", () => {
     const root = mkdtempSync(join(tmpdir(), "rr-"));
-    writeFileSync(join(root, ".env"), 'USE_CODEX="project rule"');
+    writeRules(root, { use_codex: "project rule", use_pi: "project rule" });
     const rules = loadRuntimeRules(root, { ...NO_APP, USE_CODEX: "process.env rule", USE_KIMI: "only in env" });
     const byKey = Object.fromEntries(rules.map(r => [r.envKey, r]));
-    expect(byKey.USE_CODEX.rule).toBe("project rule");
+    expect(byKey.USE_CODEX.rule).toBe("process.env rule");
+    expect(byKey.USE_PI.rule).toBe("project rule");
     expect(byKey.USE_KIMI.rule).toBe("only in env");
     expect(byKey.USE_KIMI.sourceFile).toBeNull();
   });
@@ -122,11 +129,11 @@ describe("NOT_USE_* vetoes (negative rules)", () => {
 
   test("the parser reads NOT_USE_* with negate=true and aliases", () => {
     const root = mkdtempSync(join(tmpdir(), "rr-"));
-    writeFileSync(join(root, ".env"), [
-      'USE_KIMI="When the context is huge"',
-      'NOT_USE_KIMI="When it is a codebase analysis"',
-      'NOT_USE_AGY="When it involves sensitive client data"',
-    ].join("\n"));
+    writeRules(root, {
+      use_kimi: "When the context is huge",
+      not_use_kimi: "When it is a codebase analysis",
+      not_use_agy: "When it involves sensitive client data",
+    });
     const rules = loadRuntimeRules(root, { ...NO_APP });
     const byKey = Object.fromEntries(rules.map(r => [r.envKey, r]));
     expect(byKey.USE_KIMI.negate).toBe(false);

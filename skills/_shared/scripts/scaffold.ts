@@ -19,6 +19,7 @@ import { spawnSync } from "node:child_process";
 import { EXIT, parseArgs } from "../lib/bun-helpers.ts";
 import { creationRefusal } from "../lib/dispatch-depth.ts";
 import { resolveScope, writeDir, type ScopeMode } from "../lib/scope.ts";
+import { ENGINE_BUN_ARGS } from "../lib/engine-bun.js";
 
 const USAGE = [
   'usage: nrv scaffold squad <slug> --description "<what it delivers>" [--project | --global] [--force] [--json]',
@@ -69,7 +70,7 @@ const script = kind === "squad"
 fs.mkdirSync(root, { recursive: true });
 const childEnv: NodeJS.ProcessEnv = { ...process.env, NIRVANA_SCOPE_QUIET: "1" };
 delete childEnv.NIRVANA_SCAFFOLD_DESCRIPTION;
-const r = spawnSync(process.execPath, script, { encoding: "utf8", windowsHide: true, env: childEnv });
+const r = spawnSync(process.execPath, [...ENGINE_BUN_ARGS, ...script], { encoding: "utf8", windowsHide: true, env: childEnv });
 const output = `${r.stdout ?? ""}${r.stderr ?? ""}`;
 if (r.status !== 0 || !fs.existsSync(target)) fail(`scaffold: the ${kind} could not be written:\n${output.trim()}`, EXIT.FAILURES);
 

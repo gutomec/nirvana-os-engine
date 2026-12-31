@@ -12,7 +12,8 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { exec, paths, parseArgs, EXIT, BUN_BIN } from "../../_shared/lib/bun-helpers.ts";
+import { exec, paths, parseArgs, EXIT } from "../../_shared/lib/bun-helpers.ts";
+import { engineBunCommand } from "../../_shared/lib/engine-bun.js";
 import { collectFindings, writeDoctorReport } from "../lib/squad-doctor.ts";
 
 const YAML = require("yaml");
@@ -77,7 +78,7 @@ if (protocol === "5.0" || protocol === "6.0") {
     process.exit(2);
   }
 
-  const r = exec(`${JSON.stringify(BUN_BIN)} ${JSON.stringify(capValidator)} squad ${JSON.stringify(squadPath)}`, { silent: true });
+  const r = exec(`${engineBunCommand()} ${JSON.stringify(capValidator)} squad ${JSON.stringify(squadPath)}`, { silent: true });
   const raw = (r.stdout || r.stderr || "").trim();
 
   let result: any;

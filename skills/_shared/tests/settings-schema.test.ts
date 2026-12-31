@@ -35,7 +35,8 @@ describe("the table", () => {
     for (const spec of SETTINGS_SCHEMA) {
       for (const variable of [spec.env, ...(spec.envAliases ?? [])]) {
         if (!variable) continue;
-        expect(variable).toMatch(/^NIRVANA_[A-Z_]+$/);
+        // The library's place and the fallbacks keep the names people already use.
+        if (!["SQUADS_DIR", "BUSINESSES_DIR", "DNA_LIBRARY", "LLM_CASCADE"].includes(variable)) expect(variable).toMatch(/^NIRVANA_[A-Z_]+$/);
         expect(owners.has(variable)).toBe(false);
         owners.set(variable, spec.key);
       }

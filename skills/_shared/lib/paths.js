@@ -1,8 +1,8 @@
 /**
  * paths.js — scope-aware path resolution across the Nirvana system.
  *
- * Returns paths that automatically follow NIRVANA_SCOPE (global/project/merge)
- * by reading <project>/.env via scope.ts. In project mode, registry/state/logs
+ * Returns paths that automatically follow the project's scope (global/project/merge,
+ * project-root.js resolveScopeMode). In project mode, registry/state/logs
  * persist under <project>/.nirvana/ instead of $HOME, so two scope=project
  * projects on the same machine never collide.
  *
@@ -19,7 +19,7 @@
  *   const p = resolvePaths({ mode: 'global', skipScopeFile: true });
  *
  * Resolution priority (highest wins):
- *   1. process.env.<KEY> — explicit override (CI / scripts)
+ *   1. process.env.<KEY> — explicit override (CI / scripts), or the library.* setting own-settings.js puts there
  *   2. scope-aware path (when scope.mode = 'project' and projectRoot is found)
  *   3. global default ($NIRVANA_HOME or $HOME)
  *
@@ -35,13 +35,21 @@ const fs = require('fs');
 const path = require('path');
 const projectRootLib = require('./project-root.js');
 const { envPath } = require('./env-path.js');
+const { applyOwnSettings, isOwnSetting, projectMovesLibrary } = require('./own-settings.js');
+
+// boot/boot.ts did this for a program the engine started; a program run by its
+// file (`bun .../index-squads.ts`) gets the person's folders here. A test keeps
+// the environment it set.
+if (process.env.NODE_ENV !== 'test') {
+  try { applyOwnSettings(); } catch { /* settings.ts reports a file it cannot read */ }
+}
 
 const HOME = os.homedir();
 const NIRVANA_HOME = envPath('NIRVANA_HOME') || HOME;
 const join = (...parts) => path.join(...parts);
 
 // ─────────────────────────────────────────────────────────────────────
-// Project root + .env detection. What a project is, and the walk, live in
+// Project root detection. What a project is, and the walk, live in
 // project-root.js (the one definition, shared with scope.ts, log-paths.js,
 // handoff.js, wiki-lint.js, run-ledger.ts, settings.ts, cascade.ts and the
 // squad output resolver). This file stays dependency-free otherwise so it is
@@ -50,40 +58,9 @@ const join = (...parts) => path.join(...parts);
 
 const isInvalidProjectRoot = projectRootLib.isInvalidProjectRoot;
 
-// Expand $VAR and ${VAR} references using process.env + values seen earlier in
-// the same dotenv file. Falls back to the literal `$VAR` text only when no
-// substitution is available (preserves user intent for non-env strings).
-function expandEnvRefs(value, scope) {
-  if (typeof value !== 'string') return value;
-  return value.replace(/\$\{([A-Za-z_][\w]*)\}|\$([A-Za-z_][\w]*)/g, (full, braced, bare) => {
-    const key = braced || bare;
-    if (process.env[key] != null && process.env[key] !== '') return process.env[key];
-    if (scope && scope[key] != null && scope[key] !== '') return scope[key];
-    return full;
-  });
-}
-
-function loadDotenv(envPath) {
-  if (!fs.existsSync(envPath)) return {};
-  const out = {};
-  for (const raw of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
-    const line = raw.trim();
-    if (!line || line.startsWith('#')) continue;
-    const eq = line.indexOf('=');
-    if (eq === -1) continue;
-    const k = line.slice(0, eq).trim();
-    let v = line.slice(eq + 1).trim();
-    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
-      v = v.slice(1, -1);
-    }
-    // Expand $VAR / ${VAR} using process.env + previously seen keys in this file.
-    out[k] = expandEnvRefs(v, out);
-  }
-  return out;
-}
-
-// Keys a project's .env uses to point at a library of its own. With one of
-// them set, the library indexes describe that library, not the global one.
+// Variables that point at another library. With one of them set in the
+// person's environment, the library indexes describe that library, not the
+// global one.
 const LIBRARY_ENV_KEYS = ['SQUADS_DIR', 'SQUADS_LEGACY_DIR', 'BUSINESSES_DIR', 'BUSINESSES_LIBRARY', 'DNA_LIBRARY', 'NIRVANA_HOME'];
 
 /**
@@ -94,23 +71,22 @@ const LIBRARY_ENV_KEYS = ['SQUADS_DIR', 'SQUADS_LEGACY_DIR', 'BUSINESSES_DIR', '
  * user's whole library inside a folder that has nothing to do with it, stale
  * the moment the library changed. A project keeps its own when its entities
  * are part of what it sees (project or merge scope), or when a library
- * location is moved, by its .env or by the environment: the index then
- * describes another library and must never be published as the global one.
+ * location is moved, by its own config.yaml or by the environment: the index
+ * then describes another library and must never be published as the global one.
+ * A folder set for every project (the global config.yaml) is the global library.
  */
-function projectOwnsLibraryIndex(projectRoot, mode, dotenv) {
+function projectOwnsLibraryIndex(projectRoot, mode) {
   if (!projectRoot) return false;
   if (mode !== 'global') return true;
-  const env = dotenv || loadDotenv(path.join(projectRoot, '.env'));
-  return LIBRARY_ENV_KEYS.some((k) => env[k] || process.env[k]);
+  return projectMovesLibrary(projectRoot) || LIBRARY_ENV_KEYS.some((k) => process.env[k] && !isOwnSetting(process.env, k));
 }
 
 function detectScope(opts = {}) {
   if (opts.skipScopeFile) {
-    return { mode: opts.mode || 'global', projectRoot: null, dotenv: {} };
+    return { mode: opts.mode || 'global', projectRoot: null };
   }
   const cwd = opts.cwd || process.cwd();
   const projectRoot = projectRootLib.resolveProjectRoot({ cwd });
-  const dotenv = projectRoot ? loadDotenv(path.join(projectRoot, '.env')) : {};
   const cliMode = (() => {
     for (const a of (process.argv || []).slice(2)) {
       if (a.startsWith('--scope=')) return a.slice(8);
@@ -119,8 +95,8 @@ function detectScope(opts = {}) {
   })();
   const mode = opts.mode
     || (['project', 'merge', 'global'].includes(cliMode) ? cliMode : null)
-    || projectRootLib.resolveScopeMode(projectRoot, process.env, dotenv);
-  return { mode, projectRoot, dotenv };
+    || projectRootLib.resolveScopeMode(projectRoot, process.env);
+  return { mode, projectRoot };
 }
 
 // ─────────────────────────────────────────────────────────────────────
@@ -129,11 +105,10 @@ function detectScope(opts = {}) {
 
 function resolvePaths(opts = {}) {
   const scope = detectScope(opts);
-  const { mode, projectRoot, dotenv } = scope;
-  // Every key read through cfg() is a path. A value from the environment is
-  // expanded, and skipped when it is not absolute (env-path.js); the project's
-  // .env was already expanded by loadDotenv above.
-  const cfg = (k) => envPath(k) || dotenv[k];
+  const { mode, projectRoot } = scope;
+  // Every key read through cfg() is a path: expanded, and skipped when it is
+  // not absolute (env-path.js).
+  const cfg = (k) => envPath(k);
 
   // Canonical SHARED skills tree + deps. These live in the neutral ~/.nirvana
   // location so every runtime (claude-code, codex, antigravity, hermes) shares
@@ -157,7 +132,7 @@ function resolvePaths(opts = {}) {
   const dotNirvana = projectRoot ? join(projectRoot, '.nirvana') : null;
 
   const projectPath = (sub) => projectScoped ? join(dotNirvana, sub) : null;
-  const ownsIndex = projectOwnsLibraryIndex(projectRoot, mode, dotenv);
+  const ownsIndex = projectOwnsLibraryIndex(projectRoot, mode);
   const indexPath = (sub) => ownsIndex ? join(dotNirvana, sub) : null;
 
   const p = {

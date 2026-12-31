@@ -112,6 +112,7 @@ import { callTerms, declaredCalls, runtimeCallsDirective } from "../lib/runtime-
 import { seatsThatWorked } from "../../businesses/scripts/verify-deliverable.ts";
 import { accountIn, ACCOUNT_RULE, rememberAccount } from "../lib/worker-account.ts";
 import { recentWorks } from "../lib/recent-works.ts";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 
 const ANSI = { reset: "\x1b[0m", bold: "\x1b[1m", dim: "\x1b[2m", green: "\x1b[32m", red: "\x1b[31m", yellow: "\x1b[33m", cyan: "\x1b[36m", lime: "\x1b[38;5;154m" };
 const noColor = process.argv.includes("--no-color") || !process.stdout.isTTY;
@@ -825,7 +826,7 @@ function rezip(): string | null {
   if (!zipWanted) return null;
   const exportScript = path.join(SKILLS, "harness/scripts/export.ts");
   const out = (session.zip_path as string | null) || path.resolve(`./${projectId}.zip`);
-  const z = spawnSync("bun", [exportScript, projectId, "--format=zip", "--deliverables-only", `--output=${out}`], { windowsHide: true, encoding: "utf8", stdio: "inherit" });
+  const z = spawnSync("bun", [...ENGINE_BUN_ARGS, exportScript, projectId, "--format=zip", "--deliverables-only", `--output=${out}`], { windowsHide: true, encoding: "utf8", stdio: "inherit" });
   if (z.status !== 0) return null;
   session.zip_path = out;
   saveSession(sessionFile, session);

@@ -46,6 +46,7 @@ import {
 // safe to overwrite/remove. Keeps user-added hooks untouched.
 const NIRVANA_TOKENS = ["audit-emit-from-hook.ts", "gemini-session-start.ts"];
 import { codexConfigPath, codexHookHash, codexHookTrustEntries, codexHooksPath, readCodexHookState, removeCodexHookTrust, upsertCodexHookTrust } from "../lib/codex-hooks.ts";
+import { engineBunCommand } from "../lib/engine-bun.js";
 
 // Shared skills tree (Option B): prefer ~/.nirvana/skills so the audit-hook
 // command paths written into each runtime's settings.json survive removal of
@@ -54,6 +55,8 @@ const SKILLS_DIR = process.env.NIRVANA_SKILLS_DIR
   || (fs.existsSync(path.join(os.homedir(), ".nirvana", "skills")) ? path.join(os.homedir(), ".nirvana", "skills") : path.join(os.homedir(), ".claude", "skills"));
 const HOOK_SCRIPT = path.join(SKILLS_DIR, "_shared", "scripts", "audit-emit-from-hook.ts");
 const SESSION_START_SCRIPT = path.join(SKILLS_DIR, "_shared", "scripts", "gemini-session-start.ts");
+/** A hook runs in the person's folder: it starts as every engine program does (engine-bun.js). */
+const BUN = engineBunCommand("bun", path.join(SKILLS_DIR, "_shared", "boot"));
 
 interface HookSpec {
   matcher?: string;
@@ -101,7 +104,7 @@ const AGENTS_TO_INSTALL: AgentInstallSpec[] = [
         hooks: [{
           name: "nirvana-audit-pre",
           type: "command",
-          command: `bun "${HOOK_SCRIPT}" pre claude-code`,
+          command: `${BUN} "${HOOK_SCRIPT}" pre claude-code`,
           async: true,
           timeout: 5,
         }],
@@ -111,7 +114,7 @@ const AGENTS_TO_INSTALL: AgentInstallSpec[] = [
         hooks: [{
           name: "nirvana-audit-post",
           type: "command",
-          command: `bun "${HOOK_SCRIPT}" post claude-code`,
+          command: `${BUN} "${HOOK_SCRIPT}" post claude-code`,
           async: true,
           timeout: 5,
         }],
@@ -119,7 +122,7 @@ const AGENTS_TO_INSTALL: AgentInstallSpec[] = [
       // When to use Nirvana in the project, where its CLAUDE.md says another
       // mode than the one in force. Not async: the model has to read it.
       SessionStart: [{
-        hooks: [{ name: "nirvana-session-start", type: "command", command: `bun "${SESSION_START_SCRIPT}" --session claude-code`, timeout: 10 }],
+        hooks: [{ name: "nirvana-session-start", type: "command", command: `${BUN} "${SESSION_START_SCRIPT}" --session claude-code`, timeout: 10 }],
       }],
     },
   },
@@ -135,15 +138,15 @@ const AGENTS_TO_INSTALL: AgentInstallSpec[] = [
     groups: {
       PreToolUse: [{
         matcher: "Bash|apply_patch",
-        hooks: [{ type: "command", command: `bun "${HOOK_SCRIPT}" pre codex`, async: true, timeout: 5 }],
+        hooks: [{ type: "command", command: `${BUN} "${HOOK_SCRIPT}" pre codex`, async: true, timeout: 5 }],
       }],
       PostToolUse: [{
         matcher: "Bash|apply_patch",
-        hooks: [{ type: "command", command: `bun "${HOOK_SCRIPT}" post codex`, async: true, timeout: 5 }],
+        hooks: [{ type: "command", command: `${BUN} "${HOOK_SCRIPT}" post codex`, async: true, timeout: 5 }],
       }],
       // As in Claude Code, for AGENTS.md.
       SessionStart: [{
-        hooks: [{ type: "command", command: `bun "${SESSION_START_SCRIPT}" --session codex`, timeout: 10 }],
+        hooks: [{ type: "command", command: `${BUN} "${SESSION_START_SCRIPT}" --session codex`, timeout: 10 }],
       }],
     },
   },
@@ -161,7 +164,7 @@ const AGENTS_TO_INSTALL: AgentInstallSpec[] = [
     format: "named-hooks",
     hookName: "nirvana-os",
     groups: {
-      PreInvocation: [{ type: "command", command: `bun "${SESSION_START_SCRIPT}" --agy`, timeout: 10 } as any],
+      PreInvocation: [{ type: "command", command: `${BUN} "${SESSION_START_SCRIPT}" --agy`, timeout: 10 } as any],
     },
   },
 ];

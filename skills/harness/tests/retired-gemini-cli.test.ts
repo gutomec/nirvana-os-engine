@@ -41,9 +41,15 @@ describe("the names it went by", () => {
   });
 });
 
-describe("LLM_CASCADE", () => {
+const CONFIG = () => path.join(root, ".nirvana", "config.yaml");
+function config(text: string) {
+  fs.mkdirSync(path.dirname(CONFIG()), { recursive: true });
+  fs.writeFileSync(CONFIG(), text);
+}
+
+describe("execution.fallbacks", () => {
   test("a gemini-cli or gemini: entry is dropped with the notice; the next entries run", () => {
-    fs.writeFileSync(path.join(root, ".env"), "LLM_CASCADE=gemini-cli:gemini-3-pro,gemini:gemini-3-flash$5,antigravity-cli:gemini-3-pro,codex\n");
+    config('execution:\n  fallbacks: "gemini-cli:gemini-3-pro,gemini:gemini-3-flash$5,antigravity-cli:gemini-3-pro,codex"\n');
     const cascade = loadCascade(root);
     expect(cascade.map((e) => e.runtime)).toEqual(["antigravity-cli", "codex"]);
     // Google models stay reachable through agy.
@@ -55,24 +61,20 @@ describe("LLM_CASCADE", () => {
   });
 
   test("a cascade of nothing but the Gemini CLI is empty, not an error", () => {
-    fs.writeFileSync(path.join(root, ".env"), "LLM_CASCADE=gemini-cli\n");
+    config("execution:\n  fallbacks: gemini-cli\n");
     expect(loadCascade(root)).toEqual([]);
   });
 });
 
 describe("USE_* / NOT_USE_* rules", () => {
   test("a rule written for the Gemini CLI is ignored with the notice; the others load", () => {
-    fs.writeFileSync(path.join(root, ".env"), [
-      'USE_GEMINI="When the context is huge"',
-      'NOT_USE_GEMINI_CLI="When it is a codebase analysis"',
-      'USE_AGY="Deep research"',
-    ].join("\n"));
+    config("runtime_rules:\n  use_gemini: When the context is huge\n  not_use_gemini_cli: When it is a codebase analysis\n  use_agy: Deep research\n");
     // The project as its own home: a host app's runtime-policy.json on this computer would set the rules aside.
     const rules = loadRuntimeRules(root, { NIRVANA_HOME: root });
     expect(rules.map((r) => r.envKey)).toEqual(["USE_AGY"]);
     const said = errors.join("\n");
-    expect(said).toContain(`USE_GEMINI (${path.join(root, ".env")}): ${NOTICE}`);
-    expect(said).toContain(`NOT_USE_GEMINI_CLI (${path.join(root, ".env")}): ${NOTICE}`);
+    expect(said).toContain(`USE_GEMINI (${CONFIG()}): ${NOTICE}`);
+    expect(said).toContain(`NOT_USE_GEMINI_CLI (${CONFIG()}): ${NOTICE}`);
   });
 });
 

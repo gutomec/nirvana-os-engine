@@ -10,6 +10,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { engineBunCommand } from "../../_shared/lib/engine-bun.js";
 import { appendRunEvent, readRunEvents } from "../../_shared/lib/run-events.ts";
 import {
   allMessages, claimUndelivered, currentBrief, deliveryText, listRunMessages, MAX_MESSAGE_CHARS, MAX_MESSAGES_PER_RUN, messageFolders, noteResumed, RunMessageRefusal, sendRunMessage,
@@ -207,8 +208,8 @@ describe("delivery hooks", () => {
     const codex = confineToWorkspace({ runtime: "codex", cwd: run, workspace: run, appendSystemPrompt: "You are the worker." });
     expect(codex.opts.claudeSettings).toBeUndefined();
     codex.cleanup();
-    expect(runMessagesHooks("/opt/bun/bin/bun").PostToolUse[0]!.hooks[0]!.command.startsWith('"/opt/bun/bin/bun" ')).toBe(true);
-    expect(runMessagesHooks("/usr/bin/node").PostToolUse[0]!.hooks[0]!.command.startsWith('"bun" ')).toBe(true);
+    expect(runMessagesHooks("/opt/bun/bin/bun").PostToolUse[0]!.hooks[0]!.command.startsWith(`${engineBunCommand("/opt/bun/bin/bun")} `)).toBe(true);
+    expect(runMessagesHooks("/usr/bin/node").PostToolUse[0]!.hooks[0]!.command.startsWith(`${engineBunCommand("bun")} `)).toBe(true);
   });
 });
 

@@ -10,7 +10,7 @@ There is one resolution, in `skills/_shared/lib/settings.ts`, with the same orde
 
 | Order | Layer | Where it lives | Who writes it |
 |---|---|---|---|
-| 1 | environment variable | the shell, the project `.env` (Bun loads the `.env` of the folder where the command runs), the env a spawner builds for a child | the user, CI, a spawner pinning the effective value in the child |
+| 1 | environment variable | the shell, the env a spawner builds for a child | the user, CI, a spawner pinning the effective value in the child |
 | 2 | project | `<project>/.nirvana/config.yaml` | `nrv config set --project` (the default inside a project) |
 | 3 | user global | `~/.nirvana/config.yaml` (`NIRVANA_HOME` replaces `~`) | `nrv config set --global`, `nrv embeddings enable` |
 | 4 | engine default | `skills/harness/config.yaml` (installed at `~/.nirvana/skills/harness/config.yaml`) | the engine; every `nrv update` overwrites it |
@@ -205,21 +205,32 @@ Variables the schema does not absorb, grouped by reason:
 
 **Run identity.** They change on every dispatch and are what the parent writes into the child. `NIRVANA_TRACE_ID`, `NIRVANA_PROJECT_ID`, `NIRVANA_BUSINESS_SLUG`, `NIRVANA_MULTI_TARGET_NODE_ID`, `NIRVANA_DISPATCH_TRACKS_RUN`, `NIRVANA_DISPATCH_SCRIPT`, `NIRVANA_RESOLVED_SQUAD_PATH`, `NIRVANA_BRIEF_VERIFIABLE`, `NIRVANA_BRIEF_RISK` (they describe a brief, not a preference), `NIRVANA_RUN_MODELS`, `NIRVANA_RUNTIME`, `NIRVANA_AGENT_RUNTIME`, `NIRVANA_HOST_RUNTIME`, `NRV_IN_SWEEP`.
 
-**Library scope and locale.** They already have their own contract in `.env`, `--scope` and `_shared/lib/scope.ts`; the project `locale` lives in the same `.nirvana/config.yaml`. `NIRVANA_SCOPE`, `NIRVANA_SCOPE_QUIET`, `NIRVANA_GLOBAL_INCLUDE_ONLY`, `NIRVANA_GLOBAL_EXCLUDE`, `NIRVANA_LOCALE`.
+**Library scope and locale.** The scope has its own contract in `.nirvana/project.yaml`, `library.scope`, `--scope` and `_shared/lib/scope.ts`; the project `locale` lives in the same `.nirvana/config.yaml`. `NIRVANA_SCOPE`, `NIRVANA_SCOPE_QUIET`, `NIRVANA_LOCALE`.
 
-**Secrets and license.** They never go into a file that `nrv config list` prints and the doctor shows. `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_API_KEY`, `GEMINI_API_KEY`, the panel's other API keys, `CLAUDE_CODE_OAUTH_TOKEN`, `NIRVANA_PROVENANCE`, `NIRVANA_ARTIFACTS_KEY`. They stay in `.env`.
+**Secrets and license.** They never go into a file that `nrv config list` prints and the doctor shows. `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_API_KEY`, `GEMINI_API_KEY`, the panel's other API keys, `CLAUDE_CODE_OAUTH_TOKEN`, `NIRVANA_PROVENANCE`, `NIRVANA_ARTIFACTS_KEY`. The keys of services live in `~/.nirvana/keys.json` (`nrv keys`), readable by the user alone; the rest is for the shell.
 
-**Endpoints and distribution.** Only whoever builds, publishes or tests the engine changes them. `NIRVANA_ENGINE_REPO`, `NIRVANA_ENGINE_URL`, `NIRVANA_ENGINE_TARBALL`, `NIRVANA_RELEASE_API`, `NIRVANA_CHANGELOG_URL`, `NIRVANA_ACTIVATE_URL`, `NIRVANA_VALIDATE_URL`, `NIRVANA_PACK_UPDATE_URL`, `NIRVANA_ARTIFACTS_URL`, `NIRVANA_STOREFRONT_URL`, `NIRVANA_PRODUCTS_FILE`, `NIRVANA_BUN`, `NIRVANA_SERVE_BUN`, `NIRVANA_SERVE_DISPATCH_BIN`.
+**Endpoints and distribution.** Only whoever builds, publishes or tests the engine changes them. `NIRVANA_DEV`, `NIRVANA_ENGINE_REPO`, `NIRVANA_ENGINE_URL` (an official release; another address, and `NIRVANA_ENGINE_REPO`, only with `NIRVANA_DEV=1`), `NIRVANA_ENGINE_TARBALL`, `NIRVANA_RELEASE_API`, `NIRVANA_CHANGELOG_URL`, `NIRVANA_ACTIVATE_URL`, `NIRVANA_VALIDATE_URL`, `NIRVANA_PACK_UPDATE_URL`, `NIRVANA_ARTIFACTS_URL`, `NIRVANA_STOREFRONT_URL`, `NIRVANA_PRODUCTS_FILE`, `NIRVANA_BUN`, `NIRVANA_SERVE_BUN`, `NIRVANA_SERVE_DISPATCH_BIN`.
 
 **Diagnostics, router tuning and test seams.** Knobs for whoever measures or debugs the engine, not operating preferences. `NIRVANA_VERBOSE`, `NIRVANA_AUDIT_STRICT`, `NIRVANA_AUDIT_PREFIXES`, `NIRVANA_LIMITS_DEBUG`, `NIRVANA_CORPUS_SKIPPED`, `NIRVANA_NO_DESKTOP_NOTIFY`, `NIRVANA_UPDATE_CHECK_ASSUME_TTY`, `NIRVANA_SKIP_PATH_PERSIST`, `NIRVANA_SERVE_ALLOW_ROOT`, `NIRVANA_EMBEDDER`, `NIRVANA_EMBEDDER_MODEL`, `NIRVANA_ROUTER_FUSION`, `NIRVANA_ROUTER_INTENT_FILTER`, `NIRVANA_TOKENIZER_STEM`, `NIRVANA_BODY_DOC_MIN_OVERLAP`, `NIRVANA_BODY_DOC_MAX`, `NIRVANA_RULE_MIN_SCORE`, `NIRVANA_PRICING_USD`, `NIRVANA_MAX_GATE_RETRIES`, `NIRVANA_GATE_EXHAUSTED`, `NIRVANA_VOICE_FIDELITY_THRESHOLD`, `NIRVANA_VOICE_FIDELITY_FLOOR`, `NIRVANA_CONTEXT_ROLL_AT`, `NIRVANA_CONTEXT_WINDOW`.
 
-`LLM_CASCADE` (the quota failover chain) is a real operating preference, but it has its own syntax and file (`cascade.ts`); a later cut will decide whether it joins the schema.
+## Where a setting is never read from
+
+No engine command reads a `.env` or a `bunfig.toml` of the folder it runs in: every start of an engine program goes through `_shared/lib/engine-bun.js` (`scripts/check-engine-bun.ts` holds it), and `_shared/boot/boot.ts` puts in the environment what the user configured. A folder's files belong to the project, and what the engine does is configured by the user.
+
+| What | Where | Command |
+|---|---|---|
+| where the library is, which entries a project sees | `library.*` | `nrv config set library.squads_dir <folder> --global` or `--project` |
+| which runtime takes over a run that cannot go on | `execution.fallbacks` (`LLM_CASCADE`) | `nrv config set execution.fallbacks "claude-code,codex" --global` |
+| which runtime does which work | `runtime_rules.use_<runtime>`, `runtime_rules.not_use_<runtime>` | `nrv config set runtime_rules.use_codex "for images" --global` |
+| the keys of the services the squads use | `~/.nirvana/keys.json` | `nrv keys set <NAME>` |
+
+Until 0.19.78 those came from the project's `.env.local` and `.env` and from `~/.nirvana/.env`, `~/.claude/.env` and `~/.env`. The first command run after the update takes them to the places above, once: what the destination already holds wins, the `.env` is not changed, and one line says what moved and what did not. A key moves only when an installed squad declares it; the rest of a project's `.env` is the project's own.
 
 ## Through Glance
 
 The Glance "Settings" panel is an adapter over this core, with no precedence logic of its own. `GET /api/v1/settings` returns the schema with each key's effective value, source and `locked`. `PUT /api/v1/settings/<key>` with `{ value, scope }` and `DELETE /api/v1/settings/<key>?scope=` write through `setSetting` and `unsetSetting`, with the authorization every Glance write has (`--read-only` refuses, local `Origin`, `Idempotency-Key`) and the same `x_settings_changed` as the CLI, with `actor: "glance"`. The project layer is the root the server serves, the same one the runner pins in children, so a write applies to the next dispatch from Glance without a restart. A key pinned by a variable in the server's environment shows as read-only and the write is refused with `409`. The panel, the rules and what stays read-only are in [Settings in Glance](glance-settings.md); routes and codes are in [Control plane API](control-plane-api.md#42-settings).
 
-The `.env` section of the same panel (`harness/lib/glance/config-schema.ts`) remains for what has no schema key: secrets, library scope, paths, `LLM_CASCADE`. Variables that became keys left that list. Everything comes from `skills/_shared/lib/settings.ts`:
+The keys section of the same panel (`harness/lib/glance/config-schema.ts`) lists the services it knows and writes through `_shared/lib/keys.ts`; the rules go through `runtime_rules`. Everything else comes from `skills/_shared/lib/settings.ts`:
 
 ```ts
 import {

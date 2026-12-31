@@ -25,6 +25,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { Database } from "bun:sqlite";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 import { EXIT, parseArgs } from "../../_shared/lib/bun-helpers.ts";
 import { currentRole } from "../../_shared/lib/dispatch-depth.ts";
 import { getJob, jobStoreFile, openJobStore } from "../../_shared/lib/job-store.ts";
@@ -263,7 +264,7 @@ async function checkRunnable(action: ScheduleAction, cwd: string): Promise<Sched
 
 const tickCommand = (): TickCommand => ({
   bun: process.execPath,
-  script: path.join(import.meta.dir, "schedule.ts"),
+  args: [...ENGINE_BUN_ARGS, path.join(import.meta.dir, "schedule.ts"), "tick"],
   env: tickEnvironment(),
   log: path.join(path.dirname(jobStoreFile()), "schedule.log"),
 });

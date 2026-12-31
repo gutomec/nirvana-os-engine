@@ -113,6 +113,12 @@ export function childEnvFor(env: NodeJS.ProcessEnv, opts: { mode: ChildEnvMode; 
     if (v === undefined) continue;
     if (k.startsWith("NIRVANA_") || k.startsWith("HARNESS_") || allow.has(k)) out[k] = v;
   }
+  // The marks of own-settings.js name, with a digest, what it put in place: only those of what the child receives.
+  const { NIRVANA_OWN_SETTINGS: marks } = out;
+  if (marks) {
+    try { out.NIRVANA_OWN_SETTINGS = JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(marks)).filter(([name]) => out[name] !== undefined))); }
+    catch { delete out.NIRVANA_OWN_SETTINGS; }
+  }
   // The child filters its own children the same way.
   out.NIRVANA_CHILD_ENV = "declared";
   return out;

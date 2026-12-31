@@ -6,6 +6,32 @@ Todas as mudanças relevantes do engine Nirvana-OS. As versões correspondem às
 releases no GitHub (`nirvana-os-engine`); cada release publica o tarball completo
 do engine que os instaladores de uma linha e os setups de pack consomem.
 
+## 0.19.79 — 2026-12-31
+
+O Nirvana-OS guarda as configurações em um só lugar, deixa de ler arquivos `.env` e confere cada download antes de instalar.
+
+### Segurança
+
+- **Nenhum comando lê o `.env` nem o `bunfig.toml` da pasta em que roda.** O que o engine faz é definido por você, nas suas configurações, nunca por um arquivo que veio com um projeto.
+- **Todo download do engine é conferido com o checksum que a release publica**, no `nrv update`, nos instaladores de uma linha, no iniciador do npm e no setup de um pack. Se forem diferentes, ou se não houver checksum, nada é instalado e o que você tinha continua.
+- O engine é baixado só das releases oficiais. Uma máquina que compila o engine pode indicar outro endereço com `NIRVANA_DEV=1`.
+
+### Adicionado
+
+- **`nrv keys`**: as chaves dos serviços que seus squads usam, guardadas em `~/.nirvana/keys.json`, que só você pode ler. O `nrv keys set <NOME>` pede o valor e nunca o mostra; `--project` guarda uma para um projeto só, acima da global; `--decisions` guarda uma para os modelos de decisão, que nenhum agente recebe.
+- **As configurações que ficavam em um `.env` agora estão no `nrv config`**, para todos os projetos (`--global`) ou para um (`--project`): onde fica a biblioteca (`library.squads_dir`, `library.businesses_dir`, `library.mind_clones_dir`), o que um projeto vê dela (`library.include_only`, `library.exclude`), qual runtime assume (`execution.fallbacks`) e qual runtime faz qual trabalho (`runtime_rules.use_<runtime>`, `runtime_rules.not_use_<runtime>`).
+
+### Alterado
+
+- **O que uma versão anterior guardava em um `.env` muda de lugar sozinho, uma vez.** O primeiro comando depois da atualização leva as configurações e as chaves que seus squads declaram para os novos lugares e diz o que mudou. O que já está lá vale mais, e os arquivos `.env` não são alterados.
+- Uma variável do ambiente continua valendo mais que qualquer arquivo.
+- Um servidor MCP registrado por uma versão anterior continua funcionando. Rode `nrv mcp register` de novo para que ele inicie do jeito novo.
+
+### Corrigido
+
+- No Windows, instalar por cima de uma instalação anterior não para mais em um link de pasta (`EFAULT`), e um link que não pode ser trocado em um agente não impede os outros.
+- Uma atualização traz a versão nova dos pacotes que o motor usa. No macOS e no Linux, eles ficavam nos da primeira instalação.
+
 ## 0.19.78 — 2026-12-30
 
 Um trabalho no Claude Code publica um artefato do claude.ai quando o brief pede um.

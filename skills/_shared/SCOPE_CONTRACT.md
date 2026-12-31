@@ -21,10 +21,8 @@ merge    # both, project overrides global by slug
 ```
 
 Resolution, highest first: `--scope=<mode>` > `NIRVANA_SCOPE` in the
-environment > the project's own choice, in its manifest > a `NIRVANA_SCOPE`
-line in a legacy project's `.env` (read only when the manifest has none;
-`nrv init` moves it into the manifest) > `library.scope` in the global config >
-`global`. One resolver for every reader: `resolveScopeMode` in
+environment > the project's own choice, in its manifest > `library.scope` in
+the global config > `global`. One resolver for every reader: `resolveScopeMode` in
 `lib/project-root.js`.
 
 Every manifest written before 0.19.40 holds `scope: global` whether or not
@@ -82,14 +80,14 @@ shows each slug, its source (`project` / `global`), and whether it was overridde
 
 ## Project root detection
 
-`scope.ts` and `paths.js` walk up from `cwd`, stopping at the first ancestor containing one of: `.env`, `.nirvana`, `.git`, `package.json`, `pyproject.toml`. That ancestor becomes `projectRoot`. If none is found, mode silently degrades to `global`.
+`scope.ts` and `paths.js` walk up from `cwd`, stopping at the first ancestor with `.nirvana/project.yaml`. That ancestor becomes `projectRoot`. If none is found, mode silently degrades to `global`.
 
 Override with `NIRVANA_PROJECT_ROOT=/abs/path` (env or shell export).
 
 ## Backward compatibility guarantees
 
-- A repo without `.nirvana/project.yaml` behaves exactly like before: `global`,
-  unless a legacy `.env` names another scope.
+- A repo without `.nirvana/project.yaml` behaves exactly like before: `global`.
+- A scope an older version kept in the project's `.env` goes to the manifest once.
 - A manifest without a valid `scope` — follows `library.scope`, `global` by default.
 - A user in `~` (no project root) — same: `global`, registries in `~/`.
 - Existing tools (`paths.js`, `paths.sh`, `bun-helpers.ts.paths`) keep their public API. Only the resolution branches; the keys are unchanged.

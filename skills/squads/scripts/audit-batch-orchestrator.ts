@@ -17,6 +17,7 @@
 import * as path from "node:path";
 import * as fs from "node:fs";
 import { exec, paths, parseArgs, EXIT } from "../../_shared/lib/bun-helpers.ts";
+import { engineBunCommand } from "../../_shared/lib/engine-bun.js";
 import { resolveScope } from "../../_shared/lib/scope.ts";
 
 const { flags } = parseArgs();
@@ -45,7 +46,7 @@ const STATE_DIR = SCOPE.projectRoot
 fs.mkdirSync(STATE_DIR, { recursive: true });
 
 console.error("[orchestrator] re-scoring all squads...");
-const score = exec(`bun ${JSON.stringify(path.join(SKILLS, "squads", "scripts", "audit-squads-score.ts"))} --quiet`, { silent: true });
+const score = exec(`${engineBunCommand()} ${JSON.stringify(path.join(SKILLS, "squads", "scripts", "audit-squads-score.ts"))} --quiet`, { silent: true });
 if (!score.ok) {
   console.error("[orchestrator] FAIL: scoring failed:", score.stderr || score.error);
   process.exit(EXIT.FAILURES);
@@ -109,7 +110,7 @@ for (let i = 0; i < picks.length; i++) {
   process.stderr.write(`[${String(i + 1).padStart(3, " ")}/${total}] ${slug.padEnd(42, " ")} `);
 
   const args = APPLY ? "--apply" : "--dry-run";
-  const r = exec(`bun ${JSON.stringify(path.join(SKILLS, "squads", "scripts", "improve-squad.ts"))} ${slug} ${args}`, { silent: true });
+  const r = exec(`${engineBunCommand()} ${JSON.stringify(path.join(SKILLS, "squads", "scripts", "improve-squad.ts"))} ${slug} ${args}`, { silent: true });
   const lastLine = (r.stdout || r.stderr || "").trim().split("\n").pop() || "";
 
   if (DRY_RUN) {
@@ -139,7 +140,7 @@ if (loopHalted) {
 
 if (APPLY) {
   console.error("\n[orchestrator] post-batch re-scoring...");
-  exec(`bun ${JSON.stringify(path.join(SKILLS, "squads", "scripts", "audit-squads-score.ts"))} --quiet`, { silent: true });
+  exec(`${engineBunCommand()} ${JSON.stringify(path.join(SKILLS, "squads", "scripts", "audit-squads-score.ts"))} --quiet`, { silent: true });
   const final = JSON.parse(fs.readFileSync(scoresPath, "utf8"));
   console.log("\n════════════════════════════════════════════════════════");
   console.log("  Batch complete");

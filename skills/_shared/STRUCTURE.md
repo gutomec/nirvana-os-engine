@@ -14,7 +14,7 @@ This document is the visual reference. For the legal details of the contract:
 ```
 ┌──────────────────────────── GLOBAL  (your HOME) ─────────────────────────────┐
 │  ~/                                                                          │
-│  ├── .env                          ← global config (models, API keys, etc)  │
+│  ├── .nirvana/                     ← config.yaml (nrv config), keys.json     │
 │  ├── .claude/                                                                │
 │  │   ├── skills/                   ← 50+ official skills (harness, squads,  │
 │  │   │   ├── _shared/                businesses, …) — never duplicate       │
@@ -98,7 +98,7 @@ This document is the visual reference. For the legal details of the contract:
 | Harness logs                | `~/.harness-logs/`                           | `~/.harness-logs/` (shared)                        | `HARNESS_LOGS_DIR`              |
 | Squad state (SQLite)        | `~/.nirvana/squads-state/`                   | `<proj>/.nirvana/state/squads/`                    | `NIRVANA_STATE_DIR`             |
 | Outputs                     | (not applicable)                             | `<proj>/.nirvana/outputs/`                         | `PROJECTS_OUTPUT_DIR`           |
-| Project root detection      | (n/a)                                        | walk up to `.env` / `.nirvana` / `.git`            | `NIRVANA_PROJECT_ROOT`          |
+| Project root detection      | (n/a)                                        | walk up to `.nirvana/project.yaml`                 | `NIRVANA_PROJECT_ROOT`          |
 
 ---
 
@@ -110,7 +110,7 @@ This document is the visual reference. For the legal details of the contract:
 | `project` | only `<proj>/.nirvana/squads/*` and `…/businesses/*`| only `<proj>/.nirvana/mind-clones/` | Client handoff: must be portable and self-contained        |
 | `merge`   | union (project overrides global by slug)            | union (project overrides)         | Local customization without losing what is in the global     |
 
-Override rule (`merge` mode): if the same slug exists in both, **the project wins**. Use `NIRVANA_GLOBAL_INCLUDE_ONLY` or `NIRVANA_GLOBAL_EXCLUDE` in `.env` to filter globals when in merge.
+Override rule (`merge` mode): if the same slug exists in both, **the project wins**. Use `nrv config set library.include_only` or `library.exclude`, with `--project`, to filter globals when in merge.
 
 ---
 
@@ -200,8 +200,8 @@ cd ~/Projects/client-X
 
 Each call goes through:
 
-1. **Detect project root**: walk up looking first for `.env` / `.nirvana/` / `.git/`. If nothing is found → pure `global` mode.
-2. **Read scope**: CLI flag `--scope` > `process.env.NIRVANA_SCOPE` > `scope` in `<root>/.nirvana/project.yaml` > `NIRVANA_SCOPE` in a legacy `.env` > default `global`.
+1. **Detect project root**: walk up looking for `.nirvana/project.yaml`. If nothing is found → pure `global` mode.
+2. **Read scope**: CLI flag `--scope` > `process.env.NIRVANA_SCOPE` > `scope` in `<root>/.nirvana/project.yaml` > `library.scope` in the global config > default `global`.
 3. **Build search paths**: in priority order according to the mode (project-only, global-only, or merge).
 4. **Resolve slug**: the first hit wins. In `merge`, the project beats global.
 
@@ -216,7 +216,7 @@ Full details in [`SCOPE_CONTRACT.md`](./SCOPE_CONTRACT.md).
 | "no squads found" in project mode               | `.nirvana/squads/` empty                           | Use Glance Setup mode to copy from global        |
 | Mind-clones do not show up in Setup             | DNA library not mounted / broken symlinks          | `GET /api/setup/status` → `mind_clones_diagnostic` field |
 | Mind-clone copied but invalid                   | Sections 1-10 missing or incomplete frontmatter    | `GET /api/mind-clones/validate-all` in Glance    |
-| Saving in Settings does not apply               | Bun cached `.env` at boot                          | Live-reload is already implemented; if not, restart |
+| Saving in Settings does not apply               | An exported variable pins the key                  | `nrv config get <key>` names it                  |
 | Wrong scope even after editing the manifest     | An exported `NIRVANA_SCOPE` in the environment wins | `unset NIRVANA_SCOPE` or use `--scope`          |
 
 ---

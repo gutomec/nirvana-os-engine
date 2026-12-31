@@ -1,6 +1,7 @@
 // typesafe-client.test.ts — the Jev client: off without a key, never throws,
 // never shows the key. No network: a local Bun.serve stands in for TypeSafe,
 // and the key is a fixture string.
+import { setKey } from "../lib/keys.ts";
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -15,7 +16,7 @@ const roots: string[] = [];
 const tmp = (prefix: string) => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix))); roots.push(d); return d; };
 afterAll(() => { for (const r of roots) fs.rmSync(r, { recursive: true, force: true }); });
 
-/** A home with no .env and a folder that is no project: nothing to find but what the test puts there. */
+/** A home with no key and a folder that is no project: nothing to find but what the test puts there. */
 function bare() {
   const home = tmp("nrv-ts-home-");
   const cwd = tmp("nrv-ts-cwd-");
@@ -51,17 +52,13 @@ describe("without a key nothing is sent", () => {
 });
 
 describe("where the key is found", () => {
-  test("the environment, then the project .env, then ~/.env", () => {
-    const { home } = bare();
-    const project = tmp("nrv-ts-project-");
-    fs.mkdirSync(path.join(project, ".nirvana"), { recursive: true });
-    fs.writeFileSync(path.join(project, ".nirvana", "project.yaml"), "schema_version: nirvana.project/v1alpha1\n");
-    fs.writeFileSync(path.join(home, ".env"), "OTHER=1\nexport TYPESAFE_API_KEY='from-home'\n");
-    const env = { NIRVANA_PROJECT_ROOT: project };
-    expect(typesafeKey({ env, home, cwd: project })).toBe("from-home");
-    fs.writeFileSync(path.join(project, ".env"), 'TYPESAFE_API_KEY="from-project"\n');
-    expect(typesafeKey({ env, home, cwd: project })).toBe("from-project");
-    expect(typesafeKey({ env: { ...env, TYPESAFE_API_KEY: "from-env" }, home, cwd: project })).toBe("from-env");
+  test("the environment, then the keys of the decision models", () => {
+    const { home, cwd } = bare();
+    const env = { NIRVANA_KEYS_FILE: path.join(home, "keys.json") };
+    expect(typesafeKey({ env, home, cwd })).toBeNull();
+    setKey("TYPESAFE_API_KEY", "from-keys", "decisions", env);
+    expect(typesafeKey({ env, home, cwd })).toBe("from-keys");
+    expect(typesafeKey({ env: { ...env, TYPESAFE_API_KEY: "from-env" }, home, cwd })).toBe("from-env");
   });
 });
 

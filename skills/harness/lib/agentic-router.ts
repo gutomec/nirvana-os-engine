@@ -37,6 +37,7 @@ import { resolveRoutingArtifactPaths } from "../scripts/build-routing-digest.ts"
 import { canonicalRuntimeName, formatRulesForRouterPrompt, type RuntimeRule } from "./runtime-rules.ts";
 import { stamp } from "../../_shared/lib/audit-provenance.ts";
 import { resolveSetting } from "../../_shared/lib/settings.ts";
+import { ENGINE_BUN_ARGS } from "../../_shared/lib/engine-bun.js";
 
 // The roster, DERIVED. Three copies of this list lived in three files and all
 // three had stopped at seven names while the driver grew to nine, so a user who
@@ -164,7 +165,7 @@ export function ensureFreshDigest(
   if (!digestIsStale(p)) return false;
   const script = opts.builderScript ?? DEFAULT_BUILDER_SCRIPT;
   const started = Date.now();
-  const r = spawnSync(BUN_BIN, [
+  const r = spawnSync(BUN_BIN, [...ENGINE_BUN_ARGS,
     script,
     "--businesses", p.businessesRegistry,
     "--squads", p.squadsRegistry,
