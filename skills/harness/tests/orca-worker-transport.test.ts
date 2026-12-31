@@ -198,7 +198,8 @@ describe("with canned Orca answers", () => {
     const publishing = canned(HAPPY);
     runOrcaWorker(base({ artifacts: true }), publishing.hooks);
     const published = publishing.calls.find((a) => a[0] === "terminal" && a[1] === "create")!;
-    expect(published[published.indexOf("--command") + 1]).toContain("CLAUDE_CODE_ARTIFACT='1' CLAUDE_CODE_ARTIFACT_AUTO_OPEN='0'");
+    // Each system's shell writes a variable its own way.
+    expect(published[published.indexOf("--command") + 1]).toMatch(/CLAUDE_CODE_ARTIFACT='1'.*CLAUDE_CODE_ARTIFACT_AUTO_OPEN='0'/);
     expect(c.calls[3]).toEqual(["terminal", "wait", "--terminal", "term_1", "--for", "tui-idle", "--timeout-ms", "120000"]);
     expect(c.calls[4]).toEqual(["terminal", "read", "--terminal", "term_1", "--limit", "80"]);
     expect(c.calls[5]).toEqual(["orchestration", "dispatch", "--run", "run_1", "--task", "task_1", "--to", "term_1", "--inject"]);
